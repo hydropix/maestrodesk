@@ -22,7 +22,7 @@ Clone the repository on the host, then run the installer from the clone. It is i
 updates the installation and keeps the saved choices.
 
 ```sh
-git clone <repository-url> ~/src/maestrodesk   # TODO: public repository URL
+git clone https://github.com/hydropix/maestrodesk.git ~/src/maestrodesk
 cd ~/src/maestrodesk
 ./install.sh
 ```
