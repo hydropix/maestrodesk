@@ -1,0 +1,16 @@
+{
+  "_doc": "Places of the Director for the presence module (lieu.py). Copy to $MAESTRO_INSTANCE/lieux.json. ips: public IPs (or CIDR networks, IPv6 as /64) -> maison | studio, on top of those learned through Tailscale. machines: fixed place of a tailnet machine (alias in the registry). labels: name shown in the mention \"(depuis : ...)\". homelab: place of the homelab (its public IP and every device on its LAN inherit it).",
+  "homelab": "maison",
+  "ips": {
+    "203.0.113.10": "maison",
+    "198.51.100.20": "studio"
+  },
+  "machines": {
+    "pc-home": "maison",
+    "pc-office": "studio"
+  },
+  "labels": {
+    "pc-home": "PC home",
+    "pc-office": "PC office"
+  }
+}

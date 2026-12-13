@@ -1,0 +1,65 @@
+{
+  "model": "opus",
+  "permissions": {
+    "allow": [
+      "mcp__dispatch__list_projects",
+      "mcp__dispatch__tasks",
+      "mcp__dispatch__task_result",
+      "mcp__dispatch__run_task",
+      "mcp__dispatch__follow_up",
+      "mcp__dispatch__cancel_task",
+      "mcp__dispatch__extra",
+      "mcp__dispatch__dismiss_question",
+      "mcp__dispatch__open_meeting",
+      "mcp__dispatch__meetings",
+      "Bash(~/dispatch/wait-any.sh:*)",
+      "Bash(~/dispatch/.venv/bin/python ~/dispatch/events.py --check)",
+      "mcp__dispatch__register_machine",
+      "mcp__dispatch__register_project",
+      "Edit(~/.dispatch/files/dictee-corrections.json)",
+      "Edit(~/.dispatch/files/dictee-corrections.json.bak)",
+      "Edit(~/maestro/open-loops.json)",
+      "Edit(~/maestro/frictions.md)",
+      "Edit(~/maestro/handoff.md)",
+      "Edit(~/.claude/projects/-home-maestro-maestro/memory/**)"
+    ],
+    "deny": [
+      "Edit(~/.dispatch/*.json)",
+      "Edit(~/.dispatch/events/**)",
+      "Edit(~/.dispatch/outputs/**)",
+      "Edit(~/.dispatch/push/**)",
+      "Edit(~/.dispatch/tasks/**)",
+      "Edit(~/.dispatch/uploads/**)",
+      "Edit(~/.dispatch/web/**)",
+      "Edit(~/.dispatch/files/0*/**)",
+      "Edit(~/.dispatch/files/1*/**)",
+      "Edit(~/.dispatch/files/dictee-stats.json)",
+      "Edit(~/.dispatch/files/session-reset.json)",
+      "Bash(ssh:*)",
+      "Bash(scp:*)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/maestro/.claude/hooks/open-loops.sh"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/maestro/.claude/hooks/check-loops.sh"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,154 @@
+"""Typed engine settings: one table, read by dispatch, the web desk, events and hooks.
+
+Pure module (stdlib only, no fcntl): importable on any OS and testable on its own.
+
+Where a value comes from, first match wins:
+  1. the dispatch registry `config.json` passed as `cfg` (keys written at runtime by the Producer's tools,
+     e.g. `twins`, `maestro_account`);
+  2. an environment variable (the setting's own name, then its legacy names);
+  3. the instance file `$MAESTRO_INSTANCE/config.json` (default `~/maestro-instance/config.json`);
+  4. the neutral default of the table.
+
+`python3 settings.py` prints the effective values (used by `maestro doctor`, lot 7).
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+from pathlib import Path
+from typing import NamedTuple
+
+
+def instance_dir() -> Path:
+    """Instance folder: private settings, prompts and modules of one installation (engine stays generic)."""
+    return Path(os.environ.get("MAESTRO_INSTANCE") or Path.home() / "maestro-instance").expanduser()
+
+
+class Setting(NamedTuple):  # NamedTuple, not dataclass: works when loaded by path without sys.modules
+    key: str
+    type: type
+    default: object
+    env: tuple[str, ...]
+    doc: str
+
+
+SETTINGS: tuple[Setting, ...] = (
+    Setting("maestro_account", str, "main", ("MAESTRO_ACCOUNT",),
+            "Label of the Claude account used by the Producer's own machine (the homelab). Machines on the same "
+            "account share its quota; this account is the 'priority' one of the quota rule."),
+    Setting("twins", list, [], ("MAESTRO_TWINS",),
+            "Twin project groups used to reroute a task when one account's quota is tight, "
+            "e.g. [[\"research-gpu\", \"research-home\"]]. Empty = no rerouting."),
+    Setting("push_subject", str, "", ("MAESTRO_PUSH_SUBJECT",),
+            "VAPID contact for Web Push (https URL or mailto:), required by Apple. Empty = push notifications off."),
+    Setting("public_url", str, "", ("MAESTRO_PUBLIC_URL",),
+            "Public https address of the desk, shown in hints (microphone, notifications need https). Empty = no hint."),
+    Setting("docs_url", str, "", ("MAESTRO_DOCS_URL",),
+            "Base URL of the documentation linked from the desk. Empty = no link."),
+    Setting("cf_proxy", str, "", ("MAESTRO_CF_PROXY",),
+            "Network (CIDR) of the Cloudflare tunnel bridge: requests from it are located by CF-Connecting-IP. "
+            "Empty = no Cloudflare tunnel."),
+    Setting("modules", list, [], ("MAESTRO_MODULES",),
+            "Optional modules to switch on or off, applied in order to each module's default: \"id\" or \"+id\" = on, "
+            "\"-id\" = off, \"all\" / \"none\". Env form is comma-separated, e.g. presence,voice,-aside "
+            "(dispatch/modules.py)."),
+    Setting("web_auth", str, "none", ("MAESTRO_WEB_AUTH",),
+            "Desk authentication, comma-separated modes, any one suffices: none | token | cloudflare-access | "
+            "tailscale. 'none' is accepted only when the desk listens on loopback addresses (web/auth.py)."),
+    Setting("cf_access_team", str, "", ("MAESTRO_CF_ACCESS_TEAM",),
+            "Cloudflare Access team name or domain (e.g. myteam or myteam.cloudflareaccess.com), "
+            "for web_auth cloudflare-access."),
+    Setting("cf_access_aud", str, "", ("MAESTRO_CF_ACCESS_AUD",),
+            "Application Audience (AUD) tag of the Cloudflare Access application, for web_auth cloudflare-access."),
+    Setting("tailscale_users", list, [], ("MAESTRO_TAILSCALE_USERS",),
+            "Tailscale login names allowed by web_auth tailscale, e.g. [\"alice@example.com\"]. "
+            "Empty = any user the local tailscaled can identify (your tailnet and nodes shared with you)."),
+    Setting("default_permission_mode", str, "auto", ("MAESTRO_DEFAULT_PERMISSION_MODE",),
+            "Claude Code permission mode of a project registered without one (auto, acceptEdits, default, plan...). "
+            "'auto' lets unattended `claude -p` workers run tools; stricter modes may stop a task on a prompt."),
+    Setting("lang", str, "en", ("MAESTRO_LANG",),
+            "Language of the texts the engine writes (en | fr): engine and desk texts (dispatch/i18n.py, "
+            "i18n/<lang>.json), protocol markers it writes (FILE: / FICHIER:...), worker and meeting prompts "
+            "(prompts/worker/<lang>.md)."),
+    Setting("worker_lang", str, "", ("MAESTRO_WORKER_LANG",),
+            "Language of the worker and meeting prompts when it differs from lang. Empty = lang."),
+    Setting("user_title", str, "Director", ("MAESTRO_USER_TITLE",),
+            "Persona: how prompts, the session hook, engine messages and the desk name the human user "
+            "({user} in the catalogues)."),
+    Setting("assistant_title", str, "Producer", ("MAESTRO_ASSISTANT_TITLE",),
+            "Persona: how prompts, engine messages and the desk name the dispatching Claude session "
+            "({assistant} in the catalogues; the desk's console title is it in capitals)."),
+    Setting("user_aliases", list, [], ("MAESTRO_USER_ALIASES",),
+            "Other words for the user, accepted in event conditions (`<alias> at|on ...`, next to `director` and "
+            "user_title) and recognised in task titles (\"Request from <alias>: ...\"), e.g. a first name used in "
+            "older registry items. Env form is comma-separated."),
+)
+BY_KEY = {s.key: s for s in SETTINGS}
+CSV_LISTS = {"modules", "user_aliases"}  # list settings also accepted as a comma-separated string
+
+_cache: dict = {"path": None, "mtime": None, "data": {}}
+
+
+def instance_config() -> dict:
+    """$MAESTRO_INSTANCE/config.json, re-read when it changes; {} if absent or invalid."""
+    p = instance_dir() / "config.json"
+    try:
+        mtime = p.stat().st_mtime
+    except OSError:
+        return {}
+    if _cache["path"] != p or _cache["mtime"] != mtime:
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {}
+        _cache.update(path=p, mtime=mtime, data=data if isinstance(data, dict) else {})
+    return _cache["data"]
+
+
+def _coerce(s: Setting, value):
+    if s.type is list:
+        if isinstance(value, str):
+            v = value.strip()
+            if s.key in CSV_LISTS and not v.startswith("["):  # MAESTRO_MODULES=presence,voice
+                value = [x.strip() for x in v.split(",") if x.strip()]
+            else:
+                value = json.loads(v) if v else []
+        if not isinstance(value, list):
+            raise ValueError(f"setting {s.key}: list expected")
+        return value
+    if s.type is bool and isinstance(value, str):
+        return value.strip().lower() in ("1", "true", "yes", "on")
+    return s.type(value)
+
+
+def source(key: str, cfg: dict | None = None) -> tuple[object, str]:
+    """(value, origin) with origin = registry | env:<NAME> | instance | default."""
+    s = BY_KEY[key]
+    if cfg and key in cfg:
+        return _coerce(s, cfg[key]), "registry"
+    for name in s.env:
+        v = os.environ.get(name)
+        if v:
+            return _coerce(s, v), f"env:{name}"
+    inst = instance_config()
+    if key in inst:
+        return _coerce(s, inst[key]), "instance"
+    return (list(s.default) if isinstance(s.default, list) else s.default), "default"
+
+
+def get(key: str, cfg: dict | None = None):
+    """Effective value of a setting (see the module docstring for precedence)."""
+    return source(key, cfg)[0]
+
+
+def effective(cfg: dict | None = None) -> list[dict]:
+    return [{"key": s.key, "value": v, "from": o, "doc": s.doc}
+            for s in SETTINGS for v, o in [source(s.key, cfg)]]
+
+
+if __name__ == "__main__":
+    print(f"instance: {instance_dir()}")
+    for row in effective():
+        print(f"  {row['key']:16} = {json.dumps(row['value'], ensure_ascii=False):40} ({row['from']})")
+    sys.exit(0)

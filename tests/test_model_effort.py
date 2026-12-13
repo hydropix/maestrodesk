@@ -1,0 +1,290 @@
+"""Model and effort per task (run_task / follow_up model, effort): validation, arguments passed to claude,
+inheritance by follow_up, model read from the init event, declared MCP tools, desk label.
+Fake data (temporary DISPATCH_HOME), simulated ssh. Run: python3 -m unittest discover tests."""
+import os, sys  # noqa: E401
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lang_fr  # noqa: E402,F401  (French texts verified: MAESTRO_LANG=fr, tests/lang_fr.py)
+import ast
+import importlib.util
+import json
+import os
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+ROOT = Path(__file__).resolve().parent.parent
+from tests.producer_prompt import HAS_INSTANCE, producer_text  # noqa: E402
+TMP = tempfile.TemporaryDirectory(prefix="model-effort-test-")
+os.environ["DISPATCH_HOME"] = TMP.name
+spec = importlib.util.spec_from_file_location("core_model_effort", ROOT / "dispatch" / "core.py")
+core = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(core)
+
+
+class FakePopen:
+    calls = []
+
+    def __init__(self, cmd, **kw):
+        FakePopen.calls.append(cmd)
+        self.pid = 999999
+
+
+class Launch(unittest.TestCase):
+    def setUp(self):
+        core.save_config({"machines": {"pc": {"host": "pc", "shell": "cmd", "claude": "claude"}},
+                          "projects": {"p": {"machine": "pc", "path": r"C:\p", "notes": "",
+                                             "permission_mode": "auto", "allowed_tools": [], "model": None}}})
+        self._orig = core.check_dir, core.subprocess.Popen, core.reach_check
+        core.check_dir = lambda *a, **kw: ("ok", "")
+        core.reach_check = lambda *a, **kw: None  # machine joignable : tests/test_joignable.py
+        core.subprocess.Popen = FakePopen
+        FakePopen.calls.clear()
+
+    def tearDown(self):
+        core.check_dir, core.subprocess.Popen, core.reach_check = self._orig
+
+    def remote(self):
+        return FakePopen.calls[-1][-1].replace('"', "")  # remote command passed to ssh (cmd: arguments in quotes)
+
+    def test_defaut_inchange(self):
+        out = core.run_task("p", "lis le code")
+        self.assertNotIn("--model", self.remote())
+        self.assertIn("--effort medium", self.remote())  # default: medium
+        tid = out.split()[1]
+        meta = core.read_meta(core.task_dir(tid))
+        self.assertIsNone(meta["model"])
+        self.assertEqual(meta["effort"], "medium")
+
+    def test_modele_et_effort_transmis(self):
+        out = core.run_task("p", "explique", model="Sonnet", effort="MEDIUM")
+        self.assertIn("--model sonnet", self.remote())
+        self.assertIn("--effort medium", self.remote())
+        self.assertIn("[sonnet · effort medium]", out)
+        meta = core.read_meta(core.task_dir(out.split()[1]))
+        self.assertEqual((meta["model"], meta["effort"]), ("sonnet", "medium"))
+        self.assertIn("[sonnet · effort medium]", core.tasks(only_active=False))
+
+    def test_nom_complet_et_modele_du_projet(self):
+        core.run_task("p", "x", model="claude-opus-5-5[1m]")
+        self.assertIn("claude-opus-5-5[1m]", self.remote())
+        cfg = core.load_config()
+        cfg["projects"]["p"]["model"] = "haiku"
+        core.save_config(cfg)
+        core.run_task("p", "x")
+        self.assertIn("--model haiku", self.remote())
+        core.run_task("p", "x", model="opus")  # the task comes before the project
+        self.assertIn("--model opus", self.remote())
+        self.assertNotIn("haiku", self.remote())
+
+    def test_valeurs_refusees_sans_rien_lancer(self):
+        before = set(core.TASKS.iterdir())
+        for kw in ({"model": "gpt-5"}, {"model": "opus; rm -rf"}, {"effort": "extreme"}, {"effort": "low"}):
+            with self.assertRaises(ValueError) as e:
+                core.run_task("p", "x", **kw)
+            self.assertTrue("non reconnu" in str(e.exception) or "refusé" in str(e.exception))
+        self.assertEqual(set(core.TASKS.iterdir()), before)
+        self.assertEqual(FakePopen.calls, [])
+        with self.assertRaises(ValueError):
+            core.register_project("q", "pc", r"C:\q", model="gpt")
+
+    def finish(self, tid):
+        d = core.task_dir(tid)
+        (d / "out.json").write_text(json.dumps({"type": "result", "is_error": False, "result": "Fait.",
+                                                "session_id": core.read_meta(d)["session_id"]}) + "\n")
+        (d / "exit").write_text("0")
+
+    def test_follow_up_herite_ou_change(self):
+        first = core.run_task("p", "x", model="haiku", effort="medium").split()[1]
+        self.finish(first)
+        second = core.follow_up(first, "suite").split()[1]
+        cmd = self.remote()
+        self.assertIn("--resume", cmd)
+        self.assertIn("--model haiku", cmd)
+        self.assertIn("--effort medium", cmd)
+        self.finish(second)
+        third = core.follow_up(second, "plus fort", model="opus", effort="high", allow_high=True).split()[1]
+        self.assertIn("--model opus", self.remote())
+        self.assertIn("--effort high", self.remote())
+        meta = core.read_meta(core.task_dir(third))
+        self.assertEqual((meta["model"], meta["effort"], meta["parent"]), ("opus", "high", second))
+        self.finish(third)
+        with self.assertRaises(ValueError):
+            core.follow_up(third, "x", effort="turbo")
+
+    def finish_big(self, tid, model="claude-opus-5-5[1m]", ctx=180_000):
+        """Realistic end: init event (real model), last main call with its usage, result."""
+        d = core.task_dir(tid)
+        sid = core.read_meta(d)["session_id"]
+        usage = {"input_tokens": 2, "cache_read_input_tokens": ctx - 1002, "cache_creation_input_tokens": 1000}
+        lines = [{"type": "system", "subtype": "init", "model": model, "session_id": sid},
+                 {"type": "assistant", "parent_tool_use_id": None, "message": {"model": model, "usage": usage}},
+                 {"type": "assistant", "parent_tool_use_id": "toolu_x",  # sub-agent: ignored
+                  "message": {"usage": {"input_tokens": 5, "cache_read_input_tokens": 0}}},
+                 {"type": "result", "is_error": False, "result": "Fait.", "session_id": sid}]
+        (d / "out.json").write_text("".join(json.dumps(x) + "\n" for x in lines))
+        (d / "exit").write_text("0")
+
+    def test_avertit_changement_de_modele(self):
+        first = core.run_task("p", "x").split()[1]
+        self.finish_big(first)
+        self.assertEqual(core.last_context(core.task_dir(first)), 180_000)
+        out = core.follow_up(first, "suite", model="sonnet")
+        self.assertTrue(out.startswith("Tâche "), out)  # usual answer first: launched, never refused
+        self.assertIn("--model sonnet", self.remote())
+        self.assertIn("⚠ cache : changement de modèle (claude-opus-5-5 → sonnet) sur un contexte de 180k", out)
+        self.assertIn("≈ 0,72 $", out)   # 180k x 2 x $2/M (cold write on Sonnet)
+        self.assertIn("≈ 0,04 $", out)   # 180k × 0,05 × 4 $/M (relecture en cache en Opus)
+        second = out.split()[1]
+        # No warning: same model (alias or full name), inherited model, small context, more than an hour
+        for kw, ctx, age in (({"model": "opus"}, 180_000, 0), ({"model": "claude-opus-5-5"}, 180_000, 0),
+                             ({}, 180_000, 0), ({"model": "sonnet"}, 30_000, 0), ({"model": "sonnet"}, 180_000, 3700)):
+            self.finish_big(second, ctx=ctx)
+            if age:
+                t = core.time.time() - age
+                for f in ("out.json", "exit"):
+                    os.utime(core.task_dir(second) / f, (t, t))
+            out = core.follow_up(second, "encore", **kw)
+            self.assertNotIn("⚠ cache", out, (kw, ctx, age))
+            second = out.split()[1]
+        # Old task without usable stream: nothing (no error)
+        self.finish(second)
+        self.assertNotIn("⚠ cache", core.follow_up(second, "x", model="haiku"))
+
+    def test_regle_effort(self):
+        for kw in ({"effort": "low"}, {"model": "haiku", "effort": "low"}, {"effort": "high"},
+                   {"model": "sonnet", "effort": "xhigh"}, {"model": "haiku", "effort": "max"}):
+            with self.assertRaises(ValueError) as e:
+                core.run_task("p", "x", **kw)
+            self.assertTrue("refusé" in str(e.exception), kw)
+        # the rule (not a sentence of the prompt): low refused for all models, even with the allow_high waiver
+        for model in (None, "opus", "sonnet", "haiku", "fable"):
+            for allow in (False, True):
+                with self.assertRaises(ValueError, msg=f"low accepté : {model}, allow_high={allow}") as e:
+                    core.run_task("p", "x", model=model, effort="low", allow_high=allow)
+                self.assertIn("low", str(e.exception))
+        self.assertEqual(FakePopen.calls, [])
+        core.run_task("p", "x", model="haiku", effort="high")  # haiku: high allowed
+        self.assertIn("--effort high", self.remote())
+        core.run_task("p", "x", model="opus", effort="high", allow_high=True)  # explicit waiver
+        self.assertIn("--effort high", self.remote())
+        core.run_task("p", "x", model="opus")
+        self.assertIn("--effort medium", self.remote())
+
+    def test_suite_regle_et_ancien_low(self):
+        first = core.run_task("p", "x", model="opus").split()[1]
+        self.finish(first)
+        with self.assertRaises(ValueError):
+            core.follow_up(first, "s", effort="high")
+        d = core.task_dir(first)
+        m = core.read_meta(d)
+        m["effort"] = "low"  # old task
+        core.write_meta(d, m)
+        core.follow_up(first, "suite")
+        self.assertIn("--effort medium", self.remote())
+
+    def test_consigne_workers(self):
+        self.assertIn("low", core.SUBAGENT_RULE)
+        self.assertIn("medium", core.SUBAGENT_RULE)
+
+
+class RunModel(unittest.TestCase):
+    def test_init(self):
+        d = Path(TMP.name) / "rm"
+        d.mkdir()
+        self.assertEqual(core.run_model(d), "")
+        (d / "out.json").write_text('{"type":"system","subtype":"init","model":"claude-opus-5-5[1m]"}\n'
+                                    '{"type":"result","result":"ok"}\n')
+        self.assertEqual(core.run_model(d), "claude-opus-5-5[1m]")
+
+
+class Declarations(unittest.TestCase):
+    def test_outils_mcp(self):
+        tree = ast.parse((ROOT / "dispatch" / "server.py").read_text(encoding="utf-8"))
+        funcs = {f.name: f for f in tree.body if isinstance(f, ast.FunctionDef)}
+        for name in ("run_task", "follow_up"):
+            args = [a.arg for a in funcs[name].args.args]
+            self.assertEqual(args[-3:], ["model", "effort", "allow_high"], name)
+            src = ast.get_source_segment((ROOT / "dispatch" / "server.py").read_text(encoding="utf-8"), funcs[name])
+            self.assertIn("model=model, effort=effort, allow_high=allow_high", src)
+        self.assertIn("haiku", core.run_task.__doc__)
+
+
+class Consignes(unittest.TestCase):
+    """Director's rule (2026-12-07): Haiku never for code, Sonnet only for simple, very well defined code,
+    Opus for the rest; sub-agent instruction in the preamble of workers and meetings."""
+    def test_regle_modele(self):
+        r = core.MODEL_RULE
+        self.assertIn("jamais de code", r)
+        self.assertIn("Sonnet medium : tâches de pure exécution de code", r)
+        self.assertIn("Opus medium : tout le reste", r)
+        self.assertIn("Jamais l'effort low", r)
+        for text in (core.run_task.__doc__, (ROOT / "dispatch" / "server.py").read_text(encoding="utf-8")):
+            self.assertIn("never for code", text)  # tool descriptions, in English
+            self.assertIn("allow_high=true", text)
+            self.assertNotIn("sonnet or haiku", text)
+        # the Producer prompt mentions it: `low` cited with a refusal, in the paragraph on model and effort
+        if HAS_INSTANCE:  # Producer prompt = prompts/producer.md + the Director's overlay
+            claude_md = producer_text()
+            para = next((b for b in claude_md.split("\n\n") if "`effort`" in b and "`low`" in b), "")
+            self.assertRegex(para, r"(?is)(refuse|never|jamais).{0,40}`low`|`low`.{0,40}(refus|never|jamais)",
+                             "prompt du Producer : la règle « low refusé » doit rester dite")
+
+    def test_sous_agents(self):
+        brief = core.WORKER_BRIEF
+        self.assertIn(core.SUBAGENT_RULE, brief)
+        self.assertIn(core.MODEL_RULE, brief)
+        for words in ("indépendantes et volumineuses", "pas pour ce que tu finis toi-même", "ni pour vérifier",
+                      "ne refais pas son travail", "étapes, fichiers, critère de fin"):
+            self.assertIn(words, core.SUBAGENT_RULE)
+        for words in ("en parallèle quand c'est possible", "Vérifie toujours"):  # official audit of 2026-12-10
+            self.assertNotIn(words, core.SUBAGENT_RULE)
+        self.assertLess(brief.index(core.SUBAGENT_RULE), brief.index("Tâche :"))
+        meeting = core.MEETING_BRIEF.format(project="p")
+        self.assertIn(core.MODEL_RULE, meeting)
+        self.assertIn("modèle conseillé", meeting)
+        self.assertIn(core.SUBAGENT_WHEN, meeting)
+        self.assertNotIn("résultat toujours vérifié", meeting)
+        self.assertLess(len(core.SUBAGENT_RULE), 1100)  # quelques lignes
+
+    def test_depot_propre_apres_checkin(self):
+        """Hygiene rule 5: phantom changes undone after check-in / commit, byte for byte, without cm diff."""
+        for local in (True, False):
+            rule = core.hygiene_rule("t", local)
+            self.assertIn(core.WORKSPACE_RULE, rule)
+        r = core.WORKSPACE_RULE
+        for words in ("check-in", "identique à l'octet", "cm undo", "git checkout --", "git diff --quiet",
+                      "jamais `cm diff`", "n'annule jamais", "compte rendu"):
+            self.assertIn(words, r)
+        self.assertNotIn("check-in", core.MEETING_BRIEF)  # read-only meeting: nothing to undo
+        self.assertLess(len(r), 700)
+
+
+try:
+    import test_layout as tl
+except ImportError:
+    tl = None
+
+
+@unittest.skipUnless(tl and tl.CHROMIUM, "Chromium absent")
+class LabelJs(unittest.TestCase):
+    def test_libelle(self):
+        js = (ROOT / "web" / "static" / "app.js").read_text(encoding="utf-8")
+        fn = re.search(r"^function modelLabel\(d\) \{.*?^\}", js, re.S | re.M).group(0)
+        # i18n.js stand-in (lot 10b): the function alone, with the French texts of the catalogue
+        fr = json.loads((ROOT / "i18n" / "fr.json").read_text(encoding="utf-8"))
+        fn = ("const i18n = { t: (k, ...a) => (" + json.dumps({k: fr[k] for k in ("ui.modele_effort", "ui.modele_du_pc", "ui.du_pc")}, ensure_ascii=False)
+              + r")[k].replace(/\{(\d+)\}/g, (m, i) => a[i]) };" + "\n" + fn)
+        cases = """const out = [modelLabel({model_used: 'claude-opus-5-5[1m]'}), modelLabel({model: 'sonnet', effort: 'low'}),
+          modelLabel({}), modelLabel({model_used: 'claude-haiku-5-5', model: 'haiku', effort: 'max'})];
+        document.body.insertAdjacentHTML('beforeend', '<pre id="r">' + JSON.stringify(out) + '</pre>');"""
+        with tempfile.TemporaryDirectory(prefix="label-js-") as tmp:
+            got = tl.chromium_eval(tmp, f'<!doctype html><meta charset="utf-8"><body><script>{fn}\n{cases}</script>')
+        self.assertEqual(got, ["opus 5.5 · effort du PC", "sonnet · effort low", "", "haiku 5.5 · effort max"])
+
+
+if __name__ == "__main__":
+    unittest.main()

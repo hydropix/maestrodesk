@@ -1,0 +1,183 @@
+# Installing MaestroDesk
+
+Installation guide. Parent: [README](../README.md). Covers the Linux host that runs the Producer and the desk,
+and the Windows PCs that run the workers. Facts are taken from `install.sh`, `bin/maestro`, `setup-worker.ps1`
+and the files under `units/`, `instance-example/` and `modules/`.
+
+## 1. Requirements
+
+| Where | What |
+|---|---|
+| Host | Linux with systemd, `python3` 3.11+, `systemctl`, `tmux`, `curl`, `git`, `ssh`. Debian / Ubuntu: `sudo apt-get install tmux curl git openssh-client python3-venv` |
+| Host | Claude Code for the user who runs the Producer: `curl -fsSL https://claude.ai/install.sh \| bash` |
+| Host | `loginctl enable-linger` (done by the installer when it can; see §2.3) |
+| Each worker PC | Windows with PowerShell run as administrator, [Tailscale](https://tailscale.com) on the same tailnet as the host, Claude Code (`irm https://claude.ai/install.ps1 \| iex`, then `claude auth login`) |
+| Optional | Dictation (`--voice`): about 700 MB of model download |
+
+Tested: WSL Ubuntu 24.04 (systemd 255). TODO: list the host distributions tested on real hardware.
+
+## 2. Installing the host
+
+Clone the repository on the host, then run the installer from the clone. It is idempotent: running it again
+updates the installation and keeps the saved choices.
+
+```sh
+git clone <repository-url> ~/src/maestrodesk   # TODO: public repository URL
+cd ~/src/maestrodesk
+./install.sh
+```
+
+### 2.1 Modes
+
+| Mode | Command | What it does |
+|---|---|---|
+| `--user` (default) | `./install.sh` | Runs as the current user, who owns everything. User units in `~/.config/systemd/user`, then linger. |
+| `--system` | `sudo ./install.sh --system [--service-user NAME]` | Runs as root. Creates the dedicated user `NAME` (default `maestro`) if absent, system units in `/etc/systemd/system`, and the user units of that user (events, hygiene) with linger. The clone must be readable by that user. |
+
+The mode is saved in `install.conf`. Running with the other mode is refused (`run ./install.sh --uninstall first`).
+The installer never writes sudoers rules.
+
+### 2.2 Options
+
+| Option | Meaning |
+|---|---|
+| `--instance DIR` | Instance folder. Default `~/maestro-instance` of the owner (or `$MAESTRO_INSTANCE`). |
+| `--voice` / `--no-voice` | Dictation module: runs `voice/install.sh` (speech service, about 700 MB). Default off. |
+| `--on-failure UNIT` | Unit started when a service fails, e.g. `notify-failure@%n.service`. `""` = none. |
+| `--sandbox auto\|on\|off` | Namespace sandbox of the user units. `auto` probes the host. System units are always sandboxed unless `off`. |
+| `--remote-control NAME` | Name of the Remote Control session for the Producer (claude.ai / mobile app). `""` = off. Default `maestro`. |
+| `--service-user NAME` | With `--system` only. |
+| `--no-start` | Enable the units without starting them. |
+| `--no-venv` | Do not create or update the Python virtual environments. |
+| `--uninstall` | See §7. |
+| `-h`, `--help` | Show the option summary. |
+
+### 2.3 What the installer does
+
+1. **Prerequisites**: checks the tools of §1. Missing Claude Code is a warning, not an error.
+2. **Instance**: `maestro init`, then saves the choices in `<instance>/install.conf`.
+3. **Engine files**: `maestro engine --install` copies the code into the home folder: `~/web`, `~/voice`,
+   `~/dispatch` (with the prompt templates `prompts/` in `~/dispatch/prompts`), the modules (`modules/<id>/`), and
+   the Producer's folder `~/maestro` (its `.claude/settings.json` is copied only if missing). The Producer's prompt
+   `~/maestro/CLAUDE.md` is generated once, if missing, by `dispatch/prompts.py producer` (`prompts/producer.md` +
+   the sections of `<instance>/producer.md`); an existing one is kept. It creates `~/.dispatch` (data, mode 700) and an empty `~/.dispatch/config.json`.
+   `~/.local/bin/maestro` links to `bin/maestro` of the clone.
+4. **Python venvs**: `~/dispatch/.venv` with `mcp<2` and `cryptography` (mcp 2.x renamed FastMCP). With `--voice`,
+   `voice/install.sh` builds the speech venv.
+5. **Units**: renders `units/*.in` with `install.conf` and installs them. Linger is enabled for user units when
+   possible; otherwise the installer prints the command for an administrator.
+   Units and timers are listed by `maestro units --list`.
+6. **MCP server**: `claude mcp add --scope user dispatch -- ~/dispatch/.venv/bin/python ~/dispatch/server.py`,
+   only if `claude mcp get dispatch` fails.
+7. **Check**: `maestro doctor --offline`.
+
+## 3. The instance folder
+
+The instance holds everything that belongs to one installation. The engine stays generic and reads the instance
+from `$MAESTRO_INSTANCE`. It is never overwritten by the installer.
+
+| Path | Content |
+|---|---|
+| `install.conf` | Installer choices, `KEY=value`: `MODE`, `SERVICE_USER`, `SANDBOX`, `VOICE`, `ON_FAILURE`, `CLAUDE_MODEL` (default `opus`), `CLAUDE_EFFORT` (default `medium`), `REMOTE_CONTROL` (default `maestro`). Edit with `maestro conf --set KEY=VALUE`. |
+| `config.json` | Engine settings. Keys and defaults: [instance-example/README.md](../instance-example/README.md). |
+| `env/<unit>.env` | Per-host values of one unit, read as `EnvironmentFile=-` (they override the unit's `Environment=`). Examples: `env/web.env` (desk bind addresses, allowed Host headers), `env/events.env` (desk address seen by `maestro-events`). |
+| `web-token` | Only for `web_auth` = `token`. Mode 600. Never commit it. |
+
+Defaults of the desk: `MAESTRO_WEB_BIND=127.0.0.1`, `MAESTRO_WEB_PORT=8740`. Bind addresses other than loopback are
+waited for at boot (up to 180 s). `MAESTRO_WEB_HOSTS` lists the accepted Host headers. TODO: full list of keys
+accepted in `env/web.env` and `env/events.env`.
+
+Create the instance by hand if needed: `maestro init [--instance DIR] [--set key=value]...`. It copies
+`instance-example/` and never overwrites an existing file.
+
+## 4. First start
+
+1. Log the Producer in once, as the owner of the installation:
+   ```sh
+   cd ~/maestro && claude     # /login, trust the folder, then /exit
+   ```
+2. Edit the instance: `$MAESTRO_INSTANCE/config.json` and `env/*.env` (desk address in `env/web.env`).
+3. Re-run `./install.sh` so the units pick the changes up.
+4. Check: `maestro doctor` (full check, includes the API, the desk and the worker PCs; exit code 1 if a check fails)
+   and `maestro status` (units, Producer session, desk address).
+
+`maestro doctor --offline` skips the network and the systemd state.
+
+## 5. Exposing the desk
+
+The desk refuses to start on a non-local address without authentication. Set `web_auth` in `config.json`
+(or `MAESTRO_WEB_AUTH`), comma-separated, any one mode is enough:
+
+| Mode | Use |
+|---|---|
+| `none` | Only when the desk listens on `127.0.0.1` or `::1`. |
+| `token` | Password or token, through the `/login` page. Secret in `MAESTRO_WEB_TOKEN` or `$MAESTRO_INSTANCE/web-token`. |
+| `cloudflare-access` | Cloudflare Access in front of the desk. Needs `cf_access_team` and `cf_access_aud`. |
+| `tailscale` | Tailscale identity of the caller. Optional `tailscale_users`. |
+
+The session cookie is `Secure`: serve the desk over https (reverse proxy, `tailscale serve`, tunnel) or on localhost.
+The modes, their defaults and the threat model are described in [SECURITY](../SECURITY.md#defaults).
+
+## 6. Worker PCs
+
+Run on each Windows PC, in PowerShell opened as administrator, from the clone (or a copy of `setup-worker.ps1`):
+
+```powershell
+.\setup-worker.ps1 -MaestroKey .\maestro.pub
+```
+
+`-MaestroKey` is required: the public key of the host (`cat ~/.ssh/id_ed25519.pub` on the host), either as a `.pub`
+file or as the key line. A private key is refused. The script checks the key before any change.
+
+The script:
+
+1. installs and starts OpenSSH Server (`sshd`, automatic start);
+2. adds the host's key to `C:\ProgramData\ssh\administrators_authorized_keys`. Whoever holds the matching private key
+   gets an administrator shell on this PC: pass only the key of a host you control;
+3. limits inbound SSH (port 22) to the Tailscale range `100.64.0.0/10` (rule `Maestro-SSH-Tailnet`);
+4. checks that `claude` is installed.
+
+Then ask the Producer to register and test the PC. TODO: name the registration command once it is documented.
+
+## 7. Uninstall
+
+```sh
+./install.sh --uninstall
+```
+
+It stops and removes the units (manifest `~/.config/maestrodesk/installed-units`), removes the MCP declaration and
+the `~/.local/bin/maestro` link. It keeps the code, `~/.dispatch` (data) and the instance (settings). Remove those by
+hand if wanted.
+
+## 8. `maestro` command reference
+
+| Command | Purpose |
+|---|---|
+| `maestro init [--instance DIR] [--set key=value]...` | Create the instance folder (never overwrites). |
+| `maestro doctor [--offline] [--sandbox auto\|on\|off]` | Check the installation. Exit 1 if a check fails. |
+| `maestro status` | Units, Producer session, desk address. |
+| `maestro units [--out DIR \| --install \| --uninstall \| --list] [--mode user\|system] [--home DIR] [--etc DIR] [--sandbox auto\|on\|off] [--set KEY=VALUE]...` | Render `units/*.in` (`--home`: service user's home, rendering only; `--etc`: system unit folder; `--set`: override an `install.conf` value). |
+| `maestro conf [--set KEY=VALUE]...` | Read or update `install.conf`. |
+| `maestro engine --install` | Copy the engine files of the clone into the home folder. |
+
+Global option: `--instance DIR`. Environment: `MAESTRO_INSTANCE`.
+
+## 9. Troubleshooting
+
+| Message | Action |
+|---|---|
+| `Linux with systemd required` | The installer runs on Linux only. |
+| `missing: ...` | Install the listed tools (command given in the message). |
+| `python3 venv module missing` | `sudo apt-get install python3-venv`. |
+| `Claude Code not found` | Install it, then re-run `./install.sh`. |
+| `run as the user who will own MaestroDesk (not root), or use --system` | User mode: run `./install.sh` without `sudo`, or install in system mode. |
+| `--system must run as root` | `sudo ./install.sh --system`. |
+| `this installation is in ... mode` | Use the saved mode, or `./install.sh --uninstall` first. |
+| `this clone is not readable by ...` | System mode: clone the repository where the service user can read it. |
+| `could not enable linger` | Ask an administrator to run `loginctl enable-linger <user>`. |
+
+## Not verified
+
+- Host distributions other than WSL Ubuntu 24.04 (systemd 255).
+- `--voice` on a real host (the speech service still lives in `voice/`).
+- Worker registration step of §6.

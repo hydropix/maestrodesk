@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#1c1d20">
+<script src="/i18n.js"></script>
+<script src="/theme.js"></script>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>{{html.maestro}}</title>
+<link rel="icon" href="/icon.svg">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+<link rel="stylesheet" href="/fonts.css">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div id="vp">
+  <div id="world">
+    <div class="floor"></div>
+    <svg id="ink" class="ink" aria-hidden="true"><g class="ink-edge"></g><g class="ink-main"></g></svg>
+
+    <section class="dev obj" id="o-console" data-obj="console" aria-label="{{html.conversation_avec_le_producer}}">
+      <div class="grip" data-grip="console" title="{{html.deplacer_double_clic_cadrer}}"><i></i></div>
+      <header class="con-head">
+        <div class="logo" aria-hidden="true"><canvas></canvas><img src="/logo.svg" alt="" hidden></div>
+        <div><h1>{{html.producer_titre}}</h1><div class="lbl" id="con-sub">homelab</div><div class="con-tools"><button type="button" class="key hist-btn" id="hist-btn" title="{{html.historique_des_taches_terminees_comprise}}" aria-label="{{html.historique_des_taches}}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg></button><button type="button" class="key mem-btn" id="mem-btn" title="{{html.memoire_du_producer_lecture_seule}}" aria-label="{{html.memoire_du_producer}}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5.5a3 3 0 0 0-5.4-1.8A3 3 0 0 0 3.8 7.6a3.4 3.4 0 0 0 .4 6A3.4 3.4 0 0 0 7.6 19a2.8 2.8 0 0 0 4.4.9z"/><path d="M12 5.5a3 3 0 0 1 5.4-1.8 3 3 0 0 1 2.8 3.9 3.4 3.4 0 0 1-.4 6 3.4 3.4 0 0 1-3.4 5.4 2.8 2.8 0 0 1-4.4.9"/><path d="M12 5.5v14.4M7.2 8.4c1.3.1 2.2 1 2.3 2.3M6.3 13.6c1.2.2 2.3-.3 2.9-1.3M16.8 8.4c-1.3.1-2.2 1-2.3 2.3M17.7 13.6c-1.2.2-2.3-.3-2.9-1.3"/></svg></button><button type="button" class="key mem-btn" id="jr-btn" hidden title="{{html.journal_qui_a_fait_quoi_quand}}" aria-label="{{html.journal}}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="15" height="18" rx="2"/><path d="M9 3v18M12.5 8H17M12.5 12H17M12.5 16h3"/></svg></button><button type="button" class="key mem-btn" id="dl-btn" hidden title="{{html.discussions_libres_conversations_a_part_}}" aria-label="{{html.discussions_libres}}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4 19.5l1.4-4.4A7.5 7.5 0 1 1 20 11.5z"/><path d="M8.6 11.5h.01M12.5 11.5h.01M16.4 11.5h.01"/></svg></button></div><div class="ph-only ph-status" id="ph-status"><span class="led"></span><span>…</span></div></div>
+        <div class="grow"></div>
+        <div class="con-quota" id="c-quota"></div>
+        <div class="con-ctx" id="c-ctx" hidden>
+          <div class="ctx-m" tabindex="0" aria-describedby="ctx-tip"><span class="ctx-v">{{html.contexte}} <b>—</b></span><span class="bar ctx-bar"><i></i></span></div>
+          <div class="ctx-acts" id="ctx-acts"></div>
+          <div class="ctx-tip" id="ctx-tip" role="tooltip"></div>
+        </div>
+        <div class="scr counters">
+          <span id="c-busy" class="c-busy"><span class="led"></span><span class="sr">…</span></span>
+          <span id="c-run"><span class="led on"></span><span>{{html.0_en_cours}}</span></span>
+          <button type="button" id="c-pend" class="c-pend" hidden aria-haspopup="dialog" aria-expanded="false" title="{{html.a_decider_questions_des_pc_et}}"><span class="led led-v"></span><span>{{html.en_attente_0}}</span></button>
+        </div>
+        <div class="ph-only ph-acts">
+          <button type="button" class="ph-q" id="ph-q" hidden aria-label="{{html.a_decider}}"><b>0</b> {{html.n_a_decider}}</button>
+          <button type="button" class="key ph-menu-btn" id="ph-menu-btn" aria-label="{{html.menu_en_attente_pc_historique_memoire}}" aria-haspopup="dialog" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><i class="ph-dot" hidden></i></button>
+        </div>
+      </header>
+      <div class="scr chat" id="chat" data-scroll aria-live="polite"></div>
+      <div class="pj" id="pj" hidden aria-label="{{html.pieces_jointes_du_message}}"></div>
+      <button type="button" class="sugg" id="sugg" hidden></button>
+      <form class="composer" id="composer">
+        <label for="msg" class="sr">{{html.message_au_producer}}</label>
+        <div class="field-col">
+          <div class="field" id="field">
+            <textarea id="msg" rows="2" placeholder="{{html.ecrire_au_producer}}" title="{{html.entree_envoyer_maj_entree_aller_a}}"></textarea>
+            <canvas class="mic-viz" id="mic-viz" hidden aria-hidden="true"></canvas>
+            <button type="button" class="mic-cancel" id="mic-cancel" hidden title="{{html.annuler_la_dictee_rien_nest_envoye}}">{{ui.annuler}}</button>
+            <button type="button" class="mic" id="mic" hidden data-state="idle" title="{{html.dicter_au_producer}}" aria-label="{{html.dicter_au_producer}}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="mic-l">{{html.parler_au_producer}}</span></button>
+            <div class="mic-hint" id="mic-hint" hidden aria-hidden="true"><span class="mh-t">{{html.je_tecoute}}</span><span class="mh-c">0:00</span></div>
+            <div class="voice-msg" id="voice-msg" role="status" hidden></div>
+          </div>
+          <div class="field-under">
+            <button type="button" class="clip" id="pj-add" title="{{html.joindre_une_image_ou_un_fichier}}" aria-label="{{html.joindre_un_fichier}}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9"/></svg><span>{{html.joindre}}</span></button>
+            <input type="file" id="pj-file" multiple hidden>
+          </div>
+        </div>
+        <button type="button" class="key" id="stop" title="{{html.interrompre_le_producer_echap}}" hidden>{{html.stop}}</button>
+        <button type="button" class="key ph-only kb-btn" id="kb-btn" aria-pressed="false" title="{{html.ecrire_au_clavier}}" aria-label="{{html.ecrire_au_clavier}}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M7.5 14h9"/></svg></button>
+        <button type="submit" class="key hot send" id="send" title="{{html.envoyer_au_producer_entree}}">{{html.envoyer_au_producer}}<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+      </form>
+      <div class="con-rs" title="{{html.redimensionner_en_hauteur_double_clic_ha}}" aria-hidden="true"><i></i></div>
+    </section>
+
+    <!-- Phone: full-screen panel over the conversation (map objects are moved into it while reading) -->
+    <section class="ph-only ph-sheet" id="ph-sheet" role="dialog" aria-modal="true" aria-labelledby="ph-title" hidden>
+      <header class="ph-bar"><button type="button" class="key ph-back" id="ph-back"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span id="ph-back-t">{{html.producer}}</span></button>
+        <h2 class="ph-title" id="ph-title"></h2><button type="button" class="key ph-pin" id="ph-pin" hidden title="{{html.epingler_garder_hors_de_la_boite}}">{{html.epingler}}</button><button type="button" class="key ph-file" id="ph-file" hidden title="{{html.ranger_cette_fiche_dans_une_boite}}">{{html.ranger}}</button><button type="button" class="key ph-close" id="ph-close" hidden aria-label="{{html.fermer_ce_fichier}}" title="{{html.fermer_ce_fichier}}">×</button></header>
+      <div class="ph-body" id="ph-body" data-scroll></div>
+    </section>
+
+    <!-- Phone only: "TO DECIDE" list (on PC, one window each) -->
+    <section class="dev obj" id="o-questions" data-obj="questions" aria-label="{{html.a_decider}}">
+      <h2 class="lbl violet" id="q-title">{{html.a_decider}}</h2>
+      <div id="questions"></div>
+    </section>
+  </div>
+
+  <div class="hud nav" id="nav">
+    <div class="nav-panel" id="nav-panel" hidden>
+      <div class="scr mini-map" id="mini" role="img" aria-label="{{html.plan_du_bureau_clique_ou_glisse}}"></div>
+    </div>
+    <!-- Pill: tools (expanded only) + collapse / expand button -->
+    <div class="nav-bar">
+      <div class="nav-tools" id="nav-tools" hidden>
+        <button type="button" class="nav-tool" id="z-out" aria-label="{{html.dezoomer}}" title="{{html.dezoomer_2}}">−</button>
+        <button type="button" class="nav-tool" id="z-in" aria-label="{{html.zoomer}}" title="{{html.zoomer_plus}}">+</button>
+        <button type="button" class="nav-tool" id="z-fit" aria-label="{{html.tout_voir}}" title="{{html.tout_voir}}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" stroke-width="2.2"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+        <button type="button" class="nav-tool" id="ink-clear" aria-label="{{html.effacer_tout_le_dessin}}" title="{{html.effacer_tout_le_dessin_du_fond}}" hidden><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" stroke-width="2"><path d="M7 20h12"/><path d="M4.5 15.5l9-9a2 2 0 0 1 2.8 0l2.2 2.2a2 2 0 0 1 0 2.8L12 18H7.5z"/><path d="M9 11l5 5"/></svg></button>
+        <span class="nav-tool nav-help" id="nav-help" tabindex="0" role="img" aria-label="{{html.raccourcis}}" title="{{html.raccourcis_molette_ou_pincement_zoom_bou}}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6"/><path d="M12 17.2h.01"/></svg></span>
+        <span class="nav-sep" aria-hidden="true"></span>
+      </div>
+      <button type="button" class="nav-btn" id="nav-btn" aria-expanded="false" aria-controls="nav-panel" title="{{html.plan_et_zoom_clic_deplier_replier}}"><span class="led" id="net-led" title="{{html.liaison_avec_homelab}}"></span><span id="nav-pct">50 %</span><svg class="nav-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+    </div>
+  </div>
+  <div class="hud theme">
+    <button type="button" class="nav-tool" id="box-new" aria-label="{{html.nouvelle_boite}}" title="{{html.nouvelle_boite_posee_au_centre_de}}">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10h18v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M7 10V6h7M9 14h6"/><path d="M18 3v6M15 6h6"/></svg>
+    </button>
+    <button type="button" class="nav-tool" id="push-btn" aria-label="{{html.notifications_sur_cet_appareil}}" title="{{html.notifications_sur_cet_appareil}}">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="i-bell" d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9"/><path d="M10 20a2 2 0 0 0 4 0"/><path class="i-off" d="M3 3l18 18"/></svg>
+    </button>
+    <button type="button" class="nav-tool" id="theme-btn" aria-label="{{html.changer_de_theme}}">
+      <svg class="i-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>
+      <svg class="i-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg>
+    </button>
+  </div>
+  <div class="zbadge" id="z-badge" aria-hidden="true"></div>
+  <div class="hud tip" id="tip" role="dialog" aria-label="{{html.taches_en_cours}}" data-scroll hidden></div>
+  <div class="toast" id="toast" role="status" hidden></div>
+  <div class="cf-exp" id="cf-exp" role="alert" hidden><span class="cf-exp-t"><b>{{html.session_expiree}}</b> {{html.recharge_la_page}}</span><button type="button" class="key hot" id="cf-reload">{{html.recharger}}</button></div>
+  <button type="button" class="ph-only ph-note" id="ph-note" hidden></button>
+  <div class="ph-only ph-menu" id="ph-menu" role="dialog" aria-label="{{html.menu}}" hidden><div class="ph-menu-in" id="ph-menu-in"></div></div>
+</div>
+<div class="dict-back" id="dict-pop" hidden>
+  <div class="dict-pop" role="dialog" aria-modal="true" aria-labelledby="dp-title">
+    <header class="dp-head"><span class="led" id="dp-led"></span><h2 class="lbl" id="dp-title">{{html.dictee}}</h2><span class="dp-keys lbl" aria-hidden="true">{{html.entree_echap}}</span></header>
+    <div class="scr dp-text" id="dp-text" aria-live="polite"></div>
+    <div class="dp-btns">
+      <button type="button" class="key" id="dp-reject" title="{{html.jeter_le_texte_echap}}">{{html.rejeter}}</button>
+      <button type="button" class="key" id="dp-edit" title="{{html.mettre_le_texte_dans_la_zone}}">{{html.editer}}</button>
+      <button type="button" class="key hot" id="dp-ok" title="{{html.envoyer_au_producer_entree}}">{{html.valider}}</button>
+    </div>
+  </div>
+</div>
+<!-- Image viewer: full screen, outside the map; ‹ › / ← → / swipe between the images of one message -->
+<div class="lb" id="lb" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="lb-name" hidden>
+  <header class="lb-bar">
+    <span class="lb-count" id="lb-count"></span>
+    <div class="lb-t"><div class="lb-name" id="lb-name"></div><div class="lbl" id="lb-sub"></div></div>
+    <button type="button" class="key lb-btn lb-pc" id="lb-plan" title="{{html.poser_limage_sur_le_plan_dans}}">{{html.sur_le_plan}}</button>
+    <a class="key lb-btn" id="lb-tab" target="_blank" rel="noopener noreferrer" title="{{html.ouvrir_limage_seule_dans_un_onglet}}">{{ui.onglet}}</a>
+    <button type="button" class="key lb-btn lb-x" id="lb-x" aria-label="{{html.fermer_echap}}" title="{{html.fermer_echap}}">×</button>
+  </header>
+  <div class="lb-stage" id="lb-stage"><img class="lb-img" id="lb-img" alt="" draggable="false"><video class="lb-vid" id="lb-vid" controls loop playsinline preload="metadata"></video><div class="lb-msg" id="lb-msg" hidden></div></div>
+  <button type="button" class="lb-nav lb-prev" id="lb-prev" aria-label="{{html.image_precedente}}" title="{{html.precedente}}"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <button type="button" class="lb-nav lb-next" id="lb-next" aria-label="{{html.image_suivante}}" title="{{html.suivante}}"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+</div>
+<script src="/logo.js"></script>
+<script src="/seuils.js"></script>
+<script src="/horloge.js"></script>
+<script src="/layout.js" data-boot="1"></script>
+</body>
+</html>

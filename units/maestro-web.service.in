@@ -1,0 +1,56 @@
+# scope: system
+# The desk (web interface). Listens on MAESTRO_WEB_BIND (default 127.0.0.1) and MAESTRO_WEB_PORT (8740).
+# Per-host values (bind addresses, allowed Host headers, speech service URL…): @INSTANCE@/env/web.env.
+[Unit]
+Description=MaestroDesk desk (web interface)
+@system@After=network-online.target maestro.service
+@system@Wants=network-online.target
+@user@After=maestro.service
+@onfailure@OnFailure=@ON_FAILURE@
+StartLimitIntervalSec=900
+StartLimitBurst=5
+
+[Service]
+Type=simple
+@system@User=@USER@
+@system@Group=@GROUP@
+WorkingDirectory=@HOME@/web
+Environment=HOME=@HOME@
+Environment=PATH=@HOME@/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=MAESTRO_INSTANCE=@INSTANCE@
+# Same tmux socket as maestro.service: a message from the desk is pasted into the Producer's session.
+Environment=TMUX_TMPDIR=@TMUX_DIR@
+Environment=MAESTRO_TRANSCRIPTS=@TRANSCRIPTS@
+Environment=MAESTRO_WEB_BIND=127.0.0.1
+Environment=MAESTRO_WEB_PORT=8740
+# Session reset (/clear after a handoff note): off | manual | auto.
+Environment=MAESTRO_SESSION_RESET=off
+@voice@Environment=MAESTRO_STT_URL=http://127.0.0.1:8741
+EnvironmentFile=-@INSTANCE@/env/web.env
+# Bind addresses other than loopback (Tailscale, a Docker bridge…) may come up after boot: wait for them.
+ExecStartPre=/bin/sh -c 'i=0; for a in $$(echo "$$MAESTRO_WEB_BIND" | tr , " "); do case $$a in 127.*|0.0.0.0|::|::1|localhost) continue;; esac; until ip -o addr show 2>/dev/null | grep -qwF "$$a"; do i=$$((i + 1)); [ $$i -ge 90 ] && exit 1; sleep 2; done; done'
+ExecStart=@HOME@/dispatch/.venv/bin/python @HOME@/web/app.py
+Restart=always
+RestartSec=10
+# Read-only everywhere except the folders below ("-": the unit still starts if one is missing).
+@sandbox@ReadWritePaths=-@HOME@/.dispatch/files
+@sandbox@ReadWritePaths=-@HOME@/.dispatch/config.json
+@sandbox@ReadWritePaths=-@HOME@/.dispatch/push
+@sandbox@ReadWritePaths=-@HOME@/.dispatch/tasks
+@sandbox@ReadWritePaths=-@HOME@/.dispatch/uploads
+@sandbox@ReadWritePaths=-@HOME@/.dispatch/web
+# Workers started from the desk (follow_up) are children of this unit: a restart kills app.py only.
+KillMode=process
+MemoryMax=512M
+CPUQuota=50%
+Nice=5
+NoNewPrivileges=yes
+@sandbox@PrivateTmp=yes
+@sandbox@ProtectSystem=strict
+@sandbox@ProtectHome=read-only
+@sandbox@ProtectKernelTunables=yes
+@sandbox@ProtectControlGroups=yes
+@sandbox@RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=@WANTED_BY@

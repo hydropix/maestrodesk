@@ -1,0 +1,15 @@
+# scope: user
+# Weekly purge and disk-space report of the Producer's working files. Always a user unit.
+[Unit]
+Description=MaestroDesk file hygiene (purge and report)
+
+[Service]
+Type=oneshot
+Environment=MAESTRO_INSTANCE=@INSTANCE@
+Environment=MAESTRO_HYGIENE_MAX_GB=20
+Environment=MAESTRO_HYGIENE_GROWTH_GB=5
+EnvironmentFile=-@INSTANCE@/env/hygiene.env
+ExecStart=@HOME@/dispatch/.venv/bin/python @HOME@/dispatch/hygiene.py
+TimeoutStartSec=20min
+Nice=19
+IOSchedulingClass=idle

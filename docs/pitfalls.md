@@ -1,0 +1,154 @@
+# Pitfalls
+
+Parent: [architecture](architecture.md). Each row: symptom, then the method that works. The rows come from
+building and running MaestroDesk; they are generic and carry no dates, machines or people.
+
+## Tests
+
+| Symptom | Method |
+|---|---|
+| The suite reports OK while many tests did not run: without Chromium or without the dispatch venv, `skipUnless` skips them silently | Run the suite through `tests/run.sh`, which refuses to start without them; use `rapide` to skip browser tests on purpose. Read the count of skipped tests |
+| A browser test passes alone and fails on a loaded machine: a fixed wait (`wait(..., 5)`) while animations slow down under load, or a server layout kept from the previous test decides where windows open | Wait for the real state (end of the animation) with a wide bound (60 s); start each `setUp` from an empty layout. Reproduce load with several `python3 -c 'while 1: pass'` processes |
+| `python -m unittest tests.test_x` fails with `ModuleNotFoundError` for a helper module, while `discover tests` works | A test module that imports another test module inserts the `tests/` folder into `sys.path` first. Check each module by importing `tests.test_x` from the root |
+| A test waits for a condition after a page reload and gets true on the **old** page, then fails on the next step | Set a marker (`window.oldPage = 1`) before the action that reloads, and require it to be absent in the wait |
+| A browser test waits on a `querySelector` that exists, but never succeeds | `Runtime.evaluate` with `returnByValue` returns a DOM node as `{}`: return a boolean (`!!…`) or a plain value |
+| A test sees an unknown key in the layout or registry | Every test server sets its own temporary files (registry, layout, `DISPATCH_HOME`), never the real ones |
+| A test of a state on hover fails in headless Chromium: `matchMedia('(hover:none)')` is true even under emulation | Remove the `@media (hover:none)` rule in the page (`sheet.deleteRule`), then send `Input.dispatchMouseEvent mouseMoved`; wait for the transition to end before reading computed style |
+| After a `getComputedStyle().opacity` read right after a change, the start value comes back | Wait for the end of the `transition` (at least its duration) before reading the computed style |
+| A test with a real mouse click does not reach the element | Use real CDP mouse events (`Input.dispatchMouseEvent`); `el.click()` or `.open = true` do not exercise the drag logic |
+| `elementFromPoint` on the floor returns the viewport, not the floor element | The floor is the target outside `[data-obj]` / `.hud` (often the viewport); do not aim at the floor element |
+| Browser tests on the real desk change its layout | Test on a desk with a fake `HOME`. On a real desk, block layout writes (CDP `Fetch.enable` + `failRequest`) or do not move anything |
+| Chromium on Linux without Google keys: Web Push subscription is refused or answered 410 | Check the send path with `webpush.send` on a real subscribed device; the headless browser cannot subscribe |
+| A Web Push subscription never answers in headless Chrome, sometimes for minutes | Use a visible Chrome placed off screen (`--window-position=-32000,-32000`) with a dedicated profile, and wait at least 200 s for the first subscription; no `confirm()` in the tested path (it blocks CDP) |
+| A test needs a command that lasts (`sleep`) and the worker refuses it as a standalone sleep | Give a real small job in several steps |
+| A browser test in CDP over pipes fails at start (`--remote-debugging-pipe`) | Pipes must be on fd 3 and 4 of the child: `pass_fds=(3, 4)` plus a `preexec_fn` that `dup2`s them; messages separated by `\0` |
+| `rm -rf "$T"` in a test deletes the folder of the running task itself | Never `rm -rf` a path held in a variable from inside a task: use `tempfile.TemporaryDirectory()` in Python, or `mktemp -d /tmp/<name>.XXXX` and check the `/tmp/` prefix before deleting |
+| A test of the task wrapper, run from inside a task, never records leftover processes | Remove `UNIT_STOPS_ALL=1` from the test's environment: the task inherits it from its unit |
+
+## Windows workers and SSH
+
+| Symptom | Method |
+|---|---|
+| `ssh` from the host to a Windows PC: `cmd.exe /c` and its children survive a killed `ssh` session under OpenSSH for Windows | Stop a task on the machine itself (a second connection that marks processes and their descendants), and verify before reporting "stopped" |
+| `claude -p` finished, but the task stays "running" for minutes: the result line is not written while `Stop` hooks run | `claude -p` waits for the `Stop` hooks before writing `result` (at most 600 s). Find heavy hooks (CPU, large transcript lines) with `Get-CimInstance Win32_Process` (`ParentProcessId`) |
+| A Windows script run over SSH with `ConvertFrom-Json` on a big transcript burns CPU minutes | Read only the last lines of big files, and only what the parser needs |
+| A `.ps1` written without BOM is read as ANSI by Windows PowerShell 5.1: accented letters become garbage | Save `.ps1` files as UTF-8 **with BOM** |
+| A `.ps1` downloaded from the internet is refused (not signed) | `Unblock-File <script>`, then run it again |
+| A PowerShell command with several lines does not run over SSH (default shell `cmd`) | `powershell -NoProfile -EncodedCommand <base64 UTF-16LE>` |
+| stderr full of CLIXML ("Preparing modules…") after an SSH PowerShell call | `$ProgressPreference='SilentlyContinue'` at the top of the encoded script; read the result on stdout |
+| Administrator SSH key does not work from `~\.ssh` | For administrators the key goes in `C:\ProgramData\ssh\administrators_authorized_keys` |
+| `icacls … Administrators` fails on a French Windows | Use SIDs: `*S-1-5-32-544` (Administrators), `*S-1-5-18` (SYSTEM) |
+| MagicDNS does not resolve on the host | Use the Tailscale IP addresses in the SSH client configuration |
+| `git worktree remove` on Windows: "Function not implemented"; the folder stays, orphaned | `node_modules` folders of worktrees are often **junctions** to the main repository's. List them (`Get-ChildItem -Recurse -Attributes ReparsePoint`), delete only the links (`[IO.Directory]::Delete(link, $false)`), then `git worktree remove`. Never `Remove-Item -Recurse` on a folder that contains a junction: it can empty the target |
+| A two-window test server on Windows: two processes listen on the same port with no error, and requests reach the wrong one | Before a test, `netstat -ano` (or `Get-NetTCPConnection -State Listen`) and choose a free port (`MAESTRO_WEB_PORT`) |
+| A server still answers after a restart on Windows | Stop the old process by PID and check the response header before testing again |
+| A Python patch written with `Path.write_text` on Windows turns the file into CRLF, and a `sh` script breaks | Write bytes (`write_bytes(s.encode())`); check `git diff --stat` before deploying |
+| A Heredoc in bash turns `\n` or `$$` into something else; `\\x00` is interpreted | Write the script with a file tool and run it; `ast.parse` before any copy |
+| A Python file written through a bash heredoc has `b"\n"` turned into a real line break, and no longer parses | Check with `ast.parse` and stop the command chain before copying (`&&` in a single command) |
+
+## Claude Code CLI
+
+| Symptom | Method |
+|---|---|
+| `claude -p --output-format json` gives no usage and no credential expiry | Usage: `stream-json --verbose`, then `rate_limit_event.unifiedWindows`. Expiry: `refreshTokenExpiresAt` in the credentials file of the PC |
+| `claude -p` reports "OAuth session expired" | Sign in again with `claude auth login` on that PC (the CLI login is separate from the desktop app) |
+| `claude setup-token` or `CLAUDE_CODE_OAUTH_TOKEN` cannot start Remote Control | Use `claude auth login` for Remote Control |
+| A token from `claude setup-token` gives "Invalid bearer token" (401) | Paste the code shown by the login page **into the terminal** that asks for it, then save the token the command prints afterwards (prefix `sk-ant-oat01-`). Check the file without printing it: prefix, no `#` |
+| Workers ask questions for harmless commands | Use `auto` mode rather than `acceptEdits` with a narrow list |
+| `--permission-mode plan` used as a read-only session: the model still writes files and commits | `plan` is only an instruction in non-interactive mode. Use `--permission-mode dontAsk --permission-prompts none --setting-sources ""` plus `--disallowedTools Edit,Write,…`. Test refusals with a model forced to try |
+| A read-only meeting refuses to read another repository on the same PC (access denied) | `dontAsk` refuses any read outside the project folder: add the other folder with `--add-dir` |
+| With `--setting-sources ""` the project's `CLAUDE.md` is not loaded | Have the prompt ask the session to read it |
+| A `deny` rule on `<folder>/*` or `<folder>/*/**` blocks the folder itself, even with an `allow` on the file | Target sub-folders by prefix (`files/0*/**`); test with `claude -p --settings <json>` on a throwaway folder before changing a live session. `tests/test_maestro_settings.py` models this block |
+| A background-task run returns several `result` lines: the task is marked done while the worker waits for its tests ("I'll continue once the monitor reports") | The end of a task is a `result` line with no background task still running. Workers without background tasks: `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` |
+| The end of a task is detected on "the last line is `result`", but the CLI writes `system` / `ui_*` lines after it | Look for the last **useful** line: ignore `"subtype":"ui_…"`. Check the real end shape in real `out.json` files before writing a rule |
+| The `type` key is not the first key of `out.json` and a line-based parser misses it | Parse the JSON, do not match the text of the line |
+| A `follow_up` on the same session displays a cost of tens of dollars for a few seconds | `total_cost_usd` in `result` is **cumulative for the session**. Cost of one turn = its value minus the one of the parent session; never sum a chain |
+| A message sent to a session that is busy stays "queued" and is never shown | Queued messages are absorbed during the turn: there is no `user` line, only an `attachment` `queued_command`. Find the real format by searching the real transcript (`grep`) before writing a detector |
+| A long or multi-line message sent to a session is not seen as received | The transcript wraps it in `<pasted_content id="…">`: compare after unwrapping and ignoring blanks, never by raw equality |
+| A fork of a session (`--resume … --fork-session`) pays the full context at every question | Use the same `--tools` as the parent (the cache prefix must match) and `--no-session-persistence` so no new transcript appears. Measure `usage.cache_read_input_tokens` |
+| A session hook prints a long text: the model sees only the start ("Output too large… saved to …", 2 KB preview) | Keep hook output under about 8 KB and check it with a test; put the important part first and the full text in a file |
+| After `/clear`, the session ignores a constraint that was in the hook output | Keep the hook output under about 8 KB (checked by a test), the important part first; the rule that matters is also enforced by code (refused by dispatch) |
+| Renaming a session with `/rename` is lost after `/clear` | Send `/rename <title>` again after each `/clear` |
+| `/exit` sent by tmux has no effect: the session stays open | With a background shell or scheduled task, the CLI asks "Exit and stop tasks / Stay": send Enter to confirm |
+| A session gets stuck on a permission request visible only in tmux | Use `allow` plus a confirmation in the conversation; no tool of the Producer should be in `ask` |
+
+## Host and systemd
+
+| Symptom | Method |
+|---|---|
+| Restarting the Producer's service kills a running worker's `ssh` session | The `ssh` process belongs to the service's cgroup and dies with it. Wait for running tasks to finish before a restart. Putting worker sessions in their own scope (`systemd-run --user --scope`) is a lead that is not tested in this project |
+| `systemd-run` of a `sh -c` script: `$p`, `$?`, `"$@"` are empty | systemd expands `${VAR}` / `$VAR` in the command: `--expand-environment=no` (systemd ≥ 254) |
+| `claude -p` started from a child of a Claude Code session behaves as if nested | Remove `CLAUDECODE` and `CLAUDE_*` from the environment, or start through `systemd-run --user` (new environment) |
+| `sudo systemctl restart …` asks for a password from a service | A sudoers rule must match the full command and unit name (`sudo -n /usr/bin/systemctl restart <unit>.service`); the installer never writes sudoers rules |
+| `tmux` says "no server running" under `sudo -u <user>` | `TMUX_TMPDIR=<dir>` and `-L <socket>` must be the same for every caller |
+| Stopping the Producer kills the tmux server brutally | Send `/exit` first (what `ExecStop` does), then `kill-server` only after a delay |
+| A unit cannot write its state: `ProtectHome=read-only` refuses writes | Add the folder to `ReadWritePaths`, and check it with `systemctl show <unit> -p ReadWritePaths` before deploying. Durable state goes in a writable folder |
+| A new state folder under the data folder is not purged or kept as intended | Exclude it from the cache cleaner explicitly |
+| A file written by a task on the host is missing from the desk | The web unit has `PrivateTmp=yes`: write deliverables in the task's own output folder, and check them through the API, not with a shell `ls` |
+| A long-running Python service grows to its `MemoryMax` | Check `memory.stat` of the cgroup (`anon` vs `file`) and `smaps` before calling it a leak. Read a file that grows by blocks from the end and only the appended part |
+| Dictation service slower than the same code run by hand | `CPUQuota` ≈ 100 % × threads, and idle threads throttled by it: measure the average CPU and set `CPUQuota` ≥ 2 × threads |
+
+## Desk server (Python)
+
+| Symptom | Method |
+|---|---|
+| The desk looks dead: a `fetch` fails with a `TypeError`, no clear error | An expired Cloudflare Access session answers `302` to the login page without CORS. Send `X-Requested-With: XMLHttpRequest` (Access then answers 401) and `redirect: 'manual'`; reproduce with `curl -D -` without the cookie |
+| Requests from the page are refused after the desk is put behind a proxy | The desk checks the `Host` header against its allow-list (`MAESTRO_WEB_HOSTS`), and `X-Maestro: 1` and `Origin` on every POST; the proxy must keep the public host name and the list must include it |
+| Two desk servers start on the same port in test runs | See the Windows row above: check the port before starting |
+| A state write to the desk fails with 503 | The state folder is not writable for the unit (see `ReadWritePaths`) |
+| A request sent before the first `/api/state` moves the view of a test | Do not add a request before the first state; read the data from the state (revision `-1` differs from the server's) |
+| A message delivered but the send reports failure (network error or 5xx) | A network failure is not "not sent": check the transcript before returning the text to the user. Report `sent: false` only when nothing was pasted |
+| A JSON file bigger than a read limit reads as empty | A JSON file is read whole or not at all; never truncate before parsing |
+| A video from a headless Chromium on Linux plays nowhere: `MEDIA_ERR_SRC_NOT_SUPPORTED` | Use WebM VP9 in tests and mock-ups (`ffmpeg -c:v libvpx-vp9`). Check H.264 in the real target browser |
+| A WebM made from JPEG frames plays in Chromium but is refused by Chrome or Edge on Windows | Encode VP9 with limited-range BT.709 colours and keyframes every 2 × fps; check the stream with `ffprobe -show_streams` before delivering; read the reason of a refusal in the player's error |
+| A video thumbnail with `ffmpeg -ss` on a JPEG produces no file with exit code 0 | Try again without `-ss`; check that the output file exists, not only the exit code |
+| A video served with `max-age=3600` and no validator keeps the old version after replacement | Serve with `ETag` and `no-cache` |
+| A drawing made on one browser disappears after another browser that was open before it sends its full layout | Share state as operations (add, remove by id) merged by the server, with erase marks; never write the full state from a tab that may be stale |
+
+## Desk page (JavaScript and CSS)
+
+| Symptom | Method |
+|---|---|
+| A new function in the page script is never called, with no error: another function of the same name lower down wins | `grep -n "function <name>"` before naming a global function |
+| The page stops at load with `Cannot access 'D' before initialization` | A function that runs during the restore of the layout must not read a `let`/`const` declared lower; read guarded values from the window table, the rest in `queueMicrotask` or at the first refresh |
+| A click on a non-button element of a draggable object does nothing: the `pointerdown` starts a drag and `click` never arrives | A clickable element that is not a `button` / `a` / `input` must be listed in the `INTERACTIVE` set of the page script |
+| `setPointerCapture` throws with synthetic pointers | Wrap it in `try` / `catch` |
+| After a `pointerdown` that captures the pointer, `e.target` is the viewport, not the element under the pointer | Read the element with `document.elementFromPoint(e.clientX, e.clientY)` |
+| A `hidden` element stays visible: a more precise `display` rule wins over `[hidden]{display:none}` | Write the display rule with `:not([hidden])`; the test checks the computed display, not the attribute |
+| A `hidden` element stays visible for any class that sets `display` | Add `.<class>[hidden]{display:none}` to any class that sets `display`; test with `document.elementFromPoint` |
+| A form stops sending after a microphone button is added to one of its fields | The submit handler must target the submit button (`button:not([type=button])`); any button added inside a form is `type="button"` |
+| An inline script is refused by the page | The Content Security Policy allows `script-src 'self'` only: put the code in a `.js` file and list it in the static files |
+| An icon is shifted by a few pixels: a padding reset loses to a later rule with equal specificity | Raise specificity (`.win-btn.win-min`); check centring by measurement, not by eye |
+| The centre of an icon measured from a bounding rectangle is off by a quarter pixel | Measure painted edges at a high device pixel ratio (8) and attend the end of transitions |
+| A placeholder in a textarea is cut without an ellipsis although `text-overflow: ellipsis` is set | Use `white-space:nowrap;overflow:hidden` on `::placeholder` and truncate in JS to the usable width (`measureText`, `ResizeObserver`) |
+| A scrollbar keeps its arrows: `::-webkit-scrollbar-button{display:none}` has no effect (Chromium ≥ 121) | As soon as `scrollbar-width` or `scrollbar-color` is set, Chromium ignores the `::-webkit-scrollbar*` rules: use the standard properties only where `@supports not selector(::-webkit-scrollbar)` |
+| An element of the view that is positioned in CSS pixels stays big on a 150 % display scale | Put everything outside the map under one scale (`zoom: var(--ui-k)` on each child of the viewport outside the map), chosen by structure, not by a list of classes. Position set in JS in window pixels divided by the scale |
+| After focusing a field off screen, the coordinates of the map are wrong by hundreds of pixels | Measure in the object's frame (rectangle of the field minus that of the object, divided by the scale); in tests use `focus({preventScroll: true})` |
+| A double-click on a window's title bar is handled as a double-click on the floor | Read the element under the pointer after a capturing `pointerdown` (see above) |
+| A zoom animation zigzags when zooming and panning together | A single target view is changed by every gesture; the display only catches up with it. Clamp the animation's time step to `≥ 0` (first frame 16 ms); test the trajectory frame by frame, not only the final state |
+| A new browser that writes its layout on the first refresh, though nothing moved | A value a new browser computes by itself stays in memory until a real change; test that a new browser with an empty server does not overwrite anything |
+| Two open tabs keep reloading each other after every automatic change | Reload only when the user comes back to the tab; a tab left behind keeps its automatic changes and sends nothing (409) |
+| A popup opened behind a modal, invisible | Give each overlay an explicit `z-index` and test the click with real mouse events while a modal is open |
+| After an item closes and is reopened with the same registry id, its buttons stay greyed out until a reload | Key local state by id, forget it when the item closes (`gone`), and tie it to the content (signature); test "closed, then reopened with the same id" without reloading |
+| A phone panel is empty after an action that closes the current window | After such an action, re-render explicitly and test the content shown, not only the stack |
+| The page script's errors are hard to find | Record `window.__errs` before loading the script (`e.lineno`, `e.error.stack`) |
+
+## Git
+
+| Symptom | Method |
+|---|---|
+| `git stash` then `git stash pop` in one worktree takes the stash of another session working on the same repository | The stash list is shared by all worktrees of a repository. Never `git stash` with parallel worktrees: compare with a detached throwaway worktree (`git worktree add --detach <dir> main`) |
+| A merge is committed with conflict markers because the output of `git merge` was filtered by `tail` | After a merge: `git diff --name-only --diff-filter=U`, then `git grep -n "^<<<<<<<"` before committing. Do not filter the output of `git merge` |
+| Several sessions edit the same web folder and one deploys half-done code | Deploy only when every session has finished; targeted edits, never `checkout` or `stash` on a shared checkout |
+| Git inside WSL cannot read a Windows worktree (`gitdir: C:/…`) | Clone the branch inside WSL (`git clone -b <branch> /mnt/c/… ~/<dir>`) and run the tests from the clone |
+| A script loses its executable bit when copied through Windows: tests that run it fail | Set the bit in git (`git update-index --chmod=+x <file>`) and check it in the clone that runs the tests |
+
+## Quota and accounts
+
+| Symptom | Method |
+|---|---|
+| An account is judged "tight" from a short slope, and tasks are queued although usage is well under the pace | Judge the quota on the real usage compared to the share of the window already elapsed (the gauge point), not on a short slope; use thresholds per account role |
+| A "healthy" check says a PC is on while it is off | A daily connection check is not live reachability. Use the live metrics (`offline`, age under about 3 minutes), and let the dispatch tool test reachability itself before it starts a task |
+| A task accepted on a PC that is off stays "running" for minutes, then times out | Check reachability in the code before any launch (fresh metrics, or TCP port 22 with a short timeout) and refuse if SSH cannot connect |
+| A project registered on a folder that does not exist fails at once with a bare "path not found" | Create the folder at registration; refuse runs with a clear message "project folder not found" |
+| The suite is green on a development PC and two thirds red on the host that runs MaestroDesk ("app.py does not answer": the installed instance turns on Cloudflare Access, 401), with test servers left running | Never let a test read the HOME of the machine: `tests/run.sh` gives the suite a temporary `HOME`, removes inherited `MAESTRO_*` / `DISPATCH_*`, sets `DISPATCH_CODE` and `MAESTRO_JOURNALD=off`, and stops each module's processes; prove it with a fake installation (instance in cloudflare-access, `~/dispatch`, `~/.dispatch`) |

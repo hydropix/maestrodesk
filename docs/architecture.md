@@ -1,0 +1,143 @@
+# Architecture
+
+Parent: [README](../README.md). Related: [modules](modules.md) · [configuration](configuration.md) ·
+[install](install.md) · [tasks](tasks.md) · [quota](quota.md) · [events](events.md) · [deploy](deploy.md) ·
+[pitfalls](pitfalls.md).
+
+## Principle
+
+One **Claude Code conversation**, the **Producer**, runs continuously on a Linux host, in a `tmux` session
+with Remote Control. The human user, the **Director**, talks to it from claude.ai, the Claude apps or the
+MaestroDesk web desk. Messages from the desk are pasted into that same session: there is one conversation,
+not a second agent.
+
+The Producer does not produce work itself. It does not edit code, build, or run `ssh` on its own. It plans,
+splits the work, and starts tasks through the MCP server `dispatch`:
+
+- a **task** is a `claude -p` run on a worker PC over SSH, or on the host itself (a transient
+  `systemd-run --user` unit);
+- a **meeting** is a read-only session on a project, opened by the Director from the desk; the Producer only
+  receives the final plan;
+- a **free chat** is a throwaway session on the host, without a project or the Producer.
+
+The Producer's role is defined by `prompts/producer.md`, rendered with the sections of the instance
+(`<instance>/producer.md`) by `dispatch/prompts.py producer` into `~/maestro/CLAUDE.md`.
+
+Names: **MaestroDesk** is the application (desk, dispatch, workers, `maestro-*` services). **Producer** is the
+dispatching session. **Director** is the human user. The worker sessions are the team. Persona labels are set
+in the instance ([configuration](configuration.md#settings)). Identifiers keep their `maestro` names
+(services, paths, `MAESTRO_*` variables, `X-Maestro*` headers, MCP tools).
+
+## Flow
+
+```
+claude.ai / apps ──Remote Control──┐            browser ──https──► reverse proxy / tunnel with access control
+                                   ▼                                       │
+host: tmux -L maestro "claude --continue --remote-control …"       maestro-web (web/app.py, 127.0.0.1:8740)
+   │  MCP stdio                                                     reads transcript and ~/.dispatch,
+   ▼                                                                pastes messages into the tmux session
+dispatch/server.py ── ssh <alias> "cd /d <dir> && claude -p --output-format json …" ──► Windows worker PC
+   │                └── systemd-run --user … claude -p ──────────────► host (local project)
+   │ writes ~/.dispatch/tasks/<id>/{prompt.txt,out.json,err.log,exit,meta.json}
+   ▼
+dispatch/wait-any.sh (started in the background by the Producer) exits when a task ends → the Producer wakes up
+maestro-events (user service): `when` conditions of the registry → `[event]` message pasted into tmux
+```
+
+- A worker output that ends with `QUESTION: …` is relayed by the Producer. The Director's answer goes to
+  `follow_up`, which resumes the same worker session (`claude --resume <session_id>`).
+- A worker that needs input writes `WAIT: <action>` and later `RESUME:` (blocking-task protocol).
+- Files produced by a worker are announced with `FILE: <absolute path>`. The desk copies them on request
+  (SFTP for PCs, local copy for the host), up to `files.MAX_SIZE` = 500 MB, `scp` timeout `files.COPY_TIMEOUT` = 30 min.
+  A copy longer than `app.COPY_WAIT` = 50 s (a reverse proxy such as Cloudflare cuts a slow answer at about 100 s)
+  goes on in a thread (`app.task_file_wait`): `/api/file` answers **202** `{copying: true}`, a later request joins the
+  same copy (never a second `scp`), and a video player retries every 3 s; images and PDFs are reloaded by hand.
+  Files are then served in chunks with `Range` → 206. `files.clean_path` drops a size suffix written after the path
+  (`SIZE_SUFFIX`: `(23,7 Mo)`, `(1.2 GB)`, never `(1)` or `(v2)`). The `ssh` probe is tried twice; a machine still
+  unreachable answers **503**, and the `ssh` / `scp` stderr is logged (logger `maestro.files`, journal of `maestro-web`).
+- A meeting's final plan arrives as `[meeting concluded] … FILE: …`. These markers are protocol strings: the
+  engine writes them in the `lang` language and reads the English and the French forms (`FICHIER:`, `ATTENTE:`,
+  `REPRISE:`, `[réunion conclue]`…) whatever the setting. See [i18n](i18n.md#protocol-markers).
+- A worker's last output line is the result: `dispatch` reads the last useful line (ignoring `ui_*` events) to
+  know a task has ended.
+
+## Services and timers
+
+| Unit | Kind | Role |
+|---|---|---|
+| `maestro.service` | system or user | The Producer session in `tmux`, restarted 30 s after a stop, `ExecStop` = `/exit` |
+| `maestro-web.service` | system or user | The desk (`web/app.py`) on `MAESTRO_WEB_BIND` / `MAESTRO_WEB_PORT` (default `127.0.0.1:8740`) |
+| `maestro-events.service` | user | Watches `when` conditions and wakes the Producer (the `[event]` message) |
+| `maestro-voice.service` | system or user | Local speech service for dictation (only with `--voice` / module `voice`) |
+| `maestro-quota.timer` | timer | Quota probe every 15 min |
+| `maestro-metrics.timer` | timer | Machine metrics every minute (CPU, RAM, GPU, disks, reachability) |
+| `maestro-health.timer` | timer | Daily account and connection check at 08:00 |
+| `maestro-loops.timer` | timer | Reminder of open decisions at 09:00 and 18:00 |
+| `maestro-hygiene.timer` | timer | Weekly disk hygiene, Sunday 10:00 |
+
+Templates are in `units/*.in`, rendered with the values of `install.conf` (`maestro units`). Installation
+modes and the list of units are in [install](install.md).
+
+## Data on the host
+
+Data lives under the Producer's user home, in `~/.dispatch` (mode 700), `~/maestro` and `~/web`. Paths below
+are relative to the service user's home.
+
+| Path | Content | Written by |
+|---|---|---|
+| `.dispatch/config.json` | Registry: `machines` (host, shell, claude path, place, account, kill_tree) and `projects` (machine, path, permission_mode, allowed_tools, model, notes); runtime keys such as `twins`, `maestro_account`, `quota_survival`, `quota_survival_start` ([configuration](configuration.md#precedence)) | dispatch tools (`register_*`) |
+| `.dispatch/tasks/<MMDD-HHMMSS-xxxx>/` | `prompt.txt`, `out.json` (`claude -p` output), `err.log`, `exit`, `meta.json`, `notified` | dispatch, `wait-any.sh`, desk |
+| `.dispatch/tasks/meetings/<rMMDD-HHMMSS-xxxx>/` | Meetings: `meeting.json`, `plan.md`, one folder per turn | dispatch, desk |
+| `.dispatch/tasks/chats/<cMMDD-HHMMSS-xxxx>/` | Free chats: `chat.json`, turns, `work/`, `cfg/`; purged after 30 days without a message unless archived | desk (`web/chats.py`) |
+| `.dispatch/chat-token` | Long-lived token for free chats (mode 600, read by systemd only through `EnvironmentFile`) | the Director |
+| `.dispatch/health.json` | Daily account and connection state (not live reachability; that is `metrics.json`) | `health_check.py` |
+| `.dispatch/quota.json` | Latest usage per account and window (`five_hour`, `seven_day`) | `quota_probe.py` |
+| `.dispatch/quota-history.jsonl` | One line per account and probe; lines older than 30 days are purged | `quota_probe.py` |
+| `.dispatch/metrics.json` | Per machine: CPU, RAM, GPUs, disks, boot time, short history, `offline` flag | `metrics_probe.py` |
+| `maestro/open-loops.json` | Registry of decisions awaited from the Director and actions promised by the Producer (`open`, `todo`, `done`, `dropped`, optional `when`, `freeze`, `quota_override`, `constraint`). Read by the desk, the reminder and events; written by the Producer only | Producer |
+| `.dispatch/files/` | Cache of files copied from PCs (7 days, 3 GB quota), dictation corrections and statistics, desk state | `web/files.py`, voice module |
+| `.dispatch/web/` | Desk state: `layout.json` (desk layout), `boxes.json` and `boxfiles/` (boxes), `ink.json` (shared pen drawing), `presence.json` | desk |
+| `.dispatch/uploads/AAAA-MM-JJ/` | Files the Director attaches to messages (mode 700, 30 days, 1 GB) | `web/uploads.py` |
+| `.dispatch/push/` | Web Push keys (`vapid.pem`, mode 600) and `subscriptions.json` | `webpush.py` |
+| `.dispatch/outputs/<task_id>/` | Files delivered by a task (`FILE:`), purged after 14 days | workers, `hygiene.py` |
+| `.dispatch/events/` | `state.json`, `events.jsonl`, lock shared with the desk for tmux sends | `maestro-events` |
+| `.dispatch/deploys.jsonl` | One line per deployment or rollback, never purged | `deploy.sh` |
+| `.dispatch/hygiene.json` | Weekly disk report per machine, purges, anomalies | `hygiene.py` |
+| `.claude/projects/<project>/*.jsonl` | Transcript of the Producer; the newest file is the active conversation | Claude Code |
+| `.claude/projects/<project>/memory/*.md` | Producer's automatic memory (`MEMORY.md` = index), shown in the desk's memory window | Producer |
+| `maestro/handoff.md`, `maestro/session-context.md` | Handoff note before a session reset; full text of what the `SessionStart` hook summarises | Producer; hook |
+| `.ssh/config`, `.ssh/id_ed25519` | Aliases of the worker PCs; the host's key (one key to all PCs) | install, manual |
+
+## Repository
+
+| Path | Role | Deployed to |
+|---|---|---|
+| `dispatch/server.py`, `core.py` | MCP server `dispatch`: stable shell (tools) and logic reloaded on each call | `~/dispatch/` (venv `.venv`, `mcp<2`) |
+| `dispatch/wait-any.sh` | Blocks until a task ends; run in the background so the Producer is woken up | `~/dispatch/` |
+| `dispatch/quota_guard.py`, `quota_probe.py` | Quota levels per account (green, caution, tight, ceiling), survival mode for the Producer's account | `~/dispatch/` |
+| `dispatch/health_check.py`, `metrics_probe.py`, `loops_reminder.py`, `open_loops.py`, `webpush.py` | Timers and helpers | `~/dispatch/` |
+| `dispatch/events.py` | Watcher of `when` subscriptions (service `maestro-events`) | `~/dispatch/` |
+| `dispatch/hygiene.py`, `hygiene_win.ps1` | Weekly purge and disk report, on the host and on PCs | `~/dispatch/` |
+| `dispatch/settings.py` | Typed settings: one table, precedence, `python3 settings.py` prints effective values | `~/dispatch/` |
+| `dispatch/modules.py` | Optional module loader (discovery, manifest, activation) | `~/dispatch/` |
+| `dispatch/prompts.py` | Renders the Producer's prompt and the worker preamble | `~/dispatch/` |
+| `prompts/producer.md`, `prompts/worker/{fr,en}.md`, `prompts/desk/{fr,en}.md` | Producer's role (template), worker instructions and desk prompts (free chat, task question, aside) by language | `~/dispatch/prompts/` |
+| `dispatch/i18n.py`, `i18n/{fr,en}.json` | Texts the engine writes (`i18n.t(key, ...)`), language from `lang`, titles from `user_title` / `assistant_title`; protocol markers (`FILE:` / `FICHIER:`, `QUESTION:`...) written in `lang`, read in both languages ([i18n](i18n.md)) | `~/dispatch/`, `~/dispatch/i18n/` |
+| `maestro/.claude/settings.json`, `maestro/.claude/hooks/*.sh` | Producer's permissions; `SessionStart` (summary of constraints, open items and next steps, output under 8 KB) and `PostToolUse` (checks the registry after each write) | `~/maestro/.claude/` |
+| `web/app.py`, `web/modhost.py`, `web/auth.py`, `web/*.py`, `web/static/*` | Desk server, module host, authentication, files, layout, boxes, journal, agenda | `~/web/` |
+| `modules/<id>/` (`presence`, `voice`, `aside`) | Optional modules, see [modules](modules.md) | `~/modules/` |
+| `voice/` | Dictation service (`stt.py`, corrections, install script) | `~/voice/` (venv) |
+| `units/*.in` | systemd unit templates, rendered by `bin/maestro units` | `~/.config/systemd/user/` or `/etc/systemd/system/` |
+| `bin/maestro` | Command of the installation: `init`, `doctor`, `status`, `units`, `conf`, `engine`, … | `~/.local/bin/maestro` |
+| `install.sh` | Installer (see [install](install.md)) | run from the clone |
+| `deploy.sh` | Deploys the clone to the installation by group (`web`, `voice`, `dispatch`, `hook`, `units`, `modules`), with checks, backup and `rollback` | run from the clone |
+| `setup-worker.ps1` | Prepares a Windows PC (administrator): OpenSSH, host key, firewall rule limited to the tailnet, checks `claude` | each worker PC |
+| `tools/unity-ensure/` | Optional helper for Unity editors on worker PCs (reference copy) | worker PCs |
+| `tools/mesure_couts.py` | Read-only cost estimate from task outputs and transcripts | host |
+| `instance-example/` | Template of the instance folder ([configuration](configuration.md#instance-folder)) | copied to the instance |
+| `tests/` | Test suite (unittest). Browser tests need Chromium; see [CONTRIBUTING](../CONTRIBUTING.md) | — |
+
+## Not verified
+
+- Large files (2026-12-12): a real copy of about 500 MB from a Windows PC through a reverse proxy (202, then the player
+  resumes in a real browser), real `scp` throughput against `COPY_TIMEOUT`; large images and PDFs have no automatic retry.

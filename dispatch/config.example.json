@@ -1,0 +1,24 @@
+{
+  "machines": {
+    "pc-home": {
+      "host": "pc-home",
+      "shell": "cmd",
+      "claude": "claude"
+    }
+  },
+  "projects": {
+    "alpha": {
+      "machine": "pc-home",
+      "path": "C:\\Users\\alice\\Documents\\GitHub\\alpha",
+      "notes": "appli de digital painting",
+      "permission_mode": "auto",
+      "allowed_tools": [
+        "Bash(git status:*)",
+        "Bash(git log:*)",
+        "Bash(git branch:*)",
+        "Bash(git diff:*)"
+      ],
+      "model": null
+    }
+  }
+}

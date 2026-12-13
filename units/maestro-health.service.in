@@ -1,0 +1,20 @@
+# scope: system
+# Daily check of the Claude logins (Producer + every worker PC): fails, and so triggers OnFailure=,
+# when a login has expired, is broken or expires within 5 days. A PC that is off is only noted.
+[Unit]
+Description=MaestroDesk check of the Claude logins (Producer and worker PCs)
+@system@After=network-online.target
+@system@Wants=network-online.target
+@onfailure@OnFailure=@ON_FAILURE@
+
+[Service]
+Type=oneshot
+@system@User=@USER@
+@system@Group=@GROUP@
+Environment=HOME=@HOME@
+Environment=PATH=@HOME@/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=MAESTRO_INSTANCE=@INSTANCE@
+EnvironmentFile=-@INSTANCE@/env/health.env
+ExecStart=@HOME@/dispatch/.venv/bin/python @HOME@/dispatch/health_check.py
+TimeoutStartSec=900
+Nice=10

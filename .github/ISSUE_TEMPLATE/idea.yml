@@ -1,0 +1,44 @@
+name: Idea
+description: Propose a feature or an improvement
+labels: ["idea"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Open an idea before you write code, so that the approach can be agreed first.
+        Do not paste tokens, host names, addresses or account details.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What can you not do today, or what is painful? Describe a situation, not a solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What should MaestroDesk do? Mention the desk, the dispatch tools, a setting or a module if you know where it belongs.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and current workaround
+      description: Do you already run this in your own installation (instance module, prompt override, setting)?
+  - type: dropdown
+    id: generic
+    attributes:
+      label: Useful to other installations?
+      description: The engine accepts generic features only (see docs/contributing-a-feature.md).
+      options:
+        - "Yes, it does not depend on my own machines, accounts or projects"
+        - "Not sure"
+    validations:
+      required: true
+  - type: checkboxes
+    id: willing
+    attributes:
+      label: Contribution
+      options:
+        - label: I am willing to send a pull request for this

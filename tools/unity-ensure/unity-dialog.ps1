@@ -1,0 +1,162 @@
+<#
+.SYNOPSIS
+  Tells whether a Unity Editor is stuck on a modal dialog, and returns its title, text, buttons and a PNG capture.
+  Read-only: it never clicks, types, focuses or closes anything.
+
+.DESCRIPTION
+  Workers arrive over SSH (Windows session 0) and cannot see the desktop windows. This script asks the scheduled
+  task "Unity-Dialog-Probe" (interactive token, runs in the logged-in user's desktop session) to run
+  dialog-probe.ps1, then reads its report back. Call it when a Unity command has not answered for about 60 s,
+  instead of waiting or retrying: on Unity < 6000.7 the pipeline cannot report a modal dialog itself.
+
+.PARAMETER Project
+  Optional filter: a project name of projects.json, or a project folder path. Default: every Unity editor of the desktop session.
+.PARAMETER OutDir
+  Folder for the PNG captures (default: requests\captures next to this script).
+.PARAMETER Json
+  Machine-readable result on stdout.
+.PARAMETER TimeoutSec
+  Max wait for the probe report (default 45).
+.PARAMETER Install
+  Create (or update) the scheduled task, then probe. Run once per PC from the user's account.
+
+.NOTES
+  Exit codes: 0 no modal dialog on the targeted editors | 2 bad usage | 3 at least one editor is blocked by a
+  dialog (see dialogs[]) | 6 probe impossible (nobody logged in, task missing, no report, probe error).
+#>
+param(
+    [string]$Project,
+    [string]$OutDir,
+    [switch]$Json,
+    [int]$TimeoutSec = 45,
+    [switch]$Install
+)
+
+$ErrorActionPreference = 'Stop'
+$toolDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$taskName = 'Unity-Dialog-Probe'
+$requestFile = Join-Path $toolDir 'requests\dialog.json'
+$resultFile = Join-Path $toolDir 'requests\dialog.result.json'
+$lockFile = Join-Path $toolDir 'requests\unity-dialog.lock'
+$knownProjects = @{}
+. (Join-Path $toolDir 'projects.ps1')
+try { $knownProjects = Read-UnityProjects $toolDir } catch { }   # optional here: a folder path works without it
+$result = [ordered]@{ ok = $false; blocked = $false; locked = $null; idleSeconds = $null; editors = @(); messages = @(); exitCode = 0 }
+$script:lockStream = $null
+
+function Write-Note([string]$Message) {
+    $result.messages += $Message
+    if (-not $Json) { Write-Host $Message }
+}
+
+function Exit-Probe([int]$Code, [string]$Message) {
+    if ($Message) { Write-Note $Message }
+    $result.exitCode = $Code
+    if ($script:lockStream) { $script:lockStream.Dispose(); $script:lockStream = $null }
+    if ($Json) { $result | ConvertTo-Json -Depth 7 -Compress }
+    exit $Code
+}
+
+function Normalize-Path([string]$Path) {
+    if (-not $Path) { return $null }
+    return ([IO.Path]::GetFullPath($Path)).TrimEnd('\').ToLowerInvariant()
+}
+
+# pid -> project folder, read from the Unity command line (never printed: it carries the Hub token).
+function Get-EditorProjects {
+    $map = @{}
+    foreach ($process in (Get-CimInstance Win32_Process -Filter "Name='Unity.exe'")) {
+        $match = [regex]::Match([string]$process.CommandLine, '(?i)-projectpath\s+(?:"([^"]+)"|(\S+))')
+        $path = $match.Groups[1].Value
+        if (-not $path) { $path = $match.Groups[2].Value }
+        if ($path) { $map[[int]$process.ProcessId] = Normalize-Path $path }
+    }
+    return $map
+}
+
+function Install-ProbeTask {
+    $probe = Join-Path $toolDir 'dialog-probe.ps1'
+    $me = [Security.Principal.WindowsIdentity]::GetCurrent().Name   # $env:USERDOMAIN is WORKGROUP over SSH
+    # conhost --headless: no console window flashes on the user's desktop.
+    $action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$probe`""
+    $principal = New-ScheduledTaskPrincipal -UserId $me -LogonType Interactive
+    $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 2)
+    Register-ScheduledTask -TaskName $taskName -Action $action -Principal $principal -Settings $settings -Force | Out-Null
+    Write-Note "Scheduled task '$taskName' installed for $me."
+}
+
+# ---- main ----
+$filter = $null
+if ($Project) {
+    $key = Resolve-UnityProject $knownProjects $Project
+    if ($key) { $filter = Normalize-Path $knownProjects[$key] }
+    elseif (Test-Path -LiteralPath $Project -PathType Container) { $filter = Normalize-Path $Project }
+    else { Exit-Probe 2 "Unknown project '$Project' (a name of projects.json or an existing folder)." }
+}
+if (-not $OutDir) { $OutDir = Join-Path $toolDir 'requests\captures' }
+$OutDir = [IO.Path]::GetFullPath($OutDir)
+
+$explorer = Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" | Where-Object { $_.SessionId -gt 0 } | Select-Object -First 1
+if (-not $explorer) { Exit-Probe 6 'No interactive desktop session (no explorer.exe in session >= 1): nobody is logged in, nothing to probe.' }
+
+if ($Install) { Install-ProbeTask }
+if (-not (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue)) {
+    Exit-Probe 6 "Scheduled task '$taskName' is missing: run once with -Install (see README.md)."
+}
+
+New-Item -ItemType Directory -Force (Split-Path $requestFile) | Out-Null
+$lockDeadline = (Get-Date).AddSeconds(60)
+while (-not $script:lockStream) {
+    try { $script:lockStream = [IO.File]::Open($lockFile, 'OpenOrCreate', 'ReadWrite', 'None') }
+    catch {
+        if ((Get-Date) -gt $lockDeadline) { Exit-Probe 6 'Another unity-dialog call has held the lock for 60 s.' }
+        Start-Sleep -Seconds 1
+    }
+}
+
+$id = [guid]::NewGuid().ToString('N')
+@{ id = $id; outDir = $OutDir } | ConvertTo-Json -Compress | Set-Content -LiteralPath $requestFile -Encoding ascii
+Remove-Item -LiteralPath $resultFile -ErrorAction SilentlyContinue
+Start-ScheduledTask -TaskName $taskName
+
+$report = $null
+$deadline = (Get-Date).AddSeconds($TimeoutSec)
+while ((Get-Date) -lt $deadline) {
+    Start-Sleep -Milliseconds 500
+    if (-not (Test-Path -LiteralPath $resultFile)) { continue }
+    try { $candidate = Get-Content -LiteralPath $resultFile -Raw | ConvertFrom-Json } catch { continue }
+    if ([string]$candidate.id -eq $id) { $report = $candidate; break }
+}
+if (-not $report) { Exit-Probe 6 "The probe did not report back within ${TimeoutSec}s (task '$taskName')." }
+if (-not $report.ok) { Exit-Probe 6 "The probe failed: $($report.error)" }
+
+$result.locked = $report.locked
+$result.idleSeconds = $report.idleSeconds
+$projects = Get-EditorProjects
+foreach ($editor in @($report.editors)) {
+    $path = $projects[[int]$editor.pid]
+    if ($filter -and $path -ne $filter) { continue }
+    if (-not $path -and @($editor.dialogs).Count -eq 0) { continue }   # helper Unity.exe (import worker...) with nothing to show
+    $entry = [ordered]@{
+        pid = $editor.pid; project = $path; mainTitle = $editor.mainTitle; mainEnabled = $editor.mainEnabled
+        blocked = [bool]$editor.blocked; dialogs = @($editor.dialogs); windows = @($editor.windows)
+    }
+    $result.editors += $entry
+    if ($entry.blocked) { $result.blocked = $true }
+}
+$result.ok = $true
+
+if (-not $Json) {
+    Write-Host ("Desktop: locked={0} idle={1}s" -f $result.locked, $result.idleSeconds)
+    if ($result.editors.Count -eq 0) { Write-Host 'No Unity editor found in the desktop session.' }
+    foreach ($e in $result.editors) {
+        Write-Host ("Editor pid {0} ({1}): blocked={2}, main window enabled={3}" -f $e.pid, $e.project, $e.blocked, $e.mainEnabled)
+        foreach ($d in $e.dialogs) {
+            Write-Host ("  [{0}] '{1}'  buttons: {2}" -f $d.kind, $d.title, (@($d.buttons) -join ' | '))
+            if ($d.message) { Write-Host ('    ' + ($d.message -replace "`n", "`n    ")) }
+            if ($d.png) { Write-Host "    capture: $($d.png)" }
+        }
+    }
+}
+if ($result.blocked) { Exit-Probe 3 'At least one editor is blocked by a dialog: only a human may answer it.' }
+Exit-Probe 0 $null

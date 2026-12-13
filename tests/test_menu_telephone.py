@@ -1,0 +1,62 @@
+"""Phone: the "✕ Close" button at the top of the menu sheet (sticky header, 44 px), next to the other ways to close it
+(touching the veil, Escape); absent on the desktop layout. Headless Chromium through CDP, real clicks.
+Run: ~/dispatch/.venv/bin/python -m unittest tests.test_menu_telephone  (MAESTRO_SHOTS=<folder> for screenshots)"""
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import test_dictee_trace as dt  # noqa: E402
+import test_layout as tl  # noqa: E402
+from test_saisie_audio import Base  # noqa: E402
+
+
+@unittest.skipUnless(tl.CHROMIUM and tl.VENV_PY.exists(), "Chromium or the dispatch venv is missing")
+class MenuTelephone(Base):
+    def setUp(self):
+        self.w = dt.Web()
+        self.prof = tempfile.TemporaryDirectory(prefix="menu-tel-cdp-")
+        self.b = tl.Cdp(self.prof.name)
+
+    def tearDown(self):
+        self.b.close()
+        self.prof.cleanup()
+        self.w.close()
+
+    def open_menu(self):
+        self.click("#ph-menu-btn")
+        self.b.wait("!document.getElementById('ph-menu').hidden")
+
+    def test_fermer(self):
+        b = self.b
+        self.open(self.w.base, 390, 844, True)
+        b.wait("document.documentElement.classList.contains('phone')")
+        self.open_menu()
+        self.assertTrue(self.shown(".ph-mclose"))
+        r = b.js("(() => { const r = document.querySelector('.ph-mclose').getBoundingClientRect(); return [r.height, r.top, innerHeight]; })()")
+        self.assertGreaterEqual(r[0], 44)
+        self.assertTrue(b.js("document.querySelector('.ph-mclose').getAttribute('aria-label')"))
+        self.shot("menu-telephone-ouvert.png")
+        self.click(".ph-mclose")
+        b.wait("document.getElementById('ph-menu').hidden")
+        self.assertEqual(b.js("document.getElementById('ph-menu-btn').getAttribute('aria-expanded')"), "false")
+        self.shot("menu-telephone-ferme.png")
+        # still there: touching the veil, and Escape
+        self.open_menu()
+        for ty, bt in (("mousePressed", 1), ("mouseReleased", 0)):
+            b.page("Input.dispatchMouseEvent", type=ty, x=195, y=10, button="left", clickCount=1, buttons=bt)
+        b.wait("document.getElementById('ph-menu').hidden")
+        self.open_menu()
+        b.page("Input.dispatchKeyEvent", type="keyDown", key="Escape", code="Escape", windowsVirtualKeyCode=27)
+        b.page("Input.dispatchKeyEvent", type="keyUp", key="Escape", code="Escape", windowsVirtualKeyCode=27)
+        b.wait("document.getElementById('ph-menu').hidden")
+
+    def test_bureau_inchange(self):
+        self.open(self.w.base, 1280, 800, False)
+        self.assertFalse(self.shown("#ph-menu"))
+        self.assertFalse(self.shown(".ph-mclose"))
+
+
+if __name__ == "__main__":
+    unittest.main()

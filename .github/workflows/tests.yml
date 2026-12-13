@@ -1,0 +1,76 @@
+# Full test suite (tests/run.sh, browser tests included) on manual runs.
+# The dev PC runs only `tests/run.sh rapide` (no Chromium there); this job is the browser gate.
+name: tests
+# Paused until 2027-01-01 (free Actions minutes used up, Director's decision 2026-12-12): manual runs only.
+# Meanwhile the merge gate is the full suite run locally in WSL. Restore `push: [main]` then.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  suite:
+    # Private-repo runners have 2 vCPU: the browser suite is split in 4 shards, 2 modules at a time,
+    # otherwise Chromium timing tests time out under load.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - name: System packages (tmux)
+        run: sudo apt-get update -q && sudo apt-get install -y -q tmux
+      # 1. tests/run.sh expects the dispatch venv exactly at $HOME/dispatch/.venv (mcp<2: v2 breaks FastMCP).
+      - name: Dispatch venv at ~/dispatch/.venv
+        run: |
+          python3 -m venv "$HOME/dispatch/.venv"
+          "$HOME/dispatch/.venv/bin/pip" install -q "mcp<2" cryptography
+          "$HOME/dispatch/.venv/bin/python" -c "import mcp, cryptography, fcntl, sys; print(sys.version)"
+      # 2. tests/run.sh only looks for `chromium` / `chromium-browser`: link whatever the runner ships.
+      - name: Chromium on PATH as `chromium`
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          # Google Chrome first: the distro chromium cannot record video/mp4 (avc1), which test_video needs.
+          for c in google-chrome-stable google-chrome chromium chromium-browser; do
+            p=$(command -v "$c" || true)
+            if [ -n "$p" ]; then ln -sf "$(readlink -f "$p")" "$HOME/.local/bin/chromium"; echo "using $c -> $p"; break; fi
+          done
+          test -x "$HOME/.local/bin/chromium" || { echo "no Chrome/Chromium on the runner"; exit 1; }
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/chromium" --version
+      # 3. test_discussions.Isolation runs a real `systemd-run --user` unit (PrivateUsers, BindReadOnlyPaths=~/.local/bin).
+      #    Ubuntu 24.04 blocks unprivileged user namespaces through AppArmor: lift it on this throwaway runner.
+      #    The test skips itself (visible reason) when there is no user bus; the probe shows which case applies.
+      - name: systemd --user isolation probe
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          echo "XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-unset}"; ls -l "/run/user/$(id -u)/bus" 2>&1 || true
+          timeout 30 systemd-run --user --wait --quiet --collect -p PrivateUsers=yes -p TemporaryFileSystem=/home             -p PrivateTmp=yes -p ProtectSystem=strict -p BindReadOnlyPaths="$HOME/.local/bin" /bin/true             && echo "isolated unit: OK" || echo "isolated unit: FAILED (test_discussions.Isolation will fail)"
+      - name: Leak check (generic patterns)
+        if: matrix.shard == 0
+        run: |
+          # Private keys and API tokens (generic patterns).
+          pat='-----BEGIN [A-Z ]*PRIVATE KEY-----|sk-ant-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}'
+          if git grep -nIE "$pat" -- . ':!.github/workflows/tests.yml'; then echo "::error::possible private data in the tree"; exit 1; fi
+      - name: Full suite (shard ${{ matrix.shard }}/4)
+        env:
+          PYTHONUNBUFFERED: "1"
+          MAESTRO_CI_CHROME: "1"  # known CI-only skip: test_boites.test_telephone (see the test)
+        run: |
+          mods=$(ls tests/test_*.py | sort | awk -v s=${{ matrix.shard }} 'NR % 4 == s' | xargs -n1 basename | sed 's/\.py$//')
+          echo $mods
+          set +e
+          bash tests/run.sh -j 2 $mods 2>&1 | tee run.log; rc=${PIPESTATUS[0]}
+          [ $rc -eq 0 ] && exit 0
+          # Timing-sensitive browser modules flake on a 2 vCPU runner: retry the failed ones once, alone.
+          failed=$(grep -E '^FAILED: ' run.log | tail -1 | sed 's/^FAILED: //')
+          [ -n "$failed" ] || exit $rc
+          echo "::warning::retrying once (flaky?): $failed"
+          bash tests/run.sh -j 1 $failed
+      - name: User journal on failure
+        if: failure()
+        run: journalctl --user -n 60 --no-pager || true

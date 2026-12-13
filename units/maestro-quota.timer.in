@@ -1,0 +1,12 @@
+# scope: system
+# Every 15 minutes (a few hundred Haiku tokens per account).
+[Unit]
+Description=MaestroDesk quota reading every 15 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=15min
+RandomizedDelaySec=30
+
+[Install]
+WantedBy=timers.target

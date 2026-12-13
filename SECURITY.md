@@ -1,0 +1,64 @@
+# Security policy
+
+## Supported versions
+
+MaestroDesk has no tagged releases yet. Only the latest commit of the default branch receives security fixes.
+
+## Reporting a vulnerability
+
+Do not open a public issue for a security problem.
+
+Report it privately through GitHub's private vulnerability reporting: the **Security** tab of the repository,
+then **Report a vulnerability**. Include:
+
+- the affected version or commit;
+- the steps to reproduce, or a proof of concept;
+- the impact you expect (for example: access to another user's workers, code execution, leak of credentials
+  or tokens).
+
+Reports are handled on a best-effort basis; no response time is guaranteed. Once a fix is ready, the advisory is
+published with credit to the reporter, unless the reporter asks to stay anonymous.
+
+Out of scope: vulnerabilities in Claude Code, in Anthropic's services, or in third-party components. Report those
+to their maintainers.
+
+## Threat model
+
+MaestroDesk runs Claude Code on your PCs over SSH. Whoever controls the host, or the desk, can run arbitrary
+commands on every registered PC. Protect the host and the desk like an SSH key to all your machines.
+
+## Defaults
+
+| Area | Default | Notes |
+|---|---|---|
+| Desk listen address | `127.0.0.1` (`MAESTRO_WEB_BIND`) | The desk **refuses to start** on a non-loopback address without authentication (`web_auth`). An explicit override exists (`MAESTRO_WEB_INSECURE_NO_AUTH=1` or `--insecure-no-auth`); do not use it outside a closed test network. |
+| Desk authentication | `none` (loopback only) | `token` (a shared secret, as a plain value or a `pbkdf2_sha256` hash; signed `HttpOnly; Secure; SameSite=Strict` cookie; constant-time check; attempt limit), `cloudflare-access` (JWT signature, audience, issuer and expiry verified, not just the header), `tailscale` (`tailscale whois`, plus an optional allow-list). Modes can be combined. |
+| Cross-site requests | refused | `Host` allow-list (DNS rebinding), `X-Maestro: 1` header and `Origin` check on every POST, `Sec-Fetch-Site` check on file downloads, strict Content Security Policy without inline scripts, `frame-ancestors 'none'`. |
+| Third-party requests from the desk | none | Fonts are embedded (OFL); no CDN. |
+| Worker SSH key | none built in | `setup-worker.ps1 -MaestroKey <host .pub>` is required (it refuses to run without it). The key gets an administrator shell on the PC. SSH is limited to the tailnet (`100.64.0.0/10`) by a firewall rule. |
+| Worker permissions | `default_permission_mode` = `auto` | Unattended `claude -p` cannot answer prompts. `auto` lets Claude Code's classifier accept safe actions and refuse others. Stricter modes (`acceptEdits`, `default`) are safer, but tasks may stop. Narrow `allowed_tools` per project. |
+
+Settings are described in [configuration](docs/configuration.md).
+
+## Recommendations
+
+- Keep the host's SSH private key in the service account's home (mode 700), never copied to a PC.
+- Prefer a dedicated host account. On the PCs, prefer a dedicated Windows account: it limits what a compromised
+  host can reach. The setup script targets an administrator account.
+- Put the desk behind https. The session cookie is `Secure` and is not sent over plain http (except on localhost).
+- Token mode: store a hash (`python3 ~/web/auth.py hash`) in `<instance>/web-token` (mode 600) rather than the
+  plain secret. Changing the secret logs out every browser.
+- Cloudflare Access: set both `cf_access_team` and `cf_access_aud`. A request that merely carries the header is
+  not trusted.
+- Tailscale mode trusts what the local `tailscaled` reports. With an empty `tailscale_users`, any user of your
+  tailnet, and any node shared with you, is accepted. Set the list.
+- Keep the instance folder and the registry out of public repositories. They contain paths, host names,
+  addresses and account settings.
+
+## Known limits
+
+- One shared secret for the desk: no user accounts and no roles.
+- Internal callers (the presence poll of the events service, the state check of `deploy.sh`) do not send
+  credentials yet. They work in `tailscale` mode; in `token` mode they need an `Authorization: Bearer` header
+  (follow-up).
+- Workers are Windows-only (OpenSSH and a `cmd` shell).

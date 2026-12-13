@@ -1,0 +1,28 @@
+# scope: user
+# Watcher of the Producer's subscriptions (`when` conditions of the registry). Always on, no Claude token:
+# wakes the Producer with an "[event] …" message in its tmux session when it is idle.
+# Always a user unit (also in system mode, for the service user), so the Producer's account manages it
+# without root. Per-host values (desk URL and Host header…): @INSTANCE@/env/events.env.
+[Unit]
+Description=MaestroDesk event watcher (when subscriptions)
+After=default.target
+
+[Service]
+Type=simple
+Environment=MAESTRO_INSTANCE=@INSTANCE@
+Environment=TMUX_TMPDIR=@TMUX_DIR@
+Environment=MAESTRO_TRANSCRIPTS=@TRANSCRIPTS@
+Environment=MAESTRO_EVENTS_BUREAU=http://127.0.0.1:8740
+Environment=MAESTRO_EVENTS_BUREAU_HOST=127.0.0.1:8740
+Environment=MAESTRO_EVENTS_SEND=on
+# Large blocks (> 128 KB) in mmap, returned to the system as soon as freed (no creeping glibc heap).
+Environment=MALLOC_MMAP_THRESHOLD_=131072
+EnvironmentFile=-@INSTANCE@/env/events.env
+ExecStart=@HOME@/dispatch/.venv/bin/python -u @HOME@/dispatch/events.py
+Restart=always
+RestartSec=30
+Nice=10
+MemoryMax=128M
+
+[Install]
+WantedBy=default.target

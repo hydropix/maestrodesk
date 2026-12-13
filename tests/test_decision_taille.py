@@ -1,0 +1,102 @@
+"""Desk: "To decide" window with long text - the option buttons
+stay visible without enlarging the window, the text scrolls in its zone, the registry history is folded.
+Real case of 2026-12-10: item `alpha-frises-sombres` whose `question` the Producer lengthened at each step.
+Headless Chromium (tools of test_decisions / test_layout). Screenshots: MAESTRO_SHOTS=<folder>.
+Run: python3 -m unittest tests.test_decision_taille"""
+import base64
+import os
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import test_decisions as td  # noqa: E402
+import test_layout as tl  # noqa: E402
+
+SHOTS = os.environ.get("MAESTRO_SHOTS")
+LONGUE = "Aucun réglage ne distingue la surface : même kit dessus/dessous l'eau. Il faut un petit ajout pour éclaircir seulement le sol hors de l'eau. Lequel, et dans quelle zone étais-tu (hub NPC City ou 228_Surface) ? | 10/12 18:3x : c313 terminé, ambiante de surface groundSurfaceAmbient (DAY 4, NIGHT 3,4, autres 3,7), rien sous l'eau, non checké (4090). 228 laissée à 1. À valider par le Director. | 18:45 : Director teste sur 4090 (level art NPC City rebuildé) : frises toujours extrêmement sombres → analyse 3eb8 (lecture seule). | 3eb8 : NPC City sous l'eau (−56 m) : 87 % du sol noir par construction (intérieur sans lumière de bord), liseré très sombre le soir (×0,5 + EVENING). Que faire ? | 18:55 Director : « surtout les ombres mouvantes qui assombrissent » → 8293 mesure leur poids et révise les options. | 8293 : ombres mouvantes = caustiques globales (AnimateShadow_Survival, sans réglage par ambiance) ; frises les prennent sur toute leur couleur (sprites : ambiante seule) ; poids faible (liseré 16→19 max) ; intérieur noir = 87 %. | 19:33 b138 : B fait (réglage groundCausticsStrength par ambiance), mais sur NPC City le soir gain ~1,5 % seulement ; cœur noir inchangé. Surface : 4 jour / 3,4 nuit confirmées. Non checké. Checkin et suite ? | 21:5x Director : toujours trop sombre, il a modifié lui-même le réglage des frises de sol du kit ArtSetting_01_Village_zone.asset (4090). Checker b138 + son réglage, sans piste C ? | 22:00 Director : peur d'un conflit avec l'ambiante de surface de la 4090, sol maintenant trop clair → db4f (lecture seule, mesures + options). Rien à checker avant. | 22:11 db4f : ambiante de surface annulée (valeurs à 1, code gardé), surface OK, sous l'eau inchangé (+7 % NPC City grâce à son kit). Son réglage est dans LevelArtVisible.asset (kit HUB), pas le kit Village. 01_NPC_City_S reconstruite + sauvée. Checkin ?"
+OPTIONS = [{'label': 'Tout checker', 'description': 'Code du lead + LevelArtVisible.asset + 01_NPC_City_S + tes 3 prefabs CheckArt/NPC City'}, {'label': 'Sans les 3 prefabs', 'description': 'Code + ton kit + scène ; tes 3 prefabs restent en attente'}, {'label': "Je teste d'abord", 'description': 'Tu regardes en jeu sur la 4090 avant'}]
+HISTO = " | ".join(f"10/12 1{i}:00 : étape {i} — mesure, réglage et retour du Director sur les frises du hub" for i in range(8))
+
+
+@unittest.skipUnless(tl.CHROMIUM and tl.VENV_PY.exists(), "Chromium ou venv de dispatch absent")
+class TestTailleDecision(unittest.TestCase):
+    def setUp(self):
+        self.s = td.Server()
+        self.s.set_loops([
+            td.loop("longue", LONGUE, project="alpha-4090", options=OPTIONS, recommended=1, recommendation="Sans les 3 prefabs"),
+            td.loop("courte", "Checker code + kit + scène ?", project="alpha-4090", options=OPTIONS, recommended=1, historique=HISTO),
+        ])
+        self.s.start()
+        self.prof = tempfile.TemporaryDirectory(prefix="dec-taille-cdp-")
+        self.b = tl.Cdp(self.prof.name)
+
+    def tearDown(self):
+        self.b.close()
+        self.prof.cleanup()
+        self.s.close()
+
+    def load(self):
+        b = self.b
+        b.screen(1600, 1000)
+        b.goto(self.s.base + "/")
+        b.wait("typeof MaestroLayout === 'object' && !!MaestroLayout.boot && document.getElementById('o-console').style.left !== ''")
+        b.wait("document.querySelectorAll('.dwin .q-opt').length >= 8")
+        time.sleep(0.5)
+
+    def shot(self, id_, name):
+        if not SHOTS:
+            return
+        b = self.b
+        b.js(f"(() => {{ fit(rectOf('{id_}'), 1, true); }})()")
+        time.sleep(1.2)
+        r = b.js(f"(() => {{ const r = document.querySelector(\"[data-obj='{id_}']\").getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }})()")
+        data = b.page("Page.captureScreenshot", format="png", clip={"x": max(0, r[0] - 30), "y": max(0, r[1] - 30), "width": r[2] + 60, "height": r[3] + 60, "scale": 1})["data"]
+        Path(SHOTS, name).write_bytes(base64.b64decode(data))
+
+    def boutons_visibles(self, id_):
+        """Each option (and "Autre…") entirely in the visible part of the window body, without scrolling."""
+        return self.b.js(f"""(() => {{ const w = document.querySelector("[data-obj='{id_}']"), body = w.querySelector('.dwin-body').getBoundingClientRect();
+          return [...w.querySelectorAll('.q-opt')].map((o) => {{ const r = o.getBoundingClientRect(); return r.top >= body.top - 1 && r.bottom <= body.bottom + 1; }}); }})()""")
+
+    def test_texte_long(self):
+        b = self.b
+        self.load()
+        self.shot("d:l:longue", "decision-longue.png")
+        vis = self.boutons_visibles("d:l:longue")
+        self.assertEqual(len(vis), 4)
+        self.assertTrue(all(vis), f"boutons cachés sous le texte : {vis}")
+        h = b.js("document.querySelector(\"[data-obj='d:l:longue']\").offsetHeight")
+        self.assertLessEqual(h, 760, "fenêtre trop haute pour un texte long")
+        # The text scrolls in its own zone, to the end
+        t = b.js("(() => { const q = document.querySelector(\"[data-obj='d:l:longue'] .q-text\"); q.scrollTop = 1e6; return [q.scrollHeight > q.clientHeight, q.scrollTop > 0]; })()")
+        self.assertEqual(t, [True, True])
+        # Window enlarged by hand: the text takes the gained space, the buttons stay visible
+        b.js("(() => { const e = document.querySelector(\"[data-obj='d:l:longue']\"); e.classList.add('dwin-h'); e.style.height = '880px'; })()")
+        time.sleep(0.2)
+        self.assertTrue(all(self.boutons_visibles("d:l:longue")))
+        self.assertGreater(b.js("document.querySelector(\"[data-obj='d:l:longue'] .q-text\").clientHeight"), 350)
+        b.js("(() => { const e = document.querySelector(\"[data-obj='d:l:longue']\"); e.style.height = '600px'; })()")
+        time.sleep(0.2)
+        self.assertTrue(all(self.boutons_visibles("d:l:longue")), "fenêtre réduite : texte rétréci, boutons gardés")
+
+    def test_historique_replie(self):
+        b = self.b
+        self.load()
+        sel = "[data-obj='d:l:courte']"
+        self.assertTrue(b.js(f"!!document.querySelector(\"{sel} details.q-hist:not([open])\")"), "historique replié")
+        self.assertNotIn("étape 3", b.js(f"document.querySelector(\"{sel} .q-text\").textContent"))
+        self.assertTrue(all(self.boutons_visibles("d:l:courte")))
+        self.assertEqual(b.js(f"document.querySelectorAll(\"{sel} .q-hist li\").length"), 8)
+        self.assertEqual(b.js(f"document.querySelector(\"{sel} .q-text\").offsetHeight < 60"), True, "texte court : pas de vide")
+        self.shot("d:l:courte", "decision-historique.png")
+        b.js(f"document.querySelector(\"{sel} .q-hist summary\").click()")
+        time.sleep(0.3)
+        self.assertTrue(b.js(f"document.querySelector(\"{sel} details.q-hist\").open"))
+        self.shot("d:l:courte", "decision-historique-ouvert.png")
+
+
+if __name__ == "__main__":
+    unittest.main()

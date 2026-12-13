@@ -1,0 +1,142 @@
+# Optional modules
+
+Parent: [architecture](architecture.md). Settings: [configuration](configuration.md#settings).
+
+A module adds a feature to the engine without changing the core: server routes, desk windows and buttons,
+event conditions, and files under its own folder. A module can be shipped with the engine (`modules/<id>/`)
+or kept private in the instance folder.
+
+## Components
+
+| Component | File | Role |
+|---|---|---|
+| Loader | `dispatch/modules.py` (pure, stdlib, no `fcntl`) | Discovery, manifest, activation, `requires_engine`, import of an entry point (`maestro_module_<id>_<web\|events>`; the module folder is put on `sys.path`). `python3 dispatch/modules.py` lists modules and their state |
+| Desk host | `web/modhost.py` (`Host`, `WebApi`) | Calls `register(api)` of each active module's `web` file, when `web/app.py` loads (after everything else) |
+| Events host | `dispatch/events.py` (`EventsApi`, `load_modules`) | Calls `register(api)` of each `events` file: event condition atoms |
+| Engine version | `modules.ENGINE_VERSION` = `0.1.0` | Compared with `requires_engine` (`>=X.Y`, `>X.Y`, `==X.Y`; a bare `X.Y` means `>=`) |
+
+## Manifest `module.json`
+
+| Key | Meaning |
+|---|---|
+| `id` | Must equal the folder name; `[a-z][a-z0-9-]{0,39}` |
+| `version`, `name`, `description` | Descriptive. `name` and `description` are returned by `GET /api/modules` |
+| `requires_engine` | Engine version constraint (see above) |
+| `default_enabled` | Whether the module is on when no setting changes it |
+| `web` | Desk entry point file, in the module folder |
+| `events` | Events entry point file, in the module folder (never above it) |
+| `static` | `.js` and `.css` files for the desk, simple names in `<module>/static/`, loaded in manifest order (see [desk side](#desk-side)) |
+| `routes` | Legacy paths served outside `/api/m/<id>/`; all must start with `/api/`; a trailing `/` makes a prefix. No shipped module declares any since lot 3 |
+| `events_atoms` | Condition prefixes the module adds; they are false while the module is disabled |
+| `docs` | Documentation file of the module, in the module folder |
+
+An invalid manifest lists the module as disabled with its reason. It never stops the desk.
+
+## Discovery and activation
+
+Search path, in order:
+
+1. the engine's `modules/` folder (`MAESTRO_MODULES_DIR`, default: next to `dispatch/`);
+2. `$MAESTRO_INSTANCE/modules` (private modules of an installation);
+3. `MAESTRO_MODULES_PATH` (folders separated by `os.pathsep`; tests and development).
+
+A module with the same `id` found later replaces the earlier one.
+
+Activation: the `modules` setting (see [configuration](configuration.md#settings)) is applied in order on top of each
+module's `default_enabled`. Tokens: `id` or `+id` = enabled, `-id` = disabled, `all`, `none`. Environment form:
+a comma-separated list, e.g. `presence,voice,-aside`.
+
+## Desk API (`WebApi`)
+
+| Call | Effect |
+|---|---|
+| `route(method, path, fn, raw=False, max_body=None)` | `GET` or `POST` under `/api/m/<id>/` (except `/api/m/<id>/static/`, reserved). JSON routes: `fn(data, handler)` returns an object; `data` is the JSON body or the query parameters. `raw`: `fn(handler)` writes the response itself. Dispatched by `MODULES.handle` **after** the checks of `app.py` (`Host`, `X-Maestro` and `Origin` on POST). A disabled module has no route: 404 |
+| `state(key, fn)`, `extend("presence" \| "memory", key, fn)` | Adds a key to `/api/state`, `/api/presence` or `/api/memory`. A key that raises is omitted |
+| `task_tag(pattern, label)` | Task tag, listed by `GET /api/modules` (`tags`) |
+| `on_send(fn, order)` | Note added to the message sent to the Producer: `fn(text, data, handler)` returns the text or `(text, cancel)`. Run in order (`voice` 10, `presence` 90) |
+| `on_poll(fn)` | Called on each `GET /api/state` |
+| `thread(fn)` | Thread started by `main()` |
+| `keep_dir(name)` | Folder of `~/.dispatch/files` that is never purged or served (`files.KEEP_DIRS`); `files/modules/<id>` (`api.data_dir`) always is |
+| `export(obj)` / `module(id)` | Object shared between modules (`None` if the module is disabled) |
+| `app`, `dispatch`, `id`, `dir`, `manifest` | `app` is a live view of the globals of `app.py` (`_ThisModule`) |
+
+Errors of a route: an exception with an integer `code` gives that code; `ValueError` gives 404 (GET) or 400
+(POST); `Busy` gives 429; `RuntimeError` and `OSError` give 503.
+
+Static files: `GET /api/m/<id>/static/<name>` is served by the host (`Host.static`, before the routes) when the
+module is loaded and `<name>` is listed in `static`; otherwise 404. Content types for JS and CSS, `no-store`,
+and the desk's Content Security Policy.
+
+`GET /api/modules` returns `{modules, tags}`. Each discovered module is a row with `id`, `version`, `name`,
+`description`, `source`, `enabled` (activation), `reason` (why it is on or off), and `loaded`; a module whose load
+failed also has `error`. A loaded module adds its `js` and `css` URLs, in manifest order. `tags` lists the task tags.
+
+Core fields that stay in the core even when all modules are disabled: `WHERE` (the `(from: …)` mention, see
+[architecture](architecture.md)) and `FIX_NOTE` (the `[corrections: …]` note), removed from the display for
+older messages; both read in English and French ([i18n](i18n.md#protocol-markers)).
+
+## Desk side
+
+`web/static/layout.js` and `app.js`:
+
+| Step | Detail |
+|---|---|
+| Reading | `layout.js` reads `/api/modules` together with `/api/layout` (same 3 s delay) into `MaestroLayout.modules`; links the `css` of loaded modules after `app.css`. If not read, `app.js` requests it again |
+| State | `modSetList`: `MOD.on` = modules that are `enabled` and `loaded`; `modActive(id)`; the class `html.no-voice` is set when the `voice` module is absent |
+| Restore | `restoreWin`: a window whose type is outside the core (`CORE_TYPES`) is set aside (`MOD.parked`) |
+| Scripts | End of `app.js`: `modLoad()` runs the `js` of each module one after the other (8 s max each; an error sets `MOD.failed`), reopens the windows set aside by type (`restore`; `false` or an unknown type = forgotten, unless a script failed), sets `Maestro.modules.ready`, **then** runs the first `poll()` |
+| Refresh | `modButtons` (button visibility) and each `onState(D)` in `pollStep` (an error in one does not stop the others) |
+
+API for a module: `Maestro.modules.define(id, (desk) => exports)` (classic script: code inside the function, no
+global name); `Maestro.modules.get(id)` returns `exports` (tests); also `.active(id)`, `.list()`, `.ready`.
+
+| `desk.` | Effect |
+|---|---|
+| `window(type, {restore(id, w), close(id), title, tool, prefix})` | Window type of the module: reopened on load (`restore`; `false` = forgotten), cleaned up on close (`closeWin`), short title on phones. `tool`: single window whose id equals the type (position remembered in `MEMO_IDS`, no × on phones, not in the "Open" list). `prefix`: prefix of window ids (e.g. `tn:`). A type already taken, or a prefix that clashes with the core prefixes (`t: r: mt: d: a: f: u: m: q: dl: bx:`), is an error. Modules keep the keys they had before (for the Director's saved layout) |
+| `button({id, icon, title, label, visible(D), click})` | Round button under the console title; hidden while `visible(D)` is false |
+| `menu({id, icon, label, sub, visible(D), click})` | Entry of the phone menu (`data-ph="mod:<module>:<id>"`) |
+| `onState(fn)` | `fn(D)` at each `/api/state` refresh |
+| `icon(name, paths)` | Icon (24 × 24 SVG paths) for `winTile(name)` and the phone menu |
+| `dictKind(name, spec)` | Kind of dictable field (`DICT_KINDS`, `data-dict`) |
+| `t(key, ...args)`, `lang`, `locale` | Texts of the desk in the `lang` setting (the core's `i18n.t`, `web/static/i18n.js`: `{0}`, `{1}`… replaced, fr fallback, unknown key = the key itself and a console warning); `locale` = Intl locale for dates and numbers (`fr-FR`, `en-GB`). A module's own texts are its business: it may ship them in its script or reuse core keys (`ui.*`, `html.*` of `i18n/<lang>.json`) — see [i18n](i18n.md#desk) |
+| `id`, `api` | Module id and `/api/m/<id>` |
+| `D`, `wins`, `objs`, `pos`, `phStack`, `world`, `msgEl` | Live state of the page |
+| `esc`, `md`, `hhmm`, `whenFr`, `dur`, `toast`, `post`, `send`, `poll`, `save`, `copyText`, `cpBubble`, `autosize`, `isPhone`, `placeOf`, `lbOpen`, `register`, `winEnter`, `winPlace`, `memoSize`, `memoPlace`, `winTile`, `winMin`, `toFront`, `isVisible`, `centerOn`, `closeWin`, `drawMini`, `winRename`, `phOpen`, `phBack`, `phHome`, `dictKit`, `dictPrefixOf`, `dictClear`, `dictTarget`, `micClick`, `touchKb`, `MIN_BTN`, `MIC_SVG`, `MEET_LOCK`, `STATES`, `DICT_KINDS`, `active` | Core functions (`DESK` in `app.js`). `winRename(a, b, patch)` renames an open window (a draft that receives its id) |
+
+The shipped `voice` and `aside` modules have no script: their interface stays in the core, switched on by the
+module. Dictation (microphone buttons on fields, `#mic`, the Dictation tab of the Memory window, the audio bar
+on phones) appears only with `voice`. "Ask…" appears only with `aside`. `presence` has no interface: the
+`X-Maestro-Active` header is always sent and has no effect without the module.
+
+## Shipped modules
+
+| Module | Default | Content | Routes and keys |
+|---|---|---|---|
+| `presence` | off | `lieu.py`; place table `$MAESTRO_INSTANCE/lieux.json` (`MAESTRO_LIEUX_FILE`; template `lieux.example.json`) | `where` in `/api/presence`; mention added on send; atoms `director at\|on …` (and `directeur …`) |
+| `voice` | off | `voice.py`, `dictee.py`; speech service in `voice/` (`maestro-voice`); interface in the core | `POST /api/m/voice/dictate`, `POST /api/m/voice/dictee/delete`; `voice` key of the state; `dictee` key of the memory; corrections note |
+| `aside` | on | Throwaway side question on a selection of the desk; interface in the core | `POST /api/m/aside/ask` (body ≤ 400 kB) |
+
+A private module can live in the instance folder (`$MAESTRO_INSTANCE/modules/<id>/`): it is discovered after the
+engine's modules, with the same manifest rules. The instance's `config.json` enables it with `"modules"`.
+Example: `"modules": ["presence", "voice", "<private-id>"]`.
+
+## Tests
+
+- `tests/test_modules.py`: pure part (also on Windows); server part (test module: routes enabled and disabled,
+  checks, `/api/state`, `/api/modules`, `static` files); atom of a disabled module.
+- `tests/test_sans_module.py`: desk with `MAESTRO_MODULES=none` (no console error and no failed request at
+  load; no orphan button for dictation, microphones, "Ask…", or the phone keyboard; the layout of a removed
+  module's window is forgotten), plus a check with `presence,voice`. `app.js`, `app.css` and `index.html` must
+  contain no reference to a removed module (pattern search).
+- The test servers of the other modules enable `presence,voice` (`MAESTRO_TEST_MODULES` changes that).
+
+## Deployment
+
+`deploy.sh` (group `modules`) and `bin/maestro engine --install` copy `modules/<id>/<file>` and the desk assets
+`modules/<id>/static/<file>` of the engine's modules to `~/modules/<id>/`; other sub-folders (tests, data) stay in
+the repository. Modules of the instance (`$MAESTRO_INSTANCE/modules/<id>/`) are read in place, never copied.
+
+## Not verified
+
+- The desk in production with modules: loading and registry were tested only in the test suite. TODO: record a
+  real deployment.

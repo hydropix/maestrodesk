@@ -1,0 +1,17 @@
+# scope: system
+# Web Push reminder of the decisions waiting in the Producer's registry (open loops).
+[Unit]
+Description=MaestroDesk reminder of pending decisions
+@onfailure@OnFailure=@ON_FAILURE@
+
+[Service]
+Type=oneshot
+@system@User=@USER@
+@system@Group=@GROUP@
+Environment=HOME=@HOME@
+Environment=MAESTRO_INSTANCE=@INSTANCE@
+Environment=MAESTRO_QUIET_HOURS=22-8
+EnvironmentFile=-@INSTANCE@/env/loops.env
+ExecStart=@HOME@/dispatch/.venv/bin/python @HOME@/dispatch/loops_reminder.py
+TimeoutStartSec=60
+Nice=10

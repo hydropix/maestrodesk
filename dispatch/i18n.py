@@ -1,0 +1,211 @@
+"""Server-side texts: `t(key, *args)` reads the catalogues `i18n/<lang>.json`.
+
+Pure module (stdlib + settings, no fcntl): importable on any OS and testable on its own.
+
+A catalogue is a flat JSON object `{key: text}`; `{0}`, `{1}`... in a text are replaced by the call's arguments
+(`format(arg)`, in one pass: nothing else is interpreted, other braces stay as they are).
+`{user}` / `{assistant}` = the persona settings `user_title` / `assistant_title` (`{USER}` / `{ASSISTANT}`: the same
+in capitals), filled in the same pass.
+The language is the `lang` setting (`en` | `fr`, see settings.py); a key missing from that language falls back to
+`fr`. An unknown key (absent from `fr` too) raises KeyError when MAESTRO_I18N_STRICT is on (tests/run.sh sets it),
+otherwise the key itself is returned so that a typo never breaks a task.
+
+Catalogues: $MAESTRO_I18N, else `i18n/` next to this file (deployed: ~/dispatch/i18n/), else the repository's
+`i18n/`. They are re-read when their file changes.
+
+Protocol markers the code reads back (`FILE:` / `FICHIER:`, `WAIT:` / `ATTENTE:`, `[event]` / `[événement]`...) live in
+one table, MARKERS: writers use `marker(name)` (form of the current language), readers accept every form whatever the
+language (`forms`, `alt`, `starts`). The desk gets the same table through web/static/i18n.js. See docs/i18n.md.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import settings  # noqa: E402
+
+FALLBACK = "fr"
+_PARAM = re.compile(r"\{(\d+|user|assistant|USER|ASSISTANT)\}")
+_cache: dict = {}  # (folder, lang) -> (mtime, {key: text})
+
+# Protocol markers: the code writes them and reads them back (worker reports, messages to the Producer, task prompts).
+# Writers: marker(name) = form of the current language. Readers: every form below, whatever `lang` (a worker may write
+# in `worker_lang`, an old line may be in the other language). `{0}` = the variable part; `{user}` = persona.
+MARKERS = {
+    # worker report lines: "WORD:" at the start of a line (bullet, bold allowed)
+    "file": {"fr": "FICHIER:", "en": "FILE:"},          # delivered file; FICHIER in any case, FILE in capitals only
+    "question": {"fr": "QUESTION:", "en": "QUESTION:"},  # question to the user, ends the report
+    "wait": {"fr": "ATTENTE:", "en": "WAIT:"},          # blocked on a simple action of the user
+    "resume": {"fr": "REPRISE:", "en": "RESUME:"},      # end of a WAIT:
+    # tags at the start (or inside) of a message
+    "done": {"fr": "[c'est fait]", "en": "[done]"},      # injected message: the user did the WAIT: action
+    "meeting": {"fr": "[réunion conclue]", "en": "[meeting concluded]"},     # desk -> Producer: plan of a meeting
+    "event": {"fr": "[événement]", "en": "[event]"},     # maestro-events -> Producer
+    "handoff": {"fr": "[nettoyage de session]", "en": "[session cleanup]"},  # desk -> Producer, before /clear
+    "attachment": {"fr": "[pièce jointe : {0}]", "en": "[attachment: {0}]"},  # one line per attached file
+    "where": {"fr": "(depuis : {0})", "en": "(from: {0})"},  # presence module: place, end of a user message
+    "corrections": {"fr": "[corrections : {0}]", "en": "[corrections: {0}]"},  # voice module: dictation fixes
+    "direct": {"fr": " (message direct du {user})", "en": " (direct message from the {user})"},  # task title suffix
+    "free_chat": {"fr": "Discussion libre", "en": "Free discussion"},  # default title of a free discussion
+    # step of a ticket task tag, "[ticket <ref> · analysis|fix]" (read by a ticket module)
+    "ticket_analysis": {"fr": "analyse", "en": "analysis"},
+    "ticket_fix": {"fr": "correctif", "en": "fix"},
+}
+_ANY_CASE = {("file", "fr")}  # forms also read in any case (FICHIER always was)
+
+
+def catalogue_dir() -> Path:
+    env = os.environ.get("MAESTRO_I18N")
+    if env:
+        return Path(env).expanduser()
+    here = Path(__file__).resolve().parent
+    return here / "i18n" if (here / "i18n").is_dir() else here.parent / "i18n"
+
+
+def lang() -> str:
+    """Language of the engine's own texts (setting `lang`; an unknown language reads as the fallback)."""
+    return str(settings.get("lang") or FALLBACK).strip().lower()
+
+
+def persona() -> dict:
+    """{user}, {assistant}, {USER}, {ASSISTANT} of the texts (settings user_title / assistant_title)."""
+    u, a = str(settings.get("user_title") or "Director"), str(settings.get("assistant_title") or "Producer")
+    return {"user": u, "assistant": a, "USER": u.upper(), "ASSISTANT": a.upper()}
+
+
+def catalogue(lg: str) -> dict:
+    p = catalogue_dir() / f"{lg}.json"
+    try:
+        mtime = p.stat().st_mtime
+    except OSError:
+        return {}
+    hit = _cache.get((p, lg))
+    if hit is None or hit[0] != mtime:
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {}
+        hit = _cache[(p, lg)] = (mtime, data if isinstance(data, dict) else {})
+    return hit[1]
+
+
+def strict() -> bool:
+    return os.environ.get("MAESTRO_I18N_STRICT", "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def fill(text: str, args: tuple = (), key: str = "", pers: dict | None = None) -> str:
+    """`{n}` -> args[n], `{user}`... -> persona, in one pass (an argument is never re-substituted)."""
+    pers = pers if pers is not None else persona()
+
+    def sub(m):
+        g = m.group(1)
+        if g in pers:
+            return pers[g]
+        i = int(g)
+        if i < len(args):
+            return format(args[i])
+        if strict():
+            raise IndexError(f"i18n: key {key!r} needs argument {i}, {len(args)} given")
+        return m.group(0)
+    return _PARAM.sub(sub, text)
+
+
+def with_persona(text: str, pers: dict | None = None) -> str:
+    """Only the persona of `text` filled in ({user}, {assistant}, {USER}, {ASSISTANT}); `{n}` left as is."""
+    pers = pers if pers is not None else persona()
+    return _PARAM.sub(lambda m: pers.get(m.group(1), m.group(0)), text)
+
+
+def t(key: str, *args) -> str:
+    """Text of `key` in the current language (fallback `fr`), `{n}` replaced by args[n], persona filled in."""
+    text = catalogue(lang()).get(key)
+    if text is None:
+        text = catalogue(FALLBACK).get(key)
+    if text is None:
+        if strict():
+            raise KeyError(f"i18n: unknown key {key!r}")
+        return key
+    return fill(text, args, key)
+
+
+def variants(key: str) -> list[str]:
+    """Texts of `key` in every available language (distinct, `{n}` left as is, persona filled in): for code that reads
+    back text written earlier, possibly in another language (journald lines kept after a change of `lang`)."""
+    out: list[str] = []
+    pers = persona()
+    for p in sorted(catalogue_dir().glob("*.json")):
+        v = catalogue(p.stem).get(key)
+        if v is not None:
+            v = with_persona(v, pers)
+            if v not in out:
+                out.append(v)
+    return out
+
+
+# ---------- protocol markers ----------
+
+def marker(name: str, *args, lg: str | None = None) -> str:
+    """Form of marker `name` to write, in `lg` (default: the `lang` setting; unknown language -> en)."""
+    forms = MARKERS[name]
+    return fill(forms.get(lg or lang()) or forms["en"], args, name)
+
+
+def forms(name: str) -> tuple[str, ...]:
+    """Every form of marker `name` (distinct; `{0}` and what follows cut off, persona filled in), for readers."""
+    pers = persona()
+    out: list[str] = []
+    for v in MARKERS[name].values():
+        v = with_persona(v, pers).split("{0}")[0]
+        if v not in out:
+            out.append(v)
+    return tuple(out)
+
+
+def words(name: str) -> tuple[str, ...]:
+    """Report-line markers ("FILE:"...) without their colon."""
+    return tuple(f[:-1] if f.endswith(":") else f for f in forms(name))
+
+
+def _ci(s: str) -> str:
+    return "".join(f"[{c.upper()}{c.lower()}]" if c.isalpha() and c.upper() != c.lower() else re.escape(c) for c in s)
+
+
+def alt(name: str, word: bool = False) -> str:
+    """Regex (Python and JavaScript syntax, no flag needed) matching any form of marker `name`: `(?:A|B)`.
+    word=True: report-line markers without their colon (the caller allows bold between the word and the colon)."""
+    out, pers = [], persona()
+    for lg, v in MARKERS[name].items():
+        f = with_persona(v, pers).split("{0}")[0]
+        if word and f.endswith(":"):
+            f = f[:-1]
+        rx = _ci(f) if (name, lg) in _ANY_CASE else re.escape(f)
+        if rx not in out:
+            out.append(rx)
+    return "(?:" + "|".join(out) + ")"
+
+
+def starts(name: str, text: str) -> str | None:
+    """The form of marker `name` that `text` starts with, or None."""
+    return next((f for f in forms(name) if text.startswith(f)), None)
+
+
+def contains(name: str, text: str) -> bool:
+    """Whether `text` contains a form of marker `name` (any case)."""
+    low = (text or "").lower()
+    return any(f.lower() in low for f in forms(name))
+
+
+def page_markers() -> dict:
+    """Markers for the desk (web/static/i18n.js): {name: {"w": form to write (before `{0}`), "end": what follows `{0}`,
+    "re": regex source of every form's start}}. `done` is written to a worker: in the worker prompts' language
+    (`worker_lang`, else `lang`)."""
+    wl = str(settings.get("worker_lang") or lang()).strip().lower()
+    out = {}
+    for n in MARKERS:
+        w, _, end = marker(n, "{0}", lg=wl if n == "done" else None).partition("{0}")
+        out[n] = {"w": w, "end": end, "re": alt(n), "rw": alt(n, word=True)}
+    return out

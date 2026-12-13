@@ -1,0 +1,277 @@
+"""install.sh and bin/maestro: install in a temporary HOME, idempotence, units, doctor, uninstall.
+
+Nothing touches the real user: HOME is a temporary folder and `systemctl`, `loginctl` and `claude` are stubs
+placed first on PATH (a real `systemctl --user` would act on the live user manager whatever HOME is). The
+Python venv is not created (--no-venv): a link to the running interpreter stands in for it.
+`systemd-analyze --user verify` runs on the rendered units when available (skipped otherwise).
+Run: python3 -m unittest tests.test_install
+"""
+import importlib.machinery
+import importlib.util
+import json
+import os
+import pwd
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SRC = Path(__file__).resolve().parent.parent
+INSTALL = SRC / "install.sh"
+BIN = SRC / "bin" / "maestro"
+LINUX = sys.platform.startswith("linux") and shutil.which("bash") is not None
+
+STUB = """#!/bin/sh
+echo "$(basename "$0") $*" >> "$STUB_LOG"
+case "$(basename "$0") $*" in
+  "claude mcp get dispatch") [ -f "$STUB_DIR/mcp-added" ]; exit $? ;;
+  "claude mcp add"*) touch "$STUB_DIR/mcp-added"; mkdir -p "$HOME"; echo '{"mcpServers": {"dispatch": {}}}' > "$HOME/.claude.json" ;;
+  "claude mcp remove"*) rm -f "$STUB_DIR/mcp-added" ;;
+  "claude --version") echo "9.9.9 (Claude Code)" ;;
+  "loginctl show-user"*) echo no ;;
+esac
+exit 0
+"""
+
+
+def load_cli():
+    loader = importlib.machinery.SourceFileLoader("maestro_cli", str(BIN))
+    spec = importlib.util.spec_from_loader("maestro_cli", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+@unittest.skipUnless(LINUX, "Linux + bash required")
+class Install(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="test-install-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.home = self.tmp / "home"
+        self.home.mkdir()
+        self.stubs = self.tmp / "stubs"
+        self.stubs.mkdir()
+        self.log = self.tmp / "calls.log"
+        for name in ("systemctl", "loginctl", "claude"):
+            p = self.stubs / name
+            p.write_text(STUB)
+            p.chmod(0o755)
+        # Stand-in venv: --no-venv skips its creation, systemd-analyze wants an executable ExecStart
+        venv = self.home / "dispatch/.venv/bin"
+        venv.mkdir(parents=True)
+        (venv / "python").symlink_to(sys.executable)
+        self.env = {**os.environ, "HOME": str(self.home), "PATH": f"{self.stubs}:{os.environ['PATH']}",
+                    "STUB_LOG": str(self.log), "STUB_DIR": str(self.stubs), "MAESTRO_UNIT_ETC": str(self.tmp / "etc")}
+        self.env.pop("MAESTRO_INSTANCE", None)
+
+    def install(self, *args, code=0):
+        r = subprocess.run(["bash", str(INSTALL), "--no-venv", "--sandbox", "off", *args], env=self.env,
+                           capture_output=True, text=True, timeout=120)
+        out = r.stdout + r.stderr
+        self.assertEqual(r.returncode, code, out)
+        return out
+
+    def calls(self):
+        return self.log.read_text().splitlines() if self.log.exists() else []
+
+    def snapshot(self):
+        skip = ("calls.log",)
+        return {str(p.relative_to(self.home)): p.read_bytes() for p in sorted(self.home.rglob("*"))
+                if p.is_file() and not p.is_symlink() and p.name not in skip}
+
+    def test_install_idempotent_doctor_uninstall(self):
+        out = self.install("--no-start")
+        units = self.home / ".config/systemd/user"
+        names = sorted(p.name for p in units.iterdir())
+        self.assertEqual(names, sorted([
+            "maestro.service", "maestro-web.service", "maestro-events.service", "maestro-hygiene.service",
+            "maestro-hygiene.timer", "maestro-health.service", "maestro-health.timer", "maestro-loops.service",
+            "maestro-loops.timer", "maestro-metrics.service", "maestro-metrics.timer", "maestro-quota.service",
+            "maestro-quota.timer"]), out)
+        self.assertFalse((units / "maestro-voice.service").exists())
+        # Engine copied with the deploy.sh layout, data folders private, the Producer's files in place
+        for rel in ("dispatch/server.py", "dispatch/core.py", "web/app.py", "web/static/app.js",
+                    "maestro/CLAUDE.md", "maestro/.claude/settings.json", "maestro/.claude/hooks/open-loops.sh"):
+            self.assertTrue((self.home / rel).is_file(), rel)
+        self.assertTrue(os.access(self.home / "maestro/.claude/hooks/open-loops.sh", os.X_OK))
+        # maestro/CLAUDE.md is generated from prompts/producer.md (dispatch/prompts.py), not copied from the engine
+        self.assertIn("**MaestroDesk** is the application", (self.home / "maestro/CLAUDE.md").read_text())
+        self.assertTrue((self.home / "dispatch/prompts/producer.md").is_file())
+        self.assertTrue((self.home / "dispatch/i18n/fr.json").is_file() and (self.home / "dispatch/i18n/en.json").is_file())
+        self.assertTrue(os.access(self.home / "dispatch/wait-any.sh", os.X_OK))
+        self.assertFalse((self.home / "dispatch/config.example.json").exists())
+        self.assertEqual((self.home / ".dispatch").stat().st_mode & 0o777, 0o700)
+        self.assertEqual(json.loads((self.home / ".dispatch/config.json").read_text()), {"machines": {}, "projects": {}})
+        inst = self.home / "maestro-instance"
+        self.assertTrue((inst / "config.json").is_file() and (inst / "env").is_dir())
+        self.assertIn("MODE=user", (inst / "install.conf").read_text())
+        self.assertTrue((self.home / ".local/bin/maestro").is_symlink())
+        calls = self.calls()
+        self.assertIn("loginctl enable-linger " + pwd.getpwuid(os.getuid()).pw_name, calls)
+        enable = [c for c in calls if c.startswith("systemctl --user enable")]
+        self.assertEqual(len(enable), 1, calls)
+        self.assertNotIn("--now", enable[0])  # --no-start
+        for u in ("maestro.service", "maestro-web.service", "maestro-events.service", "maestro-quota.timer"):
+            self.assertIn(u, enable[0].split())
+        self.assertNotIn("maestro-quota.service", enable[0].split())  # oneshot started by its timer
+        self.assertEqual(sum(c.startswith("claude mcp add") for c in calls), 1)
+        self.assertIn(f"claude mcp add --scope user dispatch -- {self.home}/dispatch/.venv/bin/python "
+                      f"{self.home}/dispatch/server.py", calls)
+
+        # User-mode units: no User=, no system-only lines, absolute paths of this HOME, no placeholder left
+        web = (units / "maestro-web.service").read_text()
+        self.assertNotIn("User=", web)
+        self.assertNotIn("network-online", web)
+        self.assertIn("WantedBy=default.target", web)
+        self.assertIn(f"ExecStart={self.home}/dispatch/.venv/bin/python {self.home}/web/app.py", web)
+        self.assertIn("Environment=TMUX_TMPDIR=%t/maestro-tmux", web)
+        self.assertIn(f"EnvironmentFile=-{inst}/env/web.env", web)
+        self.assertNotIn("ProtectSystem", web)  # --sandbox off
+        self.assertNotIn("MAESTRO_STT_URL", web)  # voice off
+        for p in units.iterdir():
+            self.assertIsNone(re.search(r"@[A-Za-z_]+@", p.read_text()), p.name)
+        self.assertIn("--remote-control maestro --model opus --effort medium", (units / "maestro.service").read_text())
+
+        # Second run: same files byte for byte, MCP not declared twice, instance kept
+        (inst / "config.json").write_text('{"maestro_account": "mine"}\n')
+        before = self.snapshot()
+        self.install("--no-start")
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(sum(c.startswith("claude mcp add") for c in self.calls()), 1)
+
+        # A Producer prompt edited by the owner is kept; an engine file is refreshed
+        (self.home / "maestro/CLAUDE.md").write_text("mine\n")
+        (self.home / "web/app.py").write_text("stale\n")
+        out = self.install("--no-start")
+        self.assertEqual((self.home / "maestro/CLAUDE.md").read_text(), "mine\n")
+        self.assertEqual((self.home / "web/app.py").read_bytes(), (SRC / "web/app.py").read_bytes())
+        self.assertIn("kept (yours)", out)
+
+        # doctor --offline: runs, reports the stand-ins honestly (exit 1 = the fake venv has no mcp, no login)
+        r = subprocess.run([sys.executable, str(BIN), "doctor", "--offline", "--sandbox", "off"], env=self.env,
+                           capture_output=True, text=True, timeout=60)
+        out = r.stdout + r.stderr
+        self.assertIn("result:", out)
+        self.assertRegex(out, r"ok +engine files +all present")
+        self.assertRegex(out, r"ok +units +13 up to date \(user mode\)")
+        self.assertRegex(out, r"ok +MCP dispatch +declared")
+        self.assertRegex(out, r"ok +desk bind +127\.0\.0\.1")
+        self.assertRegex(out, r"maestro_account += \"mine\" \(instance\)")
+        self.assertRegex(out, r"warn +web push +off: push_subject is empty")
+        # A unit edited by hand is reported as drift
+        (units / "maestro-web.service").write_text(web + "# edited\n")
+        r = subprocess.run([sys.executable, str(BIN), "doctor", "--offline", "--sandbox", "off"], env=self.env,
+                           capture_output=True, text=True, timeout=60)
+        self.assertRegex(r.stdout, r"warn +units +differ from the templates: maestro-web\.service")
+
+        # Uninstall: units and MCP declaration gone, code, data and instance kept
+        out = self.install("--uninstall")
+        self.assertEqual(list(units.iterdir()), [], out)
+        self.assertTrue(any(c.startswith("systemctl --user disable --now") for c in self.calls()))
+        self.assertIn("claude mcp remove --scope user dispatch", self.calls())
+        self.assertFalse((self.home / ".local/bin/maestro").exists())
+        for rel in ("web/app.py", ".dispatch/config.json", "maestro-instance/config.json"):
+            self.assertTrue((self.home / rel).exists(), rel)
+
+    def test_voice_and_options(self):
+        self.install("--voice", "--on-failure", "notify-failure@%n.service", "--remote-control", "")
+        units = self.home / ".config/systemd/user"
+        self.assertTrue((units / "maestro-voice.service").exists())
+        web = (units / "maestro-web.service").read_text()
+        self.assertIn("Environment=MAESTRO_STT_URL=http://127.0.0.1:8741", web)
+        self.assertIn("OnFailure=notify-failure@%n.service", web)
+        self.assertNotIn("--remote-control", (units / "maestro.service").read_text())
+        enable = [c for c in self.calls() if c.startswith("systemctl --user enable")]
+        self.assertIn("--now", enable[0])
+        # Choices are remembered; turning voice off removes its unit
+        self.install("--no-voice", "--no-start")
+        self.assertFalse((units / "maestro-voice.service").exists())
+        self.assertIn("OnFailure=notify-failure@%n.service", (units / "maestro-web.service").read_text())
+
+    def test_refusals(self):
+        out = self.install("--system", code=1)
+        self.assertIn("--system must run as root", out)
+        out = self.install("--bogus", code=1)
+        self.assertIn("unknown option", out)
+        # The saved mode is kept: a system install re-run by its user without options is refused, not turned
+        # into a user install; an explicit other mode is refused too
+        inst = self.home / "maestro-instance"
+        inst.mkdir()
+        (inst / "install.conf").write_text("MODE=system\nSERVICE_USER=svc\n")
+        out = self.install(code=1)
+        self.assertIn("system mode", out)
+        out = self.install("--user", code=1)
+        self.assertIn("--uninstall first", out)
+        self.assertFalse((self.home / ".config/systemd").exists())
+
+    def test_verify_units(self):
+        if not shutil.which("systemd-analyze"):
+            self.skipTest("systemd-analyze absent")
+        self.install("--no-start", "--voice")
+        # ExecStart targets must exist and be executable for verify
+        for d in ("voice/.venv/bin",):
+            (self.home / d).mkdir(parents=True, exist_ok=True)
+            (self.home / d / "python").symlink_to(sys.executable)
+        units = sorted(str(p) for p in (self.home / ".config/systemd/user").iterdir())
+        r = subprocess.run(["systemd-analyze", "--user", "verify", *units], env={**self.env, "PATH": os.environ["PATH"]},
+                           capture_output=True, text=True, timeout=120)
+        err = "\n".join(line for line in (r.stdout + r.stderr).splitlines()
+                        if "maestro" in line and not re.search(r"Failed to (connect|create)|bus", line))
+        if r.returncode != 0 and not err:
+            self.skipTest(f"systemd-analyze unusable here: {(r.stdout + r.stderr)[-300:]}")
+        self.assertEqual(err, "", r.stdout + r.stderr)
+
+
+@unittest.skipUnless(LINUX, "Linux required")
+class Render(unittest.TestCase):
+    """System-mode rendering (the dedicated-user layout), without root."""
+
+    def setUp(self):
+        self.cli = load_cli()
+        self.tmp = Path(tempfile.mkdtemp(prefix="test-units-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def render(self, **conf):
+        c = {**self.cli.CONF_DEFAULTS, "MODE": "system", "SERVICE_USER": "svc", **conf}
+        t = self.cli.Target(c, Path("/srv/inst"), home_dir="/home/svc", etc=str(self.tmp / "etc"))
+        return t, {tp.name[:-3]: (t.scope(tp), t.render(tp)) for tp in t.templates()}
+
+    def test_system_mode(self):
+        t, units = self.render(ON_FAILURE="notify-failure@%n.service", VOICE="on")
+        scope, web = units["maestro-web.service"]
+        self.assertEqual(scope, "system")
+        for line in ("User=svc", "Group=svc", "WantedBy=multi-user.target", "ProtectSystem=strict",
+                     "ProtectHome=read-only", "Environment=TMUX_TMPDIR=/run/maestro-tmux",
+                     "ReadWritePaths=-/home/svc/.dispatch/tasks", "OnFailure=notify-failure@%n.service",
+                     "Environment=MAESTRO_TRANSCRIPTS=/home/svc/.claude/projects/-home-svc-maestro",
+                     "EnvironmentFile=-/srv/inst/env/web.env", "After=network-online.target maestro.service"):
+            self.assertIn(line + "\n", web)
+        # events and hygiene stay user units of the service user, on the same tmux socket
+        scope, events = units["maestro-events.service"]
+        self.assertEqual(scope, "user")
+        self.assertNotIn("User=", events)
+        self.assertIn("Environment=TMUX_TMPDIR=/run/maestro-tmux\n", events)
+        self.assertEqual(units["maestro-hygiene.timer"][0], "user")
+        self.assertIn("IPAddressDeny=any\n", units["maestro-voice.service"][1])
+        self.assertEqual(t.dest(self.cli.UNITS_SRC / "maestro-web.service.in"), self.tmp / "etc/maestro-web.service")
+
+    def test_templates_neutral(self):
+        """No host-specific value in the templates: addresses, users and domains come from the instance."""
+        for tp in (SRC / "units").glob("*.in"):
+            text = tp.read_text()
+            self.assertIsNone(re.search(r"\b(?:\d{1,3}\.){3}\d{1,3}\b(?<!127\.0\.0\.1)(?<!0\.0\.0\.0)", text), tp.name)
+            self.assertNotIn("/home/", text, tp.name)
+            self.assertRegex(text.splitlines()[0], r"^# scope: (system|user)$", tp.name)
+
+    def test_no_sudoers(self):
+        for p in (INSTALL, BIN):
+            self.assertNotIn("sudoers", p.read_text().replace("Never writes sudoers rules", ""), p.name)
+        r = subprocess.run(["bash", "-n", str(INSTALL)], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,10 @@
+{
+  "id": "voice",
+  "version": "1.0.0",
+  "name": "Dictation",
+  "description": "Desk dictation through a local Parakeet service (voice/, maestro-voice), correction list shown in the Memory window, fixes reported to the Producer.",
+  "requires_engine": ">=0.1",
+  "default_enabled": false,
+  "web": "web.py",
+  "docs": "README.md"
+}

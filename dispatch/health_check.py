@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""Daily check of the Claude logins of Maestro and of the worker PCs.
+
+Non-zero exit (=> mail alert via OnFailure) if:
+  - Maestro's login expires in less than WARN_DAYS days or has expired;
+  - a reachable PC answers with an authentication error, or its login expires soon.
+A PC that is off or unreachable is only noted (no alert: it may legitimately be off).
+"""
+import base64
+import datetime as dt
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+import server  # noqa: E402  (machine registry, remote command construction)
+import os as _os  # noqa: E402
+import sys as _sys  # noqa: E402
+_DISPATCH = _os.environ.get("DISPATCH_CODE") or _os.path.dirname(_os.path.abspath(__file__))  # dispatch/i18n.py: texts of the engine (lot 10a-py)
+if _DISPATCH not in _sys.path:
+    _sys.path.insert(0, _DISPATCH)
+import i18n  # noqa: E402
+
+WARN_DAYS = 5
+now = dt.datetime.now(dt.timezone.utc)
+problems, lines = [], []
+# Read by the web interface. DAILY reading (8 am) of the logins: never the "reachable" state of the moment
+# (incident of 2026-12-09: home PC believed offline at 11 am from the 8 am reading) → metrics.json.
+status = {"checked": now.isoformat(timespec="seconds"),
+          "note": ("Daily check of the Claude logins (8 am) — stale after 10 min for telling whether a machine "
+                   "answers: live reachability = ~/.dispatch/metrics.json "
+                   "(machines.<name>.offline / at, read every minute, stale after 180 s)"),
+          "maestro": {}, "machines": {}}
+
+
+def days_left(when: dt.datetime) -> float:
+    return (when - now).total_seconds() / 86400
+
+
+# Only the expiry date leaves the PC (never the token): field refreshTokenExpiresAt.
+EXPIRY_PS = ("$ProgressPreference='SilentlyContinue'; $p=Join-Path $env:USERPROFILE '.claude\\.credentials.json'; "
+             "if(Test-Path $p){(Get-Content $p -Raw|ConvertFrom-Json).claudeAiOauth.refreshTokenExpiresAt}")
+
+
+def pc_expiry(machine: dict) -> dt.datetime | None:
+    if machine.get("shell", "cmd") not in ("cmd", "powershell"):
+        return None
+    enc = base64.b64encode(EXPIRY_PS.encode("utf-16-le")).decode()
+    try:
+        r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", machine["host"],
+                            f"powershell -NoProfile -EncodedCommand {enc}"], capture_output=True, text=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        return None
+    m = re.search(r"^\s*(\d{12,14})\s*$", r.stdout, re.M)
+    return dt.datetime.fromtimestamp(int(m.group(1)) / 1000, dt.timezone.utc) if m else None
+
+
+# 1. Maestro's login (host)
+try:
+    oauth = json.loads((Path.home() / ".claude/.credentials.json").read_text())["claudeAiOauth"]
+    exp = dt.datetime.fromtimestamp(oauth["refreshTokenExpiresAt"] / 1000, dt.timezone.utc)
+    left = days_left(exp)
+    status["maestro"] = {"state": "ok", "expires": exp.isoformat()}
+    lines.append(i18n.t("health.maestro_homelab_connexion_valable_jusqu_", format(exp, '%Y-%m-%d'), format(left, '.0f')))
+    if left < WARN_DAYS:
+        problems.append(i18n.t("health.maestro_homelab_reconnecter_ssh_t_homela", format(exp, '%Y-%m-%d')))
+except Exception as e:  # file missing or unknown format
+    status["maestro"] = {"state": "error"}
+    problems.append(i18n.t("health.maestro_homelab_connexion_illisible", e))
+
+# 2. Each PC: mini claude -p
+args = ["-p", "--output-format", "stream-json", "--verbose", "--model", "haiku", "--no-session-persistence"]
+for name, machine in server.load_config()["machines"].items():
+    local = machine.get("transport") == "local"  # the host: claude and Maestro's login
+    cmd = [machine.get("claude", "claude"), *args] if local else \
+        ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", machine["host"],
+         server.remote_command(machine, "%USERPROFILE%", args)]
+    try:
+        r = subprocess.run(cmd, input="Reply with just OK", capture_output=True, text=True, timeout=180,
+                           cwd=str(Path.home()) if local else None, env=server.clean_env({}) if local else None)
+    except subprocess.TimeoutExpired:
+        lines.append(i18n.t("health.pas_de_reponse_en_3_min", name))
+        status["machines"][name] = {"state": "timeout"}
+        continue
+    if r.returncode == 255:  # SSH error: PC off, asleep or off the tailnet
+        lines.append(i18n.t("health.injoignable_eteint_non_verifie", name))
+        status["machines"][name] = {"state": "offline"}
+        continue
+    out, quota = None, None
+    for line in r.stdout.splitlines():
+        try:
+            obj = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if obj.get("type") == "result":
+            out = obj
+        elif obj.get("type") == "rate_limit_event":
+            quota = server.quota_of(obj)
+    if out is None:
+        status["machines"][name] = {"state": "error"}
+        problems.append(i18n.t("health.reponse_illisible_de_claude", name, (r.stderr or r.stdout)[-200:].strip()))
+        continue
+    if out.get("is_error"):
+        status["machines"][name] = {"state": "error"}
+        problems.append(i18n.t("health.erreur_lancer_claude_auth_login_sur", name, out.get('result')))
+        continue
+    msg = f"{name} : OK"
+    status["machines"][name] = {"state": "ok"}
+    if quota:
+        status["machines"][name]["quota"] = {**quota, "at": now.timestamp()}
+    if local:  # same login as Maestro, already checked (and reported) at step 1
+        if status["maestro"].get("expires"):
+            status["machines"][name]["expires"] = status["maestro"]["expires"]
+        lines.append(msg + " (" + i18n.t("health.connexion_de_maestro") + ")")
+        continue
+    exp = pc_expiry(machine)
+    if exp:
+        left = days_left(exp)
+        status["machines"][name]["expires"] = exp.isoformat()
+        msg += i18n.t("health.connexion_valable_jusqu_au_j", format(exp, '%Y-%m-%d'), format(left, '.0f'))
+        if left < WARN_DAYS:
+            problems.append(i18n.t("health.connexion_expire_le_lancer_claude_auth", name, format(exp, '%Y-%m-%d')))
+    lines.append(msg)
+
+(server.HOME / "health.json").write_text(json.dumps(status, indent=2), encoding="utf-8")
+print("\n".join(lines))
+if problems:
+    print("\n" + i18n.t("health.a_faire") + "\n- " + "\n- ".join(problems))
+    sys.exit(1)
+print(("\n" + i18n.t("health.tout_est_en_ordre")))

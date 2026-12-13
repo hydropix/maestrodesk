@@ -1,0 +1,48 @@
+# scope: system
+# The Producer: one interactive Claude Code session in tmux, resumed with --continue after a restart.
+# Rendered by `maestro units` from units/maestro.service.in; per-host values go in @INSTANCE@/env/maestro.env.
+[Unit]
+Description=MaestroDesk Producer (Claude Code in tmux)
+@system@After=network-online.target
+@system@Wants=network-online.target
+@onfailure@OnFailure=@ON_FAILURE@
+StartLimitIntervalSec=900
+StartLimitBurst=5
+
+[Service]
+Type=forking
+@system@User=@USER@
+@system@Group=@GROUP@
+WorkingDirectory=@HOME@/maestro
+Environment=HOME=@HOME@
+Environment=PATH=@HOME@/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=MAESTRO_INSTANCE=@INSTANCE@
+RuntimeDirectory=maestro-tmux
+RuntimeDirectoryMode=0700
+Environment=TMUX_TMPDIR=@TMUX_DIR@
+# Auto-compact the conversation around 400k tokens instead of the model's full window.
+Environment=CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000
+EnvironmentFile=-@INSTANCE@/env/maestro.env
+# Wait for real API access: at boot, network-online alone is not enough.
+ExecStartPre=/bin/sh -c 'i=0; until @CURL@ -s -m 5 -o /dev/null https://api.anthropic.com; do i=$$((i + 1)); [ $$i -ge 30 ] && exit 1; sleep 2; done'
+TimeoutStartSec=180
+# When claude exits: the last screen is saved to ~/.claude/maestro-last-exit.txt, then the tmux session
+# ends, systemd sees the stop and restarts (Restart=always).
+ExecStart=@TMUX@ -L maestro new-session -d -s maestro -x 200 -y 50 "@CLAUDE_CMD@" \; set-option -t maestro remain-on-exit on \; set-hook -t maestro pane-died "capture-pane -S -60 ; save-buffer @HOME@/.claude/maestro-last-exit.txt ; kill-session -t maestro"
+# Clean stop: Escape (interrupts a running turn), then /exit, as by hand.
+ExecStop=/bin/sh -c 't="@TMUX@ -L maestro"; $$t send-keys -t maestro Escape 2>/dev/null; sleep 1; $$t send-keys -t maestro C-u "/exit" Enter 2>/dev/null; i=0; while $$t has-session -t maestro 2>/dev/null && [ $$i -lt 20 ]; do sleep 1; i=$$((i + 1)); done; $$t kill-server 2>/dev/null; exit 0'
+Restart=always
+RestartSec=30
+# The Producer builds nothing: keep it small next to the host's other services.
+MemoryHigh=1G
+MemoryMax=2G
+CPUQuota=200%
+Nice=10
+TasksMax=256
+NoNewPrivileges=yes
+@sandbox@PrivateTmp=yes
+@sandbox@ProtectSystem=strict
+@sandbox@ReadWritePaths=@HOME@
+
+[Install]
+WantedBy=@WANTED_BY@

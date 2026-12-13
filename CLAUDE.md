@@ -1,0 +1,55 @@
+# CLAUDE.md: working on the MaestroDesk engine
+
+MaestroDesk runs one long Claude Code conversation (the Producer) on a Linux host and dispatches work to Claude
+Code on worker PCs over SSH (`claude -p`), with a web desk to follow it. This file is for contributors working on
+the **engine** with Claude Code. The Producer's own role is `prompts/producer.md`.
+
+## Documentation map (`docs/`, English)
+
+| File | Content |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | **Entry point.** Principle, flow, services, data on the host, repository map |
+| [docs/install.md](docs/install.md) | Installing the host and the workers, instance folder, `maestro` commands, troubleshooting |
+| [docs/configuration.md](docs/configuration.md) | Every setting, its environment variable and default, precedence, instance folder |
+| [docs/modules.md](docs/modules.md) | Optional modules: manifest, discovery, activation, desk API |
+| [docs/tasks.md](docs/tasks.md) | Task lifecycle, cancellation, injected messages, blocked tasks, hygiene |
+| [docs/quota.md](docs/quota.md) | Quota caution rule: levels, twins, queue, hard limit |
+| [docs/events.md](docs/events.md) | `when` subscriptions and the `maestro-events` service |
+| [docs/deploy.md](docs/deploy.md) | `deploy.sh`: groups, refusals, checks, backup, rollback |
+| [docs/contributing-a-feature.md](docs/contributing-a-feature.md) | Taking a feature from an installation into the engine |
+| [docs/pitfalls.md](docs/pitfalls.md) | Pitfalls met while building it, each with the method that works |
+| [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md) | Threat model and defaults; environment, tests, style, review |
+
+## Maintenance rules
+
+1. **Read before acting**: `docs/architecture.md`, then the page of the area you touch. Do not rediscover what is
+   written, and do not trust a memory of a previous conversation.
+2. **Update the docs in the same commit** as the change: any change of behaviour, path, port, service, setting,
+   security rule or procedure updates the page that owns it. A commit that changes code without its doc is incomplete.
+3. **One fact, one place.** The most specific page carries it; the others link to it. Do not copy between
+   `README.md`, this file and `docs/`.
+4. **Dense and factual**: tables and lists, exact names (files, variables, ports), no narrative.
+5. **True now**: fix or delete what becomes false. Date states that age (versions, "as of YYYY-MM-DD").
+6. **Pitfalls**: a failure that cost real time becomes a line in `docs/pitfalls.md` (symptom, then method).
+7. **Not verified**: what is shipped without a real test is listed under "Not verified" in its page, and removed
+   once tested.
+8. **Hierarchy**: a page past about 200 lines, or mixing two subjects, is split into sub-pages with a summary and
+   links in the parent. Each page starts with its "Parent: ..." line.
+9. **Tests**: every behaviour you change has a test, run through `tests/run.sh` (`rapide` while you work, the
+   full suite with Chromium before sending a desk change). Tests use the fakes of `tests/`, never a real PC or account.
+10. **Texts**: a user-visible text goes to `i18n/fr.json` and `i18n/en.json` together.
+11. **No secrets and no personal data**: never a token, password, key, host name, address or account in code, docs,
+    tests or test data; use neutral placeholders. The instance folder and the registry are private and stay out
+    of the repository.
+
+## Working rules
+
+- Run the tests from a clone of your branch on Linux or WSL (`tests/run.sh rapide`; details in
+  [CONTRIBUTING.md](CONTRIBUTING.md)). Do not run them from a Windows git worktree.
+- Deploy according to [docs/deploy.md](docs/deploy.md). A restart of the `maestro` service interrupts the
+  Producer's conversation: check that it is idle first.
+- Several sessions on `web/` in parallel: deploy only when all have finished.
+- Do not push to the default branch: every change goes through a pull request approved by the maintainer.
+- Commands the human must run (logins, one-time codes, `sudo`): name the machine and the account, step by step.
+  Claude Code logins are done by the human.
+- Network, DNS and reverse-proxy configuration are outside this repository; document only what the engine expects.

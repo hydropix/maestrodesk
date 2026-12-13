@@ -1,0 +1,278 @@
+"""Tasks cut by background work (incident 2026-12-06, beta): detection on simulated stream-json
+flows, real wrapper with a fake worker, resume. Run: python3 -m unittest discover tests
+(no dependency; the wrapper runs with GRACE=1, a few seconds)."""
+import os, sys  # noqa: E401
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lang_fr  # noqa: E402,F401  (French texts checked: MAESTRO_LANG=fr, tests/lang_fr.py)
+import importlib.util
+import json
+import os
+import subprocess
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TMP = tempfile.TemporaryDirectory(prefix="dispatch-test-")
+os.environ["DISPATCH_HOME"] = TMP.name
+spec = importlib.util.spec_from_file_location("core_under_test", ROOT / "dispatch" / "core.py")
+core = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(core)
+
+SID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+
+
+def ev(**kw):
+    return json.dumps(kw, separators=(",", ":"))
+
+
+def init():
+    return ev(type="system", subtype="init", session_id=SID, tools=["Bash"])
+
+
+def text(t):
+    return ev(type="assistant", message={"content": [{"type": "text", "text": t}]}, session_id=SID)
+
+
+def tool(name="Bash"):
+    return ev(type="assistant", message={"content": [{"type": "tool_use", "id": "t1", "name": name, "input": {}}]})
+
+
+def tool_res(t="ok"):
+    return ev(type="user", message={"content": [{"type": "tool_result", "tool_use_id": "t1", "content": t}]})
+
+
+def bg(*tasks):
+    return ev(type="system", subtype="background_tasks_changed",
+              tasks=[{"task_id": t, "task_type": "local_bash", "description": f"desc {t}"} for t in tasks])
+
+
+def notif(tid, status="completed"):
+    return ev(type="system", subtype="task_notification", task_id=tid, status=status)
+
+
+def result(t, turns=5, error=False, **kw):
+    return ev(type="result", subtype="success", is_error=error, duration_api_ms=1000 if turns else 0,
+              num_turns=turns, result=t, session_id=SID, **kw)
+
+
+_n = 0
+
+
+def make_task(lines, exit_code="0", session=SID, **meta):
+    global _n
+    _n += 1
+    tid = f"1206-000000-{_n:04d}"
+    d = core.TASKS / tid
+    d.mkdir()
+    (d / "out.json").write_text("\n".join(lines).replace(SID, session) + "\n", encoding="utf-8")
+    if exit_code is not None:
+        (d / "exit").write_text(exit_code)
+    core.write_meta(d, {"task_id": tid, "project": "p", "machine": "m", "session_id": session, "parent": None,
+                        "pid": None, "started": "2026-12-06 22:32:11", "prompt_preview": "x", "seen": False, **meta})
+    return d
+
+
+class Detection(unittest.TestCase):
+    def test_normal_end_is_done(self):
+        d = make_task([init(), tool(), tool_res(), text("Fait."), result("Fait. Tests OK, poussé.")])
+        self.assertEqual(core.state_of(d), "done")
+        d = make_task([init(), result("Fait, poussé. Aucun processus ne tourne en arrière-plan.")])
+        self.assertEqual(core.state_of(d), "done")  # common formula in reports: not a continuation
+
+    def test_incident_1_background_tests_and_monitor(self):
+        # 1206-223211-d24c: tests launched in the background + Monitor, turn ended on "I'll continue…"
+        d = make_task([init(), tool("PowerShell"), bg("b1n9r62oa"), tool_res("Command running in background"),
+                       tool("Monitor"), bg("b1n9r62oa", "bdis4jkra"), tool_res("Monitor started"),
+                       text("The tests are still running; I'll continue once the monitor reports."),
+                       result("The tests are still running; I'll continue once the monitor reports.", turns=37)])
+        self.assertEqual(core.state_of(d), "interrupted")
+        self.assertIn("tâche(s) de fond", core.interruption_of(d))
+        self.assertIn("INTERROMPUE", core.task_result(d.name))
+        self.assertIn("[interrompue :", core.tasks(only_active=False))
+
+    def test_announced_continuation_without_bg_events(self):
+        d = make_task([init(), result("Les tests tournent encore ; je reprendrai dès qu'ils seront finis.")])
+        self.assertEqual(core.state_of(d), "interrupted")
+        self.assertIn("annonce une suite", core.interruption_of(d))
+        d = make_task([init(), result("The build is still running, I'll report back.")])
+        self.assertEqual(core.state_of(d), "interrupted")
+
+    def test_incident_2_zero_turn_resume_cut_mid_work(self):
+        # 1206-223543-c6ae: orphan notifications -> `result` at 0 turns, then the real turn, cut off
+        d = make_task([notif("b1n9r62oa", "stopped"), notif("bdis4jkra", "stopped"), init(),
+                       result("", turns=0, origin={"kind": "task-notification"}),
+                       init(), tool("TaskCreate"), tool_res(), tool("PowerShell"), tool_res("ProcessId …")])
+        (d / "leftover").touch()
+        self.assertEqual(core.state_of(d), "interrupted")
+        self.assertIn("nouveau tour", core.interruption_of(d))
+
+    def test_zero_turn_or_empty_result(self):
+        self.assertEqual(core.state_of(make_task([init(), result("", turns=0)])), "interrupted")
+        self.assertIn("0 tour", core.interruption_of(make_task([init(), result("x", turns=0)])))
+        self.assertEqual(core.state_of(make_task([init(), result("   ")])), "interrupted")
+
+    def test_background_finished_then_final_result_is_done(self):
+        # claude -p resumes by itself when the background task ends: 2 `result`, the last is the real end
+        d = make_task([init(), bg("b1"), result("STARTED", turns=2), notif("b1"), bg(), init(),
+                       text("FIN"), result("Tests OK (412), poussé.", turns=2, origin={"kind": "task-notification"})])
+        self.assertEqual(core.state_of(d), "done")
+
+    def test_question_still_needs_input(self):
+        d = make_task([init(), result("Compte rendu.\n\nQUESTION: Je pousse ?\nA : oui (recommandé)\nB : non")])
+        self.assertEqual(core.state_of(d), "needs_input")
+        d = make_task([init(), result("Le serveur tournait en arrière-plan, arrêté.\n\nQUESTION: On publie ?")])
+        self.assertEqual(core.state_of(d), "needs_input")
+
+    def test_question_with_background_still_running_is_interrupted(self):
+        d = make_task([init(), bg("b1"), result("QUESTION: J'attends les tests, on continue ?")])
+        self.assertEqual(core.state_of(d), "interrupted")
+
+    def test_error_stays_failed(self):
+        self.assertEqual(core.state_of(make_task([init(), result("boom", error=True)], exit_code="1")), "failed")
+
+    def test_verdict_cache_follows_file(self):
+        d = make_task([init(), result("Fait.")])
+        self.assertEqual(core.state_of(d), "done")
+        self.assertTrue((d / "verdict.json").exists())
+        with (d / "out.json").open("a") as f:
+            f.write(init() + "\n" + tool() + "\n")
+        self.assertEqual(core.state_of(d), "interrupted")
+
+    def test_settle_does_not_close_intermediate_result(self):
+        # old wrapper / killed wrapper: intermediate `result` followed by a turn in progress -> no closing
+        d = make_task([init(), result("", turns=0), init(), tool()], exit_code=None, result_seen=time.time() - 100)
+        os.utime(d / "out.json", (time.time() - 100, time.time() - 100))
+        self.assertEqual(core.state_of(d), "running")
+        self.assertFalse((d / "exit").exists())
+        # background tasks running, recent: claude -p will resume -> still running
+        d = make_task([init(), bg("b1"), result("Tests en cours.")], exit_code=None)
+        os.utime(d / "out.json", (time.time() - 60, time.time() - 60))
+        self.assertEqual(core.state_of(d), "running")
+
+
+class Launch(unittest.TestCase):
+    def test_command_blocks_background(self):
+        args = ["-p", "--disallowedTools", ",".join(core.BG_TOOLS)]
+        cmd = core.remote_command({"shell": "cmd", "claude": "claude"}, r"C:\p", args, core.WORKER_ENV)
+        self.assertIn('set "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1" && claude', cmd)
+        ps = core.remote_command({"shell": "powershell"}, r"C:\p", args, core.WORKER_ENV)
+        self.assertIn("$env:CLAUDE_CODE_DISABLE_BACKGROUND_TASKS='1'", ps)
+        sh = core.remote_command({"shell": "posix"}, "/p", args, core.WORKER_ENV)
+        self.assertIn("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 claude", sh)
+        self.assertIn("Monitor", core.BG_TOOLS)
+        self.assertIn("premier plan", core.WORKER_BRIEF)
+        self.assertIn("premier plan", core.FOLLOW_UP_BRIEF)
+
+    def test_job_launcher_fits_cmd_line(self):
+        args = ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "auto", "--session-id", SID,
+                "--allowedTools", "Bash(cargo build:*)", "--disallowedTools", ",".join(core.BG_TOOLS)]
+        cmd = core.remote_command({"shell": "cmd", "kill_tree": True}, r"C:\Users\alice\Documents\GitHub\beta",
+                                  args, core.WORKER_ENV)
+        self.assertTrue(cmd.startswith("powershell "))
+        self.assertLess(len(cmd), 8000)  # cmd.exe limit: 8191
+        self.assertEqual(core.win_arg('Bash(git log:*)'), '"Bash(git log:*)"')
+        self.assertEqual(core.win_arg('a"b'), '"a\\"b"')
+
+    def test_resume_refuses_concurrent_session_and_injects_recovery(self):
+        launched = []
+        orig = core.launch
+        core.launch = lambda *a, **kw: launched.append((a, kw)) or {"task_id": "new"}
+        try:
+            other = "11111111-2222-3333-4444-555555555555"
+            parent = make_task([init(), bg("b1"), result("I'll continue once the monitor reports.")], session=other)
+            running = make_task([init(), tool()], exit_code=None, session=other)
+            with self.assertRaises(ValueError) as e:
+                core.resume(parent.name, "suite")
+            self.assertIn(running.name, str(e.exception))
+            (running / "exit").write_text("143")
+            core.write_meta(running, {**core.read_meta(running), "cancelled": True})
+            core.resume(parent.name, "suite")
+            self.assertIn("Reprise après coupure", launched[-1][1]["recovery"])
+            self.assertIn("tâche(s) de fond", launched[-1][1]["recovery"])
+        finally:
+            core.launch = orig
+
+
+WORKER = r'''
+emit() { printf '%s\n' "$1"; }
+case "$MODE" in
+  bg_then_final)   # result intermédiaire avec tâche de fond, reprise 3 s plus tard, vraie fin
+    emit '{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"b1"}]}'
+    emit '{"type":"result","is_error":false,"duration_api_ms":1,"num_turns":2,"result":"STARTED"}'
+    sleep 3
+    emit '{"type":"system","subtype":"background_tasks_changed","tasks":[]}'
+    emit '{"type":"system","subtype":"init"}'
+    emit '{"type":"result","is_error":false,"duration_api_ms":1,"num_turns":2,"result":"FIN"}'
+    exit 0 ;;
+  zero_then_work)  # result à 0 tour (notifications orphelines), puis 4 s de vrai travail
+    emit '{"type":"result","is_error":false,"duration_api_ms":0,"num_turns":0,"result":""}'
+    emit '{"type":"system","subtype":"init"}'
+    for i in 1 2 3 4; do sleep 1; emit '{"type":"assistant","message":{"content":[]}}'; done
+    emit '{"type":"result","is_error":false,"duration_api_ms":1,"num_turns":4,"result":"Fait."}'
+    exit 0 ;;
+  leftover)        # vraie fin, mais un processus garde la connexion ouverte
+    emit '{"type":"result","is_error":false,"duration_api_ms":1,"num_turns":1,"result":"Fait."}'
+    sleep 30 ;;
+  bg_forever)      # tâche de fond jamais finie : coupée après BG_WAIT
+    emit '{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"b1"}]}'
+    emit '{"type":"result","is_error":false,"duration_api_ms":1,"num_turns":1,"result":"En cours."}'
+    sleep 30 ;;
+esac
+'''
+
+
+class Wrapper(unittest.TestCase):
+    def run_wrapper(self, mode, bg_wait=60):
+        d = Path(tempfile.mkdtemp(dir=TMP.name))
+        (d / "prompt.txt").write_text("x")
+        t0 = time.time()
+        env = {k: v for k, v in os.environ.items() if k != "UNIT_STOPS_ALL"}  # set if the test runs inside a local task
+        subprocess.run(["sh", "-c", core.WRAPPER, "sh", "sh", "-c", WORKER], timeout=60,
+                       env={**env, "T": str(d), "GRACE": "1", "BG_WAIT": str(bg_wait), "MODE": mode})
+        return d, time.time() - t0
+
+    def test_waits_for_turn_after_background(self):
+        d, _ = self.run_wrapper("bg_then_final")
+        self.assertEqual((d / "exit").read_text().strip(), "0")
+        self.assertFalse((d / "leftover").exists())
+        self.assertEqual(core.read_output(d)["result"], "FIN")
+
+    def test_zero_turn_result_does_not_cut(self):
+        d, _ = self.run_wrapper("zero_then_work")
+        self.assertFalse((d / "leftover").exists())
+        self.assertEqual(core.read_output(d)["result"], "Fait.")
+
+    def test_leftover_still_cut(self):
+        d, dt = self.run_wrapper("leftover")
+        self.assertTrue((d / "leftover").exists())
+        self.assertLess(dt, 15)
+
+    def test_background_forever_cut_after_bg_wait(self):
+        d, dt = self.run_wrapper("bg_forever", bg_wait=4)
+        self.assertTrue((d / "bg_timeout").exists())
+        self.assertLess(dt, 15)
+
+
+class WaitAny(unittest.TestCase):
+    def test_intermediate_result_not_finished(self):
+        home = Path(tempfile.mkdtemp(dir=TMP.name))
+        t = home / "tasks" / "a"
+        t.mkdir(parents=True)
+        (t / "meta.json").write_text("{}")
+        (t / "out.json").write_text(bg("b1") + "\n" + result("x") + "\n")
+        old = time.time() - 60
+        os.utime(t / "out.json", (old, old))
+        r = subprocess.run(["timeout", "3", "sh", str(ROOT / "dispatch" / "wait-any.sh"), "1"],
+                           env={**os.environ, "DISPATCH_HOME": str(home)}, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 124)  # still waiting: background task running
+        (t / "out.json").write_text(bg() + "\n" + result("x") + "\n")
+        os.utime(t / "out.json", (old, old))
+        r = subprocess.run(["timeout", "5", "sh", str(ROOT / "dispatch" / "wait-any.sh"), "1"],
+                           env={**os.environ, "DISPATCH_HOME": str(home)}, capture_output=True, text=True)
+        self.assertIn("Tasks finished: a", r.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

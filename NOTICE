@@ -1,0 +1,46 @@
+MaestroDesk
+Copyright 2026 hydropix
+
+Third-party notices
+
+MaestroDesk is an unofficial project. It is not affiliated with, endorsed by,
+or sponsored by Anthropic. Claude Code is a proprietary product of Anthropic:
+it is not included here and must be installed and licensed separately.
+
+This product includes or uses the following third-party components.
+
+1. Parakeet speech recognition model (optional voice dictation)
+
+   Base model: Parakeet-TDT 0.6B v3, by NVIDIA.
+   https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3
+   Licensed under the Creative Commons Attribution 4.0 International License
+   (CC BY 4.0): https://creativecommons.org/licenses/by/4.0/
+
+   Post-trained variant ("Parakeet Ultra"), by Moondream, same architecture
+   and tokenizer:
+   https://huggingface.co/moondream/parakeet-ultra
+
+   Changes: the model is converted to ONNX and quantized to int8 for use with
+   sherpa-onnx. This conversion is a community conversion, not an official
+   release of NVIDIA or Moondream. The model weights are otherwise unchanged.
+   Conversion downloaded by voice/install.sh (CC BY 4.0):
+   https://huggingface.co/tpmaerk/parakeet-ultra-sherpa-onnx-int8
+
+2. sherpa-onnx (speech runtime used with the model above)
+
+   Copyright the sherpa-onnx contributors.
+   https://github.com/k2-fsa/sherpa-onnx
+   Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+3. Fonts embedded in the desk (web/static/*.woff2, latin subsets)
+
+   Inter: Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter)
+   JetBrains Mono: Copyright 2020 The JetBrains Mono Project Authors
+   (https://github.com/JetBrains/JetBrainsMono)
+   Space Grotesk: Copyright 2020 The Space Grotesk Project Authors
+   (https://github.com/floriankarsten/space-grotesk)
+   Licensed under the SIL Open Font License, Version 1.1
+   (see third_party/fonts/OFL-*.txt).
+
+Dependencies installed from PyPI keep their own licences. Their licence files
+are available in their distributions.

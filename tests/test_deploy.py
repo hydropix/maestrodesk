@@ -1,0 +1,460 @@
+"""deploy.sh: repository -> installation deployment (docs/deploy.md).
+Temporary git repository (copy of the tracked files + local bare origin, no network) and temporary
+installation (DEPLOY_ROOT): nothing touches the real installation or ~/deploy-backup.
+Import checks: dispatch venv (~/dispatch/.venv, read only); tests skipped if missing.
+Run: ~/dispatch/.venv/bin/python -m unittest tests.test_deploy
+"""
+import http.server
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+
+SRC = Path(__file__).resolve().parent.parent
+DEPLOY = SRC / "deploy.sh"
+VENV_PY = Path.home() / "dispatch" / ".venv" / "bin" / "python"
+GIT_ENV = {"GIT_AUTHOR_NAME": "test", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+           "GIT_COMMITTER_NAME": "test", "GIT_COMMITTER_EMAIL": "t@example.invalid",
+           "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
+
+
+def tracked():
+    out = subprocess.run(["git", "-C", str(SRC), "ls-files", "web", "dispatch", "prompts", "i18n", "voice", "maestro", "modules", "units", "bin", ".gitattributes"],
+                         capture_output=True, text=True, check=True).stdout
+    return [f for f in out.splitlines() if f]
+
+
+SAMPLE = "web/sample.json"  # JSON of the web group added to the fixture repo (web/lieux.json left the engine in lot 2)
+
+
+def web_count():
+    """Files of the web group (web/*.py, web/*.json, web/static/*): the count follows the repository (new module =
+        +1), + SAMPLE."""
+    return 1 + sum(1 for f in tracked() if f.startswith("web/static/") or (f.count("/") == 1 and f.startswith("web/") and f.endswith((".py", ".json"))))
+
+
+def modules_count():
+    """Files of the modules group (modules/<id>/<file> and modules/<id>/static/<file>)."""
+    return sum(1 for f in tracked() if f.startswith("modules/")
+               and (f.count("/") == 2 or (f.count("/") == 3 and f.split("/")[2] == "static")))
+
+
+def dispatch_count():
+    """Files of the dispatch group (except config.example.json, never deployed)."""
+    return sum(1 for f in tracked() if (f.startswith("dispatch/") and not f.endswith(".json"))
+               or (f.startswith("prompts/") and f.endswith(".md") and f.count("/") <= 2)
+               or (f.startswith("i18n/") and f.endswith(".json") and f.count("/") == 1))
+
+
+@unittest.skipUnless(VENV_PY.exists(), "venv de dispatch absent")
+class Deploy(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="test-deploy-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.repo, self.root, self.etc = self.tmp / "repo", self.tmp / "root", self.tmp / "etc"
+        self.root.mkdir()
+        self.etc.mkdir()
+        origin = self.tmp / "origin.git"
+        self.git("init", "-q", "--bare", "-b", "main", str(origin), cwd=self.tmp)
+        self.git("init", "-q", "-b", "main", str(self.repo), cwd=self.tmp)
+        for f in tracked():
+            (self.repo / f).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(SRC / f, self.repo / f)
+        (self.repo / SAMPLE).write_text('{"_doc": "sample"}' + "\n", encoding="utf-8")
+        self.git("remote", "add", "origin", str(origin))
+        self.commit("départ")
+
+    # ---------- tools ----------
+
+    def git(self, *args, cwd=None):
+        return subprocess.run(["git", *args], cwd=cwd or self.repo, env={**os.environ, **GIT_ENV},
+                              capture_output=True, text=True, check=True).stdout.strip()
+
+    def commit(self, msg, push=True):
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", msg)
+        if push:
+            self.git("push", "-q", "origin", "main")
+        return self.git("rev-parse", "--short", "HEAD")
+
+    def run_deploy(self, *args, **env):
+        e = {**os.environ, **GIT_ENV, "DEPLOY_ROOT": str(self.root), "DEPLOY_REPO": str(self.repo),
+             "DEPLOY_ETC": str(self.etc), "DEPLOY_PYTHON": str(VENV_PY),
+             "DEPLOY_STATE_URL": "http://127.0.0.1:9/api/state", "DEPLOY_RESTART_WEB": "false",
+             "DEPLOY_USER_SYSTEMCTL": "true", "DEPLOY_WAIT": "5", **env}
+        r = subprocess.run([str(DEPLOY), *args], env=e, capture_output=True, text=True, timeout=120)
+        return r.returncode, r.stdout + r.stderr
+
+    def ok(self, *args, **env):
+        code, out = self.run_deploy(*args, **env)
+        self.assertEqual(code, 0, out)
+        return out
+
+    def refused(self, *args, **env):
+        code, out = self.run_deploy(*args, **env)
+        self.assertNotEqual(code, 0, out)
+        self.assertIn("Refused", out)
+        return out
+
+    def installed(self):
+        return sorted(str(p.relative_to(self.root)) for p in self.root.rglob("*")
+                      if p.is_file() and "deploy-backup" not in p.parts and ".dispatch" not in p.parts and p.name != ".deployed.json")
+
+    def state(self):
+        return json.loads((self.root / ".deployed.json").read_text(encoding="utf-8"))
+
+    def edit(self, rel, text):
+        (self.repo / rel).write_text(text, encoding="utf-8")
+
+    # ---------- tests ----------
+
+    def test_status(self):
+        out = self.ok("status")
+        self.assertIn(f"web: 0 identical, 0 different, {web_count()} missing", out)
+        self.assertIn(f"dispatch: 0 identical, 0 different, {dispatch_count()} missing", out)
+        self.assertNotIn("config.example.json", out)
+        self.assertIn("To be done by the Director", out)
+        self.assertIn("missing: rendered/producer/CLAUDE.md", out)
+        # no instance overlay: never suggest regenerating over the Director's prompt
+        self.assertIn("producer.md missing, do not regenerate", out)
+        self.ok("web")
+        out = self.ok("status")
+        self.assertIn(f"web: {web_count()} identical, 0 different, 0 missing — last deployment", out)
+        # old version of main / outside main
+        old = (self.repo / SAMPLE).read_text(encoding="utf-8")
+        self.edit(SAMPLE, old.replace("{", "{ ", 1))
+        h = self.commit("lieux")
+        out = self.ok("status")
+        self.assertIn("different: web/sample.json: old version of main", out)
+        (self.root / "web/ink.py").write_text("# branche\n", encoding="utf-8")
+        (self.root / "web/extra.py").write_text("", encoding="utf-8")
+        out = self.ok("status")
+        self.assertIn("different: web/ink.py: OFF MAIN", out)
+        self.assertIn("Installed but missing from main: web/extra.py", out)
+        self.assertIn(f"origin/main {h}", out)
+
+    def test_refus_hors_main(self):
+        self.git("checkout", "-q", "-b", "autre")
+        out = self.refused("web")
+        self.assertIn('"autre"', out)
+        self.assertIn("--force-branch", out)
+        self.git("checkout", "-q", "main")
+        self.edit(SAMPLE, "{}\n")
+        self.assertIn("uncommitted changes", self.refused("web"))
+        self.commit("local", push=False)
+        self.assertIn("≠ origin/main", self.refused("web"))
+        self.assertEqual(self.installed(), [])
+        self.assertFalse((self.root / ".deployed.json").exists())
+        self.ok("web", "--force-branch")
+        self.assertEqual(self.state()["web"]["branche"], "main")
+        # branch behind origin/main: would restore old versions, even with --force-branch
+        self.git("push", "-q", "origin", "main")
+        self.git("checkout", "-q", "-b", "vieille", "HEAD~1")
+        self.assertIn("does not include origin/main", self.refused("web", "--force-branch"))
+
+    def test_refus_fichier_hors_main(self):
+        self.ok("web")
+        (self.root / "web/ink.py").write_text("# travail d'une autre tâche\n", encoding="utf-8")
+        self.edit("web/ink.py", (self.repo / "web/ink.py").read_text(encoding="utf-8") + "\n# suite\n")
+        self.commit("ink")
+        out = self.refused("web")
+        self.assertIn("web/ink.py", out)
+        self.assertIn("risk of overwriting the work of another task", out)
+        self.assertEqual((self.root / "web/ink.py").read_text(encoding="utf-8"), "# travail d'une autre tâche\n")
+        self.ok("web", "--ecraser")
+        self.assertEqual((self.root / "web/ink.py").read_bytes(), (self.repo / "web/ink.py").read_bytes())
+        # old version of main: replaced without --ecraser
+        self.edit("web/ink.py", (self.repo / "web/ink.py").read_text(encoding="utf-8") + "# encore\n")
+        self.commit("ink 2")
+        self.ok("web")
+
+    def test_refus_sans_accord(self):
+        out = self.refused("dispatch")
+        self.assertIn("Director's agreement required", out)
+        self.assertIn("Director's agreement required", self.refused("hook"))
+        self.assertIn("--restart only applies to the web group", self.refused("voice", "--restart"))
+        self.assertIn("unknown group", self.refused("maestro"))
+        self.assertEqual(self.installed(), [])
+
+    def test_controles_avant_copie(self):
+        self.edit("web/ink.py", "def x(:\n")
+        self.commit("cassé")
+        out = self.refused("web")
+        self.assertIn("py_compile failed", out)
+        self.assertIn("nothing was copied", out)
+        self.assertEqual(self.installed(), [])
+        self.git("revert", "--no-edit", "HEAD")
+        self.git("push", "-q", "origin", "main")
+        # correct syntax, import failing (case of server.py:64 -> ImportError)
+        core = (self.repo / "dispatch/core.py").read_text(encoding="utf-8")
+        self.edit("dispatch/core.py", core + "\nraise RuntimeError('cassé à l import')\n")
+        self.commit("core cassé")
+        out = self.refused("dispatch", "--accord")
+        self.assertIn("Import of dispatch failed", out)
+        self.assertIn("cassé à l import", out)
+        self.assertEqual(self.installed(), [])
+        # the desk is tried with the installed dispatch (here absent: the repository's, broken) -> refused too
+        out = self.refused("web")
+        self.assertIn("Import of web/app.py failed", out)
+        self.edit(SAMPLE, "{\n")
+        self.edit("dispatch/core.py", core)
+        self.commit("json cassé")
+        self.assertIn("invalid JSON: web/sample.json", self.refused("web"))
+        self.assertEqual(self.installed(), [])
+
+    def test_static_files(self):
+        (self.repo / "web/static/extra.js").write_text("// non servi\n", encoding="utf-8")
+        self.commit("statique non listé")
+        out = self.refused("web")
+        self.assertIn("web/static/extra.js missing from STATIC_FILES", out)
+        (self.repo / "web/static/extra.js").unlink()
+        html = (self.repo / "web/static/index.html").read_text(encoding="utf-8")
+        self.edit("web/static/index.html", html.replace("</head>", '<script src="/manque.js"></script></head>', 1))
+        self.commit("référence absente")
+        self.assertIn("index.html cites /manque.js, missing from STATIC_FILES", self.refused("web"))
+        self.assertEqual(self.installed(), [])
+
+    def test_copie_sauvegarde_rollback(self):
+        backups = self.root / "deploy-backup"
+        for i in range(12):
+            (backups / f"20200101-0000{i:02d}").mkdir(parents=True)
+        self.assertIn(f"would copy {web_count()} file(s)", self.ok("web", "--dry-run"))
+        self.assertEqual(self.installed(), [])
+        h1 = self.git("rev-parse", "--short", "HEAD")
+        out = self.ok("web", "units", "dispatch", "hook", "voice", "--accord")
+        self.assertIn("Reconnect dispatch", out)
+        self.assertIn("systemctl --user restart maestro-events", out)
+        self.assertIn("maestro-voice.service", out)
+        mode = lambda rel: oct((self.root / rel).stat().st_mode & 0o777)
+        self.assertEqual(mode("web/app.py"), "0o644")
+        self.assertEqual(mode("dispatch/wait-any.sh"), "0o755")
+        self.assertEqual(mode("maestro/.claude/hooks/open-loops.sh"), "0o755")
+        self.assertEqual(mode(".config/systemd/user/maestro-events.service"), "0o644")
+        self.assertFalse((self.root / "dispatch/config.example.json").exists())
+        self.assertFalse((self.root / "maestro/CLAUDE.md").exists())
+        self.assertFalse((self.root / "maestro/.claude/settings.json").exists())
+        self.assertEqual(list(self.etc.iterdir()), [])
+        st = self.state()
+        self.assertEqual(set(st), {"web", "units", "dispatch", "hook", "voice"})
+        self.assertEqual(st["web"]["commit"], h1)
+        self.assertEqual(len(st["web"]["fichiers"]), web_count())
+        # second deployment: only the changed files, old version backed up
+        old = (self.root / "web/app.py").read_bytes()
+        self.edit("web/app.py", old.decode() + "\n# changement\n")
+        (self.repo / "web/neuf.json").write_text("{}\n", encoding="utf-8")
+        h2 = self.commit("app")
+        out = self.ok("web")
+        self.assertIn("Copied 2 file(s)", out)
+        self.assertIn("maestro-web", out)
+        st = self.state()
+        self.assertEqual((st["web"]["commit"], sorted(st["web"]["fichiers"])), (h2, ["web/app.py", "web/neuf.json"]))
+        self.assertEqual(st["dispatch"]["commit"], h1)
+        b = backups / st["web"]["sauvegarde"]
+        self.assertEqual((b / "web/app.py").read_bytes(), old)
+        self.assertEqual(json.loads((b / "DEPLOY-INFO.json").read_text())["nouveaux"], ["web/neuf.json"])
+        kept = sorted(p.name for p in backups.iterdir() if p.is_dir())
+        self.assertEqual(len(kept), 10)
+        self.assertIn(b.name, kept)
+        self.assertIn("Already up to date", self.ok("web"))
+        # rollback
+        self.assertIn("would delete", self.ok("rollback", b.name, "--dry-run"))
+        out = self.ok("rollback", b.name)
+        self.assertIn("1 file(s), 1 deleted", out)
+        self.assertEqual((self.root / "web/app.py").read_bytes(), old)
+        self.assertEqual(mode("web/app.py"), "0o644")
+        self.assertFalse((self.root / "web/neuf.json").exists())
+        self.assertEqual(self.state()["web"]["commit"], f"retour {b.name}")
+        # desk journal history: one line per deployment or rollback, in order
+        log = [json.loads(l) for l in (self.root / ".dispatch/deploys.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([x["commit"] for x in log], [h1, h2, f"retour {b.name}"])
+        self.assertEqual(set(log[0]["groupes"]), {"web", "units", "dispatch", "hook", "voice"})
+        self.assertEqual((log[1]["groupes"], sorted(log[1]["fichiers"]), log[1]["sauvegarde"]), (["web"], ["web/app.py", "web/neuf.json"], b.name))
+        self.assertEqual(log[2]["groupes"], ["web"])
+        self.assertIn("old version of main", self.ok("status"))
+        # dispatch rollback: agreement required
+        self.edit("dispatch/wait-any.sh", (self.repo / "dispatch/wait-any.sh").read_text() + "# x\n")
+        self.commit("wait")
+        self.ok("dispatch", "--accord")
+        b2 = self.state()["dispatch"]["sauvegarde"]
+        self.assertIn("Director's agreement required", self.refused("rollback", b2))
+        self.ok("rollback", b2, "--accord")
+        self.assertEqual(mode("dispatch/wait-any.sh"), "0o755")
+
+    def test_unites_rendues(self):
+        """The units come from units/*.in (bin/maestro units), no more maestro/*.service."""
+        self.assertFalse(list((SRC / "maestro").glob("*.service")) + list((SRC / "maestro").glob("*.timer")))
+        self.assertFalse((SRC / "maestro/user").exists())
+        units = self.root / ".config/systemd/user"
+        out = self.ok("units", "--dry-run")
+        self.assertIn(f"rendered/user/maestro-events.service → {units}/maestro-events.service", out)
+        self.assertEqual(self.installed(), [])
+        out = self.ok("units")
+        self.assertIn("rendered/user/maestro-web.service", out)
+        self.assertIn("systemctl --user restart maestro-events.service", out)
+        text = (units / "maestro-events.service").read_text(encoding="utf-8")
+        self.assertIn("Generated by `maestro units`", text)
+        self.assertIn(f"ExecStart={self.root}/dispatch/.venv/bin/python", text)
+        self.assertNotIn("@", text.replace("@@", ""))
+        self.assertEqual(oct((units / "maestro-events.service").stat().st_mode & 0o777), "0o644")
+        self.assertNotIn("maestro-voice.service", [p.name for p in units.iterdir()])  # VOICE=off
+        self.assertEqual(list(self.etc.iterdir()), [])
+        self.assertEqual(self.state()["units"]["commit"], self.git("rev-parse", "--short", "HEAD"))
+        self.assertIn("Already up to date", self.ok("units"))
+        self.assertIn("units: %d identical, 0 different, 0 missing" % len(list(units.iterdir())), self.ok("status"))
+        # manual change: reported by status, replaced (backed up) without --ecraser
+        (units / "maestro-events.service").write_text("# à la main\n", encoding="utf-8")
+        self.assertIn("different: rendered/user/maestro-events.service: differs from the rendered templates", self.ok("status"))
+        b = self.ok("units")
+        self.assertIn("Copied 1 file(s)", b)
+        self.assertEqual((units / "maestro-events.service").read_text(encoding="utf-8"), text)
+        # the template changes (install.conf of the instance): VOICE=on adds the dictation unit
+        inst = self.root / "maestro-instance"
+        inst.mkdir()
+        (inst / "install.conf").write_text("VOICE=on\nSANDBOX=off\n", encoding="utf-8")
+        self.ok("units")
+        self.assertIn("maestro-voice.service", [p.name for p in units.iterdir()])
+        self.assertNotIn("ProtectSystem", (units / "maestro-web.service").read_text(encoding="utf-8"))
+        # rollback of a units deployment
+        name = self.state()["units"]["sauvegarde"]
+        self.assertIn("would delete", self.ok("rollback", name, "--dry-run"))
+        self.ok("rollback", name)
+        self.assertNotIn("maestro-voice.service", [p.name for p in units.iterdir()])
+
+    def test_unites_systeme_jamais_copiees(self):
+        inst = self.root / "maestro-instance"
+        inst.mkdir()
+        (inst / "install.conf").write_text("MODE=system\nSERVICE_USER=svc\nSANDBOX=off\n", encoding="utf-8")
+        out = self.ok("status")
+        self.assertIn("To be done by the Director", out)
+        self.assertIn(f"missing: rendered/system/maestro-web.service → {self.etc}/maestro-web.service", out)
+        self.ok("units")
+        self.assertEqual(sorted(p.name for p in (self.root / ".config/systemd/user").iterdir()),
+                         ["maestro-events.service", "maestro-hygiene.service", "maestro-hygiene.timer"])
+        self.assertEqual(list(self.etc.iterdir()), [])
+
+    def test_modules(self):
+        self.assertGreater(modules_count(), 0)
+        out = self.ok("modules", "--dry-run")
+        self.assertIn(f"would copy {modules_count()} file(s)", out)
+        self.assertIn("maestro-web: sudo", out)
+        self.assertIn("maestro-events", out)
+        self.assertEqual(self.installed(), [])
+        self.ok("modules")
+        for rel in ("modules/presence/module.json", "modules/voice/web.py", "modules/aside/web.py"):
+            self.assertTrue((self.root / rel).is_file(), rel)
+        self.assertEqual(self.state()["modules"]["fichiers"].count("modules/aside/module.json"), 1)
+        self.assertIn(f"modules: {modules_count()} identical", self.ok("status"))
+        self.edit("modules/aside/module.json", "{\n")
+        self.commit("module cassé")
+        self.assertIn("invalid JSON: modules/aside/module.json", self.refused("modules"))
+        self.edit("modules/aside/module.json", (SRC / "modules/aside/module.json").read_text(encoding="utf-8"))
+        self.edit("modules/aside/web.py", "def x(:\n")
+        self.commit("web cassé")
+        self.assertIn("py_compile failed", self.refused("modules"))
+
+    def test_modules_static(self):
+        """A module's desk files (modules/<id>/static/) are deployed, not its other subfolders."""
+        (self.repo / "modules/aside/static").mkdir()
+        self.edit("modules/aside/static/aside.js", "// desk asset\n")
+        (self.repo / "modules/aside/tests").mkdir()
+        self.edit("modules/aside/tests/test_x.py", "pass\n")
+        self.commit("module avec static")
+        self.ok("modules")
+        self.assertTrue((self.root / "modules/aside/static/aside.js").is_file())
+        self.assertFalse((self.root / "modules/aside/tests").exists())
+
+    def test_root(self):
+        """--root replaces DEPLOY_ROOT; a trial creates nothing."""
+        other = self.tmp / "autre"
+        code, out = self.run_deploy("units", "modules", "--dry-run", "--root", str(other), DEPLOY_ROOT=str(self.root / "ignoré"))
+        self.assertEqual(code, 0, out)
+        self.assertIn("would copy", out)
+        self.assertIn(str(other), out)
+        self.assertEqual([p for p in other.rglob("*") if p.is_file() and p.name != ".lock"], [])  # only the lock
+        self.assertFalse((self.root / "ignoré").exists())
+        code, out = self.run_deploy("modules", "--root", str(other))
+        self.assertEqual(code, 0, out)
+        self.assertTrue((other / "modules/presence/module.json").is_file())
+        self.assertTrue((other / ".deployed.json").is_file())
+        self.refused("web", "--root")
+
+    def test_jeton_appels_internes(self):
+        """Desk in token mode: /api/state is read with `Authorization: Bearer`, the recovery command
+        never writes the secret in its output."""
+        seen = []
+
+        class State(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                seen.append(self.headers.get("Authorization"))
+                body = json.dumps({"session": {"step": None, "mode": "auto"}}).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *a):
+                pass
+
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), State)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        url = f"http://127.0.0.1:{srv.server_address[1]}/api/state"
+        inst = self.root / "maestro-instance"
+        inst.mkdir()
+
+        def run(**env):  # a web/ file changes at each pass: otherwise "Already up to date", no restart
+            self.edit(SAMPLE, (self.repo / SAMPLE).read_text() + "\n")
+            self.commit("lieux")
+            seen.clear()
+            return self.ok("web", "--restart", DEPLOY_STATE_URL=url, DEPLOY_RESTART_WEB="true", **env)
+
+        run()
+        self.assertEqual(seen, [None, None])  # no secret: no header
+        (inst / "web-token").write_text('  s3cret"\\x \n', encoding="utf-8")  # spaces, quote and "\" of the secret
+        run()
+        self.assertEqual(seen, ['Bearer s3cret"\\x'] * 2)
+        (inst / "web-token").write_text("pbkdf2_sha256$1$c2FsdA==$aGFzaA==\n", encoding="utf-8")  # hash: unusable
+        run()
+        self.assertEqual(seen, [None, None])
+        out = run(MAESTRO_WEB_TOKEN="depuis-l-env")  # the environment takes precedence over the file
+        self.assertEqual(seen, ["Bearer depuis-l-env"] * 2)
+        self.assertNotIn("depuis-l-env", out)
+
+    def test_restart(self):
+        calls = []
+
+        class State(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                calls.append(self.path)
+                step = "requested" if len(calls) == 1 else None
+                body = json.dumps({"session": {"step": step, "mode": "auto"}}).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *a):
+                pass
+
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), State)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        url = f"http://127.0.0.1:{srv.server_address[1]}/api/state"
+        out = self.ok("web", "--restart", DEPLOY_STATE_URL=url, DEPLOY_RESTART_WEB="true")
+        self.assertIn("maestro-web answers", out)
+        self.assertIn("Cleanup request lost", out)
+        self.assertIn('"action":"request"', out)
+        self.edit(SAMPLE, (self.repo / SAMPLE).read_text() + "\n")
+        self.commit("lieux")
+        out = self.ok("web", "--restart", DEPLOY_STATE_URL=url)  # DEPLOY_RESTART_WEB=false: sudo refused
+        self.assertIn("Restart refused", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

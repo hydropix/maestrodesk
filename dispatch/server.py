@@ -1,0 +1,232 @@
+#!/usr/bin/env python3
+"""MCP server "dispatch": stable shell started by Claude Code (stdio).
+
+It keeps the MCP connection and declares the tools; each call is delegated to core.py, recompiled
+from disk as soon as the file changes (mtime + size). Updating core.py therefore no longer needs a
+Reconnect. A new version that fails (syntax, import…) is ignored: the last one that worked is used,
+and the tool's result says so. Adding a tool or changing a signature still needs a Reconnect;
+meanwhile, the `extra` tool calls any function of core.TOOLS.
+
+`import server` (web desk, scheduled readings) gives access to the logic: server.state_of,
+server.HOME… are passed on to core (version loaded at import).
+"""
+import inspect
+import sys
+import threading
+import types
+from pathlib import Path
+
+from mcp.server.fastmcp import FastMCP
+import os as _os  # noqa: E402
+import sys as _sys  # noqa: E402
+_DISPATCH = _os.environ.get("DISPATCH_CODE") or _os.path.dirname(_os.path.abspath(__file__))  # dispatch/i18n.py: texts of the engine (lot 10a-py)
+if _DISPATCH not in _sys.path:
+    _sys.path.insert(0, _DISPATCH)
+import i18n  # noqa: E402
+
+CORE = Path(__file__).resolve().parent / "core.py"
+_lock = threading.Lock()
+_core = None    # last working version of core
+_loaded = None  # (mtime_ns, size) of that version
+_failed = None  # ((mtime_ns, size), message) of the failing version
+
+
+def _compile() -> types.ModuleType:
+    """core.py executed in a fresh module: the old one stays intact if this fails. No .pyc
+    (a file changed within the same second at the same size would be taken for the old one)."""
+    mod = types.ModuleType("core")
+    mod.__file__ = str(CORE)
+    exec(compile(CORE.read_bytes(), str(CORE), "exec"), mod.__dict__)
+    return mod
+
+
+def core() -> tuple[types.ModuleType, str]:
+    """(up-to-date logic module, warning or "")."""
+    global _core, _loaded, _failed
+    with _lock:
+        try:
+            st = CORE.stat()
+            stamp = (st.st_mtime_ns, st.st_size)
+        except OSError as e:
+            stamp, _failed = None, (None, f"core.py unreadable: {e}")
+        if stamp == _loaded:
+            _failed = None
+        elif stamp and (not _failed or _failed[0] != stamp):
+            try:
+                mod = _compile()
+            except Exception as e:
+                if _core is None:
+                    raise
+                _failed = (stamp, f"{type(e).__name__}: {e}")
+                print(f"dispatch: core.py failing: {_failed[1]}", file=sys.stderr, flush=True)
+            else:
+                _core, _loaded, _failed = mod, stamp, None
+                sys.modules["core"] = mod
+        warn = (i18n.t("srv2.dispatch_nouvelle_version_en_erreur_anci", _failed[1]) + "\n") \
+            if _failed and _core else ""
+        return _core, warn
+
+
+if core()[0] is None:
+    raise ImportError(_failed[1])
+
+
+def __getattr__(name):
+    if name.startswith("__"):
+        raise AttributeError(name)
+    return getattr(_core, name)
+
+
+def _call(name: str, kwargs: dict, registry: bool = False) -> str:
+    mod, warn = core()
+    if registry:
+        funcs = getattr(mod, "TOOLS", {})
+        if name not in funcs:
+            raise ValueError(f"{warn}Unknown function: {name}. Available: {', '.join(funcs)}")
+        fn = funcs[name]
+    else:
+        fn = getattr(mod, name)
+    try:
+        res = fn(**kwargs)
+    except Exception as e:
+        if warn:
+            raise RuntimeError(f"{warn}{e}") from e
+        raise
+    return warn + (res if isinstance(res, str) else repr(res))
+
+
+mcp = FastMCP("dispatch")
+
+
+@mcp.tool()
+def list_projects() -> str:
+    """Lists the registered machines (transport, host, shell) and the projects (machine, folder, "Unity" when
+    relevant, notes). Read-only. Shows neither a machine's Claude account (~/.dispatch/config.json) nor whether it
+    is answering right now (~/.dispatch/metrics.json; `run_task` checks that itself)."""
+    return _call("list_projects", {})
+
+
+@mcp.tool()
+def register_machine(name: str, host: str, shell: str = "cmd", claude_path: str = "claude") -> str:
+    """Registers a machine reachable over SSH. host = SSH alias or Tailscale name.
+    shell = remote login shell: cmd (Windows default), powershell or posix."""
+    return _call("register_machine", dict(name=name, host=host, shell=shell, claude_path=claude_path))
+
+
+@mcp.tool()
+def register_project(name: str, machine: str, path: str, notes: str = "",
+                     permission_mode: str | None = None, allowed_tools: list[str] | None = None,
+                     model: str | None = None) -> str:
+    """Registers or updates a project: on which machine, in which folder.
+    The folder is checked on the machine and created (parents included) if it does not exist.
+    allowed_tools = Claude Code permission rules granted to the worker without asking,
+    e.g. ["Bash(cargo build:*)", "Bash(git status:*)"]."""
+    return _call("register_project", dict(name=name, machine=machine, path=path, notes=notes,
+                                          permission_mode=permission_mode,
+                                          allowed_tools=allowed_tools, model=model))
+
+
+@mcp.tool()
+def run_task(project: str, prompt: str, model: str | None = None, effort: str | None = None,
+             allow_high: bool = False) -> str:
+    """Starts a new Claude Code session on the project's machine, in the background.
+    The prompt must stand on its own: the worker does not see this conversation.
+    model = opus, sonnet, haiku (or fable, or a full name claude-…); effort = medium (default), high,
+    xhigh, max; never low (refused). Without a model: the project's setting (register_project model=…), else
+    Claude Code's own on the machine (mostly Opus today). The Director's rule: haiku only for simple documentation /
+    research, never for code (medium, high at most); sonnet medium for pure code execution; opus medium for
+    everything else. Opus / Sonnet never above medium unless allow_high=true (waiver: proven comprehension
+    problem).
+    Immediate refusal (text "REFUSED — …" or an error): machine unreachable or folder missing, account frozen by the
+    registry (`freeze`), model or effort outside the rule. Quota: never a refusal, the answer says what happened —
+    started (with a "⚠ quota …" line if the account is in caution), started on a twin project of another account
+    ("… INSTEAD OF …"), or accepted "WAITING FOR QUOTA" (id given at once, state `queued`, automatic start in order
+    of arrival, cancellable with cancel_task). Producer's account past the hard limit (90 %): queued even with an
+    override. Returns: the task id (to follow with tasks / wait-any.sh)."""
+    return _call("run_task", dict(project=project, prompt=prompt, model=model, effort=effort, allow_high=allow_high))
+
+
+@mcp.tool()
+def follow_up(task_id: str, message: str, model: str | None = None, effort: str | None = None,
+              allow_high: bool = False) -> str:
+    """Continues the same remote session (with all its context): answer to a worker's
+    QUESTION or next instruction. If the task (or a follow-up of its session) is still running,
+    the message is INJECTED into it: the worker reads it as soon as its current action ends, without
+    being interrupted (no need for cancel_task); not read before the end → automatically resent as a follow_up.
+    model / effort: without a value, those of the previous task; otherwise changed for this follow-up
+    (the context is kept); ignored for an injected message."""
+    return _call("follow_up", dict(task_id=task_id, message=message, model=model, effort=effort, allow_high=allow_high))
+
+
+@mcp.tool()
+def tasks(only_active: bool = True, project: str | None = None) -> str:
+    """State of the tasks, most recent first, preceded by the host's current time ("Now: …").
+    only_active=True: running or queued, plus finished ones not read yet; False: the whole history.
+    project = filter. One line per task: id | project @ machine | state (running, queued, done, failed,
+    needs_input = question waiting, interrupted, cancelled, blocked) + marks: [new] (unread), [direct: …]
+    (message from the Director via the desk), [processes left on the PC], [interrupted: …], [question dismissed],
+    [waiting for quota: …], [rerouted from …], [cut by the hard quota limit …], [resumption of …],
+    [follow-up of the unread injected messages …], [injected: n read / NOT READ / …], [model · effort] | since
+    <start> | start of the prompt. Marks nothing as read."""
+    return _call("tasks", dict(only_active=only_active, project=project))
+
+
+@mcp.tool()
+def task_result(task_id: str, full: bool = False) -> str:
+    """Final report of a task (the worker's text, with its FILE: and QUESTION: lines) and marks it as
+    read. full=True: report without cut. Task not finished: says so ("still running", "in the quota queue",
+    "CUT by the hard quota limit …"); unreadable output: state + end of err.log."""
+    return _call("task_result", dict(task_id=task_id, full=full))
+
+
+@mcp.tool()
+def cancel_task(task_id: str) -> str:
+    """Stops a running task or removes it from the quota queue. Cutting the SSH connection is not enough
+    on a Windows PC (the worker goes on): dispatch reconnects, stops everything the task started and
+    checks. Answers: "stopped … verified: nothing of the task is running anymore", "removed from the quota queue",
+    "already finished", or a warning "… NOT verified" (machine unreachable, processes left): then tell the
+    Director. To add an instruction to a running task, use follow_up, not cancel_task."""
+    return _call("cancel_task", dict(task_id=task_id))
+
+
+@mcp.tool()
+def dismiss_question(task_id: str, note: str = "") -> str:
+    """Dismisses the QUESTION of an outdated task (settled elsewhere or answered directly):
+    it is no longer "To decide" on the desk. No token spent (no follow_up, session not resumed).
+    Only a task in needs_input. note = why, in a few words (optional)."""
+    return _call("dismiss_question", dict(task_id=task_id, note=note))
+
+
+@mcp.tool()
+def open_meeting(project: str, subject: str, context: str = "", extra_projects: list[str] | None = None) -> str:
+    """Opens a read-only meeting between the Director and the Claude Code session of a project (on its PC),
+    to build a plan. Maestro does not attend: the Director leads it from the desk; at the conclusion,
+    Maestro receives "[meeting concluded] … FILE: <plan.md>" (markers in the engine's language).
+    context = what the session must know. extra_projects = associated projects of the SAME machine, also read
+    read-only (e.g. ["alpha-office"])."""
+    return _call("open_meeting", dict(project=project, subject=subject, context=context, extra_projects=extra_projects))
+
+
+@mcp.tool()
+def meetings(only_open: bool = True) -> str:
+    """List of the meetings (open ones only by default; only_open=False: also the ended and archived ones):
+    id | project (+ associated projects) @ machine | state (open, concluding, concluded, ended), "(archived)",
+    "(the session is answering)" | subject | the Director's messages | since | plan (path, when it exists). Read-only."""
+    return _call("meetings", dict(only_open=only_open))
+
+
+@mcp.tool()
+def extra(name: str = "", arguments: dict | None = None) -> str:
+    """Fallback tool: calls by name a dispatch function that does not have its own tool (yet),
+    or a tool with a new parameter. Without a name: lists the functions and their help.
+    E.g.: extra(name="tasks", arguments={"only_active": false})."""
+    if name:
+        return _call(name, arguments or {}, registry=True)
+    mod, warn = core()
+    lines = [f"- {n}{inspect.signature(f)} : {(inspect.getdoc(f) or '').splitlines()[0] if f.__doc__ else ''}"
+             for n, f in getattr(mod, "TOOLS", {}).items()]
+    return warn + (i18n.t("srv2.fonctions_extra_name_arguments") + "\n") + "\n".join(lines)
+
+
+if __name__ == "__main__":
+    mcp.run()

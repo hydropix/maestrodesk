@@ -1,0 +1,202 @@
+"""Registry of the "open loops": what waits for a decision from the Director.
+
+The file ~/maestro/open-loops.json is written by Maestro alone; this module reads it (web desk,
+scheduled reminder) and never writes it. Format:
+  {"_doc": "...", "items": [{"id", "project", "machine", "task_id", "question", "recommendation",
+                              "asked_at": "YYYY-MM-DD", "status": "open|done|dropped",
+                              "last_reminded": "YYYY-MM-DD" | null,
+                              "options": [{"label", "description"}] (optional),
+                              "recommended": index (0 = first) | letter | label (optional),
+                              "freeze": {"account", "until"?, "since"?} (optional: freeze of an account),
+                              "quota_override": same (optional: Director's override of the quota rule),
+                              "constraint": true (optional: prohibition in force, shown first at startup)}]}
+"""
+import datetime as dt
+import json
+import os
+import re
+import time
+from pathlib import Path
+import os as _os  # noqa: E402
+import sys as _sys  # noqa: E402
+_DISPATCH = _os.environ.get("DISPATCH_CODE") or _os.path.dirname(_os.path.abspath(__file__))  # dispatch/i18n.py: texts of the engine (lot 10a-py)
+if _DISPATCH not in _sys.path:
+    _sys.path.insert(0, _DISPATCH)
+import i18n  # noqa: E402
+
+PATH = Path(os.environ.get("MAESTRO_OPEN_LOOPS", Path.home() / "maestro/open-loops.json"))
+QUOTA = Path(os.environ.get("DISPATCH_HOME", Path.home() / ".dispatch")) / "quota.json"
+FIELDS = ("id", "project", "machine", "task_id", "question", "recommendation", "asked_at", "last_reminded")
+MAX_TEXT = 4000
+MAX_OPTIONS = 8
+
+
+def options_of(it: dict) -> list[dict] | None:
+    """Options proposed for a decision (desk: one button each), cleaned; None if none."""
+    raw = it.get("options")
+    if not isinstance(raw, list):
+        return None
+    res = []
+    for o in raw[:MAX_OPTIONS]:
+        o = {"label": o} if isinstance(o, str) else o
+        if isinstance(o, dict) and str(o.get("label") or "").strip():
+            res.append({"label": str(o["label"]).strip()[:300], "description": str(o.get("description") or "").strip()[:1000]})
+    return res or None
+
+
+def parse_date(s):
+    try:
+        return dt.date.fromisoformat(str(s)[:10])
+    except (TypeError, ValueError):
+        return None
+
+
+def open_items(today: dt.date | None = None, path: Path = PATH) -> list[dict]:
+    """`open` items of the registry, oldest to newest, with `age_days`
+    (days since asked_at, None if the date is unreadable). File missing or unreadable → []."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    items = data.get("items") if isinstance(data, dict) else None
+    today = today or dt.date.today()
+    res = []
+    for it in items if isinstance(items, list) else []:
+        if not isinstance(it, dict) or it.get("status") != "open":
+            continue
+        row = {k: (str(it[k])[:MAX_TEXT] if it.get(k) is not None else None) for k in FIELDS}
+        asked = parse_date(it.get("asked_at"))
+        row["age_days"] = (today - asked).days if asked else None
+        row["options"] = options_of(it)
+        rec = it.get("recommended")
+        row["recommended"] = rec if isinstance(rec, int) and not isinstance(rec, bool) else (str(rec)[:300] if rec else None)
+        res.append(row)
+    res.sort(key=lambda r: r["asked_at"] or "9999")
+    return res
+
+
+# ---------- account freezes (docs/quota.md) ----------
+
+LIVE = ("open", "todo")
+WINDOWS = {"5h": ("five_hour", 5 * 3600), "7d": ("seven_day", 7 * 86400)}
+SLACK = 15 * 60  # the API's resetsAt may be rounded (frictions 2026-12-08: 17:10 read, 17:18 expected)
+
+
+def load_items(path: Path = PATH, tries: int = 3) -> list[dict] | None:
+    """Registry items; None if unreadable (missing = []: no freeze possible).
+    A write in progress makes the JSON invalid for a moment: re-read up to `tries` times."""
+    for n in range(tries):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            items = data.get("items") if isinstance(data, dict) else None
+            return [i for i in items if isinstance(i, dict)] if isinstance(items, list) else None
+        except FileNotFoundError:
+            return []
+        except (OSError, ValueError):
+            if n + 1 < tries:
+                time.sleep(0.2)
+    return None
+
+
+def load_quota(path: Path = QUOTA) -> dict:
+    try:
+        return (json.loads(path.read_text(encoding="utf-8")).get("accounts") or {})
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def parse_time(s) -> float | None:
+    """"YYYY-MM-DD HH:MM" (or "YYYY-MM-DDTHH:MM", local time) → epoch; date alone = 00:00."""
+    m = re.fullmatch(r"\s*(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}):(\d{2}))?\s*", str(s or ""))
+    if not m:
+        return None
+    try:
+        d = dt.date.fromisoformat(m[1])
+        return dt.datetime(d.year, d.month, d.day, int(m[2] or 0), int(m[3] or 0)).timestamp()
+    except ValueError:
+        return None
+
+
+def _hm(t: float) -> str:
+    lt, now = time.localtime(t), time.localtime()
+    return time.strftime("%H:%M" if lt[:3] == now[:3] else "%d/%m %H:%M", lt)
+
+
+def account_matches(spec: str, account: str | None) -> bool:
+    """Frozen account `spec` (exact name or fragment, case-insensitive: "perso") ↔ account of a machine.
+    A fragment that designates several accounts freezes them all (caution)."""
+    spec, account = str(spec or "").strip().lower(), str(account or "").strip().lower()
+    return bool(spec and account and spec in account)
+
+
+def freeze_of(it: dict, quota: dict | None = None, now: float | None = None) -> dict | None:
+    """Freeze carried by a registry item, evaluated: None if the item carries none (or is closed); otherwise
+    {id, account, active, until (text), why (text), problem (text or "")}.
+    Lifting: item done / dropped or `freeze` removed (by hand); `until` "reset 5h|7d" = a quota window
+    restarted after `since` (quota.json); `until` "YYYY-MM-DD HH:MM" = time passed; without `until`:
+    by hand only."""
+    fz = it.get("freeze")
+    if not fz or it.get("status") not in LIVE:
+        return None
+    fz = {"account": fz} if isinstance(fz, str) else fz if isinstance(fz, dict) else {}
+    now = time.time() if now is None else now
+    acc = str(fz.get("account") or "").strip()
+    until = str(fz.get("until") or "").strip()
+    since = parse_time(fz.get("since"))
+    res = {"id": it.get("id", "?"), "account": acc, "active": True, "until": i18n.t("loops.levee_a_la_main"), "why": "",
+           "problem": ""}
+    if not acc:
+        res["problem"] = i18n.t("loops.freeze_account_manquant_ce_gel_ne")
+        res["active"] = False
+        return res
+    m = re.fullmatch(r"reset\s+(5h|7d)", until, re.I)
+    if m:
+        key, length = WINDOWS[m[1].lower()]
+        res["until"] = f"reset {m[1].lower()}"
+        if since is None:
+            res["problem"] = i18n.t("loops.freeze_since_manquant_aaaa_mm_jj")
+            return res
+        q = next((v for k, v in (quota or {}).items() if account_matches(acc, k)), None) or {}
+        r = (q.get(key) or {}).get("resets")
+        done_at = None
+        if r and since < r <= now:
+            done_at = r                      # reset known, passed since the freeze
+        elif r and r - length > since + SLACK:
+            done_at = r - length             # current window started after the freeze
+        elif now >= since + length:
+            done_at = since + length         # any window open at the time of the freeze is over
+        if done_at:
+            res["active"], res["why"] = False, i18n.t("loops.leve_reset_passe", m[1].lower(), _hm(done_at))
+        elif r and r > now:
+            res["until"] += (" " + i18n.t("loops.prevu", _hm(r)))
+        return res
+    if until:
+        t = parse_time(until)
+        if t is None:
+            res["problem"] = i18n.t("loops.freeze_until_illisible_levee_a_la", repr(until))
+            return res
+        res["until"] = _hm(t)
+        if now >= t:
+            res["active"], res["why"] = False, i18n.t("loops.leve_passe", _hm(t))
+    return res
+
+
+def freezes(items: list[dict] | None = None, quota: dict | None = None, now: float | None = None) -> list[dict]:
+    """Freezes declared in the registry (active or lifted automatically), in registry order."""
+    items = load_items() if items is None else items
+    quota = load_quota() if quota is None else quota
+    return [f for f in (freeze_of(i, quota, now) for i in items or []) if f]
+
+
+def overrides(items: list[dict] | None = None, quota: dict | None = None, now: float | None = None) -> list[dict]:
+    """Quota overrides (`quota_override`, same shape and same lifting as `freeze`: docs/quota.md):
+    the Director's decision to launch despite an account's quota level."""
+    items = load_items() if items is None else items
+    quota = load_quota() if quota is None else quota
+    res = []
+    for it in items or []:
+        if it.get("quota_override"):
+            f = freeze_of({**it, "freeze": it["quota_override"]}, quota, now)
+            if f:
+                res.append(f)
+    return res

@@ -1,0 +1,10 @@
+{
+  "id": "aside",
+  "version": "1.0.0",
+  "name": "Aside",
+  "description": "Throwaway side discussion on a selection of the desk (Haiku, Sonnet, or a fork of the Producer's session); nothing written anywhere. Uses quota.",
+  "requires_engine": ">=0.1",
+  "default_enabled": true,
+  "web": "web.py",
+  "docs": "README.md"
+}

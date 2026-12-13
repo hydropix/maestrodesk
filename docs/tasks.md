@@ -1,0 +1,93 @@
+# Tasks: lifecycle, cancellation, injected messages, blocking, hygiene
+
+Parent: [architecture](architecture.md). Related: [quota](quota.md) · [events](events.md) ·
+[configuration](configuration.md). Code: `dispatch/server.py` (MCP shell), `dispatch/core.py` (logic),
+`dispatch/hygiene.py`. Marker lines (`QUESTION:`, `FILE:`, `WAIT:`, `RESUME:`, `[event]`; French forms `FICHIER:`, `ATTENTE:`, `REPRISE:`,
+`[événement]` are read too, see [i18n](i18n.md#protocol-markers)) are protocol
+strings, not translated; see the i18n page.
+
+## Tools (MCP server `dispatch`)
+
+| Tool | Effect |
+|---|---|
+| `list_projects`, `register_machine`, `register_project` | Read or edit the registry. `register_project` checks the folder on the machine and creates it. |
+| `run_task(project, prompt, model, effort, allow_high)` | New worker session (`claude -p`, fresh `--session-id`). |
+| `follow_up(task_id, message, ...)` | If the session is still running, the message is **injected** into it; otherwise the same session is resumed (`--resume`) as a new linked task. |
+| `tasks(only_active, project)`, `task_result(task_id, full)` | State and report. |
+| `cancel_task(task_id)` | Real stop on the machine (below). |
+| `dismiss_question(task_id, note)` | Closes an outdated question without a token. |
+| `open_meeting`, `meetings` | Read-only meetings between the owner and a project session. |
+| `extra(name, arguments)` | Calls any function of `core.TOOLS`; without `name`, lists them. Useful before a Reconnect. |
+
+## Life of a task
+
+- Id `MMDD-HHMMSS-xxxx`, folder `~/.dispatch/tasks/<id>/` (`prompt.txt`, `out.json`, `err.log`, `exit`, `meta.json`).
+- The prompt goes through **stdin**, never as an argument. The command is `ssh -o BatchMode=yes <alias> ...` for a
+  PC, a transient `systemd-run --user` unit for the host; `claude -p --output-format stream-json --verbose
+  --permission-mode <mode> [--allowedTools ...]` with `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`.
+- A detached `sh -c` wrapper writes `out.json` and `exit`; it survives a restart of the MCP server.
+- **A task ends at its final `result` line** (lines whose subtype starts with `ui_` are ignored), because a worker
+  may leave a test server that keeps the SSH connection open. The wrapper waits 8 s without writes, then cuts the
+  SSH connection on the host side (nothing is killed on the PC unless `kill_tree` is set) and writes `exit`.
+- States: `cancelled`, `running` (no `exit`), `failed` (`exit` non-zero, no output or `is_error`), `interrupted`
+  (apparent end with background work, an announced continuation, or zero turns), `needs_input` (the result holds a
+  `QUESTION:`), `done`; plus `queued` ([quota](quota.md#queue)) and `blocked` (below).
+- `core.py` is recompiled on the next tool call when it changes and replaced only if it loads; a failing new
+  version is reported with a warning and the old one is kept. Changing `server.py` (a tool, a signature) needs a
+  Reconnect.
+- A worker that leaves processes behind after the report gets `leftover` (`[processes left on the PC]`); they are
+  not killed blindly.
+
+## Cancellation
+
+Killing the host's `ssh` does **nothing** on a Windows PC: OpenSSH leaves the `cmd.exe` tree (claude and its
+children) running. `cancel_task` therefore:
+
+1. stops the wrapper and `ssh` on the host (for a local task: `systemctl --user stop` of its unit), writes `exit` 143;
+2. opens a **second SSH connection** and stops every process whose command line carries the marker
+   `MAESTRO_TASK=<id>` or the session id, and their whole descendants (3 passes);
+3. verifies with a last search. It answers "stopped" only if verified; otherwise "ATTENTION ... NOT verified" or
+   "... still running" and records `meta.remote_stop`.
+
+Limit: a grandchild whose parent died before the stop is not found.
+
+## Injecting a message into a running task
+
+Tasks are started with `--input-format stream-json --replay-user-messages`. A message arriving during a tool call
+is read right after it, in the same turn; after the final `result` it starts a new turn of the same session. The
+wrapper feeds `inbox.jsonl` line by line to claude and records the lines read in `inbox.read`. At the end it
+closes the box (`inbox.closed`, under `inbox.lock`) only when every line is read; a message that arrives later
+goes to `after.jsonl`. An injected message not read by the end is sent again as a `follow_up` by `maestro-events`
+(`slip_pass`); a cancelled task is never restarted. `"glisser": false` in `config.json` restores the older
+behaviour. Injecting is refused for a frozen account and in survival mode ([quota](quota.md#alerts-and-hard-limit)).
+
+## Blocked tasks
+
+A worker that must wait for a human action (for example a Unity editor dialog) writes a line `WAIT: <action>` (`ATTENTE:`) and
+later `RESUME:` (`REPRISE:`). While the last such line is a wait line, the task, internally still `running`, is shown as
+`blocked`: the desk displays a banner, sends a Web Push after 45 s, and the atom `task <id> blocked` is true.
+It is lifted by `RESUME:`, a `result`, the end of the task, or an injected message `[done]` (`[c'est fait]`).
+
+## Unity projects
+
+A project registered with `"unity": true` gets an extra rule in its prompt: before an Unity command, probe the
+editor with `tools/unity-ensure/unity-dialog.ps1` (or `unity-ensure.ps1`). Exit code 3 (a window that will not close)
+becomes a `QUESTION:` with a capture; 0 means busy, 6 means the probe is impossible. The scripts are installed
+per PC and keep their paths in a local `projects.json` ([tools/unity-ensure/README.md](../tools/unity-ensure/README.md)).
+
+## Hygiene
+
+| What | Rule | By |
+|---|---|---|
+| Scratch files (test scripts, browser profiles, test servers, downloads) | Deleted at the end of the task, always | worker (injected rule) |
+| Worktrees and branches | Deleted after merge; an unmerged branch is kept and named in the report | worker |
+| Delivered files (`FILE:` / `FICHIER:`) | `~/.dispatch/outputs/<task_id>/` (`%USERPROFILE%\.dispatch\outputs\<task_id>\` on PCs), deleted 14 days after the newest file | worker + weekly purge |
+| Task history | `prompt.txt`, `meta.json`, `exit` kept; 30 days after the end `out.json` shrinks to its `result` line and `err.log` to its last 8 KB | weekly purge |
+| Attachments | `~/.dispatch/uploads/` days older than 30 are deleted | desk + purge |
+| Free chats | A non-archived chat idle for 30 days is deleted; `work/` is capped at 500 MB | desk (hourly) |
+| Heavy installs (models, caches) | Reported with size and place, deleted if the lead is dropped | worker |
+
+The weekly purge (`maestro-hygiene.timer`, Sunday 10:00, `hygiene.py [--dry-run] [--only m1,m2]`) runs on the host
+and on each PC (`hygiene_win.ps1` over SSH; an unreachable PC is skipped and its last report kept) and writes
+`~/.dispatch/hygiene.json`. An anomaly (total above `MAESTRO_HYGIENE_MAX_GB`, default 20; a folder grown by more
+than `MAESTRO_HYGIENE_GROWTH_GB`, default 5; a reachable PC whose report fails) sends a Web Push; otherwise it is silent.

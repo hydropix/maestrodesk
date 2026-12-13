@@ -1,0 +1,343 @@
+"""Where the Director writes from (web/lieu.py, /api/state, /api/send, /api/presence, app.js).
+- Locator: Tailscale / Cloudflare / device classification, learned IPs, correlation, mention, files (no dependency).
+- API: app.py on a test port (dispatch venv), send to Maestro replaced by a capture.
+- Browser: desk in headless Chromium (CDP), requests seen as coming from Cloudflare.
+Fake data and temporary folders only. Run: python3 -m unittest discover tests
+"""
+import os, sys  # noqa: E401
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lang_fr  # noqa: E402,F401  (French texts verified: MAESTRO_LANG=fr, tests/lang_fr.py)
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+os.environ.setdefault("MAESTRO_CF_PROXY", "172.30.0.0/24")  # tunnel bridge of the fixtures (no default since lot 1)
+spec = importlib.util.spec_from_file_location("lieu_under_test", ROOT / "modules" / "presence" / "lieu.py")
+lieu = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(lieu)
+sys.path.insert(0, str(ROOT / "tests"))
+from test_layout import CHROMIUM, VENV_PY  # noqa: E402  (source commune, mode rapide)
+
+CONF = {"homelab": "maison", "ips": {"83.0.0.7": "studio", "2a02:aaaa::/32": "studio"},
+        "machines": {"pc-maison": "maison", "pc-studio": "studio", "gpu": "studio"},
+        "labels": {"pc-maison": "PC maison", "pc-studio": "PC studio", "gpu": "PC 4090"}}
+MACHINES = {"pc-maison": {"place": "Maison"}, "pc-studio": {"place": "Work"}, "gpu": {"place": "Atelier GPU"},
+            "portable": {"place": None}}
+
+
+def peer(name, ip, os_="windows", cur=""):
+    return {"HostName": name.upper(), "DNSName": f"{name}.tail0000.ts.net.", "TailscaleIPs": [ip, "fd7a::1"],
+            "OS": os_, "CurAddr": cur}
+
+
+TS = {"Self": {"HostName": "homelab", "Addrs": ["81.0.0.20:1444", "192.168.1.149:41641", "172.30.0.1:41641"]},
+      "Peer": {"a": peer("pc-maison", "100.88.0.1", cur="192.168.1.50:41641"),
+               "b": peer("pc-studio", "100.72.0.1", cur="82.0.0.99:1372"),
+               "c": peer("gpu", "100.96.0.1", cur="82.0.0.99:41641"),
+               "d": peer("tel-s22", "100.122.0.1", os_="android", cur="192.168.1.60:41641"),
+               "e": peer("portable", "100.70.0.1", cur="")}}
+PC_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140.0 Safari/537.36"
+PHONE_UA = "Mozilla/5.0 (Linux; Android 14; SM-S901B) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36"
+
+
+class Clock:
+    def __init__(self):
+        self.t = 1_800_000_000.0
+
+    def __call__(self):
+        return self.t
+
+
+class TestLocator(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="lieu-test-")
+        t = Path(self.tmp.name)
+        (t / "lieux.json").write_text(json.dumps(CONF))
+        self.paths = [t / "web" / "presence.json", t / "files" / "presence.json"]
+        self.ts = json.loads(json.dumps(TS))
+        self.clock = Clock()
+        self.loc = self.make()
+
+    def make(self):
+        return lieu.Locator(self.paths, Path(self.tmp.name) / "lieux.json", machines=lambda: MACHINES,
+                            ts_status=lambda: self.ts, clock=self.clock)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def cf(self, ip, ua=PC_UA):
+        return self.loc.classify("172.30.0.2", {"CF-Connecting-IP": ip, "User-Agent": ua})
+
+    def test_tailscale_machine_fixe(self):
+        w = self.loc.classify("100.72.0.1", {"User-Agent": PC_UA})
+        self.assertEqual(w, {"via": "tailscale", "lieu": "studio", "machine": "pc-studio", "appareil": "pc"})
+        self.assertEqual(self.loc.classify("100.88.0.1", {"User-Agent": PC_UA})["lieu"], "maison")
+        self.assertEqual(self.loc.classify("100.96.0.1", {})["lieu"], "studio")
+
+    def test_tailscale_telephone_selon_son_adresse(self):
+        w = self.loc.classify("100.122.0.1", {"User-Agent": PHONE_UA})
+        self.assertEqual((w["appareil"], w["lieu"], w["machine"]), ("telephone", "maison", "tel-s22"))  # homelab network
+        self.ts["Peer"]["d"]["CurAddr"] = "82.0.0.99:5555"  # studio public IP (learned)
+        self.loc._ts = (0, {})
+        self.assertEqual(self.loc.classify("100.122.0.1", {})["lieu"], "studio")
+        self.ts["Peer"]["d"]["CurAddr"] = "84.0.0.200:5555"  # 4G
+        self.loc._ts = (0, {})
+        self.assertEqual(self.loc.classify("100.122.0.1", {})["lieu"], "exterieur")
+        self.ts["Peer"]["d"]["CurAddr"] = ""  # relais DERP
+        self.loc._ts = (0, {})
+        self.assertEqual(self.loc.classify("100.122.0.1", {})["lieu"], "exterieur")
+
+    def test_machine_sans_lieu_fixe(self):
+        self.assertEqual(self.loc.classify("100.70.0.1", {"User-Agent": PC_UA})["lieu"], "exterieur")
+
+    def test_requetes_non_classees(self):
+        self.assertIsNone(self.loc.classify("127.0.0.1", {}))
+        self.assertIsNone(self.loc.classify("100.64.0.9", {}))  # homelab itself (maestro-events)
+        self.assertIsNone(self.loc.classify("172.30.0.2", {}))  # Cloudflare without CF-Connecting-IP
+        self.assertIsNone(self.loc.classify("84.0.0.1", {"CF-Connecting-IP": "81.0.0.20"}))  # not the tunnel
+
+    def test_cloudflare(self):
+        self.loc.tailnet()  # learns the IP of the homelab and that of the studio
+        self.assertEqual(self.cf("81.0.0.20")["lieu"], "maison")
+        self.assertEqual(self.cf("82.0.0.99")["lieu"], "studio")
+        self.assertEqual(self.cf("83.0.0.7")["lieu"], "studio")  # table fixe
+        self.assertEqual(self.cf("2a02:aaaa:5::1")["lieu"], "studio")  # CIDR network
+        w = self.cf("84.0.0.33", PHONE_UA)
+        self.assertEqual((w["lieu"], w["appareil"], w["via"], w["ip"]), ("exterieur", "telephone", "cloudflare", "84.0.0.33"))
+
+    def test_ip_qui_change(self):
+        self.loc.tailnet()
+        self.ts["Peer"]["b"]["CurAddr"] = "82.0.0.150:1372"  # new studio IP
+        self.ts["Peer"]["c"]["CurAddr"] = "82.0.0.150:41641"
+        self.clock.t += 61
+        self.loc.tailnet()
+        self.assertEqual(self.cf("82.0.0.150")["lieu"], "studio")
+        self.clock.t += 31 * 86400  # the old one is no longer seen: forgotten
+        self.ts = {}
+        self.assertEqual(self.cf("82.0.0.99")["lieu"], "exterieur")
+
+    def test_ipv6_par_prefixe_64(self):
+        self.ts["Peer"]["b"]["CurAddr"] = "[2a01:e0a:1:2::77]:41641"
+        self.loc.tailnet()
+        self.assertEqual(self.cf("2a01:e0a:1:2:abcd::9")["lieu"], "studio")
+        self.assertEqual(self.cf("2a01:e0a:1:3::9")["lieu"], "exterieur")
+
+    def test_correlation(self):
+        self.loc.observe("100.88.0.1", {"User-Agent": PC_UA})  # PC maison actif par Tailscale
+        self.clock.t += 120
+        self.assertEqual(self.cf("2a01:e0a:99:1::5")["lieu"], "maison")  # unknown IPv6, same place
+        self.assertIn("2a01:e0a:99:1::/64", self.loc.state["learned"])
+        # phone or window too old: nothing learned
+        self.assertEqual(self.cf("84.0.0.44", PHONE_UA)["lieu"], "exterieur")
+        self.clock.t += 400
+        self.assertEqual(self.cf("84.0.0.45")["lieu"], "exterieur")
+        self.assertNotIn("84.0.0.45", self.loc.state["learned"])
+
+    def test_observe_actif_seulement(self):
+        self.assertIsNone(self.loc.observe("100.72.0.1", {}, active=False))
+        self.assertIsNone(self.loc.current())
+        self.loc.observe("100.72.0.1", {"User-Agent": PC_UA})
+        self.clock.t += 30
+        cur = self.loc.current()
+        self.assertEqual((cur["lieu"], cur["machine"], cur["appareil"], cur["age"]), ("studio", "pc-studio", "pc", 30))
+
+    def test_mention(self):
+        w = self.loc.observe("100.72.0.1", {"User-Agent": PC_UA})
+        self.assertEqual(self.loc.mention(w), "(depuis : PC studio)")
+        self.clock.t += 600
+        self.assertEqual(self.loc.mention(w), "")  # same place, less than an hour
+        self.clock.t += 3600
+        self.assertEqual(self.loc.mention(w), "(depuis : PC studio)")  # once per hour
+        self.assertEqual(self.loc.mention(self.loc.classify("100.96.0.1", {})), "(depuis : PC 4090, studio)")
+        self.assertEqual(self.loc.mention(self.cf("84.0.0.1", PHONE_UA)), "(depuis : téléphone, extérieur)")
+        self.loc.tailnet()
+        self.assertEqual(self.loc.mention(self.cf("81.0.0.20")), "(depuis : PC, maison)")
+        self.loc.unmention()
+        self.assertEqual(self.loc.mention(self.cf("81.0.0.20")), "(depuis : PC, maison)")
+
+    def test_etat_garde_et_repli(self):
+        self.loc.observe("100.72.0.1", {"User-Agent": PC_UA})
+        self.loc.mention(self.loc.classify("100.72.0.1", {}))
+        self.assertTrue(self.paths[0].exists())
+        again = self.make()
+        self.assertEqual(again.current()["lieu"], "studio")
+        self.assertEqual(again.mention(again.classify("100.72.0.1", {})), "")  # mention kept
+        # main not writable -> fallback; reads the most recent
+        self.paths[0].unlink()
+        self.paths[0].parent.chmod(0o500)
+        try:
+            loc = self.make()
+            self.clock.t += 100
+            loc.observe("100.88.0.1", {"User-Agent": PC_UA})
+            self.assertTrue(self.paths[1].exists())
+            self.assertEqual(self.make().current()["lieu"], "maison")
+        finally:
+            self.paths[0].parent.chmod(0o700)
+
+    def test_tailscale_absent(self):
+        def boom():
+            raise OSError("tailscale introuvable")
+        self.loc.ts_status = boom
+        self.assertIsNone(self.loc.classify("100.72.0.1", {}))
+        self.assertEqual(self.cf("83.0.0.7")["lieu"], "studio")
+
+
+HARNESS = r"""
+import json, os, sys
+sys.argv = ["app.py"]
+sys.path.insert(0, os.environ["WEB_DIR"])
+import app
+sent = os.environ["SENT_FILE"]
+def capture(text):
+    with open(sent, "a") as f:
+        f.write(json.dumps(text) + "\n")
+app.send_to_maestro = capture
+app.main()
+"""
+
+
+class WebServer:
+    """app.py on 127.0.0.1:<port>; 127.0.0.0/8 plays the role of the Cloudflare tunnel bridge."""
+
+    def __init__(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="lieu-web-")
+        t = Path(self.tmp.name)
+        (t / "transcripts").mkdir()
+        (t / "ts.json").write_text(json.dumps(TS))
+        (t / "lieux.json").write_text(json.dumps(CONF))
+        self.sent = t / "sent.jsonl"
+        self.state = t / "web" / "presence.json"
+        self.port = _free_port()
+        env = dict(os.environ, DISPATCH_CODE=str(ROOT / "dispatch"), DISPATCH_HOME=str(t / "dispatch"),
+                   MAESTRO_TRANSCRIPTS=str(t / "transcripts"), MAESTRO_WEB_BIND="127.0.0.1",
+                   MAESTRO_WEB_PORT=str(self.port), MAESTRO_WEB_HOSTS=f"127.0.0.1:{self.port}",
+                   MAESTRO_LAYOUT_FILE=str(t / "web" / "layout.json"), MAESTRO_RESET_STATE=str(t / "web" / "reset.json"),
+                   MAESTRO_PRESENCE_FILE=f"{self.state}:{t / 'files' / 'presence.json'}", MAESTRO_CF_PROXY="127.0.0.0/8",
+                   MAESTRO_TAILSCALE_STATUS=str(t / "ts.json"), MAESTRO_LIEUX_FILE=str(t / "lieux.json"), TMUX_TMPDIR=str(t), WEB_DIR=str(ROOT / "web"),
+                   SENT_FILE=str(self.sent), MAESTRO_MODULES="presence")
+        self.proc = subprocess.Popen([str(VENV_PY), "-c", HARNESS], env=env, cwd=str(ROOT / "web"),
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.base = f"http://127.0.0.1:{self.port}"
+        for _ in range(100):
+            try:
+                urllib.request.urlopen(self.base + "/api/presence", timeout=1)
+                return
+            except OSError:
+                time.sleep(0.1)
+        self.close()
+        self.proc.kill()  # never left running when its start fails
+        self.proc.wait()
+        raise RuntimeError("app.py ne répond pas")
+
+    def call(self, path, body=None, headers=None):
+        h = {"Content-Type": "application/json", "X-Maestro": "1", **(headers or {})}
+        req = urllib.request.Request(self.base + path, data=None if body is None else json.dumps(body).encode(), headers=h)
+        try:
+            with urllib.request.urlopen(req, timeout=5) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read() or b"{}")
+
+    def sent_texts(self):
+        try:
+            return [json.loads(x) for x in self.sent.read_text().splitlines()]
+        except OSError:
+            return []
+
+    def close(self):
+        self.proc.terminate()
+        try:
+            self.proc.wait(10)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+            self.proc.wait()
+        self.tmp.cleanup()
+
+
+def _free_port():
+    import socket
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+@unittest.skipUnless(VENV_PY.exists(), "venv de dispatch absent")
+class TestApi(unittest.TestCase):
+    def setUp(self):
+        self.web = WebServer()
+
+    def tearDown(self):
+        self.web.close()
+
+    def test_etat_puis_message(self):
+        w = self.web
+        studio = {"CF-Connecting-IP": "83.0.0.7", "User-Agent": PC_UA}
+        w.call("/api/state", headers={**studio, "X-Maestro-Active": "500"})  # tab with nobody: ignored
+        self.assertIsNone(w.call("/api/presence")[1]["where"])
+        w.call("/api/state", headers={**studio, "X-Maestro-Active": "3.5"})
+        where = w.call("/api/presence")[1]["where"]
+        self.assertEqual((where["lieu"], where["appareil"], where["via"]), ("studio", "pc", "cloudflare"))
+        self.assertTrue(w.state.exists())
+        self.assertEqual(w.call("/api/send", {"text": "bonjour"}, studio)[0], 200)
+        self.assertEqual(w.call("/api/send", {"text": "encore"}, studio)[0], 200)
+        phone = {"CF-Connecting-IP": "84.0.0.9", "User-Agent": PHONE_UA}
+        self.assertEqual(w.call("/api/send", {"text": "dehors"}, phone)[0], 200)
+        self.assertEqual(w.sent_texts(), ["bonjour\n\n(depuis : PC, studio)", "encore",
+                                          "dehors\n\n(depuis : téléphone, extérieur)"])
+        self.assertEqual(w.call("/api/presence")[1]["where"]["lieu"], "exterieur")
+
+
+@unittest.skipUnless(VENV_PY.exists(), "venv de dispatch absent")
+class TestAffichage(unittest.TestCase):
+    def test_mention_masquee(self):
+        code = ("import sys,os; sys.path.insert(0, os.environ['WEB_DIR']); import app; "
+                "print(app.unpaste('salut\\n\\n(depuis : PC studio)')); "
+                "print(app.same_message('salut\\n\\n(depuis : téléphone, extérieur)', 'salut'))")
+        with tempfile.TemporaryDirectory(prefix="lieu-aff-") as t:
+            env = dict(os.environ, DISPATCH_CODE=str(ROOT / "dispatch"), DISPATCH_HOME=t, WEB_DIR=str(ROOT / "web"),
+                       MAESTRO_TRANSCRIPTS=t, MAESTRO_PRESENCE_FILE=f"{t}/p.json")
+            out = subprocess.run([str(VENV_PY), "-c", code], env=env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(out.stdout.split("\n")[:2], ["salut", "True"], out.stderr)
+
+
+@unittest.skipUnless(CHROMIUM and VENV_PY.exists(), "Chromium ou venv de dispatch absent")
+class TestNavigateur(unittest.TestCase):
+    """The real app.js sends X-Maestro-Active: the page opened from the "studio" is classified."""
+
+    def test_page_active(self):
+        sys.path.insert(0, str(ROOT / "tests"))
+        from test_layout import Cdp
+        web = WebServer()
+        prof = tempfile.TemporaryDirectory(prefix="lieu-cdp-")
+        b = Cdp(prof.name)
+        try:
+            b.page("Network.enable")
+            b.page("Network.setExtraHTTPHeaders", headers={"CF-Connecting-IP": "83.0.0.7"})
+            b.page("Network.setUserAgentOverride", userAgent=PHONE_UA)
+            b.goto(web.base + "/")
+            b.wait("document.getElementById('net-led').className.includes('led-t')")
+            where = None
+            for _ in range(30):
+                where = web.call("/api/presence")[1]["where"]
+                if where:
+                    break
+                time.sleep(0.3)
+            self.assertIsNotNone(where)
+            self.assertEqual((where["lieu"], where["appareil"]), ("studio", "telephone"))
+        finally:
+            b.close()
+            prof.cleanup()
+            web.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

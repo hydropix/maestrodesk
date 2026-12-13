@@ -1,0 +1,18 @@
+# scope: system
+# Anthropic quota reading of every Claude account (desk gauges, quota rule).
+[Unit]
+Description=MaestroDesk quota reading of the Claude accounts
+@system@After=network-online.target
+@system@Wants=network-online.target
+
+[Service]
+Type=oneshot
+@system@User=@USER@
+@system@Group=@GROUP@
+Environment=HOME=@HOME@
+Environment=PATH=@HOME@/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=MAESTRO_INSTANCE=@INSTANCE@
+EnvironmentFile=-@INSTANCE@/env/quota.env
+ExecStart=@HOME@/dispatch/.venv/bin/python @HOME@/dispatch/quota_probe.py
+TimeoutStartSec=600
+Nice=10

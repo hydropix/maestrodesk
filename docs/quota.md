@@ -1,0 +1,76 @@
+# Quota caution rule
+
+Parent: [architecture](architecture.md). Related: [configuration](configuration.md) · [events](events.md) ·
+[tasks](tasks.md). Code: `dispatch/quota_guard.py`, `dispatch/core.py` (`quota_route`, `enqueue`, `start_queued`),
+`dispatch/events.py` (`quota_alerts`, `queue_pass`). Tests: `tests/test_quota.py`.
+
+Each Claude account has a **level** (green < caution < tight < ceiling) computed per window (5 h and 7 days);
+the account level is the worst window. The reference is the **pace target**, the marker on the desk gauge (share
+of the window already elapsed). Being under it means headroom. The rule never refuses a task: it launches,
+reroutes, or queues.
+
+## Data
+
+| Source | Read |
+|---|---|
+| `~/.dispatch/quota-history.jsonl`, `~/.dispatch/quota.json` (probe every 15 min) | latest point per account and window |
+| `tasks/<id>/out.json` modified less than 45 min ago | latest `rate_limit_event` (account = machine of the task) |
+
+The most recent point wins. A point older than 45 min is **unknown** (never blocking); a passed reset means a fresh
+window (usage 0). No tokens, no network.
+
+## Roles and thresholds
+
+`config.json` key `quota_accounts` maps an account name to `{"role": "priority"|"secondary", "5h": {...}, "7d": {...}}`
+(the role names in the file are the French `prioritaire` / `secondaire`; keys may be a case-insensitive fragment).
+Default: the Producer's account (`maestro_account`) is the priority account, the others are secondary. Thresholds
+are replaceable one by one (`null` = never). Points are percentage points; "ahead" = usage minus pace target.
+
+| Role, window | ceiling | tight | caution |
+|---|---|---|---|
+| priority, 5 h | usage >= 85 | usage >= 75, or ahead >= 20 | ahead >= 10 |
+| priority, 7 d | usage >= 92 | usage >= 87, or ahead >= 20 | ahead >= 10 |
+| secondary, 5 h | usage >= 98 | never | never |
+| secondary, 7 d | usage >= 98 | ahead >= 20 | ahead >= 10 |
+
+The slope is informative only; there is no projection in the level.
+
+## Effect on task launch
+
+| Account state | `run_task` | `follow_up` |
+|---|---|---|
+| green or unknown | launched | launched |
+| caution, fewer than 2 tasks running on the account | launched with a warning line (prefer cheaper models) | same |
+| tight, fewer than 2 running | not started now | launched with a note |
+| otherwise (caution or tight with 2+, ceiling) | rerouted to a **twin** project on another account if one can start and its machine answers; else **queued** | **queued** (a follow-up keeps its session, hence its machine) |
+| tasks already queued on that account | **queued** behind them (first come, first served) | same |
+
+A pass-through (`quota_override` item in the registry), an unknown quota or an internal error launches the task
+with a warning. An account freeze (`freeze` item) is a refusal: it is the owner's decision, not a quota question.
+Direct desk messages, meetings, asides and free chats are outside the rule (they still count in the slope), except
+under the hard limit below.
+
+## Twins
+
+`config.json` `"twins"` (setting `twins`): groups of interchangeable projects, `[["proj-a", "proj-b"], ...]`.
+No implicit rerouting by repository: the same repository is not the same state (stale clone, local branch,
+worktree, open editor). The rerouted prompt starts with a rule: fetch, work from the up-to-date remote branch, and
+ask a `QUESTION:` without modifying anything if the task depends on work that is not there. `meta.json` records
+`rerouted_from` and `reroute_why`.
+
+## Queue
+
+A queued task gets its id at once; `tasks/<id>/queue.json` holds the request and `meta.json` a `queued` block.
+State `queued` (listed as active); `cancel_task` removes it, `follow_up` on it is refused. `maestro-events` starts
+queued tasks every pass (15 s): oldest first, **at most one per account per pass**, a frozen account waits, and
+a task just started is not retried for 180 s. The start runs in its own scope (`systemd-run --user --scope
+--unit=maestro-queue-<id>`) so it is neither limited by nor killed with the events service. `"when": "task <id> ended"`
+works on queued tasks.
+
+## Alerts and hard limit
+
+`maestro-events` sends a Web Push to the owner when an account becomes tight or reaches the ceiling, without
+waking the Producer. On the 5-hour window of the **Producer's account** a survival mode applies (settings
+`quota_survival_start`, default 90, and `quota_survival`, default 95; 0 disables): from 90 % new tasks are queued
+even with a pass-through, and direct messages and meetings are refused; from 95 % running tasks are cut and
+requeued, then resumed under 90 % or at the reset. Only a probe younger than 20 min is trusted.

@@ -1,0 +1,12 @@
+# scope: user
+# Every Sunday at 10:00 (caught up if the host was off).
+[Unit]
+Description=MaestroDesk weekly file hygiene
+
+[Timer]
+OnCalendar=Sun *-*-* 10:00
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

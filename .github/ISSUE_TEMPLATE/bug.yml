@@ -1,0 +1,62 @@
+name: Bug report
+description: Something does not work as documented
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For a security problem, do not open an issue: see SECURITY.md.
+        Remove tokens, passwords, keys, host names, addresses and account names from everything you paste.
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: Output of `git rev-parse --short HEAD` in your clone (there are no tagged releases yet).
+    validations:
+      required: true
+  - type: input
+    id: host
+    attributes:
+      label: Host
+      description: Linux distribution and version, systemd version, Python version, install mode (user or system), Claude Code version.
+    validations:
+      required: true
+  - type: input
+    id: workers
+    attributes:
+      label: Worker PCs
+      description: Windows version, OpenSSH version, Claude Code version, shell of the machine in the registry (`cmd`, `powershell`), or "host only".
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Obtained
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant lines of `journalctl --user -u maestro-web` (or the unit concerned), `maestro doctor` output, `tasks/<id>/err.log`. No secrets.
+      render: shell
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I removed secrets and personal data from this report
+          required: true

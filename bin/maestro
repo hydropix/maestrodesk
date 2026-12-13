@@ -1,0 +1,662 @@
+#!/usr/bin/env python3
+"""maestro: command-line companion of install.sh (stdlib only, runs with the system python3).
+
+  maestro init [--instance DIR] [--set key=value]...  create the instance folder (never overwrites)
+  maestro doctor [--offline]                          check the installation; exit 1 if something is broken
+  maestro status                                      units, Producer session, desk address
+  maestro units [--out DIR | --install | --uninstall | --list] [--mode user|system] ...
+                                                      render units/*.in with install.conf
+  maestro conf [--set KEY=VALUE]...                   read / update $MAESTRO_INSTANCE/install.conf
+  maestro engine --install                            copy the engine files of this clone into the home folder
+
+Layout of an installation (same as deploy.sh): ~/dispatch, ~/web, ~/voice, ~/maestro (the Producer's
+working folder), ~/.dispatch (data), $MAESTRO_INSTANCE (default ~/maestro-instance: settings, env files,
+install.conf). Units: ~/.config/systemd/user (user mode) or /etc/systemd/system (system mode).
+"""
+from __future__ import annotations
+
+import argparse
+import grp
+import importlib.util
+import json
+import os
+import pwd
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ENGINE = Path(os.environ.get("MAESTRO_ENGINE") or Path(__file__).resolve().parent.parent)
+UNITS_SRC = ENGINE / "units"
+CONF_NAME = "install.conf"
+# install.conf keys and their defaults (KEY=value lines, '#' comments)
+CONF_DEFAULTS = {
+    "MODE": "user",             # user: units of the current user + linger; system: dedicated user + system units
+    "SERVICE_USER": "maestro",  # system mode only
+    "SANDBOX": "auto",          # namespace sandbox of the user units: auto (probe) | on | off; always on for system units
+    "VOICE": "off",             # dictation module (speech service, ~700 MB model)
+    "ON_FAILURE": "",           # e.g. notify-failure@%n.service: unit started when a service fails; empty = none
+    "CLAUDE_MODEL": "opus",
+    "CLAUDE_EFFORT": "medium",
+    "REMOTE_CONTROL": "maestro",  # Remote Control session name (claude.ai / mobile app); empty = off
+}
+MARKERS = ("system", "user", "sandbox", "onfailure", "voice")
+DATA_DIRS = ("", "files", "push", "tasks", "uploads", "web")  # under ~/.dispatch, mode 700
+
+
+# ---------- helpers ----------
+
+def home() -> Path:
+    return Path(os.environ.get("HOME") or Path.home())
+
+
+def instance_dir(arg: str | None = None) -> Path:
+    return Path(arg or os.environ.get("MAESTRO_INSTANCE") or home() / "maestro-instance").expanduser()
+
+
+def read_conf(inst: Path) -> dict:
+    conf = dict(CONF_DEFAULTS)
+    p = inst / CONF_NAME
+    if p.exists():
+        for line in p.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            conf[k.strip()] = v.strip()
+    return conf
+
+
+def write_conf(inst: Path, updates: dict) -> dict:
+    unknown = sorted(set(updates) - set(CONF_DEFAULTS))
+    if unknown:
+        raise SystemExit(f"maestro conf: unknown key(s): {', '.join(unknown)} (known: {', '.join(CONF_DEFAULTS)})")
+    p = inst / CONF_NAME
+    lines = p.read_text(encoding="utf-8").splitlines() if p.exists() else [
+        "# MaestroDesk installation choices, read by install.sh and `maestro units` (KEY=value)."]
+    done = set()
+    for i, line in enumerate(lines):
+        k = line.split("=", 1)[0].strip()
+        if "=" in line and not line.lstrip().startswith("#") and k in updates:
+            lines[i] = f"{k}={updates[k]}"
+            done.add(k)
+    lines += [f"{k}={v}" for k, v in updates.items() if k not in done]
+    text = "\n".join(lines) + "\n"
+    if not p.exists() or p.read_text(encoding="utf-8") != text:
+        inst.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+    return read_conf(inst)
+
+
+def load_settings():
+    """dispatch/settings.py of the engine, loaded by path (no sys.path change)."""
+    path = ENGINE / "dispatch" / "settings.py"
+    spec = importlib.util.spec_from_file_location("maestro_settings_cli", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def run(cmd: list[str], timeout: float = 20, **kw) -> subprocess.CompletedProcess:
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, **kw)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return subprocess.CompletedProcess(cmd, 127, "", str(e))
+
+
+def transcripts_dir(h: Path) -> Path:
+    """Folder of the Producer's transcripts: Claude Code names it after the working folder (~/maestro)."""
+    return h / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(h / "maestro"))
+
+
+_probe: dict = {}
+
+
+def sandbox_works() -> bool:
+    """Can user units use namespace sandboxing here (unprivileged user namespaces allowed)?"""
+    if "ok" not in _probe:
+        r = run(["systemd-run", "--user", "--wait", "--quiet", "-p", "ProtectSystem=strict",
+                 "-p", "ProtectHome=read-only", "-p", "PrivateTmp=yes", "/bin/true"], timeout=30)
+        _probe["ok"] = r.returncode == 0
+    return _probe["ok"]
+
+
+# ---------- units ----------
+
+class Target:
+    """Where and for whom the units are rendered."""
+
+    def __init__(self, conf: dict, inst: Path, mode: str | None = None, home_dir: str | None = None,
+                 etc: str | None = None, sandbox: str | None = None):
+        self.conf = conf
+        self.mode = mode or conf["MODE"]
+        if self.mode not in ("user", "system"):
+            raise SystemExit(f"maestro units: MODE must be user or system (got {self.mode!r})")
+        if self.mode == "system":
+            self.user = conf["SERVICE_USER"]
+            try:
+                pw = pwd.getpwnam(self.user)
+                self.home = Path(home_dir or pw.pw_dir)
+                self.group = grp.getgrgid(pw.pw_gid).gr_name
+                self.uid, self.gid = pw.pw_uid, pw.pw_gid
+            except KeyError:
+                if not home_dir:
+                    raise SystemExit(f"maestro units: user {self.user!r} does not exist (or pass --home)")
+                self.home, self.group, self.uid, self.gid = Path(home_dir), self.user, None, None
+        else:
+            self.user = pwd.getpwuid(os.getuid()).pw_name
+            self.group = grp.getgrgid(os.getgid()).gr_name
+            self.home = Path(home_dir) if home_dir else home()
+            self.uid = self.gid = None
+        self.inst = inst
+        self.etc = Path(etc or os.environ.get("MAESTRO_UNIT_ETC") or "/etc/systemd/system")
+        self.user_dir = self.home / ".config" / "systemd" / "user"
+        self.sandbox = sandbox or conf["SANDBOX"]
+
+    def scope(self, template: Path) -> str:
+        head = template.read_text(encoding="utf-8").splitlines()[:3]
+        declared = "system" if any(line.strip() == "# scope: system" for line in head) else "user"
+        return "system" if self.mode == "system" and declared == "system" else "user"
+
+    def module(self, template: Path) -> str | None:
+        for line in template.read_text(encoding="utf-8").splitlines()[:3]:
+            if line.startswith("# module: "):
+                return line.split(":", 1)[1].strip()
+        return None
+
+    def templates(self) -> list[Path]:
+        out = []
+        for t in sorted(UNITS_SRC.glob("*.in")):
+            mod = self.module(t)
+            if mod == "voice" and self.conf["VOICE"] != "on":
+                continue
+            out.append(t)
+        return out
+
+    def dest(self, template: Path) -> Path:
+        name = template.name[:-3]
+        return (self.etc if self.scope(template) == "system" else self.user_dir) / name
+
+    def values(self, scope: str) -> dict:
+        c = self.conf
+        claude = "claude --continue"
+        if c["REMOTE_CONTROL"]:
+            claude += f" --remote-control {c['REMOTE_CONTROL']}"
+        claude += f" --model {c['CLAUDE_MODEL']} --effort {c['CLAUDE_EFFORT']}"
+        return {
+            "HOME": str(self.home), "USER": self.user, "GROUP": self.group, "INSTANCE": str(self.inst),
+            "TMUX_DIR": "/run/maestro-tmux" if self.mode == "system" else "%t/maestro-tmux",
+            "TRANSCRIPTS": str(transcripts_dir(self.home)),
+            "TMUX": shutil.which("tmux") or "/usr/bin/tmux", "CURL": shutil.which("curl") or "/usr/bin/curl",
+            "CLAUDE_CMD": claude, "ON_FAILURE": c["ON_FAILURE"],
+            "WANTED_BY": "multi-user.target" if scope == "system" else "default.target",
+        }
+
+    def keep(self, marker: str, scope: str) -> bool:
+        if marker in ("system", "user"):
+            return marker == scope
+        if marker == "sandbox":
+            if scope == "system":
+                return self.sandbox != "off"
+            return self.sandbox == "on" or (self.sandbox == "auto" and sandbox_works())
+        if marker == "onfailure":
+            return bool(self.conf["ON_FAILURE"])
+        if marker == "voice":
+            return self.conf["VOICE"] == "on"
+        raise ValueError(marker)
+
+    def render(self, template: Path) -> str:
+        scope = self.scope(template)
+        vals = self.values(scope)
+        out = [f"# Generated by `maestro units` from units/{template.name}: edit the template or "
+               f"{self.inst}/env/*.env, not this file."]
+        for line in template.read_text(encoding="utf-8").splitlines():
+            if line.startswith(("# scope: ", "# module: ")):
+                continue
+            m = re.match(r"@([a-z]+)@", line)
+            if m and m.group(1) in MARKERS:
+                if not self.keep(m.group(1), scope):
+                    continue
+                line = line[m.end():]
+            line = re.sub(r"@([A-Z_]+)@", lambda k: vals[k.group(1)] if k.group(1) in vals else k.group(0), line)
+            left = re.findall(r"@[A-Za-z_]+@", line)
+            if left:
+                raise SystemExit(f"maestro units: {template.name}: unknown placeholder(s) {left}")
+            out.append(line)
+        return "\n".join(out) + "\n"
+
+    def has_install(self, template: Path) -> bool:
+        return "[Install]" in template.read_text(encoding="utf-8")
+
+    def manifest(self) -> Path:
+        return self.home / ".config" / "maestrodesk" / "installed-units"
+
+
+def chown_to(t: Target, path: Path, stop: Path):
+    """In system mode as root: give the service user what we created in its home (path up to stop)."""
+    if os.getuid() != 0 or t.uid is None:
+        return
+    p = path
+    while True:
+        os.chown(p, t.uid, t.gid)
+        if p == stop or p.parent == p:
+            break
+        p = p.parent
+
+
+def cmd_units(a) -> int:
+    inst = instance_dir(a.instance)
+    conf = read_conf(inst)
+    for kv in a.set or []:
+        k, _, v = kv.partition("=")
+        conf[k] = v
+    t = Target(conf, inst, a.mode, a.home, a.etc, a.sandbox)
+    temps = t.templates()
+    if a.list:
+        for tp in temps:
+            print(t.scope(tp), tp.name[:-3], "enable" if t.has_install(tp) else "-")
+        return 0
+    if a.out:
+        out = Path(a.out)
+        for tp in temps:
+            d = out / t.scope(tp) / tp.name[:-3]
+            d.parent.mkdir(parents=True, exist_ok=True)
+            d.write_text(t.render(tp), encoding="utf-8")
+        print(f"{len(temps)} unit(s) rendered in {out}")
+        return 0
+    man = t.manifest()
+    if a.uninstall:
+        paths = man.read_text(encoding="utf-8").split() if man.exists() else [str(t.dest(tp)) for tp in temps]
+        for p in paths:
+            if Path(p).exists():
+                Path(p).unlink()
+                print(f"removed {p}")
+        if man.exists():
+            man.unlink()
+        return 0
+    if a.install:
+        written = []
+        for tp in temps:
+            d = t.dest(tp)
+            text = t.render(tp)
+            old = d.read_text(encoding="utf-8") if d.exists() else None
+            if old != text:
+                d.parent.mkdir(parents=True, exist_ok=True)
+                d.write_text(text, encoding="utf-8")
+                d.chmod(0o644)
+                if t.scope(tp) == "user":
+                    chown_to(t, d, t.home / ".config")
+                print(f"{'updated' if old is not None else 'written'} {d}")
+            written.append(str(d))
+        # Units that an earlier install wrote but that are no longer rendered (module turned off)
+        if man.exists():
+            for p in set(man.read_text(encoding="utf-8").split()) - set(written):
+                if Path(p).exists():
+                    Path(p).unlink()
+                    print(f"removed {p} (no longer rendered)")
+        man.parent.mkdir(parents=True, exist_ok=True)
+        man.write_text("\n".join(written) + "\n", encoding="utf-8")
+        chown_to(t, man, t.home / ".config")
+        return 0
+    for tp in temps:  # default: print the rendered units
+        print(f"===== {t.dest(tp)}")
+        sys.stdout.write(t.render(tp))
+    return 0
+
+
+# ---------- conf, init, engine ----------
+
+def cmd_conf(a) -> int:
+    inst = instance_dir(a.instance)
+    updates = {}
+    for kv in a.set or []:
+        k, sep, v = kv.partition("=")
+        if not sep:
+            raise SystemExit(f"maestro conf: KEY=VALUE expected (got {kv!r})")
+        updates[k.strip()] = v.strip()
+    conf = write_conf(inst, updates) if updates else read_conf(inst)
+    for k, v in conf.items():
+        print(f"{k}={v}")
+    return 0
+
+
+def cmd_init(a) -> int:
+    inst = instance_dir(a.instance)
+    example = ENGINE / "instance-example"
+    created = not inst.exists()
+    inst.mkdir(parents=True, exist_ok=True)
+    for src in sorted(example.rglob("*")):
+        if src.is_file():
+            dst = inst / src.relative_to(example)
+            if not dst.exists():
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(src, dst)
+                print(f"written {dst}")
+    (inst / "env").mkdir(exist_ok=True)
+    if a.set:
+        settings = load_settings()
+        cfg_path = inst / "config.json"
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8")) if cfg_path.exists() else {}
+        for kv in a.set:
+            k, sep, v = kv.partition("=")
+            if not sep or k not in settings.BY_KEY:
+                raise SystemExit(f"maestro init: unknown setting {k!r} (known: {', '.join(settings.BY_KEY)})")
+            cfg[k] = settings._coerce(settings.BY_KEY[k], v)
+        cfg_path.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        print(f"updated {cfg_path}")
+    print(f"instance {'created' if created else 'kept'}: {inst}")
+    return 0
+
+
+def engine_files() -> list[tuple[Path, str, int, bool]]:
+    """(source, path under the home folder, mode, only_if_absent): same mapping as deploy.sh."""
+    out = []
+
+    def flat(d: str, mode=0o644, pred=lambda p: True):
+        base = ENGINE / d
+        for p in sorted(base.iterdir()) if base.is_dir() else []:
+            if p.is_file() and pred(p):
+                out.append((p, f"{d}/{p.name}", 0o755 if p.suffix == ".sh" else mode, False))
+
+    flat("web", pred=lambda p: p.suffix in (".py", ".json"))
+    flat("web/static")
+    flat("voice")
+    flat("dispatch", pred=lambda p: p.name != "config.example.json")
+    flat("maestro/.claude/hooks", mode=0o755)
+    for d in sorted((ENGINE / "modules").iterdir()) if (ENGINE / "modules").is_dir() else []:
+        if d.is_dir():  # modules/<id>/* and modules/<id>/static/* (desk assets), like deploy.sh
+            flat(f"modules/{d.name}")
+            flat(f"modules/{d.name}/static")
+    for p in sorted((ENGINE / "prompts").rglob("*.md")) if (ENGINE / "prompts").is_dir() else []:
+        rel = p.relative_to(ENGINE).as_posix()
+        if rel.count("/") <= 2:  # prompts/*.md, prompts/*/*.md -> ~/dispatch/prompts/ (dispatch/prompts.py)
+            out.append((p, f"dispatch/{rel}", 0o644, False))
+    for p in sorted((ENGINE / "i18n").glob("*.json")) if (ENGINE / "i18n").is_dir() else []:  # i18n/*.json -> ~/dispatch/i18n/ (dispatch/i18n.py)
+        out.append((p, f"dispatch/i18n/{p.name}", 0o644, False))
+    f = "maestro/.claude/settings.json"  # the Producer's permissions; its prompt is generated by cmd_engine
+    if (ENGINE / f).exists():
+        out.append((ENGINE / f, f, 0o644, True))
+    return out
+
+
+def cmd_engine(a) -> int:
+    h = home()
+    copied = same = kept = 0
+    for src, rel, mode, keep in engine_files():
+        dst = h / rel
+        if dst.exists() and (keep or dst.read_bytes() == src.read_bytes()):
+            if dst.read_bytes() != src.read_bytes():
+                kept += 1
+                print(f"kept (yours) {dst}")
+            else:
+                same += 1
+            if (dst.stat().st_mode & 0o777) != mode and not keep:
+                dst.chmod(mode)
+            continue
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        tmp = dst.with_name(dst.name + ".maestro-new")
+        shutil.copyfile(src, tmp)
+        tmp.chmod(mode)
+        tmp.replace(dst)
+        copied += 1
+    data = h / ".dispatch"
+    for d in DATA_DIRS:
+        p = data / d
+        p.mkdir(parents=True, exist_ok=True)
+        p.chmod(0o700)
+    reg = data / "config.json"
+    if not reg.exists():
+        reg.write_text(json.dumps({"machines": {}, "projects": {}}, indent=2) + "\n", encoding="utf-8")
+        reg.chmod(0o600)
+    claude_md = h / "maestro" / "CLAUDE.md"  # Producer prompt: generated once, then yours (like settings.json)
+    if claude_md.exists():
+        print(f"kept (yours) {claude_md}")
+    else:
+        claude_md.parent.mkdir(parents=True, exist_ok=True)
+        env = {**os.environ, "MAESTRO_INSTANCE": str(instance_dir(getattr(a, "instance", None)))}
+        r = subprocess.run([sys.executable, str(h / "dispatch" / "prompts.py"), "producer", "-o", str(claude_md)],
+                           env=env, capture_output=True, text=True)
+        if r.returncode:
+            print(f"Producer prompt not generated: {r.stderr.strip() or r.stdout.strip()}", file=sys.stderr)
+            return 1
+        print(f"generated {claude_md} (dispatch/prompts.py producer)")
+    print(f"engine: {copied} file(s) copied, {same} unchanged, {kept} kept; data folder {data}")
+    return 0
+
+
+# ---------- doctor ----------
+
+class Report:
+    def __init__(self):
+        self.rows: list[tuple[str, str, str]] = []
+
+    def add(self, level: str, name: str, detail: str = ""):
+        self.rows.append((level, name, detail))
+        print(f"  {level:5} {name:22} {detail}")
+
+    def failed(self) -> bool:
+        return any(r[0] == "FAIL" for r in self.rows)
+
+
+def web_env(inst: Path) -> dict:
+    env = {"MAESTRO_WEB_BIND": "127.0.0.1", "MAESTRO_WEB_PORT": "8740"}
+    p = inst / "env" / "web.env"
+    if p.exists():
+        for line in p.read_text(encoding="utf-8").splitlines():
+            if "=" in line and not line.lstrip().startswith("#"):
+                k, v = line.split("=", 1)
+                env[k.strip()] = v.strip().strip('"')
+    return env
+
+
+def systemctl_for(t: Target, scope: str) -> list[str]:
+    if scope == "user" and t.mode == "system" and os.getuid() == 0:
+        return ["systemctl", "--user", "-M", f"{t.user}@"]
+    return ["systemctl", "--user"] if scope == "user" else ["systemctl"]
+
+
+def cmd_doctor(a) -> int:
+    inst = instance_dir(a.instance)
+    conf = read_conf(inst)
+    h = home()
+    r = Report()
+    print(f"MaestroDesk doctor ({'offline' if a.offline else 'online'}): engine {ENGINE}, home {h}, instance {inst}")
+
+    # 1. tools
+    v = sys.version_info
+    r.add("ok" if v >= (3, 11) else "FAIL", "python3", f"{v.major}.{v.minor}.{v.micro} (3.11+ required)")
+    for tool, need in (("tmux", True), ("git", False), ("curl", True), ("ssh", True), ("systemctl", True)):
+        path = shutil.which(tool)
+        r.add("ok" if path else ("FAIL" if need else "warn"), tool, path or "not found")
+    claude = shutil.which("claude") or (str(h / ".local/bin/claude") if (h / ".local/bin/claude").exists() else None)
+    if claude:
+        cv = run([claude, "--version"])
+        r.add("ok" if cv.returncode == 0 else "FAIL", "claude", (cv.stdout or cv.stderr).strip().splitlines()[0]
+              if (cv.stdout or cv.stderr).strip() else f"exit {cv.returncode}")
+    else:
+        r.add("FAIL", "claude", "not found: curl -fsSL https://claude.ai/install.sh | bash")
+
+    # 2. engine files and venv
+    missing = [rel for _, rel, _, _ in engine_files() if not (h / rel).exists()]
+    r.add("ok" if not missing else "FAIL", "engine files",
+          "all present" if not missing else f"{len(missing)} missing (e.g. {missing[0]}): run install.sh")
+    hooks = [p for p in (h / "maestro/.claude/hooks").glob("*.sh")] if (h / "maestro/.claude/hooks").is_dir() else []
+    bad = [p.name for p in hooks if not os.access(p, os.X_OK)]
+    if bad:
+        r.add("FAIL", "hooks", f"not executable: {', '.join(bad)}")
+    vpy = h / "dispatch/.venv/bin/python"
+    if not vpy.exists():
+        r.add("FAIL", "dispatch venv", f"{vpy} missing: run install.sh")
+    else:
+        q = run([str(vpy), "-c", "import importlib.metadata as m, cryptography, mcp.server.fastmcp; "
+                                 "print(m.version('mcp'))"])
+        ver = q.stdout.strip()
+        ok = q.returncode == 0 and ver.split(".")[0] == "1"
+        r.add("ok" if ok else "FAIL", "dispatch venv",
+              f"mcp {ver}" if ok else f"needs mcp<2 and cryptography ({(q.stderr or ver).strip()[-120:]})")
+    if conf["VOICE"] == "on":
+        r.add("ok" if (h / "voice/.venv/bin/python").exists() else "FAIL", "voice venv",
+              str(h / "voice/.venv") if (h / "voice/.venv/bin/python").exists() else "missing: sh ~/voice/install.sh")
+
+    # 3. instance and settings
+    if not inst.is_dir():
+        r.add("FAIL", "instance", f"{inst} missing: maestro init")
+    else:
+        try:
+            cfg = json.loads((inst / "config.json").read_text(encoding="utf-8")) if (inst / "config.json").exists() else {}
+            settings = load_settings()
+            os.environ["MAESTRO_INSTANCE"] = str(inst)
+            unknown = sorted(set(cfg) - set(settings.BY_KEY)) if isinstance(cfg, dict) else ["(not an object)"]
+            r.add("warn" if unknown else "ok", "instance", str(inst) + (f"; unknown keys: {', '.join(unknown)}" if unknown else ""))
+            for row in settings.effective():
+                print(f"          {row['key']:16} = {json.dumps(row['value'], ensure_ascii=False)} ({row['from']})")
+            if not settings.get("push_subject"):
+                r.add("warn", "web push", "off: push_subject is empty (instance config.json or MAESTRO_PUSH_SUBJECT); "
+                                          "no notification will be sent")
+        except (OSError, ValueError) as e:
+            r.add("FAIL", "instance", f"config.json unreadable: {e}")
+
+    # 4. units: rendered from the templates = installed?
+    try:
+        t = Target(conf, inst, sandbox=a.sandbox)
+        drift, absent = [], []
+        for tp in t.templates():
+            d = t.dest(tp)
+            if not d.exists():
+                absent.append(d.name)
+            elif d.read_text(encoding="utf-8") != t.render(tp):
+                drift.append(d.name)
+        if absent:
+            r.add("FAIL", "units", f"not installed: {', '.join(absent)}: run install.sh")
+        elif drift:
+            r.add("warn", "units", f"differ from the templates: {', '.join(drift)} (re-run install.sh to update)")
+        else:
+            r.add("ok", "units", f"{len(t.templates())} up to date ({t.mode} mode)")
+        if not a.offline:
+            for tp in t.templates():
+                if not t.has_install(tp):
+                    continue
+                sc = systemctl_for(t, t.scope(tp))
+                en = run([*sc, "is-enabled", tp.name[:-3]]).stdout.strip()
+                ac = run([*sc, "is-active", tp.name[:-3]]).stdout.strip()
+                r.add("ok" if en == "enabled" and ac == "active" else "warn", tp.name[:-3], f"{en or '?'}, {ac or '?'}")
+        if t.mode == "user" or any(t.scope(tp) == "user" for tp in t.templates()):
+            ln = run(["loginctl", "show-user", t.user, "-p", "Linger", "--value"]).stdout.strip()
+            r.add("ok" if ln == "yes" else "warn", "linger",
+                  "on" if ln == "yes" else f"off: services stop at logout (loginctl enable-linger {t.user})")
+    except SystemExit as e:
+        r.add("FAIL", "units", str(e))
+
+    # 5. Claude login and MCP declaration
+    try:
+        oauth = json.loads((h / ".claude/.credentials.json").read_text())["claudeAiOauth"]
+        left = (oauth["refreshTokenExpiresAt"] / 1000 - time.time()) / 86400
+        r.add("ok" if left >= 5 else ("warn" if left > 0 else "FAIL"), "claude login",
+              f"valid {left:.0f} more day(s)" if left > 0 else "expired: claude auth login")
+    except (OSError, ValueError, KeyError, TypeError):
+        r.add("warn", "claude login", "no readable login (~/.claude/.credentials.json): run `claude` in ~/maestro, /login")
+    try:
+        servers = json.loads((h / ".claude.json").read_text()).get("mcpServers") or {}
+        r.add("ok" if "dispatch" in servers else "FAIL", "MCP dispatch",
+              "declared" if "dispatch" in servers else "missing: re-run install.sh (claude mcp add)")
+    except (OSError, ValueError):
+        r.add("FAIL", "MCP dispatch", "~/.claude.json unreadable: run `claude` once, then install.sh")
+
+    # 6. desk exposure
+    env = web_env(inst)
+    binds = [b.strip() for b in env["MAESTRO_WEB_BIND"].split(",") if b.strip()]
+    public = [b for b in binds if not (b.startswith("127.") or b in ("::1", "localhost"))]
+    r.add("warn" if public else "ok", "desk bind", ", ".join(binds) + (
+        ": reachable beyond this host, restrict access (tailnet, Cloudflare Access, desk authentication)" if public else ""))
+
+    # 7. online checks
+    if not a.offline:
+        try:
+            urllib.request.urlopen(urllib.request.Request("https://api.anthropic.com", method="HEAD"), timeout=8)
+            r.add("ok", "api.anthropic.com", "reachable")
+        except urllib.error.HTTPError:
+            r.add("ok", "api.anthropic.com", "reachable")
+        except OSError as e:
+            r.add("FAIL", "api.anthropic.com", f"unreachable: {e}")
+        port = int(env["MAESTRO_WEB_PORT"])
+        for b in binds:
+            try:
+                socket.create_connection((b, port), timeout=3).close()
+                r.add("ok", f"desk {b}:{port}", "listening")
+            except OSError as e:
+                r.add("warn", f"desk {b}:{port}", f"not listening ({e})")
+        try:
+            reg = json.loads((h / ".dispatch/config.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            reg = {}
+        for name, m in (reg.get("machines") or {}).items():
+            if m.get("transport") == "local":
+                continue
+            s = run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", m.get("host", name),
+                     f"{m.get('claude', 'claude')} --version"], timeout=30)
+            out = (s.stdout or s.stderr).strip().splitlines()
+            r.add("ok" if s.returncode == 0 else "FAIL", f"PC {name}",
+                  out[0] if s.returncode == 0 and out else f"ssh/claude failed: {(out or ['?'])[-1][:120]}")
+
+    print("result:", "FAIL" if r.failed() else "ok")
+    return 1 if r.failed() else 0
+
+
+# ---------- status ----------
+
+def cmd_status(a) -> int:
+    inst = instance_dir(a.instance)
+    conf = read_conf(inst)
+    t = Target(conf, inst)
+    print(f"engine {ENGINE}  instance {inst}  mode {t.mode}")
+    for tp in t.templates():
+        name = tp.name[:-3]
+        sc = systemctl_for(t, t.scope(tp))
+        print(f"  {name:26} {run([*sc, 'is-active', name]).stdout.strip() or '?'}")
+    tmux_dir = "/run/maestro-tmux" if t.mode == "system" else f"{os.environ.get('XDG_RUNTIME_DIR', '')}/maestro-tmux"
+    s = run(["tmux", "-L", "maestro", "has-session", "-t", "maestro"], env={**os.environ, "TMUX_TMPDIR": tmux_dir})
+    print(f"  Producer session: {'running' if s.returncode == 0 else 'not running'} "
+          f"(attach: TMUX_TMPDIR={tmux_dir} tmux -L maestro attach -t maestro)")
+    env = web_env(inst)
+    for b in env["MAESTRO_WEB_BIND"].split(","):
+        print(f"  desk: http://{b.strip()}:{env['MAESTRO_WEB_PORT']}")
+    return 0
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(prog="maestro", description=__doc__.split("\n\n")[0])
+    p.add_argument("--instance", help="instance folder (default $MAESTRO_INSTANCE or ~/maestro-instance)")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("init", help="create the instance folder")
+    s.add_argument("--set", action="append", metavar="KEY=VALUE", help="engine setting written to config.json")
+    s = sub.add_parser("doctor", help="check the installation")
+    s.add_argument("--offline", action="store_true", help="no network, no systemctl state")
+    s.add_argument("--sandbox", choices=("auto", "on", "off"), help="override SANDBOX of install.conf")
+    sub.add_parser("status", help="units, Producer session, desk address")
+    s = sub.add_parser("units", help="render the systemd units")
+    g = s.add_mutually_exclusive_group()
+    g.add_argument("--out", help="write rendered units to OUT/<scope>/<name>")
+    g.add_argument("--install", action="store_true", help="write them where systemd reads them")
+    g.add_argument("--uninstall", action="store_true", help="remove the installed unit files")
+    g.add_argument("--list", action="store_true", help="print '<scope> <name> enable|-' per unit")
+    s.add_argument("--mode", choices=("user", "system"))
+    s.add_argument("--home", help="home folder of the service user (rendering only)")
+    s.add_argument("--etc", help="system unit folder (default /etc/systemd/system)")
+    s.add_argument("--sandbox", choices=("auto", "on", "off"))
+    s.add_argument("--set", action="append", metavar="KEY=VALUE", help="override an install.conf value")
+    s = sub.add_parser("conf", help="read or update install.conf")
+    s.add_argument("--set", action="append", metavar="KEY=VALUE")
+    s = sub.add_parser("engine", help="copy the engine files into the home folder")
+    s.add_argument("--install", action="store_true", required=True)
+    a = p.parse_args(argv)
+    return {"init": cmd_init, "doctor": cmd_doctor, "status": cmd_status, "units": cmd_units,
+            "conf": cmd_conf, "engine": cmd_engine}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,12 @@
+# scope: system
+# Every day at 08:00 (caught up at boot if missed).
+[Unit]
+Description=MaestroDesk daily check of the Claude logins
+
+[Timer]
+OnCalendar=*-*-* 08:00
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

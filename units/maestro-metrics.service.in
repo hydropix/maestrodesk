@@ -1,0 +1,17 @@
+# scope: system
+# CPU / memory / GPU / disk readings of the worker PCs for the desk (SSH + PowerShell, no Claude token).
+[Unit]
+Description=MaestroDesk resource readings of the worker PCs
+@system@After=network-online.target
+@system@Wants=network-online.target
+
+[Service]
+Type=oneshot
+@system@User=@USER@
+@system@Group=@GROUP@
+Environment=HOME=@HOME@
+Environment=MAESTRO_INSTANCE=@INSTANCE@
+EnvironmentFile=-@INSTANCE@/env/metrics.env
+ExecStart=@HOME@/dispatch/.venv/bin/python @HOME@/dispatch/metrics_probe.py
+TimeoutStartSec=90
+Nice=10

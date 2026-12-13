@@ -1,0 +1,98 @@
+# Configuration
+
+Parent: [architecture](architecture.md). Installation: [install](install.md).
+
+Settings are declared once, in the table `SETTINGS` of `dispatch/settings.py`. The dispatch engine, the desk,
+the events service and the hooks all read them through that table. `python3 ~/dispatch/settings.py` prints
+every effective value and where it comes from; `maestro doctor` uses the same data.
+
+## Precedence
+
+First match wins:
+
+1. the dispatch registry `config.json` (`~/.dispatch/config.json`), written at runtime by the Producer's tools;
+2. the environment variable of the setting;
+3. the instance file `$MAESTRO_INSTANCE/config.json` (default `~/maestro-instance/config.json`);
+4. the default of the table.
+
+Notes:
+
+- A list setting (`twins`, `modules`, `tailscale_users`, `user_aliases`) given as an environment string is
+  either comma-separated (`modules`, `user_aliases`) or a JSON array (`twins`, `tailscale_users`).
+- An empty environment variable is ignored (the next source applies).
+- `MAESTRO_INSTANCE` itself is read before any setting. It is not in the table.
+
+## Settings
+
+| Key | Environment variable | Default | Meaning |
+|---|---|---|---|
+| `maestro_account` | `MAESTRO_ACCOUNT` | `main` | Label of the Claude account used by the host (the Producer). Machines on the same account share its quota; this account is the *priority* account of the quota rule |
+| `twins` | `MAESTRO_TWINS` | `[]` | Groups of twin projects used to reroute a task when one account's quota is tight, e.g. `[["research-gpu", "research-home"]]`. Empty = no rerouting |
+| `push_subject` | `MAESTRO_PUSH_SUBJECT` | empty | Contact for Web Push (VAPID subject, `https://…` or `mailto:…`; Apple requires one). Empty = push notifications off |
+| `public_url` | `MAESTRO_PUBLIC_URL` | empty | Public https address of the desk, shown in hints (microphone and notifications need https). Empty = no hint |
+| `docs_url` | `MAESTRO_DOCS_URL` | empty | Base URL of the documentation linked from the desk. Empty = no link |
+| `cf_proxy` | `MAESTRO_CF_PROXY` | empty | Network (CIDR) of the Cloudflare tunnel bridge. Requests from it are located by `CF-Connecting-IP`. Empty = no Cloudflare tunnel |
+| `modules` | `MAESTRO_MODULES` | `[]` | Modules to switch on or off, applied in order on top of each module's default: `id` or `+id` = on, `-id` = off, `all`, `none`. Environment form: comma-separated, e.g. `presence,voice,-aside`. See [modules](modules.md#discovery-and-activation) |
+| `web_auth` | `MAESTRO_WEB_AUTH` | `none` | Desk authentication: comma-separated modes, any one is enough: `none`, `token`, `cloudflare-access`, `tailscale`. `none` is accepted only when the desk listens on a loopback address. See [SECURITY](../SECURITY.md) |
+| `cf_access_team` | `MAESTRO_CF_ACCESS_TEAM` | empty | Cloudflare Access team name or domain (`myteam` or `myteam.cloudflareaccess.com`), for `cloudflare-access` |
+| `cf_access_aud` | `MAESTRO_CF_ACCESS_AUD` | empty | Audience (AUD) tag of the Cloudflare Access application, for `cloudflare-access` |
+| `tailscale_users` | `MAESTRO_TAILSCALE_USERS` | `[]` | Tailscale login names allowed by `tailscale`, e.g. `["alice@example.com"]`. Empty = any user the local `tailscaled` can identify (your tailnet and nodes shared with you) |
+| `default_permission_mode` | `MAESTRO_DEFAULT_PERMISSION_MODE` | `auto` | Claude Code permission mode of a project registered without one (`auto`, `acceptEdits`, `default`, `plan`…). `auto` lets unattended workers run tools; stricter modes may stop a task on a prompt |
+| `lang` | `MAESTRO_LANG` | `en` | Language of the texts the engine writes (`en`, `fr`): engine messages and desk (`i18n/<lang>.json`), protocol markers it writes (`FILE:` / `FICHIER:`, `[event]` / `[événement]`…; both forms are always read), worker and meeting prompts (`prompts/worker/<lang>.md`). See [i18n](i18n.md) |
+| `worker_lang` | `MAESTRO_WORKER_LANG` | empty | Language of the worker and meeting prompts (and of the markers workers are told to write) when it differs from `lang`. Empty = `lang` |
+| `user_title` | `MAESTRO_USER_TITLE` | `Director` | Persona: how prompts, the session hook, engine messages and the desk name the human user (`{user}` in the catalogues). See [i18n](i18n.md#titles-persona) |
+| `assistant_title` | `MAESTRO_ASSISTANT_TITLE` | `Producer` | Persona: how prompts, engine messages and the desk name the dispatching Claude session (`{assistant}`; the desk's console title is it in capitals) |
+| `user_aliases` | `MAESTRO_USER_ALIASES` | `[]` | Other words for the user, accepted in event conditions (`<alias> at …`, next to `director` and `user_title`) and recognised in task titles (`Request from <alias>: …`). Environment form: comma-separated |
+
+Keys read from `~/.dispatch/config.json` by the quota rule, not in the table: `quota_survival` (default `95`, %:
+cut running tasks) and `quota_survival_start` (default `90`, %: no new task; `0` disables it). Items `freeze` (account
+frozen until a reset) and `quota_override` live in `open-loops.json`. See [architecture](architecture.md#data-on-the-host).
+
+## Other environment variables
+
+These are read directly, not through the table. Most are set by the unit files; you rarely need to change them.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `MAESTRO_INSTANCE` | `~/maestro-instance` | Instance folder (see below) |
+| `MAESTRO_WEB_BIND` | `127.0.0.1` | Address(es) the desk listens on, comma-separated |
+| `MAESTRO_WEB_PORT` | `8740` | Port of the desk |
+| `MAESTRO_WEB_TOKEN` | — | Desk secret for `web_auth token` (a plain secret or its hash). Otherwise the file `web-token` of the instance is read |
+| `MAESTRO_WEB_INSECURE_NO_AUTH` | — | `1` lets the desk start on a non-loopback address without authentication (also `--insecure-no-auth`). Do not use it outside a closed test network |
+| `MAESTRO_MODULES_DIR` | `modules/` next to `dispatch/` | Engine modules folder |
+| `MAESTRO_MODULES_PATH` | — | Extra module folders, separated by `os.pathsep` (tests, development) |
+| `MAESTRO_SESSION_RESET` | `off` | Session reset of the desk: `off` (button greyed out), `manual` (button), `auto` (button and automatic rule) |
+| `MAESTRO_STT_URL` | — | Address of the speech service for the `voice` module; the desk unit sets it to `http://127.0.0.1:8741` when dictation is installed |
+| `MAESTRO_FFMPEG` | `ffmpeg` in `PATH` | Path of `ffmpeg`, for video thumbnails |
+| `MAESTRO_TMUX_SOCKET` | `maestro` | tmux socket name of the Producer session |
+| `MAESTRO_ENGINE` | the clone | Engine folder used by `bin/maestro` and the tests |
+| `MAESTRO_CLAUDE` | `claude` in `PATH`, else `~/.local/bin/claude` | Path of the Claude Code binary used by the desk |
+| `MAESTRO_LIEUX_FILE` | `$MAESTRO_INSTANCE/lieux.json` | Place table of the `presence` module |
+
+## Instance folder
+
+The instance holds everything that belongs to one installation: settings, the Producer's own prompt and private
+modules. The engine stays generic. Start from the template:
+
+```sh
+cp -r ~/src/maestrodesk/instance-example ~/maestro-instance
+```
+
+| Path in the instance | Role |
+|---|---|
+| `config.json` | Settings (table above). Keys not listed keep their default |
+| `install.conf` | Installation choices written by `install.sh` (`MODE`, `SERVICE_USER`, `SANDBOX`, `VOICE`, `ON_FAILURE`, `CLAUDE_MODEL`, `CLAUDE_EFFORT`, `REMOTE_CONTROL`). Read or changed with `maestro conf`; applied by `maestro units` |
+| `env/<unit>.env` | Extra environment for one unit (`maestro.env`, `web.env`, `events.env`, `quota.env`, `metrics.env`, `health.env`, `loops.env`, `hygiene.env`, `voice.env`). Loaded with `EnvironmentFile=-`, so a missing file is not an error. Keep secrets here, mode 600 |
+| `producer.md` | Optional sections laid over the engine's `prompts/producer.md`. A section is the text before the first `## ` line, or one `## ` heading and its text; an instance section replaces the engine section with the same heading; a new heading is appended |
+| `prompts/worker/<lang>.md` | Optional slots that override those of the engine's `prompts/worker/<lang>.md` (`<!-- slot: name -->` lines, e.g. `model_rule`) |
+| `prompts/desk/<lang>.md` | Optional slots that override those of the engine's `prompts/desk/<lang>.md` (`chat_brief`, `ask_system`, `aside_system`…) |
+| `prompts/worker.d/*.md` | Optional fragments appended, in name order, to the preamble of every new worker task |
+| `web-token` | Desk secret for `web_auth token` (mode 600), or its hash (`python3 ~/web/auth.py hash`). Never commit it |
+| `lieux.json` | Place table of the `presence` module (template: `modules/presence/lieux.example.json`) |
+| `modules/<id>/` | Private modules ([modules](modules.md#shipped-modules)) |
+
+The instance is not part of the repository. Keep it out of public repositories: it holds paths, host names,
+addresses and account settings.
+
+Prompts are assembled with `python3 ~/dispatch/prompts.py producer`. The generated Producer prompt
+(`~/maestro/CLAUDE.md`) is written once, when missing, and kept afterwards.

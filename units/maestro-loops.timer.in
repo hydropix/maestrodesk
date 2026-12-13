@@ -1,0 +1,12 @@
+# scope: system
+# 09:00 and 18:00 (caught up at boot; nothing is sent during quiet hours).
+[Unit]
+Description=MaestroDesk reminder of pending decisions, twice a day
+
+[Timer]
+OnCalendar=*-*-* 09,18:00
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

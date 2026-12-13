@@ -1,0 +1,75 @@
+# Deploying the engine
+
+Parent: [architecture](architecture.md). Related: [install](install.md) · [modules](modules.md) ·
+[configuration](configuration.md#instance-folder).
+
+The repository is the source of truth for everything that runs. `deploy.sh` (repository root) copies files from a
+clone to the installation, file by file (`install -D -m <mode>`), never a whole folder: the installation holds files
+that are not in the repository (registry, local Claude Code settings). Run it as the service user, from a clone
+on the default branch that is up to date (`git pull --ff-only`), without `sudo`.
+
+## Commands
+
+| Command | Effect |
+|---|---|
+| `./deploy.sh` (same as `status`) | Read-only (plus `git fetch`). Per group: files identical to the remote branch, different, or missing. A different file is either an older version of the branch or **not on the branch** (unmerged branch, local edit). Also lists installed files unknown to the branch, and the last deployment per group. |
+| `./deploy.sh <group>… [--dry-run] [--root DIR] [--restart] [--accord] [--ecraser] [--force-branch]` | Refusals, then checks, then backup, then copy of the files that differ, then the state file, then the follow-up steps printed. |
+| `./deploy.sh rollback <YYYYMMDD-HHMMSS> [--accord] [--restart] [--dry-run]` | Reinstalls a backup (group modes, syntax checks), removes the files that deployment created, and first backs up the state it replaces, so a rollback can itself be undone. |
+
+## Groups
+
+| Group | Repository files | Installed to (mode) | Afterwards |
+|---|---|---|---|
+| `web` | `web/*.py`, `web/*.json`, `web/static/*` | `~/web/` (644) | restart `maestro-web` (does not interrupt the Producer; `--restart`). A new `ReadWritePaths` entry needs its folder created first. |
+| `voice` | `voice/*` | `~/voice/` (644) | restart `maestro-voice`; `install.sh` or `requirements.txt` changed: rerun the voice install script. |
+| `dispatch` (needs `--accord`) | `dispatch/*` except `config.example.json` | `~/dispatch/` (`wait-any.sh` 755, others 644) | `core.py` is reloaded on the next tool call (check for the "new version in error" warning). `core.py`, `server.py`, `open_loops.py`, `webpush.py`: restart `maestro-web`. `core.py`, `events.py`, `open_loops.py`: restart `maestro-events` and run `events.py --check`. `server.py` (tools, signatures): **Reconnect** the MCP server (`/mcp` in the Producer's session). |
+| `hook` (needs `--accord`) | `maestro/.claude/hooks/*` | `~/maestro/.claude/hooks/` (755) | nothing: read on every `SessionStart`. |
+| `units` | rendered from `units/*.in` by `bin/maestro units` | `~/.config/systemd/user/` (644) | `daemon-reload` is done by the script; restart the unit. A different installed file is replaced (after backup); `status` reports it. |
+| `modules` | `modules/<id>/<file>`, `modules/<id>/static/<file>` | `~/modules/<id>/` (644) | restart `maestro-web` and `maestro-events` (they load modules at start). |
+| not copied | rendered Producer prompt, `maestro/.claude/settings.json`, system-scope units | the Producer's home, `/etc/systemd/system/` | done by the administrator; `status` reports them. Restarting `maestro` **interrupts the Producer's conversation**: check it is idle first. |
+
+`--accord` means the owner agrees to touch a component used by the running Producer session.
+
+## Refusals
+
+| Refusal | How to lift |
+|---|---|
+| Clone not on the default branch, uncommitted tracked changes, or `HEAD` differs from the remote branch after `git fetch` | `--force-branch` (the installation becomes "not on main") |
+| An installed file to replace is not on the branch (work from another task?) | `--ecraser`, after `status` |
+| `HEAD` does not include the remote branch (stale branch would reinstall old versions) | `git rebase`, or `--ecraser` |
+| `dispatch` or `hook` without `--accord` | add `--accord` |
+| A check fails | none: **nothing is copied** |
+| Another deployment is running | `flock` on `~/deploy-backup/.lock` |
+
+## Checks before any copy
+
+Run on a temporary tree equal to what will run after the copy:
+
+- `python -m py_compile` of each `.py`, `python -m json.tool` of each `*.json` and `*.webmanifest`, `sh -n` of
+  each `*.sh`;
+- an import in a separate process with a clean environment and a temporary `HOME` (all `dispatch` modules except
+  the probes that act at import time; `import app` for the desk);
+- `web`: the files of `web/static/` match the values of `STATIC_FILES` in `web/app.py`, and every asset path cited
+  by the page is a key of `STATIC_FILES` (otherwise it would 404).
+
+## Files the script keeps
+
+| Item | Value |
+|---|---|
+| Backup | `~/deploy-backup/<YYYYMMDD-HHMMSS>/`: replaced files at their path relative to `~`, plus `DEPLOY-INFO.json` (`source`, `nouveaux`); the latest 10 are kept. |
+| State | `~/.deployed.json`: per group `{commit, branch, at, files, backup}`. |
+| History | `~/.dispatch/deploys.jsonl`: one line per deployment or rollback, never rewritten. |
+| Desk in `token` mode | The state check reads the desk with `Authorization: Bearer <secret>` taken from `DEPLOY_TOKEN`, `MAESTRO_WEB_TOKEN` or the instance's `web-token` file, in clear text (a hash cannot be used). The header is passed through `curl -K`, never on the command line. |
+| Variables | `DEPLOY_ROOT`, `DEPLOY_INSTANCE`, `DEPLOY_UNITS_HOME`, `DEPLOY_TOKEN`, `DEPLOY_REPO`, `DEPLOY_ETC`, `DEPLOY_BACKUPS`, `DEPLOY_PYTHON`, `DEPLOY_STATE_URL`, `DEPLOY_RESTART_WEB`, `DEPLOY_USER_SYSTEMCTL`, `DEPLOY_NO_FETCH`, `DEPLOY_WAIT` (used mostly by `tests/test_deploy.py`). |
+
+Without the script: `install -D -m 644 <f> ~/<f>` file by file (`-m 755` for `wait-any.sh` and the hook), after
+backing up the installed file; a rollback is the reverse.
+
+Running tasks survive a restart of the dispatch server (detached wrapper). They do not survive a restart of
+`maestro.service` when they run from its cgroup (worker tasks over SSH); local tasks run in their own transient
+units and do survive. Check `/api/state` for running tasks before restarting `maestro`.
+
+## Not verified
+
+- `--restart` against a real `maestro-web` (tested with a fake state endpoint and a fake command); a real
+  `daemon-reload` for the `units` group.

@@ -1,0 +1,13 @@
+{
+  "id": "presence",
+  "version": "1.0.0",
+  "name": "Presence",
+  "description": "Where the Director writes from (place, machine, device), from Tailscale and the public IP; mention added to messages for the Producer, event conditions `director at|on ...`.",
+  "requires_engine": ">=0.1",
+  "default_enabled": false,
+  "web": "web.py",
+  "events": "events.py",
+  "routes": [],
+  "events_atoms": ["director at", "director on", "directeur at", "directeur on"],
+  "docs": "README.md"
+}

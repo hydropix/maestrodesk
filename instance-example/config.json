@@ -1,0 +1,19 @@
+{
+  "maestro_account": "main",
+  "twins": [],
+  "push_subject": "",
+  "public_url": "",
+  "docs_url": "",
+  "cf_proxy": "",
+  "modules": [],
+  "web_auth": "none",
+  "cf_access_team": "",
+  "cf_access_aud": "",
+  "tailscale_users": [],
+  "default_permission_mode": "auto",
+  "lang": "en",
+  "worker_lang": "",
+  "user_title": "Director",
+  "assistant_title": "Producer",
+  "user_aliases": []
+}
