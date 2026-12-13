@@ -1478,11 +1478,12 @@ def cited_files(items, tasks):
                 it = {**it, "uploads": found}
         if it["k"] == "maestro":
             found = []
-            for f in files.extract(it["text"]):
+            for f in files.extract(it["text"], opens=True):
+                show = {"open": True} if f.get("open") else {}  # OUVRIR: line: the desk opens it once (autoDocs)
                 if f["path"].lower() in known:
-                    found.append(known[f["path"].lower()])
+                    found.append({**known[f["path"].lower()], **show})
                 elif rel := files.home_rel(f["path"], FILE_CACHE.root):  # written by Maestro under ~/.dispatch/files
-                    found.append(files.home_entry(rel, FILE_CACHE.root))
+                    found.append({**files.home_entry(rel, FILE_CACHE.root), **show})
             if found:
                 it = {**it, "files": found}
         res.append(it)

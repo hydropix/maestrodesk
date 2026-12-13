@@ -12,8 +12,8 @@ strings, not translated; see the i18n page.
 |---|---|
 | `list_projects`, `register_machine`, `set_machine_account`, `register_project` | Read or edit the registry. `register_machine` takes the PC's Claude account (`account`, [quota](quota.md#roles-and-thresholds)); `register_project` checks the folder on the machine and creates it. |
 | `run_task(project, prompt, model, effort, allow_high)` | New worker session (`claude -p`, fresh `--session-id`). |
-| `follow_up(task_id, message, ...)` | If the session is still running, the message is **injected** into it; otherwise the same session is resumed (`--resume`) as a new linked task. |
-| `tasks(only_active, project)`, `task_result(task_id, full)` | State and report. |
+| `follow_up(task_id, message, ...)` | If the session is still running, the message is **injected** into it; otherwise the same session is resumed (`--resume`) as a new linked task. Warnings in the answer (launched anyway): a model change on a recent context ≥ 50k (`cache_switch_warning`: the cache is per model), otherwise a context ≥ `HEAVY_CONTEXT` = 150k (`heavy_context_warning`: every turn re-reads it, estimated cost of the first turn and of each next one; a short retouch is cheaper as a new task with a summary). |
+| `tasks(only_active, project)`, `task_result(task_id, full)` | State and report. Without `full`, a report over `RESULT_MAX` = 4000 characters is cut in its body: the end from the `QUESTION:` line (question, options, `FILE:` lines) is always returned whole (`core.cut_report`). |
 | `cancel_task(task_id)` | Real stop on the machine (below). |
 | `dismiss_question(task_id, note)` | Closes an outdated question without a token. |
 | `open_meeting`, `meetings` | Read-only meetings between the owner and a project session. |
@@ -36,6 +36,11 @@ strings, not translated; see the i18n page.
 - `core.py` is recompiled on the next tool call when it changes and replaced only if it loads; a failing new
   version is reported with a warning and the old one is kept. Changing `server.py` (a tool, a signature) needs a
   Reconnect.
+- Instructions injected into every task (`prompts/worker/<lang>.md`, slots, overridable by the instance): report,
+  `QUESTION:` with options `A: …` and the **same labels** in the report; `WAIT:`; subagents (`subagent_rule`:
+  protect the lead's own context, delegate reading and collecting steps, keep reasoning and writing, model per the
+  subagent's work through `model_rule`, where collecting and extracting facts counts as research, i.e. Haiku; a
+  `Subagents:` line in the report with model and purpose of each); foreground; `FILE:`; hygiene (below).
 - A worker that leaves processes behind after the report gets `leftover` (`[processes left on the PC]`); they are
   not killed blindly.
 
@@ -87,6 +92,8 @@ per PC and keep their paths in a local `projects.json` ([tools/unity-ensure/READ
 | Attachments | `~/.dispatch/uploads/` days older than 30 are deleted | desk + purge |
 | Free chats | A non-archived chat idle for 30 days is deleted; `work/` is capped at 500 MB | desk (hourly) |
 | Heavy installs (models, caches) | Reported with size and place, deleted if the lead is dropped | worker |
+| Phantom changes after a check-in / commit | Byte-identical or unrelated pending files undone (`workspace_rule`, rule 5) | worker |
+| `git stash` | Never (rule 6): the stash is shared by all worktrees of a repository, another session may pop yours; set work aside with a commit on the branch | worker |
 
 The weekly purge (`maestro-hygiene.timer`, Sunday 10:00, `hygiene.py [--dry-run] [--only m1,m2]`) runs on the host
 and on each PC (`hygiene_win.ps1` over SSH; an unreachable PC is skipped and its last report kept) and writes

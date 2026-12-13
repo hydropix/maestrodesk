@@ -4203,8 +4203,8 @@ for (const [id, w] of Object.entries(wins)) {
 // Thumbnail impossible (PC off, file missing...): keep the chip with the name
 document.addEventListener('error', (e) => { const b = e.target.closest?.('.att-img'); if (b) b.classList.add('att-broken'); }, true);
 
-// Markdown document re-copied by Maestro (FICHIER: line): opened only once in its window,
-// without reopening old messages (new browser); closed, it reopens via its attachment.
+// Markdown document re-copied by Maestro (FICHIER: line), or any file of an OUVRIR: / OPEN: line (f.open, any format):
+// opened only once in its window, without reopening old messages (new browser); closed, it reopens via its attachment.
 const DOCS_FRESH = 30 * 60e3;
 function autoDocs() {
   const done = new Set(autoList('doc') || []), add = [];
@@ -4213,7 +4213,7 @@ function autoDocs() {
     if (it.k !== 'maestro' || !it.files) continue;
     for (const f of it.files) {
       const key = f.rel ? `${it.id}|${f.rel}` : `${it.id}|${f.task}|${f.n}`;
-      if (!MD_EXT.has(f.ext) || done.has(key)) continue;
+      if (!(MD_EXT.has(f.ext) || f.open) || done.has(key)) continue;
       done.add(key); add.push(key);
       const g = { ...f, inline: !!f.inline }; // already filed (new version of a document in a box): the box is authoritative
       if (Date.now() - Date.parse(it.ts) < DOCS_FRESH && !boxHas(winId(g)) && !mbWhere(winId(g))) { opened = true; autoOpen({ k: 'file', f: g, at: Date.now() }, () => openWin(g, false, true)); }

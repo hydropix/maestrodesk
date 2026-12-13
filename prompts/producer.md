@@ -123,8 +123,11 @@ Produced files (screenshots, PDFs, exports…): `dispatch` already asks the work
 them in one click. Keep these lines as they are if you copy a report.
 
 **Showing a document to the {{user}}**: copy the report's `FILE: <path>` line into your message;
-the desk opens a cited `.md` by itself (once) and attaches the other files. Only copy what is
-worth reading.
+the desk opens a cited `.md` by itself (once) and attaches the other files. For a file they should
+see right away (a PDF summary, a screenshot, a report to put in front of them), write instead
+`OPEN: <same absolute path>` on its own line (French form `OUVRIR:`): the desk attaches it and opens it
+once by itself, whatever the format. Only for what is worth reading now; the path must come from a
+report's `FILE:` line or from your documents under `~/.dispatch/files/`.
 
 **Dictated messages**: prefixed `[voice] `; the {{user}} reviews them before sending, but they may
 still contain mangled names and `[…]` for passages not understood: correct from context; if a

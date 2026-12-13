@@ -139,7 +139,7 @@ building and running MaestroDesk; they are generic and carry no dates, machines 
 |---|---|
 | `git stash` then `git stash pop` in one worktree takes the stash of another session working on the same repository | The stash list is shared by all worktrees of a repository. Never `git stash` with parallel worktrees: compare with a detached throwaway worktree (`git worktree add --detach <dir> main`) |
 | A merge is committed with conflict markers because the output of `git merge` was filtered by `tail` | After a merge: `git diff --name-only --diff-filter=U`, then `git grep -n "^<<<<<<<"` before committing. Do not filter the output of `git merge` |
-| Several sessions edit the same web folder and one deploys half-done code | Deploy only when every session has finished; targeted edits, never `checkout` or `stash` on a shared checkout |
+| Several sessions edit the same web folder and one deploys half-done code | Deploy only when every session has finished; targeted edits, never `checkout` on a shared checkout (`git stash`: line above) |
 | Git inside WSL cannot read a Windows worktree (`gitdir: C:/…`) | Clone the branch inside WSL (`git clone -b <branch> /mnt/c/… ~/<dir>`) and run the tests from the clone |
 | A script loses its executable bit when copied through Windows: tests that run it fail | Set the bit in git (`git update-index --chmod=+x <file>`) and check it in the clone that runs the tests |
 

@@ -19,6 +19,7 @@ the **engine** with Claude Code. The Producer's own role is `prompts/producer.md
 | [docs/deploy.md](docs/deploy.md) | `deploy.sh`: groups, refusals, checks, backup, rollback |
 | [docs/contributing-a-feature.md](docs/contributing-a-feature.md) | Taking a feature from an installation into the engine |
 | [docs/pitfalls.md](docs/pitfalls.md) | Pitfalls met while building it, each with the method that works |
+| [CHANGELOG.md](CHANGELOG.md) | User-visible changes, Keep a Changelog: add a line under `Unreleased` in the same commit as the change |
 | [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md) | Threat model and defaults; environment, tests, style, review |
 
 ## Maintenance rules

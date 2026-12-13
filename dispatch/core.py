@@ -378,6 +378,27 @@ def last_context(d: Path) -> int:
     return 0
 
 
+HEAVY_CONTEXT = 150_000  # context (tokens) from which a follow-up warns: each of its turns re-reads it
+
+
+def heavy_context_warning(d: Path, prev: dict, model: str | None, now: float | None = None) -> str:
+    """Warning (empty text otherwise) when a continuation resumes a session whose last context is ≥ HEAVY_CONTEXT:
+    each turn re-reads it (from the cache, or rewritten cold after CACHE_TTL); a short retouch costs less as a new
+    task with a summary (frictions 2026-12-13: a 3-min retouch of a heavy session ≈ 24 $)."""
+    ctx = last_context(d)
+    if ctx < HEAVY_CONTEXT:
+        return ""
+    fam = model_family(model or run_model(d) or prev.get("model") or "") or "opus"
+    try:
+        age = (time.time() if now is None else now) - max(
+            p.stat().st_mtime for p in (d / "exit", d / "out.json") if p.exists())
+    except ValueError:
+        age = CACHE_TTL
+    turn = ctx * 0.05 * INPUT_PRICE[fam] / 1e6
+    first = turn if age < CACHE_TTL else ctx * 2 * INPUT_PRICE[fam] / 1e6
+    return "\n" + i18n.t("core.contexte_lourd_suite", ctx // 1000, _usd(first), _usd(turn))
+
+
 def _usd(x: float) -> str:
     return f"{x:.2f}".replace(".", ",") + " $"
 
@@ -597,6 +618,38 @@ def question_of(text) -> str:
             break
         parts.append(line.rstrip())
     return "\n".join(p for p in parts if p).strip() or i18n.t("ui.question_sans_texte_voir_le_compte")
+
+
+RESULT_MAX = 4000  # characters of a report returned by task_result without full=True
+
+
+def question_start(text) -> int:
+    """Offset of the last QUESTION: line (outside a code block) in text, -1 if none (same rule as question_of)."""
+    found, fence, pos = -1, False, 0
+    for line in (text or "").splitlines(keepends=True):
+        if FENCE.match(line):
+            fence = not fence
+        elif not fence and QUESTION_LINE.match(line.rstrip("\r\n")):
+            found = pos
+        pos += len(line)
+    return found
+
+
+def cut_report(text: str, limit: int = RESULT_MAX) -> str:
+    """Report shortened for task_result: the end that starts at the QUESTION: line (question, options A / B…, FILE:
+    lines after it) is always kept whole; the cut falls in the body before it (frictions 2026-12-08: options read
+    truncated, wrong label relayed). An end longer than limit: the QUESTION: line and its options only."""
+    if len(text) <= limit:
+        return text
+    note = i18n.t("core.tronque_full_true_pour_tout_lire")
+    q = question_start(text)
+    if q < 0:
+        return text[:limit] + "\n" + note
+    tail = text[q:]
+    if len(tail) > limit:
+        tail = text[q:].splitlines()[0] + "\n" + "\n".join(question_of(text).splitlines()[1:])
+    head = text[:max(0, min(q, limit - len(tail)))].rstrip()
+    return (head + "\n" if head else "") + note + "\n\n" + tail.strip()
 
 
 # ---------- blocked task: the worker waits for an action from the Director (docs/tasks.md#blocked-tasks) ----------
@@ -2128,7 +2181,7 @@ def _follow(task_id: str, message: str, model: str | None = None, effort: str | 
     cfg, prev = load_config(), read_meta(task_dir(task_id))
     model, effort = check_model(model), check_effort(effort)
     _rule_follow(cfg, prev, model, effort, allow_high)
-    cache = cache_switch_warning(task_dir(task_id), prev, model)
+    cache = cache_switch_warning(task_dir(task_id), prev, model) or heavy_context_warning(task_dir(task_id), prev, model)
     prev = {**prev, "effort": _inherit_effort(prev)}
     warn = freeze_check(cfg, prev["project"]) if prev.get("project") in cfg["projects"] else ""
     if prev.get("project") in cfg["projects"]:
@@ -2245,8 +2298,8 @@ def task_result(task_id: str, full: bool = False) -> str:
         err = (d / "err.log").read_text(encoding="utf-8", errors="replace")[-2000:] if (d / "err.log").exists() else ""
         return i18n.t("core.tache_pas_de_sortie_exploitable_erreurs", task_id, st, err)
     text = out.get("result") or ""
-    if not full and len(text) > 4000:
-        text = text[:4000] + ("\n" + i18n.t("core.tronque_full_true_pour_tout_lire"))
+    if not full:
+        text = cut_report(text)
     cost = out.get("total_cost_usd")
     stats = i18n.t("core.tours_min", out.get('num_turns', '?'), round(out.get('duration_ms', 0) / 60000, 1)) + \
         (i18n.t("core.cout_api_equivalent", format(cost, '.2f')) if isinstance(cost, (int, float)) else "")

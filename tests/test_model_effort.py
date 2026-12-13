@@ -154,6 +154,34 @@ class Launch(unittest.TestCase):
         self.finish(second)
         self.assertNotIn("⚠ cache", core.follow_up(second, "x", model="haiku"))
 
+    def test_avertit_contexte_lourd(self):
+        """Frictions 2026-12-13: a follow-up on a heavy session re-reads it every turn; warn, never refuse."""
+        first = core.run_task("p", "x").split()[1]
+        self.finish_big(first, ctx=300_000)
+        out = core.follow_up(first, "petite retouche")
+        self.assertTrue(out.startswith("Tâche "), out)
+        self.assertIn("⚠ contexte lourd : cette session relit 300k tokens à chaque tour", out)
+        self.assertIn("≈ 0,06 $", out)  # 300k × 0,05 × 4 $/M (cache read, Opus)
+        self.assertIn("tâche neuve", out)
+        self.assertNotIn("⚠ cache", out)
+        second = out.split()[1]
+        # Cache expired: the first turn rewrites the context cold (300k × 2 × 4 $/M)
+        self.finish_big(second, ctx=300_000)
+        t = core.time.time() - 3700
+        for f in ("out.json", "exit"):
+            os.utime(core.task_dir(second) / f, (t, t))
+        out = core.follow_up(second, "encore")
+        self.assertIn("1er tour ≈ 2,40 $", out)
+        third = out.split()[1]
+        # Model change: only the cache warning (one warning); small context: nothing
+        self.finish_big(third, ctx=300_000)
+        out = core.follow_up(third, "x", model="sonnet")
+        self.assertIn("⚠ cache", out)
+        self.assertNotIn("contexte lourd", out)
+        fourth = out.split()[1]
+        self.finish_big(fourth, ctx=100_000)
+        self.assertNotIn("contexte lourd", core.follow_up(fourth, "x"))
+
     def test_regle_effort(self):
         for kw in ({"effort": "low"}, {"model": "haiku", "effort": "low"}, {"effort": "high"},
                    {"model": "sonnet", "effort": "xhigh"}, {"model": "haiku", "effort": "max"}):
@@ -222,6 +250,9 @@ class Consignes(unittest.TestCase):
         self.assertIn("Sonnet medium : tâches de pure exécution de code", r)
         self.assertIn("Opus medium : tout le reste", r)
         self.assertIn("Jamais l'effort low", r)
+        # Director, 2026-12-13: collecting counts as research (Haiku)
+        self.assertIn("Haiku : uniquement documentation simple ou recherche (collecter et extraire des faits compte "
+                      "comme de la recherche)", r)
         for text in (core.run_task.__doc__, (ROOT / "dispatch" / "server.py").read_text(encoding="utf-8")):
             self.assertIn("never for code", text)  # tool descriptions, in English
             self.assertIn("allow_high=true", text)
@@ -237,8 +268,11 @@ class Consignes(unittest.TestCase):
         brief = core.WORKER_BRIEF
         self.assertIn(core.SUBAGENT_RULE, brief)
         self.assertIn(core.MODEL_RULE, brief)
-        for words in ("indépendantes et volumineuses", "pas pour ce que tu finis toi-même", "ni pour vérifier",
-                      "ne refais pas son travail", "étapes, fichiers, critère de fin"):
+        for words in ("indépendantes et volumineuses", "pas ce que tu finis toi-même", "ni pour vérifier",
+                      "ne refais pas son travail", "étapes, fichiers, critère de fin",
+                      # frictions 2026-12-13: the lead's context, delegate reading and collecting, measurable report
+                      "protège ton propre contexte", "se relit à chaque tour", "lire ou collecter",
+                      "garde pour toi le raisonnement", "pas à l'importance de la tâche", "'Sous-agents :'"):
             self.assertIn(words, core.SUBAGENT_RULE)
         for words in ("en parallèle quand c'est possible", "Vérifie toujours"):  # official audit of 2026-12-10
             self.assertNotIn(words, core.SUBAGENT_RULE)
@@ -248,7 +282,7 @@ class Consignes(unittest.TestCase):
         self.assertIn("modèle conseillé", meeting)
         self.assertIn(core.SUBAGENT_WHEN, meeting)
         self.assertNotIn("résultat toujours vérifié", meeting)
-        self.assertLess(len(core.SUBAGENT_RULE), 1100)  # quelques lignes
+        self.assertLess(len(core.SUBAGENT_RULE), 1700)  # a short paragraph
 
     def test_depot_propre_apres_checkin(self):
         """Hygiene rule 5: phantom changes undone after check-in / commit, byte for byte, without cm diff."""
@@ -261,6 +295,18 @@ class Consignes(unittest.TestCase):
             self.assertIn(words, r)
         self.assertNotIn("check-in", core.MEETING_BRIEF)  # read-only meeting: nothing to undo
         self.assertLess(len(r), 700)
+
+    def test_pas_de_git_stash(self):
+        """Frictions 2026-12-08: the stash is shared by all worktrees of a repository."""
+        for local in (True, False):
+            rule = core.hygiene_rule("t", local)
+            self.assertIn("6) jamais de `git stash`", rule)
+            self.assertIn("commune à tous les worktrees", rule)
+        self.assertIn("never `git stash`", (ROOT / "prompts" / "worker" / "en.md").read_text(encoding="utf-8"))
+
+    def test_memes_reperes_question_et_rapport(self):
+        """Frictions 2026-12-08: report said 1/2/2b/3/4, the QUESTION: said A–E."""
+        self.assertIn("mêmes repères (A, B…) que la question", core.WORKER_BRIEF)
 
 
 try:

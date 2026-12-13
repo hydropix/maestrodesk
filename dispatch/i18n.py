@@ -41,6 +41,8 @@ MARKERS = {
     "question": {"fr": "QUESTION:", "en": "QUESTION:"},  # question to the user, ends the report
     "wait": {"fr": "ATTENTE:", "en": "WAIT:"},          # blocked on a simple action of the user
     "resume": {"fr": "REPRISE:", "en": "RESUME:"},      # end of a WAIT:
+    # Producer message line: file to put in front of the user (the desk opens it once, any format)
+    "open": {"fr": "OUVRIR:", "en": "OPEN:"},
     # tags at the start (or inside) of a message
     "done": {"fr": "[c'est fait]", "en": "[done]"},      # injected message: the user did the WAIT: action
     "meeting": {"fr": "[réunion conclue]", "en": "[meeting concluded]"},     # desk -> Producer: plan of a meeting

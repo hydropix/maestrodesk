@@ -54,10 +54,22 @@ browser ─ GET /api/state ─► `desk.pending` ─ deskTick() ─POST /api/des
 
 Texts: `core.desk_*`, `srv.desk_*` (server), `ui.desk_*` (page) in both catalogues.
 
+## Showing a file
+
+A Producer message line `OUVRIR: <absolute path>` (`OPEN:` in English; capitals, alone on its line, bullet or bold
+allowed) attaches the file **and** makes the desk open it once by itself, whatever its format (PDF, image, video,
+`.md`, text): `web/files.py` `OPENED`, `extract(text, opens=True)` called by `app.py` `cited_files` (entry
+`open: true`), `app.js` `autoDocs` (same rules as a cited `.md`: message younger than 30 min, never reopened, not
+when the card is filed in a box, quiet `autoOpen`). The path must be one the desk can serve: a `FILE:` path of a task
+report, or a document of the Producer under `~/.dispatch/files/`; otherwise nothing is attached. A `FILE:` /
+`FICHIER:` line keeps its behaviour (attachment; a `.md` opens by itself). In a worker report an `OUVRIR:` line is
+ignored. For a window to open or close at a given moment, or urgently, use `desk_show` / `desk_close`.
+
 ## Tests
 
 `tests/test_desk.py` (guard, force, archive, journal, boxes against a fake desk serving the real `web/boxes.py`, registration),
 `tests/test_desk_bureau.py` (queue, real `app.py` routes, tools, journal source, wiring). No browser test of `deskTick`.
+`tests/test_ouvrir.py` (`OUVRIR:` / `OPEN:` lines: extraction, `cited_files`, worker reports ignored, `autoDocs` condition).
 
 ## Not verified
 
@@ -65,3 +77,5 @@ Texts: `core.desk_*`, `srv.desk_*` (server), `ui.desk_*` (page) in both catalogu
   Chromium: quiet / urgent show, while typing, user away, two screens, close with the focus inside, Undo.
 - The tools called from a real Producer session (MCP after a Reconnect) against a real desk, in `token` mode.
 - The `producer` source in the Journal window (System type, counter label).
+- `OUVRIR:` in a real browser: a PDF and an image cited by the Producer open once (only the server side and the
+  `autoDocs` condition are tested).

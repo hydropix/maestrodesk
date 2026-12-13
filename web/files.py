@@ -52,6 +52,9 @@ PDF_CSP = "frame-ancestors 'self'"
 # "FICHIER: C:\...\x.pdf" / "FILE: ..." (i18n.MARKERS: FICHIER in any case, FILE in capitals), possibly as a
 # bullet, in bold or between backticks
 DECLARED = re.compile(r"^[ \t>*•-]*\**" + i18n.alt("file", word=True) + r"\**[ \t]*:\**[ \t]*(.+?)[ \t]*$", re.M)
+# "OUVRIR: <path>" / "OPEN: <path>" (capitals only) in a Producer message: same file as a FICHIER: line, and the
+# desk opens it once by itself, whatever its format (app.js autoDocs; docs/desk-tools.md#showing-a-file)
+OPENED = re.compile(r"^[ \t>*•-]*\**" + i18n.alt("open", word=True) + r"\**[ \t]*:\**[ \t]*(.+?)[ \t]*$", re.M)
 # Screenshots and PDFs already cited: between backticks (spaces allowed) or bare (no space)
 CITED_EXT = r"(?:png|jpe?g|gif|webp|bmp|pdf)"
 CITED = re.compile(r"`([A-Za-z]:[\\/][^`\n]*?\." + CITED_EXT + r")`"
@@ -82,9 +85,10 @@ def clean_path(raw):
     return None
 
 
-def extract(text):
-    """Files cited in a report: [{n, path, name, ext, kind}]. Stable order."""
-    found, seen = [], set()
+def extract(text, opens=False):
+    """Files cited in a report: [{n, path, name, ext, kind}]. Stable order. opens=True (Producer messages only): the
+    OUVRIR: / OPEN: lines count too, their entries with open: True (worker reports: ignored, indexes unchanged)."""
+    found, seen, opened = [], set(), set()
 
     def add(raw):
         p = clean_path(raw)
@@ -95,6 +99,10 @@ def extract(text):
     text = text or ""
     for m in DECLARED.finditer(text):
         add(m.group(1))
+    for m in OPENED.finditer(text) if opens else ():
+        if p := clean_path(m.group(1)):
+            opened.add(p.lower())
+        add(m.group(1))
     for m in CITED.finditer(text):
         add(m.group(1) or m.group(2))
     res = []
@@ -102,7 +110,7 @@ def extract(text):
         name = re.split(r"[\\/]", p)[-1]
         ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
         kind = "image" if ext in IMAGES else "pdf" if ext == "pdf" else "other"
-        res.append({"n": n, "path": p, "name": name, "ext": ext, "kind": kind})
+        res.append({"n": n, "path": p, "name": name, "ext": ext, "kind": kind, **({"open": True} if p.lower() in opened else {})})
     return res
 
 

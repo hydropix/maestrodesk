@@ -1,0 +1,31 @@
+# Changelog
+
+All notable changes to MaestroDesk are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions will follow [Semantic Versioning](https://semver.org/)
+once releases start.
+
+## [Unreleased]
+
+### Added
+
+- The Producer can put a file in front of the user: an `OPEN: <path>` line (`OUVRIR:` in French) in its message
+  attaches the file and the desk opens it once by itself, whatever the format (PDF, image, video, Markdown). `FILE:`
+  lines keep working as before: an attachment, and a Markdown document still opens by itself.
+- Resuming a session whose context is already heavy (150k tokens or more) now warns, with the estimated cost of the
+  first turn and of each later turn, and suggests a fresh task with a summary for a short retouch. The follow-up is
+  launched anyway.
+- Worker reports now end with a `Subagents:` line that gives the model and purpose of each subagent, so delegation
+  can be checked task by task.
+
+### Changed
+
+- Worker and meeting instructions on subagents now focus on protecting the lead's own context. Steps that are mostly
+  reading or collecting (many files, logs, commits, tickets, web pages, code exploration) are delegated, and the
+  subagent returns only its conclusion. Reasoning, decisions and the final writing stay with the lead. Each subagent's
+  model is chosen for the subagent's own work, not for the importance of the task.
+- The model rule states that collecting and extracting facts counts as research, so it can go to Haiku.
+- Workers that ask a question with options (`A`, `B`…) use the same labels in their report.
+- `task_result` without `full=True` always returns the worker's `QUESTION:` line and all its options. A long report
+  is now cut in its body, not at its end.
+- Workers are told never to use `git stash`, because the stash is shared by every worktree of a repository. They set
+  work aside with a commit on their branch instead.
