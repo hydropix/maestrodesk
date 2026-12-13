@@ -66,6 +66,8 @@ class Brief(unittest.TestCase):
         for words in ("60 s", "code 3", "ne clique rien", "ne réessaie pas", "'FICHIER:' par capture",
                       "'QUESTION:' dont les options reprennent les boutons", "code 0", "code 6"):
             self.assertIn(words, head)
+        self.assertIn(f'plastic-checkin.ps1 -Workspace "{PATH_4090}"', head)  # merge check-in: the script, never --all
+        self.assertIn("jamais `cm checkin --all`", head)
         self.assertLess(head.index("Projet Unity"), head.index("Hygiène des fichiers"))
 
     def test_suite_de_session(self):
@@ -85,7 +87,7 @@ class Brief(unittest.TestCase):
         self.assertNotIn("unity", core.MEETING_BRIEF.lower())
 
     def test_longueur(self):
-        self.assertLess(len(core.unity_rule(PATH_4090, "1210-000000-abcd", False)), 1900)
+        self.assertLess(len(core.unity_rule(PATH_4090, "1210-000000-abcd", False)), 2150)
         self.assertLess(len(core.unity_rule(PATH_4090, "1210-000000-abcd", True)), 700)
 
 

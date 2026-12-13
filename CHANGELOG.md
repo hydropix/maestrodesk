@@ -23,6 +23,11 @@ once releases start.
 - A `PreToolUse` hook on the Producer's Bash tool (`maestro/.claude/hooks/bash-guard.sh`) refuses `wait-any.sh`
   started with a shell `&`. Run that way it marks finished tasks as notified without ever waking the Producer.
 - `wait-any.sh` runs one at a time: a second one exits at once and names the one already running.
+- `tools/plastic-checkin/plastic-checkin.ps1`: checks in the pending changes of a Plastic SCM workspace (a merge, for
+  example) by path in one changeset, leaving out the files that are byte-identical to the loaded changeset, and
+  refusing `--all`. Workers on Unity projects are told to use it instead of `cm checkin --all`.
+- Documentation of the sudo step of `deploy.sh`: how a worker restarts the desk (`./deploy.sh web --restart`), what
+  `Restart refused (sudo?)` means, and the sudoers rule an administrator adds.
 
 ### Changed
 

@@ -150,6 +150,7 @@ def hygiene_rule(task_id: str, local: bool) -> str:
 # (safe mode, compile errors, API update…) and the task ran endlessly. Read-only probe,
 # the only one installed per user on the PCs: tools/unity-ensure/ (docs/tasks.md#unity-projects).
 UNITY_TOOLS = "%USERPROFILE%\\Tools\\unity-ensure"
+PLASTIC_TOOLS = "%USERPROFILE%\\Tools\\plastic-checkin"  # tools/plastic-checkin/: check-in without `--all`
 
 
 def unity_rule(path: str, task_id: str, follow: bool) -> str:
@@ -160,7 +161,8 @@ def unity_rule(path: str, task_id: str, follow: bool) -> str:
     if follow:  # Play mode: full instruction of the 1st launch (length cap of the reminder)
         return "\n\n" + _P("unity_follow", probe=probe)
     ensure = f'{ps}{UNITY_TOOLS}\\unity-ensure.ps1 -Project "{path}" -Json -OutDir "{out}"'
-    return "\n\n" + _P("unity_first", probe=probe, ensure=ensure)
+    checkin = f'{ps}{PLASTIC_TOOLS}\\plastic-checkin.ps1 -Workspace "{path}" -Comment "<message>"'
+    return "\n\n" + _P("unity_first", probe=probe, ensure=ensure, checkin=checkin)
 
 
 # Waiting for an action from the Director ("blocked" status, docs/tasks.md#blocked-tasks; incident 2026-12-10: a task on

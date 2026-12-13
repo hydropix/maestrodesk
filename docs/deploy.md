@@ -52,6 +52,22 @@ Run on a temporary tree equal to what will run after the copy:
 - `web`: the files of `web/static/` match the values of `STATIC_FILES` in `web/app.py`, and every asset path cited
   by the page is a key of `STATIC_FILES` (otherwise it would 404).
 
+## Restarting the desk from a worker
+
+Run `deploy.sh` itself without `sudo`. Its only privileged step is the restart of `maestro-web`, which it runs as
+`sudo -n /usr/bin/systemctl restart maestro-web.service` (`DEPLOY_RESTART_WEB` replaces the command). A worker that
+must restart the desk therefore calls `./deploy.sh web --restart`, never `systemctl` or `sudo` by hand: the script
+checks the desk before and after and reports a lost cleanup request.
+
+| Situation | What it means |
+|---|---|
+| `Restart refused (sudo?)` | No sudoers rule for that exact command, or a password is asked (`-n` forbids it). The files are already copied: only the restart is missing. The worker stops and reports; an administrator restarts the unit. |
+| Rule to add (administrator) | In `/etc/sudoers.d/` (checked with `visudo -c`): `<service-user> ALL=(root) NOPASSWD: /usr/bin/systemctl restart maestro-web.service`, one line per unit (`maestro-voice.service` for `voice`). The rule must match the full command and unit name; the installer never writes it. |
+| `maestro-web` restarted by a worker's own `systemctl` | Not needed and not allowed by the rule: only the exact command above is. |
+
+Restarting `maestro-web` does not interrupt the Producer's conversation; restarting `maestro` does (see
+[Refusals](#refusals) and the table above).
+
 ## Files the script keeps
 
 | Item | Value |

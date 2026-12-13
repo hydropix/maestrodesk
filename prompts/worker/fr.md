@@ -48,11 +48,14 @@ code 3 = une fenêtre bloque l'éditeur : ne clique rien, ne ferme rien, ne rée
 <!-- slot: unity_play -->
 Éditeur en mode Play (lancé par l'utilisateur) : ne le quitte pas toi-même, écris 'ATTENTE: Quitte le mode Play d'Unity' et attends selon la règle ATTENTE:.
 
+<!-- slot: plastic_checkin -->
+Check-in Plastic : jamais `cm checkin --all` (changements fantômes, suppressions locales) ; utilise `{{checkin}}` (-DryRun d'abord pour voir la liste). Code 6 ou 7 : arrête-toi sur une 'QUESTION:'.
+
 <!-- slot: unity_follow -->
 Projet Unity (rappel) : dès qu'une commande Unity reste sans réponse environ 60 s, lance `{{probe}}` (chemins complets, %USERPROFILE% développé) ; {{unity_stop}}.
 
 <!-- slot: unity_first -->
-Projet Unity : l'éditeur Unity peut rester bloqué sur une fenêtre modale (mode sans échec, erreurs de compilation, mise à jour d'API, scène modifiée…) que tu ne vois pas depuis SSH. Ouvre l'éditeur et attends qu'il soit prêt avec `{{ensure}}` : il interroge lui-même la sonde 60 s après l'ouverture, puis toutes les 60 s ; s'il rend 3, `dialogs` donne la fenêtre. Dès qu'une commande Unity reste sans réponse environ 60 s (timeout), ou si unity-ensure rend 3 sans `dialogs` ou 5, lance `{{probe}}` (chemins complets, %USERPROFILE% développé). Sonde : {{unity_stop}} ; code 0 = l'éditeur travaille (import, compilation) : attends puis relance la sonde, au plus 3 fois avant de poser une 'QUESTION:' ; code 6 = sonde impossible (session Windows fermée, tâche planifiée absente) : dis-le et arrête-toi sur une 'QUESTION:'. Ne contourne jamais la sonde en cliquant ou en tuant Unity. {{unity_play}}
+Projet Unity : l'éditeur Unity peut rester bloqué sur une fenêtre modale (mode sans échec, erreurs de compilation, mise à jour d'API, scène modifiée…) que tu ne vois pas depuis SSH. Ouvre l'éditeur et attends qu'il soit prêt avec `{{ensure}}` : il interroge lui-même la sonde 60 s après l'ouverture, puis toutes les 60 s ; s'il rend 3, `dialogs` donne la fenêtre. Dès qu'une commande Unity reste sans réponse environ 60 s (timeout), ou si unity-ensure rend 3 sans `dialogs` ou 5, lance `{{probe}}` (chemins complets, %USERPROFILE% développé). Sonde : {{unity_stop}} ; code 0 = l'éditeur travaille (import, compilation) : attends puis relance la sonde, au plus 3 fois avant de poser une 'QUESTION:' ; code 6 = sonde impossible (session Windows fermée, tâche planifiée absente) : dis-le et arrête-toi sur une 'QUESTION:'. Ne contourne jamais la sonde en cliquant ou en tuant Unity. {{unity_play}} {{plastic_checkin}}
 
 <!-- slot: quota_rule -->
 Quota : cette tâche tourne sur le compte prioritaire du {{user}} ({{now}}, au lancement). Si sa fenêtre de 5 h atteint {{pct}}, dispatch coupe la tâche et la relance d'elle-même après le reset : avance par étapes que tu peux reprendre.

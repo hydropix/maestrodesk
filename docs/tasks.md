@@ -81,6 +81,14 @@ editor with `tools/unity-ensure/unity-dialog.ps1` (or `unity-ensure.ps1`). Exit 
 becomes a `QUESTION:` with a capture; 0 means busy, 6 means the probe is impossible. The scripts are installed
 per PC and keep their paths in a local `projects.json` ([tools/unity-ensure/README.md](../tools/unity-ensure/README.md)).
 
+The same rule (slot `plastic_checkin`, 1st launch only) tells the worker to check in a Plastic merge with
+`tools/plastic-checkin/plastic-checkin.ps1`, never `cm checkin --all`: the script lists the pending changes
+(`cm status`), leaves out the files whose bytes equal the loaded changeset (`cm cat`, SHA-256; `-UndoIdentical` also
+runs `cm undo` on them), then checks in the rest **by path** in one changeset (`-DryRun` lists only). `-All` is
+refused (exit 3); 6 = `cm` failed; 7 = too many paths for one command line (one changeset cannot be split).
+Installed per user in `%USERPROFILE%\Tools\plastic-checkin\`; details in
+[tools/plastic-checkin/README.md](../tools/plastic-checkin/README.md).
+
 ## Hygiene
 
 | What | Rule | By |

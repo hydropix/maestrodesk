@@ -50,6 +50,8 @@ the **engine** with Claude Code. The Producer's own role is `prompts/producer.md
   [CONTRIBUTING.md](CONTRIBUTING.md)). Do not run them from a Windows git worktree.
 - Deploy according to [docs/deploy.md](docs/deploy.md). A restart of the `maestro` service interrupts the
   Producer's conversation: check that it is idle first.
+- Restart the desk with `./deploy.sh web --restart` (sudo is only inside the script, see
+  [docs/deploy.md](docs/deploy.md#restarting-the-desk-from-a-worker)); never run `systemctl` or `sudo` by hand.
 - Several sessions on `web/` in parallel: deploy only when all have finished.
 - Do not push to the default branch: every change goes through a pull request approved by the maintainer.
 - Commands the human must run (logins, one-time codes, `sudo`): name the machine and the account, step by step.
