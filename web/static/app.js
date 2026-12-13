@@ -60,7 +60,7 @@ function fileOut(href, name) {
 function fileOfLink(a, u) {
   const p = u.searchParams, name = (p.get('name') || p.get('f') || a.title || a.textContent || '').split('/').pop().trim() || '?';
   const ext = (/\.([^.]+)$/.exec(name) || [])[1]?.toLowerCase() || '';
-  return { url: u.pathname + u.search, name, ext, kind: IMG_EXT_TALK.has(ext) ? 'image' : ext === 'pdf' ? 'pdf' : 'other', path: a.title || name, sub: i18n.t('ui.discussion') };
+  return { url: u.pathname + u.search, name, ext, kind: IMG_EXT_TALK.has(ext) ? 'image' : ext === 'pdf' ? 'pdf' : 'other', path: a.title || name, sub: u.pathname === '/api/talk/file' ? i18n.t('ui.discussion') : '' };
 }
 document.addEventListener('click', (e) => {
   if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
@@ -1207,7 +1207,7 @@ function lbShow(i) {
   lb.el.classList.remove('lb-real', 'lb-ready');
   lb.msg.hidden = false; lb.msg.textContent = f.rel || f.url ? i18n.t('ui.chargement') : i18n.t('ui.copie_depuis', f.via || f.machine || i18n.t('ui.la_machine'));
   lb.img.alt = f.name;
-  const isVid = VIDEO_EXT.has(f.ext), isFile = !isVid && f.kind !== 'image' && !IMG_EXT_TALK.has(String(f.ext || '').toLowerCase()); // module media: image without kind
+  const isVid = VIDEO_EXT.has(f.ext), isFile = !isVid && (f.kind === 'pdf' || f.kind === 'other'); // opt-in: module media (no kind) stay images
   lb.el.classList.toggle('lb-video', isVid);
   lb.el.classList.toggle('lb-file', isFile);
   lb.doc.replaceChildren();
