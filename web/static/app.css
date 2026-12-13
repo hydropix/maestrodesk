@@ -1386,6 +1386,7 @@ html.phone .fsec.fold{margin-bottom:8px}
 /* Director's boxes: same object as the automatic box, named, hand-ordered */
 .theme #box-new svg{display:block}
 .toast[hidden]{display:none}
+.toast .win-btn{margin-left:10px;vertical-align:middle}
 .mbox .fbox-label{cursor:text}
 .mbox .fbox-label b{max-width:250px;overflow:hidden;text-overflow:ellipsis}
 .mbox-name{width:230px;padding:3px 8px;border:1.5px solid var(--lbl);border-radius:6px;background:var(--field-bg,var(--pre-bg));color:var(--txt-h);

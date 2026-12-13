@@ -257,6 +257,78 @@ class Journal:
                        "d": _short(d.get("why"), 200), "notify": d.get("notify")})
         return ev
 
+    @staticmethod
+    def _desk_what(action):
+        """Label of a desk action of the journal (one literal i18n.t per key: the wiring test reads them)."""
+        if action == "end_meeting":
+            return i18n.t("srv.desk_j_end_meeting")
+        if action == "archive_meeting":
+            return i18n.t("srv.desk_j_archive_meeting")
+        if action in ("desk_show", "show"):
+            return i18n.t("srv.desk_j_show")
+        if action in ("desk_close", "close"):
+            return i18n.t("srv.desk_j_close")
+        if action == "box_new":
+            return i18n.t("srv.desk_j_box_new")
+        if action == "box_rename":
+            return i18n.t("srv.desk_j_box_rename")
+        if action == "box_delete":
+            return i18n.t("srv.desk_j_box_delete")
+        if action == "box_put":
+            return i18n.t("srv.desk_j_box_put")
+        if action == "box_out":
+            return i18n.t("srv.desk_j_box_out")
+        return str(action or "?")
+
+    @staticmethod
+    def _desk_state(status):
+        if status == "refused":
+            return i18n.t("srv.desk_j_refused")
+        if status == "queued":
+            return i18n.t("srv.desk_j_queued")
+        if status == "applied":
+            return i18n.t("srv.desk_j_done")
+        if status == "skipped":
+            return i18n.t("srv.desk_j_skipped")
+        if status == "expired":
+            return i18n.t("srv.desk_j_expired")
+        return ""
+
+    def desk(self):
+        """Producer's actions on the desk: `desk.jsonl` (written by dispatch: meetings ended, boxes, queued or refused
+        commands) + outcomes of the commands (desk.json of the desk: applied by which screen, ignored, expired)."""
+        ev = []
+        try:
+            lines = (self.home / "desk.jsonl").read_text(encoding="utf-8").splitlines()
+        except OSError:
+            lines = []
+        for line in lines:
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            at = parse_time(d.get("at"))
+            if at is None:
+                continue
+            what = self._desk_what(d.get("action"))
+            txt = self._desk_state(d.get("status")) if d.get("status") in ("refused", "queued") else ""
+            ev.append({"at": at, "k": "desk", "st": st.get(d.get("status"), "ok"), "m": LOCAL_MACHINE,
+                       "t": i18n.t("srv.desk_j_title", what, d.get("target") or "").strip() + (f" ({txt})" if txt else ""),
+                       "d": _short(d.get("reason") or d.get("detail"), 200)})
+        for p in (self.home / "web" / "desk.json", self.home / "files" / "desk.json"):
+            try:
+                cmds = json.loads(p.read_text(encoding="utf-8")).get("cmds", [])
+            except (OSError, ValueError, AttributeError):
+                continue
+            for c in cmds:
+                if c.get("status") in ("applied", "skipped", "expired") and c.get("done_at"):
+                    what = self._desk_what(c.get("action"))
+                    res = self._desk_state(c["status"]) + (f" ({c['by']})" if c.get("by") else "")
+                    ev.append({"at": float(c["done_at"]), "k": "desk", "st": "err" if c["status"] == "expired" else "ok", "m": LOCAL_MACHINE,
+                               "t": i18n.t("srv.desk_j_outcome", what, c.get("target", ""), res), "d": ""})
+            break
+        return ev
+
     def quota(self):
         ev, last = [], {}
         try:
@@ -495,6 +567,7 @@ class Journal:
     # ---------- assemblage ----------
 
     SOURCES = (("tâches", "tasks"), ("réunions", "meetings"), ("registre", "loops"), ("maestro-events", "events_log"),
+               ("producer", "desk"),
                ("quota", "quota"), ("déploiements", "deploys"), ("services", "starts"), ("santé", "health"),
                ("hygiène", "hygiene"), ("messages", "messages"))
     JOURNALD = {"starts", "health", "hygiene"}

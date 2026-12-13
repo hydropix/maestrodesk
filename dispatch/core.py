@@ -2761,8 +2761,252 @@ def meetings(only_open: bool = True) -> str:
     return "\n".join(rows) or i18n.t("core.aucune_reunion") + ((" " + i18n.t("core.en_cours")) if only_open else ".")
 
 
+# ---------- desk: tools of the Producer on the web desk (docs/desk-tools.md) ----------
+# The desk (web/app.py) owns the layout (the browser) and the boxes (boxes.json, under the lock of the web process):
+# the Producer never writes those files, it goes through the desk's local API or the `desk.json` queue.
+DESK_LOG = HOME / "desk.jsonl"  # journal of the Producer's actions on the desk, never purged (read by web/journal.py)
+MEET_QUIET = {"user": 24 * 3600, "assistant": 30 * 60}  # inactivity required before ending without `force`, by who opened it
+BOX_KINDS = {"meeting": ("mt:", "meet"), "task": ("t:", "task"), "report": ("r:", "report")}
+
+
+def desk_url() -> str:
+    """Base URL of the desk's API: setting `desk_url` (MAESTRO_DESK_URL, instance config), else the loopback
+    address of the default port. A desk that listens on another address (MAESTRO_WEB_BIND) needs the setting."""
+    return (settings.get("desk_url") or f"http://127.0.0.1:{os.environ.get('MAESTRO_WEB_PORT') or 8740}").rstrip("/")
+
+
+def desk_log(**fields) -> None:
+    """One line in the journal of the Producer's actions on the desk."""
+    rec = {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "by": "producer", **fields}
+    try:
+        with open(DESK_LOG, "a", encoding="utf-8") as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
+
+
+def desk_headers(host: str) -> dict:
+    """Same-origin headers of the page (X-Maestro, known Host), plus `Authorization: Bearer <secret>` when the desk is
+    in `token` mode: MAESTRO_WEB_TOKEN or the plain-text `web-token` file of the instance (a pbkdf2 hash cannot be sent)."""
+    h = {"Host": host, "X-Maestro": "1", "Content-Type": "application/json"}
+    tok = os.environ.get("MAESTRO_WEB_TOKEN", "").strip()
+    if not tok:
+        try:
+            tok = (settings.instance_dir() / "web-token").read_text(encoding="utf-8").strip()
+        except OSError:
+            tok = ""
+    if tok and not tok.startswith("pbkdf2_sha256$"):
+        h["Authorization"] = "Bearer " + tok
+    return h
+
+
+def bureau_call(path: str, data: dict | None = None, timeout: float = 8) -> dict:
+    """Call to the desk's local API."""
+    import urllib.error
+    import urllib.request
+    base = desk_url()
+    req = urllib.request.Request(base + path, data=None if data is None else json.dumps(data).encode(),
+                                 headers=desk_headers(base.split("://", 1)[-1]))
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        try:
+            msg = json.loads(e.read()).get("error") or e.reason
+        except (ValueError, OSError):
+            msg = e.reason
+        raise ValueError(i18n.t("core.desk_error", msg)) from None
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        raise ValueError(i18n.t("core.desk_unreachable", base, e)) from None
+
+
+def meeting_activity(m: dict) -> float:
+    """Last activity of the user in the meeting (last message sent, else the opening), epoch seconds."""
+    ats = [m.get("created")] + [t.get("at") for t in m.get("turns", []) if t.get("kind") in ("say", "conclude")]
+    best = 0.0
+    for a in ats:
+        try:
+            best = max(best, time.mktime(time.strptime(a, "%Y-%m-%d %H:%M:%S")))
+        except (TypeError, ValueError):
+            continue
+    return best
+
+
+def end_meeting(meeting_id: str, force: bool = False, archive: bool = False) -> str:
+    """Ends an open meeting without a plan (abandoned or forgotten): stops the running turn, state "ended", the Producer
+    is not notified. Refused (unless force=true) when the meeting was opened by the user and they wrote nothing in it for
+    less than 24 h, when it was opened by the Producer and the user wrote in it less than 30 min ago, or when a conclusion
+    is running. archive=true: files it in the archives at once. Logged (desk.jsonl)."""
+    d = meeting_dir(meeting_id)
+    m = read_meeting(d)
+    if m["state"] in ("concluded", "ended"):
+        done = i18n.t("core.desk_meeting_concluded", m["id"]) if m["state"] == "concluded" else i18n.t("core.desk_meeting_already_ended", m["id"])
+    else:
+        who = "user" if m.get("by") in ("bureau", "desk") else "assistant"
+        quiet = MEET_QUIET[who]
+        idle = time.time() - meeting_activity(m)
+        why = None
+        if m["state"] == "concluding":
+            why = i18n.t("core.desk_why_concluding")
+        elif idle < quiet:
+            thr = i18n.t("core.desk_threshold_h", quiet // 3600) if quiet >= 3600 else i18n.t("core.desk_threshold_min", quiet // 60)
+            why = (i18n.t("core.desk_why_user", int(idle // 60), thr) if who == "user"
+                   else i18n.t("core.desk_why_assistant", int(idle // 60), thr))
+        if why and not force:
+            desk_log(action="end_meeting", kind="meeting", target=m["id"], status="refused", reason=why)
+            raise ValueError(i18n.t("core.desk_refused", m["id"], why))
+        meeting_end(m["id"])
+        desk_log(action="end_meeting", kind="meeting", target=m["id"], status="applied", force=bool(force and why),
+                 reason=why or "")
+        done = i18n.t("core.desk_ended_forced", m["id"], why) if why else i18n.t("core.desk_ended", m["id"])
+    if archive:
+        a = meeting_set_archived(m["id"], archived=True)
+        desk_log(action="archive_meeting", kind="meeting", target=m["id"], status="applied")
+        done += i18n.t("core.desk_archived", a["archived"])
+    return done
+
+
+def desk_view() -> str:
+    """Read-only: what the user has in front of them on the desk (open windows on PC and phone, boxes and their
+    content, whether they are typing, meetings open for more than 24 h). Read it before acting on the desk."""
+    out = []
+    try:
+        pres = bureau_call("/api/presence")
+        typing = pres.get("typing_age")
+        where = pres.get("where") or {}
+        out.append(i18n.t("core.desk_view_presence", ", ".join(filter(None, [
+            i18n.t("core.desk_view_typing", f"{typing:.0f}") if typing is not None and typing < 600 else i18n.t("core.desk_view_not_typing"),
+            i18n.t("core.desk_view_from", where.get("lieu"), where.get("appareil")) if where else "",
+            i18n.t("core.desk_view_seen", f"{where['age']:.0f}") if where.get("age") is not None else ""]))))
+    except ValueError as e:
+        out.append(i18n.t("core.desk_view_unavailable", i18n.t("core.desk_l_presence"), e))
+    for cls in ("desktop", "phone"):
+        try:
+            lay = bureau_call(f"/api/layout?c={cls}")
+        except ValueError as e:
+            out.append(i18n.t("core.desk_view_unavailable", i18n.t("core.desk_l_layout", cls), e))
+            continue
+        wins = ((lay.get("layout") or {}).get("wins")) or {}
+        order = ((lay.get("layout") or {}).get("order")) or []
+        ids = [i for i in order if i in wins] + [i for i in wins if i not in order]
+        out.append(i18n.t("core.desk_view_windows", cls, lay.get("at") or "—", ", ".join(
+            f"{i} ({wins[i].get('type', '?')}{i18n.t('core.desk_win_min') if wins[i].get('min') else ''}"
+            f"{i18n.t('core.desk_win_unseen') if wins[i].get('unseen') else ''})" for i in ids) or i18n.t("core.desk_none")))
+    try:
+        bx = bureau_call("/api/boxes")
+        rows = [i18n.t("core.desk_box_row", b["id"], b["name"],
+                       ", ".join(x["key"] for x in sorted(b["items"], key=lambda x: x["o"])) or i18n.t("core.desk_empty"))
+                for b in bx.get("boxes", []) if not b.get("gone")]
+        out.append(i18n.t("core.desk_view_boxes", "\n".join(rows) or i18n.t("core.desk_none")))
+    except ValueError as e:
+        out.append(i18n.t("core.desk_view_unavailable", i18n.t("core.desk_l_boxes"), e))
+    old = [s for s in meeting_list() if s["state"] in ("open", "concluding") and not s["test"]
+           and time.time() - time.mktime(time.strptime(s["updated"], "%Y-%m-%d %H:%M:%S")) > 24 * 3600]
+    if old:
+        out.append(i18n.t("core.desk_view_old", ", ".join(f"{s['id']} ({s['subject'][:40]})" for s in old)))
+    return "\n".join(out)
+
+
+def box_arrange(action: str, box: str = "", name: str = "", items: list[dict] | None = None) -> str:
+    """Tidies the user's desk into their boxes (the desk server applies it, every screen follows).
+    action: list (boxes and content) | new (name) creates a box | rename (box, name) | delete (box; the user can undo it
+    for 1 day) | put (box, items=[{"kind": "meeting"|"task"|"report", "id": "<id>"}]) files these cards (a card is in
+    one box only; if its window is open the user sees it move into the box) | out (box, items) takes the cards out of
+    the box (they become cards to open again). Logged."""
+    action = (action or "").strip().lower()
+    bx = bureau_call("/api/boxes")
+    live = [b for b in bx.get("boxes", []) if not b.get("gone")]
+    if action == "list":
+        return "\n".join(i18n.t("core.desk_box_list_row", b["id"], b["name"], len(b["items"]),
+                                ", ".join(x["key"] for x in sorted(b["items"], key=lambda x: x["o"]))) for b in live) or i18n.t("core.desk_boxes_none")
+    ops, say = [], ""
+    if action == "new":
+        bid = "p" + uuid.uuid4().hex[:8]
+        x = max([b["x"] for b in live], default=-420) + 420  # right of the last box
+        y = live[-1]["y"] if live else 0
+        label = name or i18n.t("core.desk_box_default_name")
+        ops, say = [{"op": "new", "id": bid, "name": label, "x": x, "y": y}], i18n.t("core.desk_box_created", bid, label)
+    else:
+        b = next((b for b in live if b["id"] == box), None)
+        if not b:
+            raise ValueError(i18n.t("core.desk_box_unknown", repr(box), ", ".join(x["id"] for x in live) or i18n.t("core.desk_none")))
+        if action == "rename":
+            ops, say = [{"op": "name", "id": box, "name": name}], i18n.t("core.desk_box_renamed", box, name)
+        elif action == "delete":
+            ops, say = [{"op": "del", "id": box}], i18n.t("core.desk_box_deleted", box)
+        elif action in ("put", "out"):
+            if not isinstance(items, list) or not items:
+                raise ValueError(i18n.t("core.desk_items_expected"))
+            o = max([x["o"] for x in b["items"]], default=-1)
+            keys = []
+            for it in items[:50]:
+                kind, iid = str((it or {}).get("kind", "")), str((it or {}).get("id", ""))
+                if kind not in BOX_KINDS:
+                    raise ValueError(i18n.t("core.desk_kind_unknown", repr(kind), ", ".join(BOX_KINDS)))
+                pfx, k = BOX_KINDS[kind]
+                if kind == "meeting":
+                    meeting_dir(iid)
+                elif not (TASKS / iid).is_dir():
+                    raise ValueError(i18n.t("core.desk_item_unknown", kind, iid))
+                keys.append((pfx + iid, {"k": k, "id": iid, "at": int(time.time() * 1000)}))
+            if action == "put":
+                for key, it in keys:
+                    o += 1
+                    ops.append({"op": "put", "id": box, "key": key, "o": o, "it": it})
+                say = i18n.t("core.desk_box_put", len(keys), box, b["name"])
+            else:
+                ops = [{"op": "out", "id": box, "key": key} for key, _ in keys]
+                say = i18n.t("core.desk_box_out", len(keys), box)
+        else:
+            raise ValueError(i18n.t("core.desk_action_unknown"))
+    bureau_call("/api/boxes", {"ops": ops})
+    desk_log(action="box_" + action, kind="box", target=box or ops[0].get("id"), status="applied", detail=say)
+    return say
+
+
+def desk_push(action: str, kind: str, target: str, urgent: bool = False, note: str = "") -> str:
+    """Queues a command for the desk (web/desk.py): the user's browser runs it within 2 s if it is open, otherwise it
+    waits 15 min (then expires). Logged on the dispatch side (desk.jsonl)."""
+    kind, target = (kind or "").strip().lower(), (target or "").strip()
+    try:
+        res = bureau_call("/api/desk/push", {"action": action, "kind": kind, "target": target, "urgent": bool(urgent), "note": note})
+    except ValueError as e:
+        desk_log(action=f"desk_{action}", kind=kind, target=target, status="refused", reason=str(e)[:200])
+        raise
+    desk_log(action=f"desk_{action}", kind=kind, target=target, status="queued", urgent=bool(urgent), id=res.get("id"),
+             dup=bool(res.get("dup")))
+    return res.get("id", "?") + (i18n.t("core.desk_already_waiting") if res.get("dup") else "")
+
+
+def desk_show(kind: str, target: str, urgent: bool = False, note: str = "") -> str:
+    """Shows the user a window of the desk. kind: meeting (meeting id) | task (id) | report (task id: its report) |
+    file ("h:<path under ~/.dispatch/files>" or "<date>/<name>" of an attachment). urgent=false (default): quiet
+    opening like an automatic one (the card goes into the box when the user is away or already has many cards, focus is
+    never stolen); urgent=true: window brought to the front and centred, but never while the user is typing (the command
+    waits). Read desk_view() first (already on screen? typing?). Max 10 commands / 10 min."""
+    cid = desk_push("show", kind, target, urgent, note)
+    return i18n.t("core.desk_show_queued", cid, kind, target, i18n.t("core.desk_mode_front") if urgent else i18n.t("core.desk_mode_quiet"))
+
+
+def desk_close(kind: str, target: str) -> str:
+    """Closes the window of a meeting / task / report / file on the user's desk (the meeting keeps running, only the
+    window closes). Ignored if the user has the focus in it or is typing. To end a meeting: end_meeting."""
+    cid = desk_push("close", kind, target)
+    return i18n.t("core.desk_close_queued", cid, kind, target)
+
+
+def desk_status() -> str:
+    """Commands sent to the desk and their outcome (waiting, applied by which screen, ignored, expired)."""
+    d = bureau_call("/api/desk")
+    rows = [i18n.t("core.desk_status_waiting", c["id"], c["action"], c["kind"], c["target"], int(time.time() - c["at"]))
+            for c in d.get("pending", [])]
+    rows += [i18n.t("core.desk_status_row", c["id"], c["action"], c["kind"], c["target"], c["status"] + (f" ({c['by']})" if c.get("by") else ""))
+             for c in d.get("done", [])]
+    return "\n".join(rows) or i18n.t("core.desk_status_none")
+
+
 # Functions callable by the shell's generic `extra` tool: the tools, plus those
 # added here without a dedicated MCP tool (a new dedicated tool requires a Reconnect).
 TOOLS = {f.__name__: f for f in (list_projects, register_machine, register_project, run_task,
                                  follow_up, tasks, task_result, cancel_task, dismiss_question, open_meeting, meeting_add, meeting_archive,
-                                 meetings, twins, slip_flush)}
+                                 meetings, end_meeting, desk_view, box_arrange, desk_show, desk_close, desk_status, twins, slip_flush)}

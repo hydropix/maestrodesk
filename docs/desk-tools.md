@@ -1,0 +1,67 @@
+# Producer tools on the desk
+
+Parent: [architecture](architecture.md). Related: [tasks](tasks.md) · [configuration](configuration.md#settings) ·
+[SECURITY](../SECURITY.md).
+
+The Producer can end a forgotten meeting, see what the user has on screen, tidy their boxes and show or close a window.
+It **never writes the desk's files** (`Edit(~/.dispatch/web/**)` is denied in `maestro/.claude/settings.json`): it goes
+through MCP tools of dispatch (`dispatch/core.py`, `dispatch/server.py`).
+
+## Who owns what
+
+| State | Owner | So the Producer… |
+|---|---|---|
+| Layout (`layout.json`: open windows, positions) | the **browser** (written whole, `base` + 409) | never modifies it; window actions go through the `desk.json` queue read by the page |
+| Boxes (`boxes.json`), pen drawing | the **desk server**, by operations under the lock of its process | calls the desk's local API (`bureau_call`), never writes the file |
+| Meetings (`tasks/meetings/*/meeting.json`) | dispatch (`meeting_*`) | direct call |
+
+## Tools (`core.TOOLS`, MCP, `allow` in `maestro/.claude/settings.json`)
+
+| Tool | Effect |
+|---|---|
+| `end_meeting(meeting_id, force=False, archive=False)` | `meeting_end` + guard: a meeting opened by the user (`by: bureau`) is refused without `force` when their last activity (last `say` / `conclude` turn, else opening) is under **24 h**; opened by the Producer, under **30 min**; a running conclusion is always refused without `force`. Already ended = no effect. `archive=true` files it at once. The desk's "End" button (`POST /api/meeting/end`) has no guard |
+| `desk_view()` | Read-only: presence (`/api/presence`: typing, place), open windows of the `desktop` and `phone` layouts (`/api/layout`), boxes and content, meetings open for more than 24 h. A desk that does not answer = "unavailable" lines, never an error |
+| `box_arrange(action, box, name, items)` | `list`, `new` (id `p…`, placed right of the last box), `rename`, `delete` (the user can undo within 1 day), `put` / `out` (`items` = `[{kind: meeting\|task\|report, id}]`, key `mt:` / `t:` / `r:`, existence checked; card header `{k, id, at}` re-read from the data by the page) |
+| `desk_show(kind, target, urgent=False, note="")` | Queues "show": `kind` = `meeting` (id), `task` (id), `report` (task id), `file` (`h:<path under ~/.dispatch/files>` or `<YYYY-MM-DD>/<name>` of an attachment) |
+| `desk_close(kind, target)` | Queues "close" (the meeting keeps running; to end it: `end_meeting`) |
+| `desk_status()` | Pending commands and outcomes (applied by which screen, ignored, expired) |
+
+A new MCP tool needs a **Reconnect** of the Producer session; until then `extra(name="end_meeting", arguments={…})` reaches
+any function of `core.TOOLS`. `core.py` itself is hot-reloaded.
+
+## Reaching the desk (setting `desk_url`)
+
+`bureau_call` posts to the desk's local API with the page's own headers (`X-Maestro: 1`, `Host` = the address's host:port,
+which the desk must accept) and `Authorization: Bearer <secret>` in `token` mode (`MAESTRO_WEB_TOKEN`, or the plain-text
+`web-token` file of the instance; a pbkdf2 hash cannot be sent). Address: setting **`desk_url`** (`MAESTRO_DESK_URL`,
+instance `config.json`), else `http://127.0.0.1:<MAESTRO_WEB_PORT or 8740>`. A desk that listens only on another address
+(`MAESTRO_WEB_BIND`, e.g. a tailnet address) needs `desk_url` set in the instance. No address is built in.
+
+## Command queue (`web/desk.py`, `desk.json`)
+
+```
+Producer ─ desk_show / desk_close ─► core.desk_push ─POST /api/desk/push─► web/desk.py (desk.json, TTL 15 min)
+browser ─ GET /api/state ─► `desk.pending` ─ deskTick() ─POST /api/desk/ack (claim, first wins)─► runs it
+```
+
+| Item | Value |
+|---|---|
+| Push (`POST /api/desk/push`) | `desk_push` of `web/app.py`: refused (403) when an `Origin` header is present (a page) or when the source address is neither a listening address of the desk (`BINDS`) nor loopback (tunnel, other PCs); target checked (meeting / task exists, `FILE_RE` for files); same `action+kind+target` waiting = the same command (`dup`); 10 commands / 10 min (429); TTL 900 s then `expired`; 100 kept. Also subject to `web_auth` like every route |
+| Claim (`POST /api/desk/ack {id, status: applied\|skipped, client}`) | Under a lock: the first wins (`won`), other screens do nothing → at most one execution. The screen in use (`!document.hidden`, gesture < 120 s) claims at once, the others after `DESK_TAKE` = 20 s |
+| Execution (`deskTick`, `app.js`, after `autoMeetings` in `poll`) | **Quiet (default)**: `autoOpen(…)` = the rules of the automatic box (user away 20 min or already many cards → box, no wave), `focusGuard`, no window moved. **Urgent**: `openMeetWin` / `openTaskWin` / `openReportWin` / `openWin` outside auto mode (front, centred, `phOpen` on phone); waits while the user types (`deskBusy`: keystroke < 5 s in a field or a draft), falls back to quiet after `DESK_URGENT` = 60 s. Card filed by the user (`mbWhere`): floating preview, never taken out of their box; already in the automatic box or already open: nothing (unless urgent). **Close**: `closeWin`, never when the user has the focus in it or types: the command waits until it expires. Toast "The Producer opened “…” · Undo" (8 s) |
+| Journal | `desk.jsonl` (dispatch: `queued`, `refused`, the box and meeting actions) + outcomes (`applied` by which screen, `skipped`, `expired`) read from `desk.json`: source `producer` of `web/journal.py`, type `desk` (System group) |
+| Files | `~/.dispatch/web/desk.json` (fallback `~/.dispatch/files/desk.json`, like `layout.json`), `~/.dispatch/desk.jsonl` (written by dispatch, never purged) |
+
+Texts: `core.desk_*`, `srv.desk_*` (server), `ui.desk_*` (page) in both catalogues.
+
+## Tests
+
+`tests/test_desk.py` (guard, force, archive, journal, boxes against a fake desk serving the real `web/boxes.py`, registration),
+`tests/test_desk_bureau.py` (queue, real `app.py` routes, tools, journal source, wiring). No browser test of `deskTick`.
+
+## Not verified
+
+- `deskTick` / `deskShow` in a real browser (PC and phone): only the JS syntax and the server side are tested. To check in
+  Chromium: quiet / urgent show, while typing, user away, two screens, close with the focus inside, Undo.
+- The tools called from a real Producer session (MCP after a Reconnect) against a real desk, in `token` mode.
+- The `producer` source in the Journal window (System type, counter label).

@@ -42,6 +42,7 @@ Notes:
 | `worker_lang` | `MAESTRO_WORKER_LANG` | empty | Language of the worker and meeting prompts (and of the markers workers are told to write) when it differs from `lang`. Empty = `lang` |
 | `user_title` | `MAESTRO_USER_TITLE` | `Director` | Persona: how prompts, the session hook, engine messages and the desk name the human user (`{user}` in the catalogues). See [i18n](i18n.md#titles-persona) |
 | `assistant_title` | `MAESTRO_ASSISTANT_TITLE` | `Producer` | Persona: how prompts, engine messages and the desk name the dispatching Claude session (`{assistant}`; the desk's console title is it in capitals) |
+| `desk_url` | `MAESTRO_DESK_URL` | empty | Base URL of the desk's local API for the Producer's desk tools, e.g. `http://127.0.0.1:8740`. Empty = loopback on `MAESTRO_WEB_PORT` (default 8740); set it when the desk listens only on another address (`MAESTRO_WEB_BIND`). See [desk-tools](desk-tools.md#reaching-the-desk-setting-desk_url) |
 | `user_aliases` | `MAESTRO_USER_ALIASES` | `[]` | Other words for the user, accepted in event conditions (`<alias> at …`, next to `director` and `user_title`) and recognised in task titles (`Request from <alias>: …`). Environment form: comma-separated |
 
 Keys read from `~/.dispatch/config.json` by the quota rule, not in the table: `quota_survival` (default `95`, %:

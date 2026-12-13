@@ -44,6 +44,7 @@ import uploads  # noqa: E402  (attachments pasted into the input area)
 import layout  # noqa: E402  (desk layout, shared between browsers)
 import ink  # noqa: E402  (background pen drawing, shared across PCs, merged stroke by stroke)
 import boxes  # noqa: E402  (the Director's card boxes, shared across PCs, merged operation by operation)
+import desk  # noqa: E402  (queue of the Producer's commands: show / close a window)
 import fiches  # noqa: E402  (card identity: a document delivered several times = a single card)
 import agenda  # noqa: E402  (upcoming deadlines of the clock: quota resets, dated registry, timers)
 import journal  # noqa: E402  (consolidated journal: view computed at read time from the traces, re-read live)
@@ -121,6 +122,8 @@ def keep_sync(kept):
     threading.Thread(target=run, args=(kept,), daemon=True).start()
 
 
+# Producer's commands to the desk (docs/desk-tools.md): desk.json next to layout.json
+DESK = desk.Store.beside(LAYOUT.paths)
 BOXES = boxes.Store.beside(LAYOUT.paths, on_change=keep_sync, canon=DOCS.canon, fix=lambda d: fiches.fix_boxes(d, DOCS.canon))
 
 
@@ -1444,6 +1447,7 @@ def state():
             "chat": cited_files(chat["items"], tasks), "tasks": tasks, "older": doc_ids(older_tasks(tasks, dirs)), "machines": mach, "open_loops": pending_decisions(),
             "meetings": meeting_rows(), "meeting_extra": True,  # managed associated projects (app.js: controls shown)
             "meeting_archive": True,  # managed meeting archives ("Archive" button shown)
+            "desk": DESK.public(),  # Producer commands (show / close): read and claimed by the browser
             "journal": True,  # /api/journal served ("Journal" button shown)
             "talks": talk_rows(), "talk": TALKS.ready()}  # free discussions ("Discussions" button shown)
 
@@ -2220,6 +2224,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, journal_obj().get(q.get("day", [""])[0], q.get("q", [""])[0]))
             if path == "/api/modules":
                 return self._json(200, MODULES.public())
+            if path == "/api/desk":
+                return self._json(200, DESK.public())
             if path == "/api/ink":
                 return self._json(200, INK.get())
             if path == "/api/boxes":
@@ -2235,7 +2241,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._talk_file()
             if path.startswith("/api/talk/"):
                 return self._json(200, TALKS.detail(path.rsplit("/", 1)[1]))
-        except (layout.LayoutError, ink.InkError, boxes.BoxError) as e:
+        except (layout.LayoutError, ink.InkError, boxes.BoxError, desk.DeskError) as e:
             return self._json(e.code, {"error": str(e), **getattr(e, "extra", {})})
         except ValueError as e:
             return self._json(404, {"error": str(e)})
@@ -2287,6 +2293,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, LAYOUT.put(str(data.get("c", "")), lay, base=data.get("base"), force=data.get("force") is True))
             if self.path == "/api/ink":
                 return self._json(200, INK.change(data.get("add"), data.get("del")))
+            if self.path == "/api/desk/push":
+                return self._json(200, desk_push(self, data))
+            if self.path == "/api/desk/ack":
+                return self._json(200, DESK.ack(str(data.get("id", "")), str(data.get("status", "")), str(data.get("client", ""))))
             if self.path == "/api/boxes":
                 BOXES.change(data.get("ops"))
                 return self._json(200, {"ok": True, **boxes_get()})
@@ -2335,7 +2345,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 return self._json(404, {"error": i18n.t("srv.introuvable")})
             self._json(200, {"ok": True})
-        except (layout.LayoutError, ink.InkError, boxes.BoxError) as e:
+        except (layout.LayoutError, ink.InkError, boxes.BoxError, desk.DeskError) as e:
             self._json(e.code, {"error": str(e), **getattr(e, "extra", {})})
         except Busy as e:
             self._json(429, {"error": str(e), "sent": False})
@@ -2377,6 +2387,29 @@ def talk_post(action, data):
         raise ValueError(i18n.t("srv.action_inconnue"))
     d = TALKS._dir(x["id"])
     return {"ok": True, "talk": TALKS.summary(d, TALKS._read(d))}
+
+
+def local_caller(handler):
+    """Request from the host itself (dispatch, through the desk's address): no Origin header (not a page), source
+    address = a listening address or loopback. The Cloudflare tunnel and the other PCs do not pass."""
+    ip = handler.client_address[0]
+    return not handler.headers.get("Origin") and (ip in BINDS or ip in ("127.0.0.1", "::1"))
+
+
+def desk_push(handler, data):
+    """POST /api/desk/push (Producer, tools `desk_show` / `desk_close`): target checked, command queued."""
+    if not local_caller(handler):
+        raise desk.DeskError(403, i18n.t("srv.desk_forbidden"))
+    kind, target = str(data.get("kind", "")), str(data.get("target", ""))
+    try:
+        if kind == "meeting":
+            dispatch.meeting_dir(target)
+        elif kind in ("task", "report") and not (dispatch.TASKS / re.sub(r"[^\w-]", "_", target)).is_dir():
+            raise ValueError(i18n.t("srv.desk_unknown_task", target))
+    except ValueError as e:
+        raise desk.DeskError(404, str(e)) from None
+    return DESK.push({"action": data.get("action"), "kind": kind, "target": target, "urgent": data.get("urgent"),
+                      "note": data.get("note")})
 
 
 def meeting_post(action, data):

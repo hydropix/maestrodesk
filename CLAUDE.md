@@ -14,6 +14,7 @@ the **engine** with Claude Code. The Producer's own role is `prompts/producer.md
 | [docs/modules.md](docs/modules.md) | Optional modules: manifest, discovery, activation, desk API |
 | [docs/tasks.md](docs/tasks.md) | Task lifecycle, cancellation, injected messages, blocked tasks, hygiene |
 | [docs/quota.md](docs/quota.md) | Quota caution rule: levels, twins, queue, hard limit |
+| [docs/desk-tools.md](docs/desk-tools.md) | Producer tools on the desk: `end_meeting` (guard 24 h / 30 min, `force`), `desk_view`, `box_arrange`, `desk_show` / `desk_close` / `desk_status` (queue `desk.json`, claimed then run by the browser), setting `desk_url` |
 | [docs/events.md](docs/events.md) | `when` subscriptions and the `maestro-events` service |
 | [docs/deploy.md](docs/deploy.md) | `deploy.sh`: groups, refusals, checks, backup, rollback |
 | [docs/contributing-a-feature.md](docs/contributing-a-feature.md) | Taking a feature from an installation into the engine |
