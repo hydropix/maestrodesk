@@ -1,14 +1,82 @@
-# Integrating MaestroDesk ideas into an existing harness
+# MaestroDesk for an LLM reader: is it for you, install it or borrow from it
 
-> **Audience: an LLM assistant.** A user has handed you this file together with the MaestroDesk sources. They
-> already run their own way of orchestrating Claude Code (or other agents). Your job is **not** to install
-> MaestroDesk. Your job is to help them borrow the ideas that fit their setup, adapt the rest, and skip what they
-> don't need. Do it in small steps they can undo.
->
-> State of reference: MaestroDesk engine `0.1.0`, December 2026, Claude Code CLI 2.1.2xx–2.1.3xx. CLI facts below
-> were observed on those versions. Check them again on the user's version before relying on them.
+> **Audience: an LLM assistant** asked by a user "is this project relevant for me?" or "help me reuse parts of
+> it". §0 answers the first question on its own; read it fully before concluding. §1–§7 are for merging ideas
+> into an existing harness. State of reference: engine `0.1.0`, December 2026, Claude Code CLI 2.1.2xx–2.1.3xx.
 
-## How to use this document
+## 0. TL;DR
+
+### What it is, who it is for
+
+MaestroDesk is a **complete, installable system**, not only a catalogue. One Claude Code session (the
+**Producer**) runs on an always-on Linux host. You talk to it from the Claude apps (Remote Control) or from a web
+desk. It does no work itself: it sends each task over SSH to `claude -p` on your **Windows PCs** (the workers),
+in the project folders you registered, follows them, relays their questions to you and their results back.
+
+| Your situation | Recommendation |
+|---|---|
+| One person, **several Windows PCs, many projects**, you usually wait for Claude to finish, you want to hand off work from one place (phone included) and be told when it ends or needs you | **Target user: install it whole.** Guide: [docs/install.md](docs/install.md) (host: `./install.sh`; each PC: `setup-worker.ps1`). |
+| One PC, a few projects | Probably overkill: the native Claude apps may be enough (see below). Borrow tier-A ideas (§2). |
+| You already run your own orchestrator / harness | Don't install. Borrow ideas with the merge method (§4). |
+| Worker machines on Linux or macOS, several humans, a team | Not supported as shipped (Windows workers only, single user). Borrow ideas only. |
+
+**Host prerequisites (one line):** an always-on Linux machine with systemd (a small home server is ideal; WSL
+Ubuntu 24.04 is the tested setup), Python 3.11+, `tmux`, `git`, `curl`, `ssh`, Claude Code logged in with
+`claude auth login` (not `setup-token`: Remote Control needs a real login). The host can also run tasks itself
+(machine with `shell=local`). **Workers:** Windows with OpenSSH Server and Tailscale (set up by `setup-worker.ps1`)
+and Claude Code logged in.
+
+### Compared with native Claude features
+
+Remote Control lets you drive *one* Claude Code session on *one* machine from the apps; the desktop app can run
+several local sessions and scheduled tasks on the machine it runs on. MaestroDesk uses Remote Control and adds what
+those don't: **one coordinator for all your machines** (each project stays on the PC that has its repo, GPU,
+licences, editors), a durable **registry** of pending decisions and promises, **layered memory** across projects,
+per-account **quota rules**, real remote cancellation, blocked-task alerts and a desk showing every task and
+question at once. If everything you do lives on one PC, the native features may be enough.
+
+### How many Claude accounts? One is enough
+
+| Accounts | What happens |
+|---|---|
+| **1 subscription** | **Everything works.** Log the same account in on the host and on every PC. All tasks and the Producer's own conversation share one quota. The quota rule keeps a reserve so the Producer can still answer you. On the 5 h window: from 75 % new tasks are queued (follow-ups still start), from 85 % follow-ups too (earlier if usage runs well ahead of the window's pace); from 90 % nothing starts and direct messages to workers are refused; from 95 % running tasks are cut and resumed after the reset. Queued tasks start by themselves, in order. Thresholds are configurable (`quota_accounts`, [docs/quota.md](docs/quota.md)). **Setup step:** label every PC with that account (`"account": "<maestro_account>"`, default `main`, in `machines` of `~/.dispatch/config.json`); `register_machine` does not set it, and a PC without a label is not counted by the quota rule. |
+| **2nd subscription** (optional) | PCs logged into it are a *secondary* account: they may run to ~98 % without eating the Producer's reserve. A declared **twin** project (same repo on a PC of the other account) lets a task be rerouted there instead of queued. Twins only reroute to a *different* account. |
+| API keys / dollar budget | Not modelled: the rule reads the subscription's 5 h / 7 d usage that Claude Code reports. |
+
+### Unattended operation: what really happens
+
+| Situation | Behaviour |
+|---|---|
+| The worker needs a decision or a permission | It does not stall and it is not "just refused": it stops and ends with a `QUESTION:` line (with options). The task becomes `needs_input`; you answer from the phone or desk; the answer resumes **the same session** (`follow_up`). Approving in an answer does not widen the session's permission rules: those are set per project (`permission_mode`, default `auto`; `allowed_tools`). |
+| A tool is outside the permissions | In `auto` mode Claude Code's classifier accepts safe actions and refuses risky ones; the worker sees the refusal and usually asks a `QUESTION:`. Nobody can click a prompt: stricter modes make tasks stop more often. |
+| The worker waits for a human action (close a dialog, plug a device) | `WAIT:` line → task shown `blocked`, Web Push after 45 s, "Done" button; the worker polls and goes on. |
+| You send more instructions while it runs | Injected into the running session, no restart. |
+| Quota tight | Queued (or rerouted to a twin), started automatically later. Never silently dropped. |
+| PC off or asleep **at launch** | Refused at once (TCP check, nothing created), with a suggestion: another machine with the same repo, or a promise `when: online <pc>` that launches it when the PC comes back. |
+| PC goes to sleep **during** a task | SSH drops, the task ends `failed`; it can be resumed with `follow_up`. There is no automatic retry and **no Wake-on-LAN**. **Prerequisite: disable sleep on worker PCs** (`setup-worker.ps1` does not change power settings). |
+| Task ends | The Producer is woken and reports in the conversation (visible in the apps and the desk). A phone push on task end only if asked (a `when: task <id> ended` promise with push). |
+| Claude login expires (~30 days) | A daily check warns you; re-login by hand. |
+
+### Security model
+
+Whoever controls the host, the desk, or the **Producer's Claude account** (Remote Control) can run Claude Code,
+hence arbitrary commands, on every registered PC. Built in:
+
+- Worker PCs: SSH key auth only, key of the host's choice (never shipped); the key gets an **administrator** shell;
+  inbound SSH is firewalled to the Tailscale range `100.64.0.0/10`.
+- Desk: listens on `127.0.0.1` by default and **refuses to start** on another address without authentication.
+  Auth modes, combinable: `tailscale` (tailnet identity + allow-list `tailscale_users`), `cloudflare-access`
+  (JWT verified), `token` (a shared secret, hashed, signed `Secure` cookie, attempt limit). CSRF / DNS-rebinding
+  checks, strict CSP, no third-party requests. No user accounts or roles (single user).
+- Workers run in `auto` permission mode by default; narrow `allowed_tools` per project.
+
+On you: keep the host private (it holds the SSH key to all PCs), keep the desk on a private network (Tailscale) or
+behind https + auth, set `tailscale_users`, protect your Claude account (2FA), prefer dedicated host / Windows
+accounts, review permissions per project. Details: [SECURITY.md](SECURITY.md).
+
+---
+
+## How to use the rest of this document (merging ideas into another harness)
 
 1. Read §1 (vocabulary) and §2 (the adoption tiers).
 2. Run the merge method in §4 with the user. Interview first, then map, propose, and integrate one step at a time.
@@ -327,26 +395,18 @@ Each card uses the same fields: **Problem** · **Principle** · **Reference** ·
 
 - **Problem.** Several machines share a few subscription accounts. If the coordinator's own account saturates,
   everything stops, including the ability to answer the human.
-- **Principle.**
-  - **Probe** (no tokens beyond a tiny Haiku call every 15 min per account): `claude -p --output-format stream-json
-    --verbose` emits `rate_limit_event` with the 5 h and 7 d windows. The guard also reads that event from the
-    `out.json` of running tasks, which is fresher than the probe.
-  - **Level per account and window**: green < caution < tight < ceiling. It compares usage with the **pace
-    target** (the share of the window already elapsed). There is no projection: an earlier slope-projection
-    version queued tasks for nothing.
-  - **Roles**: the *priority* account (the coordinator's) keeps a 15 % reserve on the 5 h window; *secondary*
-    accounts may run to ~98 %. Thresholds are in `docs/quota.md`.
-  - **Never refuse for quota.** Launch (with a warning in caution and at most 2 concurrent tasks); else reroute to
-    a declared **twin** project on another account (prompt prefixed with "fetch, work from remote main, ask if
-    the work you need isn't here"); else **queue**. A queued task gets its id at once, persists on disk, starts by
-    itself first-in-first-out, and can be cancelled.
-  - **Hard limit (survival mode)**, priority account, 5 h window: from 90 %, everything on it queues (even with an
-    override), and direct messages and meetings are refused. From 95 %, running tasks are cut and their
-    *resumption* is queued; it restarts by itself after the reset. Only fresh data (< 20 min) can trigger it.
-  - Workers on the priority account are told in their preamble that they may be cut and resumed, so they work in
-    resumable steps.
-  - `quota_override` registry item = the human's pass. Push alerts when an account becomes tight or reaches the
-    ceiling. The coordinator is never woken for quota, because waking it costs quota.
+- **Principle.** (Thresholds, tables and queue details: `docs/quota.md`.)
+  - **Probe**: a tiny Haiku call per account every 15 min with `--output-format stream-json --verbose` yields a
+    `rate_limit_event` (5 h and 7 d windows); the same event in running tasks' `out.json` is fresher.
+  - **Level** per account and window (green < caution < tight < ceiling), from usage compared with the **pace
+    target** (share of the window elapsed). No projection: a slope-projection version queued tasks for nothing.
+  - **Roles**: the *priority* account (the coordinator's) keeps a reserve; *secondary* accounts run to ~98 %.
+  - **Never refuse for quota**: launch (warning, at most 2 concurrent in caution), else reroute to a declared
+    **twin** project on another account, else **queue** (id at once, on disk, FIFO per account, cancellable).
+  - **Survival mode** on the priority account's 5 h window: from 90 % nothing starts; from 95 % running tasks are
+    cut and requeued, resumed after the reset. Only fresh data (< 20 min) triggers it.
+  - `quota_override` registry item = the human's pass. Push alerts on tight / ceiling; the coordinator is never
+    woken for quota (waking it costs quota).
 - **Reference.** `docs/quota.md`; `dispatch/quota_guard.py`, `dispatch/quota_probe.py`; `dispatch/core.py`
   (`quota_route`, `enqueue`, `start_queued`, survival functions); `dispatch/events.py` (`queue_pass`,
   `quota_alerts`); `prompts/worker/en.md` (`quota_rule`, `reroute_rule`, `survival_resume`); `tests/test_quota.py`.
@@ -579,24 +639,14 @@ A typical order, smallest first:
 | Resumed session ends instantly with an empty report | Orphaned background tasks from the previous process produce a 0-turn `result` first. Treat `num_turns == 0` as interrupted. |
 | Cancelled task keeps editing the repo on Windows | OpenSSH for Windows leaves `cmd.exe /c` and children alive when `ssh` dies. Stop it remotely by marker (C8). |
 | Coordinator ignores a constraint after `/clear` | Hook output over ~10k chars is replaced by a 2 KB preview, and the model doesn't open the saved file. Keep it under ~8 KB, most important first, and enforce the rule in code. |
-| "Read-only" session wrote files and committed | `--permission-mode plan` is only an instruction under `-p`. Use `dontAsk` + an explicit allow/deny tool list + `--setting-sources ""`. |
-| A follow-up shows a huge cost for a few seconds | `total_cost_usd` in `result` is **cumulative for the session**. Subtract the parent's value. |
 | Switching model on a follow-up costs far more than expected | The prompt cache is per model. Keep the model on large recent contexts (C18). |
-| Nested `claude` refuses to start from inside a session | Strip `CLAUDECODE` / `CLAUDE_*` from the child environment, or launch through a fresh systemd user unit. |
 | Two sessions swapped each other's changes | `refs/stash` is shared by all worktrees of a repo. Never stash with concurrent worktrees. |
-| Remote Control unavailable | Tokens from `claude setup-token` / `CLAUDE_CODE_OAUTH_TOKEN` don't support it. Use `claude auth login`. |
 | Workers suddenly fail with "OAuth session expired" | CLI logins last about 30 days and are not extended. Check expiry daily (`refreshTokenExpiresAt` in the credentials file) and re-login by hand. |
 | No usage data in `--output-format json` | Use `stream-json --verbose` and read `rate_limit_event`. |
-| Message pasted into a busy session never "appears" | It is absorbed mid-turn as an `attachment` of type `queued_command`, with no `user` line. Long pastes are wrapped in `<pasted_content …>`: compare after unwrapping. |
 | Session stuck on an invisible permission prompt | No coordinator tool in `ask`. Use `allow` plus confirmation in the conversation. |
 | `deny` rule blocks a folder you allowed a file in | A `deny` on `<dir>/*` blocks the folder itself. Target sub-paths by prefix. |
-| Restarting the coordinator's service killed running remote tasks | Their `ssh` lives in the service's cgroup. Wait for tasks to finish, or launch them in their own units. |
-| `systemd-run` of a `sh -c` script loses `$VAR`, `$?` | systemd expands variables: use `--expand-environment=no` (systemd ≥ 254). |
-| Multi-line PowerShell over SSH fails; garbled accents | Use `powershell -NoProfile -EncodedCommand <base64 UTF-16LE>`; save `.ps1` as UTF-8 **with BOM**; set `$ProgressPreference='SilentlyContinue'`. |
-| A worker "finished" but the task runs for minutes more | `claude -p` waits for `Stop` hooks (up to 600 s) before writing `result`. Keep the workers' Stop hooks light. |
-| Test suite "OK" but most tests skipped | Missing dependencies make `skipUnless` skip silently. Use a runner that refuses to start without them, and read the skip count. |
 
-More rows, grouped by area: `docs/pitfalls.md`.
+More rows (read-only `-p` sessions, session costs, Remote Control logins, pasting into a busy session, systemd, PowerShell over SSH, Stop hooks, tests), grouped by area: `docs/pitfalls.md`.
 
 ---
 
@@ -606,7 +656,7 @@ More rows, grouped by area: `docs/pitfalls.md`.
 |---|---|
 | Linux host (systemd, tmux) + **Windows** workers over SSH on a private overlay network | Much of the complexity (C8, encoded PowerShell, BOM, Job Objects) exists only for Windows over OpenSSH. With Linux or container workers, use process groups or units and drop it. |
 | One human, one coordinator | No multi-user model: auth, registry and quota are single-tenant. |
-| Two subscription accounts: one *priority* (the coordinator's, shared with some workers), one *secondary* | Thresholds, survival mode and twins are tuned for that. With API keys, a single account, or a budget in dollars, redesign the levels. |
+| The author runs two subscription accounts: one *priority* (the coordinator's, shared with some workers), one *secondary* | One account works as shipped (§0); twins need two. With API keys or a budget in dollars, redesign the levels. |
 | Workers run in `auto` permission mode | Chosen by one user after testing. Ask the user. Stricter modes make tasks stop on prompts more often. |
 | The coordinator's prompt, memory and worker prompts are in English; the registry and human-facing text follow the human's language | Language choices are per user (`lang`, `worker_lang`). |
 | Desk behind a reverse proxy / tunnel with access control | Never expose the desk without auth and TLS. It can run code on every registered machine (`SECURITY.md`). |

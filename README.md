@@ -40,8 +40,10 @@ claude.ai / mobile / desktop app
 
 The full picture is in [docs/architecture.md](docs/architecture.md).
 
-Already running your own harness? [INTEGRATING.md](INTEGRATING.md) is a guide written for an LLM assistant:
-give it to yours to merge MaestroDesk's ideas into your setup, in whole or in part, rather than install it.
+Not sure it fits you? [INTEGRATING.md](INTEGRATING.md) is written for an LLM assistant: its first section says
+who should install it whole (one person, several Windows PCs, many projects), whether one Claude account is
+enough (yes), how unattended tasks behave and the security model. The rest helps an assistant merge
+MaestroDesk's ideas into a harness you already run.
 
 ## Requirements
 
@@ -49,7 +51,9 @@ give it to yours to merge MaestroDesk's ideas into your setup, in whole or in pa
   `git`, `curl`, `ssh`, and Claude Code for the user who runs the Producer.
 - **Each worker PC**: Windows with OpenSSH Server, [Tailscale](https://tailscale.com) (or another network
   path from the host), and Claude Code logged in for the Windows user that runs the workers.
-- **Accounts**: every user brings their own Claude accounts and subscriptions. MaestroDesk does not share,
+- **Accounts**: one Claude subscription is enough (log the same account in on the host and every PC); a second
+  one adds headroom ([INTEGRATING.md](INTEGRATING.md#how-many-claude-accounts-one-is-enough)). Every user brings
+  their own Claude accounts and subscriptions. MaestroDesk does not share,
   pool or proxy credentials. Each worker uses the Claude account signed in on its own PC, and the Producer
   uses the account of the host user. The quota rules read the 5-hour and 7-day usage that Claude Code reports
   (see [docs/configuration.md](docs/configuration.md)).
@@ -58,7 +62,7 @@ give it to yours to merge MaestroDesk's ideas into your setup, in whole or in pa
 ## Quick start
 
 ```sh
-git clone <repository-url> ~/src/maestrodesk     # TODO: public repository URL
+git clone https://github.com/hydropix/maestrodesk.git ~/src/maestrodesk
 cd ~/src/maestrodesk
 ./install.sh                                     # installs the units, the venvs and the instance folder
 ```
@@ -71,11 +75,15 @@ The step-by-step guide, options, uninstall and troubleshooting are in [docs/inst
 
 ## Limits
 
-- Workers run unattended (`claude -p`). Anything not allowed in advance is refused, not asked. Narrow
-  `allowed_tools` per project and start with the default `auto` permission mode.
+- Workers run unattended (`claude -p`): no permission prompt can be clicked. An action outside the permissions is
+  refused; the worker then usually stops on a `QUESTION:` that you answer from the desk or the apps, and the same
+  session resumes. Narrow `allowed_tools` per project and start with the default `auto` permission mode.
 - Workers are Windows PCs (OpenSSH with a `cmd` shell). There is no worker for other systems yet.
-- One Producer per installation. The desk has one shared secret: no user accounts, no roles.
-- A worker that loses its SSH session (PC asleep or off) ends its task as failed; the task can be resumed.
+- One Producer per installation, one user: the desk authenticates by Tailscale identity, Cloudflare Access or a
+  shared secret, with no user accounts and no roles.
+- Worker PCs must stay awake: there is no Wake-on-LAN. A task is refused at once if its PC does not answer
+  (nothing is created; it can wait for the PC with a `when: online` promise). A PC that sleeps during a task ends
+  it as failed; the task can be resumed.
 - Quota rules are based on the usage Claude Code reports. When an account is tight they warn, reroute a task
   to a twin project, or queue it; a freeze of an account refuses new tasks until its reset.
 - There are no tagged releases yet. Only the latest commit of the default branch is supported.
