@@ -183,6 +183,28 @@ class Launch(unittest.TestCase):
         self.finish_big(fourth, ctx=100_000)
         self.assertNotIn("contexte lourd", core.follow_up(fourth, "x"))
 
+    def test_machine_nommee(self):
+        """Frictions 2026-12-08: a dictated "linuxchan" was read as another machine. machine= is checked."""
+        cfg = core.load_config()
+        cfg["machines"]["chantal"] = {"host": "pc-chantal", "shell": "cmd", "claude": "claude"}
+        core.save_config(cfg)
+        for name in ("pc", "PC", " pc "):
+            core.run_task("p", "x", machine=name)
+        n = len(FakePopen.calls)
+        before = set(core.TASKS.iterdir())
+        with self.assertRaises(ValueError) as e:
+            core.run_task("p", "x", machine="linuxchan")
+        self.assertIn("REFUSÉ — machine « linuxchan » inconnue du registre (machines : chantal, pc)", str(e.exception))
+        self.assertIn("ne devine pas", str(e.exception))
+        for other in ("chantal", "pc-chantal"):
+            with self.assertRaises(ValueError) as e:
+                core.run_task("p", "x", machine=other)
+            self.assertIn("le projet p tourne sur la machine pc", str(e.exception))
+        self.assertEqual((len(FakePopen.calls), set(core.TASKS.iterdir())), (n, before))  # nothing launched
+        src = (ROOT / "dispatch" / "server.py").read_text(encoding="utf-8")
+        self.assertIn("machine=machine", src)
+        self.assertIn("never guess a mangled or dictated name", src)
+
     def test_regle_effort(self):
         for kw in ({"effort": "low"}, {"model": "haiku", "effort": "low"}, {"effort": "high"},
                    {"model": "sonnet", "effort": "xhigh"}, {"model": "haiku", "effort": "max"}):

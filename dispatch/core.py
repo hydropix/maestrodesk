@@ -2124,11 +2124,27 @@ def _settings(meta: dict) -> str:
     return f" [{s}]" if s else ""
 
 
-def run_task(project: str, prompt: str, model: str | None = None, effort: str | None = None,
-             allow_high: bool = False) -> str:
+def machine_check(cfg: dict, project: str, machine: str | None) -> None:
+    """machine = the machine the user named for this task (run_task machine=…): refused (ValueError, nothing
+    launched) when it is not a registered machine (name or ssh host, any case) or not the project's machine
+    (frictions 2026-12-08: a dictated "linuxchan" read as another machine, task launched on the wrong PC)."""
+    if not machine or project not in cfg["projects"]:
+        return
+    want = cfg["projects"][project]["machine"]
+    named = machine.strip().lower()
+    match = [m for m, v in cfg["machines"].items() if named in (m.lower(), str(v.get("host") or "").lower())]
+    if not match:
+        raise ValueError(i18n.t("core.machine_inconnue_demander", machine, ", ".join(sorted(cfg["machines"]))))
+    if want not in match:
+        raise ValueError(i18n.t("core.machine_autre_que_celle_du_projet", project, want, machine))
+
+
+def run_task(project: str, prompt: str, machine: str | None = None, model: str | None = None,
+             effort: str | None = None, allow_high: bool = False) -> str:
     """Starts a new Claude Code session on the project's machine, in the background.
     The prompt must stand on its own: the worker does not see this conversation."""
     cfg = load_config()
+    machine_check(cfg, project, machine)
     model, effort = check_model(model), check_effort(effort)
     rule_effort(model or cfg["projects"].get(project, {}).get("model"), effort, allow_high)
     warn = freeze_check(cfg, project) if project in cfg["projects"] else ""  # unknown project: launch says so

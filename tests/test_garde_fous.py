@@ -101,6 +101,38 @@ class Reveil(unittest.TestCase):
         self.assertIn('"[réunion conclue]"', (HOOKS / "open-loops.sh").read_text())
 
 
+class BashGuard(unittest.TestCase):
+    """PreToolUse hook bash-guard.sh (frictions 2026-12-08): wait-any.sh started with a shell `&` is refused."""
+    def run_hook(self, command, raw=None):
+        r = subprocess.run(["sh", str(HOOKS / "bash-guard.sh")], capture_output=True, text=True, timeout=30,
+                           input=raw if raw is not None else json.dumps(
+                               {"tool_name": "Bash", "tool_input": {"command": command, "run_in_background": True}}))
+        return r.returncode, r.stderr
+
+    def test_refuse_esperluette(self):
+        for cmd in ("~/dispatch/wait-any.sh &", "~/dispatch/wait-any.sh 30 &", "~/dispatch/wait-any.sh&",
+                    "nohup ~/dispatch/wait-any.sh > /dev/null 2>&1 &", "(~/dispatch/wait-any.sh &)",
+                    "cd ~ && ~/dispatch/wait-any.sh & echo started", "sh ~/dispatch/wait-any.sh 2>&1 &"):
+            code, err = self.run_hook(cmd)
+            self.assertEqual(code, 2, cmd)
+            self.assertIn("REFUSED", err)
+            self.assertIn("run_in_background", err)
+
+    def test_autorise(self):
+        for cmd in ("~/dispatch/wait-any.sh", "~/dispatch/wait-any.sh 30", "~/dispatch/wait-any.sh 2>&1",
+                    "~/dispatch/wait-any.sh &> /tmp/x", "~/dispatch/wait-any.sh && echo done",
+                    "sleep 1 & wait; ls", "cat ~/dispatch/wait-any.sh | head", "grep -n '&' wait-any.sh.bak; ls"):
+            self.assertEqual(self.run_hook(cmd)[0], 0, cmd)
+        self.assertEqual(self.run_hook("", raw="not json")[0], 0)
+        self.assertEqual(self.run_hook("", raw="{}")[0], 0)
+
+    def test_declare_dans_settings(self):
+        settings = json.loads((ROOT / "maestro" / ".claude" / "settings.json").read_text())
+        pre = settings["hooks"]["PreToolUse"]
+        self.assertIn({"type": "command", "command": "$HOME/maestro/.claude/hooks/bash-guard.sh"},
+                      [h for g in pre if g["matcher"] == "Bash" for h in g["hooks"]])
+
+
 class Alignement(unittest.TestCase):
     def test_permissions_de_tous_les_outils(self):
         tree = ast.parse((ROOT / "dispatch" / "server.py").read_text())

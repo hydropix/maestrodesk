@@ -5,6 +5,18 @@
 # background task (task launched by an old wrapper still connected: dispatch closes it on the next tasks / task_result).
 D="${DISPATCH_HOME:-$HOME/.dispatch}/tasks"
 INTERVAL="${1:-20}"
+# One at a time (several steal each other's notifications): lock held while this process lives (flock, released by
+# the kernel at its end, never stale). Already held: say who holds it and exit, which wakes the Producer.
+LOCK="${DISPATCH_HOME:-$HOME/.dispatch}/wait-any.lock"
+if command -v flock >/dev/null 2>&1 && mkdir -p "${LOCK%/*}" && exec 9>>"$LOCK"; then
+  if ! flock -n 9; then
+    other=$(cat "$LOCK.pid" 2>/dev/null)
+    echo "wait-any already running (pid ${other:-?}): it will wake you when a task ends; do not start another." \
+      "If it was started with '&' (it would never wake you), stop it (kill ${other:-<pid>}) and start one again in the background."
+    exit 0
+  fi
+  echo $$ > "$LOCK.pid"
+fi
 finished() {
   [ -f "$1/exit" ] && return 0
   # Box mode (injected messages): claude waits for its input, only the wrapper (or settle) closes by writing `exit`

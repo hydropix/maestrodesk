@@ -11,7 +11,7 @@ strings, not translated; see the i18n page.
 | Tool | Effect |
 |---|---|
 | `list_projects`, `register_machine`, `set_machine_account`, `register_project` | Read or edit the registry. `register_machine` takes the PC's Claude account (`account`, [quota](quota.md#roles-and-thresholds)); `register_project` checks the folder on the machine and creates it. |
-| `run_task(project, prompt, model, effort, allow_high)` | New worker session (`claude -p`, fresh `--session-id`). |
+| `run_task(project, prompt, machine, model, effort, allow_high)` | New worker session (`claude -p`, fresh `--session-id`). `machine` (optional) = the machine the user named: `core.machine_check` refuses, before anything else and with nothing launched, a name that is no registered machine (key or `host`, any case; the answer lists the machines and says to ask) or not the project's machine. |
 | `follow_up(task_id, message, ...)` | If the session is still running, the message is **injected** into it; otherwise the same session is resumed (`--resume`) as a new linked task. Warnings in the answer (launched anyway): a model change on a recent context ≥ 50k (`cache_switch_warning`: the cache is per model), otherwise a context ≥ `HEAVY_CONTEXT` = 150k (`heavy_context_warning`: every turn re-reads it, estimated cost of the first turn and of each next one; a short retouch is cheaper as a new task with a summary). |
 | `tasks(only_active, project)`, `task_result(task_id, full)` | State and report. Without `full`, a report over `RESULT_MAX` = 4000 characters is cut in its body: the end from the `QUESTION:` line (question, options, `FILE:` lines) is always returned whole (`core.cut_report`). |
 | `cancel_task(task_id)` | Real stop on the machine (below). |

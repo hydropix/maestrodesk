@@ -138,8 +138,8 @@ def register_project(name: str, machine: str, path: str, notes: str = "",
 
 
 @mcp.tool()
-def run_task(project: str, prompt: str, model: str | None = None, effort: str | None = None,
-             allow_high: bool = False) -> str:
+def run_task(project: str, prompt: str, machine: str | None = None, model: str | None = None,
+             effort: str | None = None, allow_high: bool = False) -> str:
     """Starts a new Claude Code session on the project's machine, in the background.
     The prompt must stand on its own: the worker does not see this conversation.
     model = opus, sonnet, haiku (or fable, or a full name claude-…); effort = medium (default), high,
@@ -148,13 +148,17 @@ def run_task(project: str, prompt: str, model: str | None = None, effort: str | 
     research, never for code (medium, high at most); sonnet medium for pure code execution; opus medium for
     everything else. Opus / Sonnet never above medium unless allow_high=true (waiver: proven comprehension
     problem).
+    machine = the machine the user named for this task, if any (registered name or ssh host, as listed by
+    list_projects): refused, nothing launched, when it is unknown or is not the project's machine — then ask the
+    user, never guess a mangled or dictated name.
     Immediate refusal (text "REFUSED — …" or an error): machine unreachable or folder missing, account frozen by the
     registry (`freeze`), model or effort outside the rule. Quota: never a refusal, the answer says what happened —
     started (with a "⚠ quota …" line if the account is in caution), started on a twin project of another account
     ("… INSTEAD OF …"), or accepted "WAITING FOR QUOTA" (id given at once, state `queued`, automatic start in order
     of arrival, cancellable with cancel_task). Producer's account past the hard limit (90 %): queued even with an
     override. Returns: the task id (to follow with tasks / wait-any.sh)."""
-    return _call("run_task", dict(project=project, prompt=prompt, model=model, effort=effort, allow_high=allow_high))
+    return _call("run_task", dict(project=project, prompt=prompt, machine=machine,
+                                  model=model, effort=effort, allow_high=allow_high))
 
 
 @mcp.tool()

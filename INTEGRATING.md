@@ -347,7 +347,8 @@ Each card uses the same fields: **Problem** · **Principle** · **Reference** ·
     <file>". The full text is always written to `session-context.md`. A test enforces the byte budget.
   - **`PostToolUse` hook** on Edit/Write of the registry: validate the JSON, unique ids and allowed statuses. On
     error, exit 2 with a message, so the model fixes the file immediately.
-- **Reference.** `maestro/.claude/hooks/open-loops.sh`, `maestro/.claude/hooks/check-loops.sh`;
+- **Reference.** `maestro/.claude/hooks/open-loops.sh`, `maestro/.claude/hooks/check-loops.sh`,
+  `maestro/.claude/hooks/bash-guard.sh` (`PreToolUse` on Bash: refuses the wake-up script started with `&`);
   `maestro/.claude/settings.json`.
 - **Depends on.** C10; C15 for the handoff note.
 - **Tier.** A.

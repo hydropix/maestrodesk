@@ -6,6 +6,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lang_fr  # noqa: E402,F401  (French texts checked: MAESTRO_LANG=fr, tests/lang_fr.py)
 import importlib.util
 import json
+import shutil
 import os
 import subprocess
 import tempfile
@@ -272,6 +273,38 @@ class WaitAny(unittest.TestCase):
         r = subprocess.run(["timeout", "5", "sh", str(ROOT / "dispatch" / "wait-any.sh"), "1"],
                            env={**os.environ, "DISPATCH_HOME": str(home)}, capture_output=True, text=True)
         self.assertIn("Tasks finished: a", r.stdout)
+
+    @unittest.skipUnless(shutil.which("flock"), "flock absent")
+    def test_un_seul_a_la_fois(self):
+        """Frictions 2026-12-08: a second wait-any exits at once and names the one already running."""
+        home = Path(tempfile.mkdtemp(dir=TMP.name))
+        t = home / "tasks" / "a"
+        t.mkdir(parents=True)
+        (t / "meta.json").write_text("{}")  # running: no exit, no out.json
+        env = {**os.environ, "DISPATCH_HOME": str(home)}
+        first = subprocess.Popen(["sh", str(ROOT / "dispatch" / "wait-any.sh"), "1"], env=env,
+                                 stdout=subprocess.PIPE, text=True)
+        try:
+            for _ in range(50):
+                if (home / "wait-any.lock.pid").exists():
+                    break
+                time.sleep(0.1)
+            r = subprocess.run(["timeout", "5", "sh", str(ROOT / "dispatch" / "wait-any.sh"), "1"], env=env,
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0)
+            self.assertIn(f"wait-any already running (pid {first.pid})", r.stdout)
+            self.assertIsNone(first.poll())  # the first one keeps waiting
+            (t / "exit").write_text("0")
+            out, _ = first.communicate(timeout=10)
+            self.assertIn("Tasks finished: a", out)
+        finally:
+            if first.poll() is None:
+                first.kill()
+        # Lock released with its process: a new one waits normally
+        r = subprocess.run(["timeout", "3", "sh", str(ROOT / "dispatch" / "wait-any.sh"), "1"], env=env,
+                           capture_output=True, text=True)
+        self.assertIn("No task running.", r.stdout)
+        self.assertNotIn("already running", r.stdout)
 
 
 if __name__ == "__main__":

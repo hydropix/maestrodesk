@@ -114,7 +114,7 @@ are relative to the service user's home.
 | Path | Role | Deployed to |
 |---|---|---|
 | `dispatch/server.py`, `core.py` | MCP server `dispatch`: stable shell (tools) and logic reloaded on each call | `~/dispatch/` (venv `.venv`, `mcp<2`) |
-| `dispatch/wait-any.sh` | Blocks until a task ends; run in the background so the Producer is woken up | `~/dispatch/` |
+| `dispatch/wait-any.sh` | Blocks until a task ends; run in the background so the Producer is woken up. One at a time: `flock` on `.dispatch/wait-any.lock` (pid in `wait-any.lock.pid`); a second one exits at once naming the running one | `~/dispatch/` |
 | `dispatch/quota_guard.py`, `quota_probe.py` | Quota levels per account (green, caution, tight, ceiling), survival mode for the Producer's account | `~/dispatch/` |
 | `dispatch/health_check.py`, `metrics_probe.py`, `loops_reminder.py`, `open_loops.py`, `webpush.py` | Timers and helpers | `~/dispatch/` |
 | `dispatch/events.py` | Watcher of `when` subscriptions (service `maestro-events`) | `~/dispatch/` |
@@ -124,7 +124,7 @@ are relative to the service user's home.
 | `dispatch/prompts.py` | Renders the Producer's prompt and the worker preamble | `~/dispatch/` |
 | `prompts/producer.md`, `prompts/worker/{fr,en}.md`, `prompts/desk/{fr,en}.md` | Producer's role (template), worker instructions and desk prompts (free chat, task question, aside) by language | `~/dispatch/prompts/` |
 | `dispatch/i18n.py`, `i18n/{fr,en}.json` | Texts the engine writes (`i18n.t(key, ...)`), language from `lang`, titles from `user_title` / `assistant_title`; protocol markers (`FILE:` / `FICHIER:`, `QUESTION:`...) written in `lang`, read in both languages ([i18n](i18n.md)) | `~/dispatch/`, `~/dispatch/i18n/` |
-| `maestro/.claude/settings.json`, `maestro/.claude/hooks/*.sh` | Producer's permissions; `SessionStart` (summary of constraints, open items and next steps, output under 8 KB) and `PostToolUse` (checks the registry after each write) | `~/maestro/.claude/` |
+| `maestro/.claude/settings.json`, `maestro/.claude/hooks/*.sh` | Producer's permissions; `SessionStart` (summary of constraints, open items and next steps, output under 8 KB), `PreToolUse` on Bash (`bash-guard.sh`: refuses `wait-any.sh` started with a shell `&`, exit 2) and `PostToolUse` (checks the registry after each write) | `~/maestro/.claude/` |
 | `web/app.py`, `web/modhost.py`, `web/auth.py`, `web/*.py`, `web/static/*` | Desk server, module host, authentication, files, layout, boxes, journal, agenda | `~/web/` |
 | `modules/<id>/` (`presence`, `voice`, `aside`) | Optional modules, see [modules](modules.md) | `~/modules/` |
 | `voice/` | Dictation service (`stt.py`, corrections, install script) | `~/voice/` (venv) |

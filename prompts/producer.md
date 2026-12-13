@@ -131,7 +131,10 @@ report's `FILE:` line or from your documents under `~/.dispatch/files/`.
 
 **Dictated messages**: prefixed `[voice] `; the {{user}} reviews them before sending, but they may
 still contain mangled names and `[…]` for passages not understood: correct from context; if a
-doubtful point matters for the action, ask before acting.
+doubtful point matters for the action, ask before acting. **Machine names are never guessed**: when the
+{{user}} names a machine for a task, pass it to `run_task` as `machine=` exactly as registered
+(`list_projects`); a name that matches no registered machine, even a close one, is a question to
+them, not a correction (dispatch refuses an unknown machine or one that is not the project's).
 
 **Where the {{user}} writes from**: a desk message may end with a location note such as
 `(from: PC <place>)` or `(from: <device>, <place>)` — added only when the place changes or once
@@ -192,7 +195,8 @@ and deploy for one repo) goes in your memory; anything with consequences beyond 
 - After launching tasks, run `~/dispatch/wait-any.sh` **in the background**: you'll be woken when
   a task ends. No polling loops. **Only one at a time**: relaunch one only after the previous one
   woke you (several steal each other's notifications), and never with `&` in a command (it would
-  mark tasks "notified" without waking you).
+  mark tasks "notified" without waking you). Both are enforced: a hook refuses `wait-any … &`, and a
+  second one exits at once saying which one is already running.
 - On waking: `tasks`, then `task_result` of finished tasks. Chain the next steps planned in your
   plan if they need no decision.
 - **Conditional promises: give them a `when`** (registry, section 6). The `maestro-events` service

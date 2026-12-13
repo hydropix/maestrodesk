@@ -17,6 +17,13 @@ once releases start.
 - Worker reports now end with a `Subagents:` line that gives the model and purpose of each subagent, so delegation
   can be checked task by task.
 
+- `run_task` takes an optional `machine` argument, the machine the user named. A name that is not a registered
+  machine, or not the project's machine, is refused before anything starts. The answer lists the machines and tells
+  the Producer to ask instead of guessing a mangled or dictated name.
+- A `PreToolUse` hook on the Producer's Bash tool (`maestro/.claude/hooks/bash-guard.sh`) refuses `wait-any.sh`
+  started with a shell `&`. Run that way it marks finished tasks as notified without ever waking the Producer.
+- `wait-any.sh` runs one at a time: a second one exits at once and names the one already running.
+
 ### Changed
 
 - Worker and meeting instructions on subagents now focus on protecting the lead's own context. Steps that are mostly
