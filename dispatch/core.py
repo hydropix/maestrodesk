@@ -396,7 +396,8 @@ def heavy_context_warning(d: Path, prev: dict, model: str | None, now: float | N
         age = CACHE_TTL
     turn = ctx * 0.05 * INPUT_PRICE[fam] / 1e6
     first = turn if age < CACHE_TTL else ctx * 2 * INPUT_PRICE[fam] / 1e6
-    return "\n" + i18n.t("core.contexte_lourd_suite", ctx // 1000, _usd(first), _usd(turn))
+    return "\n" + i18n.t("core.contexte_lourd_suite", ctx // 1000, _usd(first), _usd(turn),
+                          _usd(first + 19 * turn))
 
 
 def _usd(x: float) -> str:

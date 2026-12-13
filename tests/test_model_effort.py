@@ -161,7 +161,8 @@ class Launch(unittest.TestCase):
         out = core.follow_up(first, "petite retouche")
         self.assertTrue(out.startswith("Tâche "), out)
         self.assertIn("⚠ contexte lourd : cette session relit 300k tokens à chaque tour", out)
-        self.assertIn("≈ 0,06 $", out)  # 300k × 0,05 × 4 $/M (cache read, Opus)
+        self.assertIn("puis ≈ 0,06 $ par tour", out)  # 300k × 0,05 × 4 $/M (cache read, Opus)
+        self.assertIn("≈ 1,20 $ de relecture seule pour une retouche de 20 tours", out)
         self.assertIn("tâche neuve", out)
         self.assertNotIn("⚠ cache", out)
         second = out.split()[1]
