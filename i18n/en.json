@@ -1631,5 +1631,8 @@
  "ui.desk_a_report": "a report",
  "ui.desk_a_task": "a task",
  "ui.desk_action": "{assistant} action",
- "ui.desk_actions": "{assistant} actions"
+ "ui.desk_actions": "{assistant} actions",
+ "ui.pdf_telephone": "On a phone, the PDF cannot be shown inside the app: it opens in the phone’s reader, the app stays open behind it.",
+ "ui.ouvrir_dans_le_lecteur": "Open in the reader ↓",
+ "ui.ouvrir_le_fichier_seul": "Open the file on its own (browser tab; on a phone: system reader)"
 }

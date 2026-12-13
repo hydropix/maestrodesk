@@ -1631,5 +1631,8 @@
  "ui.desk_a_report": "un compte rendu",
  "ui.desk_a_task": "une tâche",
  "ui.desk_action": "action du {assistant}",
- "ui.desk_actions": "actions du {assistant}"
+ "ui.desk_actions": "actions du {assistant}",
+ "ui.pdf_telephone": "Sur téléphone, le PDF ne s’affiche pas dans l’application : il s’ouvre dans le lecteur du téléphone, l’application reste ouverte derrière.",
+ "ui.ouvrir_dans_le_lecteur": "Ouvrir dans le lecteur ↓",
+ "ui.ouvrir_le_fichier_seul": "Ouvrir le fichier seul (onglet du navigateur ; sur téléphone : lecteur du système)"
 }

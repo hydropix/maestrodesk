@@ -55,6 +55,14 @@ maestro-events (user service): `when` conditions of the registry → `[event]` m
   Files are then served in chunks with `Range` → 206. `files.clean_path` drops a size suffix written after the path
   (`SIZE_SUFFIX`: `(23,7 Mo)`, `(1.2 GB)`, never `(1)` or `(v2)`). The `ssh` probe is tried twice; a machine still
   unreachable answers **503**, and the `ssh` / `scp` stderr is logged (logger `maestro.files`, journal of `maestro-web`).
+- Opening a file never replaces the desk (installed app included, `app.js`): an attachment opens a window on the map
+  (PDF: about 90 % × 86 % of the visible area, bounded 760–1600 × 640–1800 map pixels, unless the user resized it);
+  a plain link to `/api/file`, `/api/upload` or `/api/talk/file` (discussion files, Markdown links) is caught and opens
+  the viewer `#lb` (image, video, PDF in a frame, text / Markdown read in place, download card otherwise; × and Esc
+  close it). On a touch screen (`touchUi`: phone layout or `pointer: coarse`) no PDF goes into a frame (`pdfFrameOk`):
+  a card offers "Open in the reader" (`download` → the system's reader, the app stays behind). "Tab ↗" (`.win-open`,
+  `#lb-tab`) keeps its new tab (on a computer's installed app: a separate app window), except in the installed app on
+  a touch screen, where it downloads (`fileOut`).
 - A meeting's final plan arrives as `[meeting concluded] … FILE: …`. These markers are protocol strings: the
   engine writes them in the `lang` language and reads the English and the French forms (`FICHIER:`, `ATTENTE:`,
   `REPRISE:`, `[réunion conclue]`…) whatever the setting. See [i18n](i18n.md#protocol-markers).
@@ -142,3 +150,5 @@ are relative to the service user's home.
 
 - Large files (2026-12-12): a real copy of about 500 MB from a Windows PC through a reverse proxy (202, then the player
   resumes in a real browser), real `scp` throughput against `COPY_TIMEOUT`; large images and PDFs have no automatic retry.
+- Files opened in the installed app (2026-12-13): PDF window and viewer, discussion links, "Tab ↗" in the app on
+  Android / iPhone (download → system reader) and on a computer (separate window). Not tried in a browser.

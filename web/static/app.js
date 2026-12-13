@@ -47,6 +47,39 @@ document.addEventListener('click', (e) => {
   const w = window.open(u.href, '_blank', '');
   if (w) { try { w.opener = null; } catch (err) { /* autre origine */ } } else location.assign(u.href);
 });
+// Files of the desk (task file, attachment, discussion file) never replace the app (Director 2026-12-13: a PDF opened in
+// the installed app took the whole window, with no way back but the system's Back button). A plain link to one of them
+// opens the viewer (#lb: PDF frame, text, card); the "Tab ↗" buttons (.win-open, #lb-tab) keep their new tab, except in
+// the app on a touch screen, where the file goes to the system (download → phone's reader) and the app stays as it was.
+const DESK_FILE = /^\/api\/(?:file|upload|talk\/file)$/;
+const touchUi = () => isPhone() || matchMedia('(pointer: coarse)').matches;
+function fileOut(href, name) {
+  const t = Object.assign(document.createElement('a'), { href, download: name || '' });
+  document.body.append(t); t.click(); t.remove();
+}
+function fileOfLink(a, u) {
+  const p = u.searchParams, name = (p.get('name') || p.get('f') || a.title || a.textContent || '').split('/').pop().trim() || '?';
+  const ext = (/\.([^.]+)$/.exec(name) || [])[1]?.toLowerCase() || '';
+  return { url: u.pathname + u.search, name, ext, kind: IMG_EXT_TALK.has(ext) ? 'image' : ext === 'pdf' ? 'pdf' : 'other', path: a.title || name, sub: i18n.t('ui.discussion') };
+}
+document.addEventListener('click', (e) => {
+  if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  const a = e.target.closest?.('a[href]');
+  if (!a || a.hasAttribute('download')) return;
+  let u; try { u = new URL(a.href, location.href); } catch (err) { return; }
+  if (u.origin !== location.origin || !DESK_FILE.test(u.pathname)) return;
+  if (a.matches('.win-open, #lb-tab')) { // explicit "Tab ↗": leaves for real, never in place of the app
+    if (appMode() && touchUi()) { e.preventDefault(); fileOut(a.href, a.closest('#lb') ? lb.list[lb.i]?.name : a.closest('.win')?.querySelector('.win-name')?.textContent); }
+    return;
+  }
+  e.preventDefault(); e.stopPropagation();
+  const f = fileOfLink(a, u);
+  if (f.kind !== 'image') { lbOpen([f], 0); return; }
+  const imgs = [...(a.closest('.dl-att, .dl-flist') || a.parentNode).querySelectorAll('a[href]')]
+    .map((x) => { try { return [x, new URL(x.href, location.href)]; } catch (err) { return null; } })
+    .filter((x) => x && DESK_FILE.test(x[1].pathname)).map(([x, v]) => fileOfLink(x, v)).filter((g) => g.kind === 'image');
+  lbOpen(imgs.length ? imgs : [f], Math.max(0, imgs.findIndex((g) => g.url === f.url)));
+}, true);
 window.fetch = async (input, init) => {
   const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
   if (!isApi(url)) return rawFetch(input, init);
@@ -1145,7 +1178,7 @@ document.addEventListener('error', (e) => { if (e.target.classList?.contains('vt
 // Size: fitted to the screen (margin), never enlarged beyond actual size; click on the image =
 // actual size (scrolling) / back. ‹ › and ← →: previous / next image; finger swipe;
 // Esc, × or click outside: close. Non-image files do not enter the list.
-const lb = { el: $('#lb'), img: $('#lb-img'), vid: $('#lb-vid'), stage: $('#lb-stage'), msg: $('#lb-msg'), list: [], i: 0, back: null };
+const lb = { el: $('#lb'), img: $('#lb-img'), vid: $('#lb-vid'), stage: $('#lb-stage'), msg: $('#lb-msg'), doc: $('#lb-doc'), list: [], i: 0, back: null };
 const lbUrl = (f) => f.url || (f.rel ? upUrl(f.rel) : fileUrl(f.task, f.n)); // url: media outside tasks (module)
 function lbOpen(list, i) {
   if (!list.length) return;
@@ -1158,7 +1191,7 @@ function lbOpen(list, i) {
 }
 function lbClose() {
   if (lb.el.hidden) return;
-  lb.el.hidden = true; lb.img.removeAttribute('src'); lb.list = [];
+  lb.el.hidden = true; lb.img.removeAttribute('src'); lb.list = []; lb.doc.replaceChildren(); lb.el.classList.remove('lb-file');
   lbVidStop();
   lb.back?.focus?.({ preventScroll: true }); lb.back = null;
 }
@@ -1172,10 +1205,13 @@ function lbShow(i) {
   $('#lb-tab').href = url;
   $('#lb-plan').hidden = !!f.url; // media outside tasks (module): no window on the map
   lb.el.classList.remove('lb-real', 'lb-ready');
-  lb.msg.hidden = false; lb.msg.textContent = f.rel ? i18n.t('ui.chargement') : i18n.t('ui.copie_depuis', f.via || f.machine || i18n.t('ui.la_machine'));
+  lb.msg.hidden = false; lb.msg.textContent = f.rel || f.url ? i18n.t('ui.chargement') : i18n.t('ui.copie_depuis', f.via || f.machine || i18n.t('ui.la_machine'));
   lb.img.alt = f.name;
-  const isVid = VIDEO_EXT.has(f.ext);
+  const isVid = VIDEO_EXT.has(f.ext), isFile = !isVid && f.kind !== 'image' && !IMG_EXT_TALK.has(String(f.ext || '').toLowerCase()); // module media: image without kind
   lb.el.classList.toggle('lb-video', isVid);
+  lb.el.classList.toggle('lb-file', isFile);
+  lb.doc.replaceChildren();
+  if (isFile) { $('#lb-tab').title = i18n.t('ui.ouvrir_le_fichier_seul'); lbDoc(f, url); return; }
   $('#lb-plan').title = isVid ? i18n.t('ui.poser_la_video_sur_le_plan') : i18n.t('html.poser_limage_sur_le_plan_dans');
   $('#lb-tab').title = isVid ? i18n.t('ui.ouvrir_la_video_seule_dans_un') : i18n.t('html.ouvrir_limage_seule_dans_un_onglet');
   if (isVid) { lbVideo(f, url); return; }
@@ -1220,6 +1256,42 @@ function lbVideo(f, url) {
   v.play().catch(() => {}); // playback refused (sound without a gesture): the controls stay in place
   v.focus({ preventScroll: true }); // Espace = lecture / pause
 }
+// PDF or other file in the viewer: PDF frame (computer), card handing the file to the system (touch screen: no PDF
+// in a frame, see pdfFrameOk), text / Markdown read in place, download card for the rest
+const pdfFrameOk = () => !touchUi();
+function fileCard(f, url, text, label) {
+  const box = Object.assign(document.createElement('div'), { className: 'win-msg' });
+  box.append(text, Object.assign(document.createElement('a'), { className: 'key hot win-dl', href: url, download: f.name, textContent: label || i18n.t('ui.telecharger_0', f.name) }));
+  return box;
+}
+async function lbDoc(f, url) {
+  lbVidStop(); lb.img.removeAttribute('src');
+  const here = () => lb.list[lb.i] === f && !lb.el.hidden;
+  const done = (node) => { if (!here()) return; lb.doc.replaceChildren(node); lb.msg.hidden = true; lb.el.classList.add('lb-ready'); };
+  if (f.ext === 'pdf' && !pdfFrameOk()) { done(fileCard(f, url, i18n.t('ui.pdf_telephone'), i18n.t('ui.ouvrir_dans_le_lecteur'))); return; }
+  if (f.ext === 'pdf') {
+    const fr = Object.assign(document.createElement('iframe'), { className: 'lb-frame', title: f.name, src: url });
+    lb.doc.replaceChildren(fr);
+    fr.onload = () => { if (here()) { lb.msg.hidden = true; lb.el.classList.add('lb-ready'); } };
+    return;
+  }
+  if (MD_EXT.has(f.ext) || TEXT_EXT.has(f.ext)) {
+    try {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(i18n.t('ui.erreur_0', r.status));
+      if (+(r.headers.get('Content-Length') || 0) > TEXT_MAX) throw Object.assign(new Error(), { big: true });
+      const text = await r.text();
+      let node;
+      if (MD_EXT.has(f.ext)) { node = document.createElement('article'); node.className = 'win-md'; node.innerHTML = mdDoc(text); } // mdDoc() escapes all HTML
+      else { node = document.createElement('pre'); node.className = 'win-pre'; node.textContent = text; }
+      done(node);
+    } catch (e) {
+      done(e.big ? fileCard(f, url, i18n.t('ui.trop_long_pour_etre_affiche_ici')) : fileCard(f, url, i18n.t('ui.fichier_non_recupere_1', e.message)));
+    }
+    return;
+  }
+  done(fileCard(f, url, i18n.t('ui.apercu_impossible_pour_ce_type_de')));
+}
 // Player error (MediaError) in plain text: shown to the Director and passed to the server in the check (&err=…,
 // visible in the maestro-web journal) to find out why a browser refused a video
 const VID_ERR = { 1: i18n.t('ui.arretee'), 2: i18n.t('ui.reseau'), 3: i18n.t('ui.decodage'), 4: i18n.t('ui.format_non_pris_en_charge') };
@@ -1237,6 +1309,7 @@ $('#lb-plan').onclick = () => { const f = lb.list[lb.i]; lbClose(); if (f) openW
 lb.stage.addEventListener('click', (e) => {
   if (lb.swiped) { lb.swiped = false; return; }
   if (e.target === lb.vid) return; // video controls
+  if (lb.doc.contains(e.target) && e.target !== lb.doc) return; // PDF, text, card
   if (e.target !== lb.img) { lbClose(); return; } // click beside the image
   if (!lb.el.classList.contains('lb-real') && !lb.el.classList.contains('lb-zoomable')) return;
   const r = lb.img.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
@@ -1259,7 +1332,7 @@ lb.stage.addEventListener('touchend', (e) => {
 document.addEventListener('keydown', (e) => {
   if (lb.el.hidden || e.isComposing) return;
   if (e.key === 'Escape') lbClose();
-  else if (lb.list.length < 2 && lb.el.classList.contains('lb-video')) return; // ← → = skip forward / back in the video
+  else if (lb.list.length < 2 && (lb.el.classList.contains('lb-video') || lb.el.classList.contains('lb-file'))) return; // ← → = skip forward / back in the video, scroll in a text
   else if (e.key === 'ArrowLeft') lbStep(-1);
   else if (e.key === 'ArrowRight') lbStep(1);
   else return;
@@ -1371,8 +1444,10 @@ function openWin(f, restore, auto, pick) {
     if (isPhone()) { if (!auto) phOpen(id); return; } if (!auto) refocus(id); return;
   }
   const view = viewOf(f), old = wins[id];
-  const w = old?.w || (view === 'pdf' || view === 'video' ? 760 : view === 'image' ? 680 : view === 'md' ? 820 : 700);
-  const h = old?.h || (view === 'pdf' || view === 'md' ? 900 : view === 'image' || view === 'video' ? 540 : 660);
+  // PDF: a very large window (Director 2026-12-13), most of the visible area, within bounds (map coordinates)
+  const big = (k, lo, hi) => clamp(Math.round(k / V.z), lo, hi);
+  const w = old?.w || (view === 'pdf' ? big(vp.clientWidth * 0.9, 760, 1600) : view === 'video' ? 760 : view === 'image' ? 680 : view === 'md' ? 820 : 700);
+  const h = old?.h || (view === 'pdf' ? big(vp.clientHeight * 0.86, 640, 1800) : view === 'md' ? 900 : view === 'image' || view === 'video' ? 540 : 660);
   wins[id] = { task: f.task, n: f.n, name: f.name, ext: f.ext, kind: f.kind, inline: f.inline, machine: f.machine, path: f.path, rel: f.rel, doc: f.rel ? undefined : f.doc || undefined,
     vers: f.vers || old?.vers || undefined, v: old?.v || undefined, w, h, unseen: old?.unseen || undefined, min: old?.min || undefined };
   if (pick && !f.rel && f.task) docPick(id, f, true);
@@ -1448,6 +1523,8 @@ async function loadWin(el, f, view, url) {
       const im = Object.assign(new Image(), { className: 'win-img', alt: f.name, src: url, draggable: false, title: i18n.t('ui.agrandir') });
       im.onclick = () => lbOpen([f], 0);
       show(im);
+    } else if (view === 'pdf' && !pdfFrameOk()) { // touch screen: no PDF in a frame (its "open" would replace the app)
+      show(fileCard(f, url, i18n.t('ui.pdf_telephone'), i18n.t('ui.ouvrir_dans_le_lecteur')));
     } else if (view === 'pdf') {
       show(Object.assign(document.createElement('iframe'), { className: 'win-frame', title: f.name, src: url }));
     } else if (view === 'video') {
