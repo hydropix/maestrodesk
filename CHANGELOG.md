@@ -4,6 +4,14 @@ All notable changes to MaestroDesk are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions will follow [Semantic Versioning](https://semver.org/)
 once releases start.
 
+## [Unreleased]
+
+### Fixed
+
+- Opening a file from the desk no longer replaces the app (installed app included): a PDF opens in a large window
+  on the desk, links to desk files open the viewer, and on a phone or tablet the PDF goes to the system's reader
+  while the app stays open behind it.
+
 ## [0.1.0] - 2026-12-13
 
 ### Added
