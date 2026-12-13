@@ -97,6 +97,7 @@ are relative to the service user's home.
 | `maestro/open-loops.json` | Registry of decisions awaited from the Director and actions promised by the Producer (`open`, `todo`, `done`, `dropped`, optional `when`, `freeze`, `quota_override`, `constraint`). Read by the desk, the reminder and events; written by the Producer only | Producer |
 | `.dispatch/files/` | Cache of files copied from PCs (7 days, 3 GB quota), dictation corrections and statistics, desk state | `web/files.py`, voice module |
 | `.dispatch/web/` | Desk state: `layout.json` (desk layout), `boxes.json` and `boxfiles/` (boxes), `ink.json` (shared pen drawing), `presence.json` | desk |
+| `.dispatch/web/desk.json` (fallback `.dispatch/files/desk.json`), `.dispatch/desk.jsonl` | Queue of the Producer's commands to the desk (`{version, seq, cmds:[{id, at, ttl, action, kind, target, urgent, status, by}]}`, TTL 15 min) and journal of its actions on the desk (never purged) — [desk-tools](desk-tools.md) | `web/desk.py` (`POST /api/desk/*`); dispatch (`desk_log`) |
 | `.dispatch/uploads/AAAA-MM-JJ/` | Files the Director attaches to messages (mode 700, 30 days, 1 GB) | `web/uploads.py` |
 | `.dispatch/push/` | Web Push keys (`vapid.pem`, mode 600) and `subscriptions.json` | `webpush.py` |
 | `.dispatch/outputs/<task_id>/` | Files delivered by a task (`FILE:`), purged after 14 days | workers, `hygiene.py` |

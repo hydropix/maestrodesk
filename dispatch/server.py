@@ -216,6 +216,49 @@ def meetings(only_open: bool = True) -> str:
 
 
 @mcp.tool()
+def end_meeting(meeting_id: str, force: bool = False, archive: bool = False) -> str:
+    """Ends an open meeting without a plan (abandoned or forgotten); archive=true files it in the archives at once.
+    Refused without force when the user wrote in it recently (opened by them: 24 h; opened by the Producer: 30 min) or
+    when a conclusion is running: ask them then. Logged."""
+    return _call("end_meeting", dict(meeting_id=meeting_id, force=force, archive=archive))
+
+
+@mcp.tool()
+def desk_view() -> str:
+    """Read-only: what the user has in front of them on the desk (open windows on PC and phone, boxes and their
+    content, whether they are typing, meetings open for more than 24 h). Read it before acting on the desk."""
+    return _call("desk_view", {})
+
+
+@mcp.tool()
+def box_arrange(action: str, box: str = "", name: str = "", items: list[dict] | None = None) -> str:
+    """Tidies the user's desk into their boxes. action: list | new (name) | rename (box, name) | delete (box) |
+    put (box, items=[{"kind": "meeting"|"task"|"report", "id": "<id>"}]) | out (box, items). Logged."""
+    return _call("box_arrange", dict(action=action, box=box, name=name, items=items))
+
+
+@mcp.tool()
+def desk_show(kind: str, target: str, urgent: bool = False, note: str = "") -> str:
+    """Shows the user a window of their desk. kind: meeting | task | report (task id) | file ("h:<path under
+    ~/.dispatch/files>" or "<date>/<name>"). urgent=false: quiet opening (box if they are away); urgent=true: front,
+    never while they type. Read desk_view() first; 10 commands max / 10 min."""
+    return _call("desk_show", dict(kind=kind, target=target, urgent=urgent, note=note))
+
+
+@mcp.tool()
+def desk_close(kind: str, target: str) -> str:
+    """Closes the window of a meeting / task / report / file on the user's desk (ignored if they are using it).
+    The meeting keeps running: to end it, end_meeting."""
+    return _call("desk_close", dict(kind=kind, target=target))
+
+
+@mcp.tool()
+def desk_status() -> str:
+    """Commands sent to the desk and their outcome: waiting, applied (which screen), ignored, expired."""
+    return _call("desk_status", {})
+
+
+@mcp.tool()
 def extra(name: str = "", arguments: dict | None = None) -> str:
     """Fallback tool: calls by name a dispatch function that does not have its own tool (yet),
     or a tool with a new parameter. Without a name: lists the functions and their help.

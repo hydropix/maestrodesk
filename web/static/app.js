@@ -2035,6 +2035,71 @@ function autoMeetings() {
   }
 }
 
+// ---------- Producer on the desk: "show" / "close" commands (docs/desk-tools.md) ----------
+// The Producer queues a command (/api/state `desk.pending`); the screen that claims it first (POST /api/desk/ack,
+// "won") runs it, at most once: the screen in use right away, the others after DESK_TAKE s. Quiet (default) = the usual
+// automatic opening (`autoOpen`: box when the user is away or already has many cards, focus never stolen); urgent =
+// brought to the front, but never while the user is typing (falls back to quiet after DESK_URGENT s). No window is
+// moved; "close" spares the window where the user has the focus; toast with "Undo".
+const DESK_TAKE = 20, DESK_URGENT = 60, DESK_BUSY = 5000;
+const deskSeen = new Set(); // commands already claimed (or being claimed) by this screen
+const deskKey = (c) => (c.kind === 'meeting' ? 'mt:' : c.kind === 'task' ? 't:' : c.kind === 'report' ? 'r:' : 'u:') + c.target;
+const deskBusy = () => {
+  const ae = document.activeElement, typingField = ae && (/^(INPUT|TEXTAREA)$/.test(ae.tagName) || ae.isContentEditable);
+  return !!lastKey && Date.now() - lastKey < DESK_BUSY && (typingField || !!msgEl.value.trim());
+};
+function deskFile(c) {
+  const rel = c.target, name = rel.split('/').pop(), ext = (name.split('.').pop() || '').toLowerCase();
+  return { rel, name, ext, path: rel, inline: true, kind: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'].includes(ext) ? 'image' : undefined };
+}
+function deskToast(text, undo) {
+  const el = $('#toast'); clearTimeout(toastTimer);
+  el.onmouseenter = el.onmouseleave = null; el.textContent = text + ' ';
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'key win-btn'; b.textContent = i18n.t('ui.annuler');
+  b.onclick = () => { undo(); el.hidden = true; };
+  el.append(b); el.hidden = false;
+  toastTimer = setTimeout(() => { el.hidden = true; }, 8000);
+}
+async function deskClaim(c, status) {
+  try {
+    const r = await fetch('/api/desk/ack', { method: 'POST', headers: { 'X-Maestro': '1', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: c.id, status, client: isPhone() ? 'phone' : 'PC' }) });
+    return r.ok && (await r.json()).won === true;
+  } catch (e) { return false; }
+}
+function deskShow(c) {
+  const wid = deskKey(c), open = c.urgent && (D.now - c.at) < DESK_URGENT && !deskBusy() ? 'now' : 'quiet';
+  const label = c.kind === 'meeting' ? (meetById(c.target)?.subject || i18n.t('ui.desk_a_meeting')) : c.kind === 'file' ? c.target.split('/').pop()
+    : (c.kind === 'report' ? i18n.t('ui.desk_a_report') : i18n.t('ui.desk_a_task'));
+  const opener = () => (c.kind === 'meeting' ? openMeetWin(c.target, false, open === 'quiet') : c.kind === 'task' ? openTaskWin(c.target, false, open === 'quiet')
+    : c.kind === 'report' ? openReportWin(c.target, false, open === 'quiet') : openWin(deskFile(c), false, open === 'quiet'));
+  const inBox = mbWhere(wid);
+  if (inBox) { if (open === 'now') mbOpen(inBox, wid); return; } // filed by the user: floating preview, never taken out of their box
+  if (boxHas(wid)) { if (open === 'now') { boxPrune((x) => boxWin(x) === wid); opener(); } return; } // already in the automatic box
+  if (objs.has(wid)) { if (open === 'now') opener(); return; } // already open: brought forward only if urgent
+  if (open === 'now') opener(); else autoOpen(c.kind === 'file' ? { k: 'file', f: deskFile(c), at: Date.now() } : boxItem(c.kind === 'meeting' ? 'meet' : c.kind, c.target), opener);
+  if (objs.has(wid) || boxHas(wid)) deskToast(objs.has(wid) ? i18n.t('ui.desk_opened', label) : i18n.t('ui.desk_filed', label), () => { if (objs.has(wid)) closeWin(wid); else boxPrune((x) => boxWin(x) === wid); });
+}
+function deskTick() {
+  const list = D?.desk?.pending || [];
+  for (const c of list) {
+    if (deskSeen.has(c.id)) continue;
+    const mine = !document.hidden && (Date.now() - lastUse) / 1000 < 120;
+    if (!mine && D.now - c.at < DESK_TAKE) continue; // a screen in use goes first
+    const wid = deskKey(c);
+    if (c.action === 'close') {
+      const el = objs.get(wid);
+      if (el && (deskBusy() || el.contains(document.activeElement))) continue; // the user is using it: wait (until it expires)
+      deskSeen.add(c.id);
+      deskClaim(c, el ? 'applied' : 'skipped').then((won) => { if (won && el && objs.has(wid)) closeWin(wid); });
+    } else {
+      if (c.urgent && D.now - c.at < DESK_URGENT && deskBusy()) continue; // typing: urgent waits (then becomes quiet)
+      deskSeen.add(c.id);
+      deskClaim(c, 'applied').then((won) => { if (won) pollStep(() => deskShow(c)); });
+    }
+  }
+}
+
 // ---------- Free discussions: the Director's disposable conversations with Claude on the homelab ----------
 // Unrelated to projects and the Producer: each discussion is a separate session (web/chats.py, Opus; Sonnet
 // when the Producer's quota is in caution). "Discussions" list (tool window `talks`, #dl-btn button under
@@ -2878,7 +2943,7 @@ $('#hist-btn').addEventListener('click', () => openHistWin());
 // Tool window (button under "homelab", visible if D.journal): days on the left (mini-activity per 2 h slot),
 // figures of the day, events grouped by project (or machine, or hour). Data: GET /api/journal?day=&q=
 // (web/journal.py, computed on read from the traces, zero tokens). Filters kept in the layout (wins.jr).
-const JR_ID = 'jr', JR_POLL = 60000, JR_SYS = new Set(['deploy', 'svc', 'health', 'hyg', 'quota', 'evt']);
+const JR_ID = 'jr', JR_POLL = 60000, JR_SYS = new Set(['deploy', 'svc', 'health', 'hyg', 'quota', 'evt', 'desk']);
 WIN_ICO.jr = '<rect x="5" y="3" width="15" height="18" rx="2"/><path d="M9 3v18M12.5 8H17M12.5 12H17M12.5 16h3"/>';
 const JR_TYPES = [['all', i18n.t('ui.tout_c1')], ['task', i18n.t('ui.taches')], ['ask', i18n.t('ui.questions')], ['sys', i18n.t('ui.systeme')], ['talk', i18n.t('ui.messages')]];
 const JR_GROUPS = [['p', i18n.t('ui.par_projet')], ['m', i18n.t('ui.par_machine')], ['h', i18n.t('ui.par_heure')]];
@@ -2989,7 +3054,7 @@ function jrGroupSum(list) {
   const tasks = n('task'), err = list.filter((e) => e.k === 'task' && e.st === 'err').length, cost = list.reduce((a, e) => a + (e.c || 0), 0);
   const bits = [tasks && pl(tasks, i18n.t('ui.tache_5'), i18n.t('ui.taches_2')), err && pl(err, i18n.t('ui.echec_nom_c1'), i18n.t('ui.echecs')), n('dec') && pl(n('dec'), i18n.t('ui.decision_2'), i18n.t('ui.decisions')),
     n('meet') && pl(n('meet'), i18n.t('ui.reunion_4'), i18n.t('ui.reunions_2')), n('msg') && pl(n('msg'), i18n.t('ui.message_c1'), i18n.t('ui.messages_c1')), n('deploy') && pl(n('deploy'), i18n.t('ui.deploiement'), i18n.t('ui.deploiements')),
-    n('svc') && pl(n('svc'), i18n.t('ui.demarrage'), i18n.t('ui.demarrages')), n('evt') && pl(n('evt'), i18n.t('ui.reveil'), i18n.t('ui.reveils')), n('quota') && pl(n('quota'), i18n.t('ui.alerte_quota_c1'), i18n.t('ui.alertes_quota_c1')),
+    n('svc') && pl(n('svc'), i18n.t('ui.demarrage'), i18n.t('ui.demarrages')), n('evt') && pl(n('evt'), i18n.t('ui.reveil'), i18n.t('ui.reveils')), n('desk') && pl(n('desk'), i18n.t('ui.desk_action'), i18n.t('ui.desk_actions')), n('quota') && pl(n('quota'), i18n.t('ui.alerte_quota_c1'), i18n.t('ui.alertes_quota_c1')),
     (n('health') + n('hyg')) && pl(n('health') + n('hyg'), i18n.t('ui.releve'), i18n.t('ui.releves')), cost >= 0.01 && jrMoney(cost)];
   return bits.filter(Boolean).join(' · ');
 }
@@ -5880,6 +5945,7 @@ async function poll() {
     pollStep(autoReports);
     pollStep(autoDecs);
     pollStep(autoMeetings);
+    pollStep(deskTick);
     pollStep(cfRestoreFields);
   } catch (e) {
     pollErr('poll', e);

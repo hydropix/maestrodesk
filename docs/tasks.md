@@ -17,6 +17,7 @@ strings, not translated; see the i18n page.
 | `cancel_task(task_id)` | Real stop on the machine (below). |
 | `dismiss_question(task_id, note)` | Closes an outdated question without a token. |
 | `open_meeting`, `meetings` | Read-only meetings between the owner and a project session. |
+| `end_meeting`, `desk_view`, `box_arrange`, `desk_show`, `desk_close`, `desk_status` | The Producer on the desk: end a forgotten meeting, see what is on screen, tidy boxes, show or close a window — [desk-tools](desk-tools.md). |
 | `extra(name, arguments)` | Calls any function of `core.TOOLS`; without `name`, lists them. Useful before a Reconnect. |
 
 ## Life of a task

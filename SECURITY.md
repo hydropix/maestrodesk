@@ -60,5 +60,6 @@ Settings are described in [configuration](docs/configuration.md).
 - One shared secret for the desk: no user accounts and no roles.
 - Internal callers (the presence poll of the events service, the state check of `deploy.sh`) do not send
   credentials yet. They work in `tailscale` mode; in `token` mode they need an `Authorization: Bearer` header
-  (follow-up).
+  (follow-up). The Producer's desk tools ([desk-tools](docs/desk-tools.md)) do send it (`MAESTRO_WEB_TOKEN` or the
+  plain `web-token` file); their command route accepts only the host itself (no `Origin`, local source address).
 - Workers are Windows-only (OpenSSH and a `cmd` shell).

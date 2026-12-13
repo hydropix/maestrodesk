@@ -79,6 +79,10 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("assistant_title", str, "Producer", ("MAESTRO_ASSISTANT_TITLE",),
             "Persona: how prompts, engine messages and the desk name the dispatching Claude session "
             "({assistant} in the catalogues; the desk's console title is it in capitals)."),
+    Setting("desk_url", str, "", ("MAESTRO_DESK_URL",),
+            "Base URL of the desk's local API, used by the Producer's desk tools (end_meeting, box_arrange, desk_show…), "
+            "e.g. http://127.0.0.1:8740. Empty = loopback address on MAESTRO_WEB_PORT (default 8740): set it when the "
+            "desk listens only on another address (MAESTRO_WEB_BIND). Must be an address the desk accepts as Host."),
     Setting("user_aliases", list, [], ("MAESTRO_USER_ALIASES",),
             "Other words for the user, accepted in event conditions (`<alias> at|on ...`, next to `director` and "
             "user_title) and recognised in task titles (\"Request from <alias>: ...\"), e.g. a first name used in "
