@@ -74,7 +74,7 @@ class Slots(Base):
         self.assertNotIn("{{", brief)
         self.assertIn("Director", prompts.render("hygiene_rule", out="O", out_note="", keep_days=3))
         for k in prompts.slots("worker"):
-            text = TOKENS.sub("", prompts.render(k, out="X", out_note="", keep_days=14, probe="P", ensure="E",
+            text = TOKENS.sub("", prompts.render(k, out="X", out_note="", keep_days=14, probe="P", ensure="E", checkin="K",
                                                  now="N", pct="P", account="A", task_id="T", why="W", cause="C",
                                                  foreground_rule_lc="f"))
             self.assertIsNone(FRENCH.search(text), f"{k}: {FRENCH.search(text)}")
