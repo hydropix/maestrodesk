@@ -101,16 +101,27 @@ mcp = FastMCP("dispatch")
 @mcp.tool()
 def list_projects() -> str:
     """Lists the registered machines (transport, host, shell) and the projects (machine, folder, "Unity" when
-    relevant, notes). Read-only. Shows neither a machine's Claude account (~/.dispatch/config.json) nor whether it
-    is answering right now (~/.dispatch/metrics.json; `run_task` checks that itself)."""
+    relevant, notes) with each machine's Claude account. Read-only. Does not show whether a machine is answering
+    right now (~/.dispatch/metrics.json; `run_task` checks that itself)."""
     return _call("list_projects", {})
 
 
 @mcp.tool()
-def register_machine(name: str, host: str, shell: str = "cmd", claude_path: str = "claude") -> str:
+def register_machine(name: str, host: str, shell: str = "cmd", claude_path: str = "claude",
+                     account: str | None = None) -> str:
     """Registers a machine reachable over SSH. host = SSH alias or Tailscale name.
-    shell = remote login shell: cmd (Windows default), powershell or posix."""
-    return _call("register_machine", dict(name=name, host=host, shell=shell, claude_path=claude_path))
+    shell = remote login shell: cmd (Windows default), powershell or posix.
+    account = label of the Claude account logged in on that machine, used by the quota rule. Omitted: keeps the
+    machine's current account, else the Producer's account when no machine uses another one (single subscription);
+    with several accounts, pass it. "" = no account (the machine is outside the quota rule)."""
+    return _call("register_machine", dict(name=name, host=host, shell=shell, claude_path=claude_path,
+                                          account=account))
+
+
+@mcp.tool()
+def set_machine_account(name: str, account: str) -> str:
+    """Changes only the Claude account label of a registered machine (quota rule). "" = no account."""
+    return _call("set_machine_account", dict(name=name, account=account))
 
 
 @mcp.tool()

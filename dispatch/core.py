@@ -1952,7 +1952,9 @@ def list_projects() -> str:
     cfg = load_config()
     lines = [i18n.t("core.machines")]
     for name, m in cfg["machines"].items():
-        lines.append(f"- {name} : {m.get('transport', 'ssh')} {m.get('host', '')} ({m.get('shell', 'posix')})")
+        acc = account_of(cfg, name)
+        lines.append(f"- {name} : {m.get('transport', 'ssh')} {m.get('host', '')} ({m.get('shell', 'posix')})"
+                     + (" · " + i18n.t("core.compte_court", acc) if acc else " · " + i18n.t("core.sans_compte_court")))
     lines.append(i18n.t("core.projets"))
     for name, p in cfg["projects"].items():
         lines.append(f"- {name} → {p['machine']} : {p['path']}" + (" · Unity" if p.get("unity") else "")
@@ -1960,10 +1962,29 @@ def list_projects() -> str:
     return "\n".join(lines)
 
 
-def register_machine(name: str, host: str, shell: str = "cmd", claude_path: str = "claude") -> str:
+def default_machine_account(cfg: dict, name: str = "") -> str | None:
+    """Claude account given to a machine registered without one: the Producer's account when no other machine
+    carries another account (single-subscription install); otherwise None (unknown: no guess)."""
+    producer = producer_account(cfg)
+    others = {m.get("account") for n, m in cfg["machines"].items() if n != name and m.get("account")}
+    return producer if others <= {producer} else None
+
+
+def _account_note(cfg: dict, account: str | None, defaulted: bool) -> str:
+    if not account:
+        return " " + i18n.t("core.machine_sans_compte")
+    if defaulted:
+        return " " + i18n.t("core.machine_compte_defaut", account)
+    return " " + i18n.t("core.machine_compte", account)
+
+
+def register_machine(name: str, host: str, shell: str = "cmd", claude_path: str = "claude",
+                     account: str | None = None) -> str:
     """Registers a machine reachable over SSH. host = SSH alias or Tailscale name.
     shell = remote login shell: cmd (Windows default), powershell or posix;
-    local = the host itself (tasks launched without SSH, under Maestro's user)."""
+    local = the host itself (tasks launched without SSH, under Maestro's user).
+    account = label of the Claude account logged in on the machine (quota rule, docs/quota.md). None = keep the
+    current one, else the default (`default_machine_account`); "" = no account (outside the quota rule)."""
     if shell not in ("cmd", "powershell", "posix", "local"):
         raise ValueError(i18n.t("core.shell_doit_etre_cmd_powershell_posix"))
     cfg = load_config()
@@ -1972,10 +1993,38 @@ def register_machine(name: str, host: str, shell: str = "cmd", claude_path: str 
     m.pop("transport", None)
     if shell == "local":
         m.update(shell="posix", transport="local")
-        m.setdefault("account", producer_account(cfg))  # same claude as Maestro
+    defaulted = False
+    if account is not None:
+        account = account.strip()
+        if account:
+            m["account"] = account
+        else:
+            m.pop("account", None)
+    elif not m.get("account"):
+        acc = producer_account(cfg) if shell == "local" else default_machine_account(cfg, name)
+        if acc:
+            m["account"], defaulted = acc, True
     cfg["machines"][name] = m
     save_config(cfg)
-    return i18n.t("core.machine_enregistree", name) + ((" " + i18n.t("core.locale_taches_lancees_sur_le_homelab")) if shell == "local" else ".")
+    return (i18n.t("core.machine_enregistree", name)
+            + ((" " + i18n.t("core.locale_taches_lancees_sur_le_homelab")) if shell == "local" else ".")
+            + _account_note(cfg, m.get("account"), defaulted))
+
+
+def set_machine_account(name: str, account: str) -> str:
+    """Changes the Claude account label of a registered machine, nothing else. "" = no account (outside the
+    quota rule)."""
+    cfg = load_config()
+    if name not in cfg["machines"]:
+        raise ValueError(i18n.t("core.machine_inconnue", name))
+    m = cfg["machines"][name]
+    account = (account or "").strip()
+    if account:
+        m["account"] = account
+    else:
+        m.pop("account", None)
+    save_config(cfg)
+    return i18n.t("core.machine_compte_change", name) + _account_note(cfg, m.get("account"), False)
 
 
 def register_project(name: str, machine: str, path: str, notes: str = "",
@@ -3007,6 +3056,6 @@ def desk_status() -> str:
 
 # Functions callable by the shell's generic `extra` tool: the tools, plus those
 # added here without a dedicated MCP tool (a new dedicated tool requires a Reconnect).
-TOOLS = {f.__name__: f for f in (list_projects, register_machine, register_project, run_task,
+TOOLS = {f.__name__: f for f in (list_projects, register_machine, set_machine_account, register_project, run_task,
                                  follow_up, tasks, task_result, cancel_task, dismiss_question, open_meeting, meeting_add, meeting_archive,
                                  meetings, end_meeting, desk_view, box_arrange, desk_show, desk_close, desk_status, twins, slip_flush)}

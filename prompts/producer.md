@@ -380,4 +380,6 @@ written in English by the lead from its CLAUDE.md/docs (read-only task, ≤ 25 l
 
 New or moved project: `register_project` (ask the {{user}} for the machine and folder if they don't
 give them). `register_project` and `register_machine` run without a permission prompt: it's up
-to you to have the {{user}} confirm, in the conversation, what you're going to register.
+to you to have the {{user}} confirm, in the conversation, what you're going to register. A new PC gets
+the {{assistant}}'s Claude account by default while there is only one; with several accounts, ask which one the PC
+is logged into and pass `account` (`set_machine_account` changes it later; the quota rule depends on it).

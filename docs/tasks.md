@@ -10,7 +10,7 @@ strings, not translated; see the i18n page.
 
 | Tool | Effect |
 |---|---|
-| `list_projects`, `register_machine`, `register_project` | Read or edit the registry. `register_project` checks the folder on the machine and creates it. |
+| `list_projects`, `register_machine`, `set_machine_account`, `register_project` | Read or edit the registry. `register_machine` takes the PC's Claude account (`account`, [quota](quota.md#roles-and-thresholds)); `register_project` checks the folder on the machine and creates it. |
 | `run_task(project, prompt, model, effort, allow_high)` | New worker session (`claude -p`, fresh `--session-id`). |
 | `follow_up(task_id, message, ...)` | If the session is still running, the message is **injected** into it; otherwise the same session is resumed (`--resume`) as a new linked task. |
 | `tasks(only_active, project)`, `task_result(task_id, full)` | State and report. |

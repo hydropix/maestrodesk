@@ -24,10 +24,12 @@ window (usage 0). No tokens, no network.
 `config.json` key `quota_accounts` maps an account name to `{"role": "priority"|"secondary", "5h": {...}, "7d": {...}}`
 (the role names in the file are the French `prioritaire` / `secondaire`; keys may be a case-insensitive fragment).
 Default: the Producer's account (`maestro_account`) is the priority account, the others are secondary. The account of
-a machine is its `account` field in `machines` of `~/.dispatch/config.json`: `register_machine` sets it only for
-the host (`shell=local`, the Producer's account). A PC without it is **outside the rule** (always launched, never
-cut; the probe still reads it under the machine name). With a single subscription, set every PC's `account` to
-`maestro_account` so the reserve and the hard limit cover the workers. Thresholds
+a machine is its `account` field in `machines` of `~/.dispatch/config.json`, set by `register_machine(…, account)`:
+given = that label; omitted = the machine's current label, else the Producer's account while no other machine uses
+another one (single subscription; the host, `shell=local`, always gets it), else none; `""` = none.
+`set_machine_account(name, account)` changes it alone; `list_projects` shows it. A machine without an account is
+**outside the rule** (always launched, never cut; the probe still reads it under the machine name): the case of PCs
+registered before this parameter, until `set_machine_account` or a new `register_machine`. Thresholds
 are replaceable one by one (`null` = never). Points are percentage points; "ahead" = usage minus pace target.
 
 | Role, window | ceiling | tight | caution |
