@@ -3,7 +3,8 @@
 Parent: [architecture](architecture.md). Related: [modules](modules.md) · [quota](quota.md) · [tasks](tasks.md).
 Code: `dispatch/events.py`, `units/maestro-events.service.in`. Tests: `tests/test_events.py`.
 
-An item of the registry `~/maestro/open-loops.json` (`todo` or `open`) can carry a `when` condition. The service
+An item of the registry `~/maestro/open-loops.json` (`todo` or `open`) can carry a `when` condition (an item that
+carries one is never put to sleep; a closed item cited by `loop <id> closed` is not archived: [registry](registry.md)). The service
 evaluates every condition every 15 s, **without tokens** (it reads files already written by dispatch and the
 probes), and notifies when a condition **becomes** true: the Producer by a message pasted into its session, or
 the owner by Web Push. `wait-any.sh` remains the wake-up for task ends.

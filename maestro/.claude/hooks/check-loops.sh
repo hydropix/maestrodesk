@@ -17,7 +17,7 @@ name = Path(path).name
 if name not in ("open-loops.json", "dictee-corrections.json"):
     sys.exit(0)
 
-STATUS = ("open", "todo", "done", "dropped")
+STATUS = ("open", "todo", "done", "dropped", "dormant")
 
 
 def fail(msg):

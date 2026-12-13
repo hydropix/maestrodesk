@@ -218,7 +218,16 @@ class Journal:
         except (OSError, ValueError, AttributeError):
             items = []
         ev = []
-        st_map = {"open": "ask", "todo": "todo", "done": "ok", "dropped": "cx"}
+        st_map = {"open": "ask", "todo": "todo", "done": "ok", "dropped": "cx", "dormant": "cx"}
+        live = {it.get("id") for it in items if isinstance(it, dict)}
+        mem = Path(os.environ.get("MAESTRO_MEMORY") or self.transcripts / "memory")
+        for p in sorted((mem / "archive").glob("open-loops-*.json")):
+            try:  # closed items archived by registry_upkeep.py (docs/registry.md): kept in the journal
+                arch = json.loads(p.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if isinstance(arch, list):
+                items = items + [a for a in arch if isinstance(a, dict) and a.get("id") not in live]
         for it in items:
             if not isinstance(it, dict):
                 continue
@@ -298,6 +307,7 @@ class Journal:
         """Producer's actions on the desk: `desk.jsonl` (written by dispatch: meetings ended, boxes, queued or refused
         commands) + outcomes of the commands (desk.json of the desk: applied by which screen, ignored, expired)."""
         ev = []
+        st = {"applied": "ok", "queued": "ok", "refused": "err", "skipped": "ok", "expired": "err"}
         try:
             lines = (self.home / "desk.jsonl").read_text(encoding="utf-8").splitlines()
         except OSError:

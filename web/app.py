@@ -58,6 +58,10 @@ _DISPATCH = _os.environ.get("DISPATCH_CODE") or _os.path.join(_os.path.dirname(_
 if _DISPATCH not in _sys.path:
     _sys.path.insert(0, _DISPATCH)
 import i18n  # noqa: E402
+try:
+    import memory_watch  # noqa: E402  (read-memory curve: "Curve" tab of the Memory window, docs/registry.md)
+except ImportError:  # dispatch not deployed yet: empty tab, desk intact
+    memory_watch = None
 import prompts  # noqa: E402  (prompts/desk/<lang>.md)
 
 FILE_CACHE = files.Cache(dispatch.HOME / "files")
@@ -1291,7 +1295,7 @@ INSTRUCTIONS = Path(os.environ.get("MAESTRO_INSTRUCTIONS", HOME / "maestro/CLAUD
 MEMORY_TEXT_MAX = 256 * 1024
 LOOPS_TEXT_MAX = 16 * 1024 * 1024  # registry read in full (truncated = unreadable JSON = empty tab)
 MEMORY_FILES_MAX = 60
-LOOP_FIELDS = (*open_loops.FIELDS, "status", "note")
+LOOP_FIELDS = (*open_loops.FIELDS, "status", "note", "dormant_at")
 
 
 def read_doc(path, limit=MEMORY_TEXT_MAX):
@@ -1343,6 +1347,24 @@ def armed_loops(raw):
         return []
 
 
+_CURVE = {"key": None, "val": None}
+
+
+def memory_curve():
+    """"Curve" tab: snapshots of memory_watch.py (~/.dispatch/memwatch/), recomputed only when b.jsonl or
+    snapshots.jsonl changes; None without data; never an error."""
+    if memory_watch is None:
+        return None
+    try:
+        key = tuple((p.stat().st_mtime_ns, p.stat().st_size) if p.exists() else None
+                    for p in (memory_watch.OUT / "b.jsonl", memory_watch.OUT / "snapshots.jsonl"))
+        if key != _CURVE["key"]:
+            _CURVE["val"], _CURVE["key"] = memory_watch.curve(), key
+        return _CURVE["val"]
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def maestro_memory():
     """GET /api/memory: full registry, memory files (memory_rank order), instructions."""
     loops = read_doc(open_loops.PATH, LOOPS_TEXT_MAX)
@@ -1360,7 +1382,7 @@ def maestro_memory():
         names = []
     docs = [d for d in map(read_doc, names[:MEMORY_FILES_MAX]) if d]
     return {"loops": {"mtime": loops and loops["mtime"], "items": items, "armed": armed_loops(raw)},
-            "memory": docs, "instructions": read_doc(INSTRUCTIONS), **MODULES.values("memory")}
+            "memory": docs, "instructions": read_doc(INSTRUCTIONS), "courbe": memory_curve(), **MODULES.values("memory")}
 
 
 def journal_director(d):

@@ -2776,11 +2776,11 @@ world.addEventListener('click', async (e) => {
 // "Maestro Memory" window (read-only): its registry, its memory notes, its instructions,
 // its list of dictation corrections (only possible change: deleting a correction)
 const MEM_ID = 'mem', MEM_REFRESH = 30000;
-const MEM_TABS = [['instructions', i18n.t('ui.instructions')], ['memory', i18n.t('ui.memoire_2')], ['loops', i18n.t('ui.registre')], ['dictee', i18n.t('html.dictee')]];
+const MEM_TABS = [['instructions', i18n.t('ui.instructions')], ['memory', i18n.t('ui.memoire_2')], ['loops', i18n.t('ui.registre')], ['courbe', i18n.t('ui.courbe')], ['dictee', i18n.t('html.dictee')]];
 const memTabs = () => MEM_TABS.filter(([k]) => k !== 'dictee' || modActive('voice')); // Dictation tab: voice module only
 const LOOP_GROUPS = [ // [status, title, led, collapsed]
   ['open', i18n.t('ui.decisions_du_director'), 'led-o', false], ['todo', i18n.t('ui.actions_promises_par_le_producer'), 'led-t', false],
-  ['done', i18n.t('ui.faites'), '', true], ['dropped', i18n.t('ui.abandonnees'), '', true],
+  ['dormant', i18n.t('ui.en_sommeil'), '', true], ['done', i18n.t('ui.faites'), '', true], ['dropped', i18n.t('ui.abandonnees'), '', true],
 ];
 const mem = { el: null, data: null, sig: '', timer: 0, at: 0, err: '', confirm: null, busy: false };
 const dayFr = (s) => { const d = new Date(String(s).length <= 10 ? s + 'T12:00' : s); return isNaN(d) ? String(s) : d.toLocaleDateString(i18n.locale, { day: 'numeric', month: 'short', year: 'numeric' }); };
@@ -2825,11 +2825,19 @@ function frontMatter(text) {
   for (const l of m[1].split('\n')) { const r = /^\s*([\w-]+):\s*(.+?)\s*$/.exec(l); if (r) meta[r[1]] = r[2]; }
   return [meta, text.slice(m[0].length).trimStart()];
 }
+// "Curve" tab: memory read at every start-up (docs/registry.md). The server renders the SVG (memory_watch.chart_body,
+// classes mc-*, numbers and labels escaped on the server); colours from app.css.
+function memCurveHtml(c) {
+  if (!c) return `<div class="win-msg">${i18n.t('ui.pas_encore_de_releve')}<br>${i18n.t('ui.releve_quotidien_memory_watch')}</div>`;
+  return `<div class="mem-curve"><p class="mem-desc">${i18n.t('ui.courbe_b_definition')}${c.summary ? ' ' + esc(c.summary) : ''}</p>${c.html}` +
+    `<div class="mem-foot">${i18n.t('ui.courbe_pied_c3', c.points, c.snapshots, c.last ? i18n.t('ui.dernier_releve_le_c1', whenFr(c.last)) : '')}</div></div>`;
+}
 // md() escapes everything; relative links to another note become jumps within the window
 const memMd = (text) => md(text).replace(/\[([^\]]+)\]\(([\w.-]+\.md)\)/g, '<button type="button" class="mem-link" data-mem-jump="$2">$1</button>');
 function loopHtml(it) {
   const head = [it.project, it.machine].filter(Boolean).map(esc).join(' · ');
-  const dates = [it.asked_at && i18n.t('ui.demande_le_c1', dayFr(it.asked_at)), it.last_reminded && i18n.t('ui.relance_le_c1', dayFr(it.last_reminded))].filter(Boolean).join(' · ');
+  const dates = [it.asked_at && i18n.t('ui.demande_le_c1', dayFr(it.asked_at)), it.last_reminded && i18n.t('ui.relance_le_c1', dayFr(it.last_reminded)),
+    it.dormant_at && i18n.t('ui.en_sommeil_depuis_le_c1', dayFr(it.dormant_at))].filter(Boolean).join(' · ');
   return `<div class="mem-item"><div class="mem-meta"><b>${esc(it.id || '?')}</b>${head ? ' · ' + head : ''}` +
     (it.task_id ? ` · <button type="button" class="mem-link" data-open-task="${esc(it.task_id)}">${esc(it.task_id)}</button>` : '') + '</div>' +
     (it.question ? `<div class="mem-q">${esc(it.question)}</div>` : '') +
@@ -2936,6 +2944,7 @@ function renderMem() {
   if (tab === 'loops') body.innerHTML = memLoopsHtml(d.loops, sub);
   else if (tab === 'memory') body.innerHTML = d.memory?.length ? d.memory.map((doc) => memDocHtml(doc, 'mem:' + doc.name)).join('') : ('<div class="win-msg">' + i18n.t('ui.aucune_note_de_memoire') + '</div>');
   else if (tab === 'dictee') body.innerHTML = dicteeHtml(d.dictee);
+  else if (tab === 'courbe') body.innerHTML = memCurveHtml(d.courbe);
   else body.innerHTML = d.instructions ? `<div class="mem-foot">${i18n.t('ui.maestro_claude_md_modifie_le', whenFr(d.instructions.mtime))}</div><div class="b-mae win-md mem-md">${md(d.instructions.text)}</div>` : ('<div class="win-msg">' + i18n.t('ui.claude_md_introuvable_c1') + '</div>');
   for (const x of body.querySelectorAll('details[data-key]')) if (opened.has(x.dataset.key)) x.open = opened.get(x.dataset.key);
   body.scrollTop = sameTab ? top : 0;

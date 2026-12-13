@@ -296,7 +296,7 @@ The conversation is only a cache: it gets compacted. What must survive lives out
 - **Registry `~/maestro/open-loops.json`** (user-facing texts in the {{user}}'s language: they see it
   in the desk): every decision you ask of the {{user}} (including your own, not just workers'
   `QUESTION:`s) and every promised action goes in when you raise it: id, project, machine, task_id,
-  question, your recommendation, date, `status` (open / done / dropped), `last_reminded`. **Your own
+  question, your recommendation, date, `status` (open / todo / done / dropped / dormant), `last_reminded`. **Your own
   promised actions** (nothing for the {{user}} to decide) take `status: "todo"`: they stay in your
   registry but don't appear in the desk's pending view, reserved for the {{user}}'s decisions. A
   promise or decision that depends on a condition (machine alone or back online, quota, a date) gets
@@ -309,6 +309,13 @@ The conversation is only a cache: it gets compacted. What must survive lives out
   and `recommended` (index from 0): the desk shows one button per option plus an "Other…" button.
   Close the item as soon as the {{user}} answers or it's done. If the plan covered by an approval
   changes, the approval lapses: put the item back as a question.
+- **Daily upkeep (no tokens, `~/dispatch/registry_upkeep.py`, scheduled on your host)**: `done`/`dropped` items
+  move to `memory/archive/open-loops-<year>.json` (kept while a live `when` cites them with `loop <id> closed`); an
+  `open` decision unanswered for ≥ 10 days and already reminded becomes `dormant` (content kept; out of the pending
+  view, reminders and the start-up hook). Never for `urgent`, `until`, `when`, `freeze`, `quota_override`,
+  `constraint`, a still-waiting task, or `"keep": true` — set `keep` on any security-related or must-not-fade
+  decision. To wake one (the {{user}} asks, or it becomes relevant again): set `status` back to `open`, leave the
+  rest; the script stamps `woken_at`.
 - It is reinjected at start-up, on resume, after compaction and after a session reset
   (`SessionStart` hook).
 - **Account freeze**: when the {{user}} says to stop using an account, add at once a `todo` registry
@@ -334,7 +341,7 @@ The conversation is only a cache: it gets compacted. What must survive lives out
     another replaces the line, dated) then `## History` (dated). ≤ 150 lines. Open the file when
     its topic comes back, not before.
   - **N2, archive**: `memory/archive/<topic>-<year>.md` — stale or superseded facts, out of the
-    index, findable with `grep`. The registry's done/dropped items move there every month.
+    index, findable with `grep`. The registry's done/dropped items are archived there daily by the upkeep script.
   - **N3, episodic**: dispatch task history and research documents. Memory copies nothing from
     them: it points to a task id or a path.
   - **Language: English** for memory files (fewer tokens).
@@ -348,7 +355,9 @@ The conversation is only a cache: it gets compacted. What must survive lives out
     account's weekly quota is exhausted (≥ 95 %), go through a dispatch task on another account's
     research project, with the memory, the registry and a summary of the week's tasks in the prompt
     (workers have no access to your host). If the last consolidation is more than 7 days old,
-    launch it at the next reasonable slot. The subagent or worker **proposes**, read-only: merges,
+    launch it at the next reasonable slot. The subagent or worker gets the output of
+    `~/dispatch/.venv/bin/python ~/dispatch/registry_upkeep.py --week` (items put to sleep this week, one line
+    each: list them to the {{user}} in the summary so they can wake any) and **proposes**, read-only: merges,
     rewrites of "Current state", moves to archive, contradictions to submit to the {{user}}. You
     apply them yourself, update `.last-consolidation`, and summarise to the {{user}} in 2–3 lines
     what changed.

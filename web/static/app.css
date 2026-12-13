@@ -822,6 +822,27 @@ html:not(.phone) .win.min:not(.dwin) .win-bar.mt-bar{margin-bottom:-12px;padding
 .mem-file{text-transform:none;letter-spacing:.02em}
 .mem-date{margin-left:auto;font-weight:400}
 .mem-desc{margin:0 0 6px 20px;font-size:13px;color:var(--lbl)}
+/* "Curve" tab (docs/registry.md): SVG rendered by memory_watch.chart_body; reference categorical palette 1-4 (dark / light) */
+.mem-curve{--k0:#338ced;--k1:#e76624;--k2:#00a888;--k3:#d28e05;--mc-ring:rgba(0,0,0,.45);padding:0 4px;color:var(--txt2)}
+[data-theme="light"] .mem-curve{--k0:#257de0;--k1:#f47230;--k2:#00b894;--k3:#f2a600;--mc-ring:rgba(255,255,255,.85)}
+.mem-curve .mem-desc{margin:0 0 4px}
+.mem-curve .mc-pan{display:block;width:100%;height:auto;margin:2px 0 6px}
+.mem-curve .mc-t1{fill:var(--txt-h);font:600 13px Inter,sans-serif}
+.mem-curve .mc-ax{fill:var(--lbl);font:400 11px 'JetBrains Mono',monospace}
+.mem-curve .mc-lab{fill:var(--txt2);font:400 11px Inter,sans-serif}
+.mem-curve .mc-grid{stroke:var(--divider);stroke-width:1}
+.mem-curve .mc-ln{fill:none;stroke-width:2}
+.mem-curve .mc-pt{stroke:var(--mc-ring);stroke-width:1.5}
+.mem-curve .mc-legend{margin-top:10px;font-size:12px}
+.mem-curve .mc-lg{display:inline-flex;align-items:center;gap:6px;margin-right:14px;color:var(--txt2)}
+.mem-curve .mc-sw{display:inline-block;width:10px;height:10px;border-radius:50%}
+.mem-curve .mc-sk0{background:var(--k0)}.mem-curve .mc-pt.mc-sk0{fill:var(--k0)}.mem-curve .mc-ln.mc-sk0{stroke:var(--k0)}
+.mem-curve .mc-sk1{background:var(--k1)}.mem-curve .mc-pt.mc-sk1{fill:var(--k1)}.mem-curve .mc-ln.mc-sk1{stroke:var(--k1)}
+.mem-curve .mc-sk2{background:var(--k2)}.mem-curve .mc-pt.mc-sk2{fill:var(--k2)}.mem-curve .mc-ln.mc-sk2{stroke:var(--k2)}
+.mem-curve .mc-sk3{background:var(--k3)}.mem-curve .mc-pt.mc-sk3{fill:var(--k3)}.mem-curve .mc-ln.mc-sk3{stroke:var(--k3)}
+.mem-curve .mc-empty{margin:8px 0;color:var(--lbl);font-size:13px}
+.mem-curve .mc-tab{border-collapse:collapse;margin:8px 0;font-size:12px;color:var(--txt2)}
+.mem-curve .mc-tab td{padding:2px 14px 2px 0}.mem-curve .mc-tab td+td{text-align:right;font-family:'JetBrains Mono',monospace}
 .mem-md{padding:4px 0 0 20px;font-size:14px}
 .mem-link{border:0;background:none;padding:0;font:inherit;color:var(--link);text-decoration:underline;cursor:pointer}
 /* Dictation tab: corrections table (grid; stacked cards when the window is narrow) */

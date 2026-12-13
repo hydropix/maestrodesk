@@ -6,7 +6,19 @@ once releases start.
 
 ## [Unreleased]
 
+### Added
+
+- Daily registry upkeep without tokens (`dispatch/registry_upkeep.py`): closed items move to a yearly archive,
+  forgotten decisions (asked 10 days ago or more and already reminded) become `dormant` instead of piling up, `keep`
+  protects an item, the Producer wakes one by setting it back to `open`; `--dry-run`, `--week` report.
+- Watch of the Producer's always-read memory (`dispatch/memory_watch.py`): daily size of the prompt, memory index,
+  start-up hook and registry, context at the first call after each start, `/clear` or compaction (from the
+  transcripts), `--families`; shown in a new "Curve" tab of the Memory window. "Dormant" group in the Registry tab;
+  archived decisions stay in the journal.
+
 ### Fixed
+
+- Journal: the "producer" source failed as soon as `desk.jsonl` had a line (undefined status map).
 
 - Opening a file from the desk no longer replaces the app (installed app included): a PDF opens in a large window
   on the desk, links to desk files open the viewer, and on a phone or tablet the PDF goes to the system's reader

@@ -102,7 +102,7 @@ are relative to the service user's home.
 | `.dispatch/quota.json` | Latest usage per account and window (`five_hour`, `seven_day`) | `quota_probe.py` |
 | `.dispatch/quota-history.jsonl` | One line per account and probe; lines older than 30 days are purged | `quota_probe.py` |
 | `.dispatch/metrics.json` | Per machine: CPU, RAM, GPUs, disks, boot time, short history, `offline` flag | `metrics_probe.py` |
-| `maestro/open-loops.json` | Registry of decisions awaited from the Director and actions promised by the Producer (`open`, `todo`, `done`, `dropped`, optional `when`, `freeze`, `quota_override`, `constraint`). Read by the desk, the reminder and events; written by the Producer only | Producer |
+| `maestro/open-loops.json` | Registry of decisions awaited from the Director and actions promised by the Producer (`open`, `todo`, `done`, `dropped`, `dormant`, optional `when`, `freeze`, `quota_override`, `constraint`, `keep`). Read by the desk, the reminder and events; written by the Producer, and once a day by `registry_upkeep.py` (archive of closed items, sleep / wake: [registry](registry.md)) | Producer; `registry_upkeep.py` |
 | `.dispatch/files/` | Cache of files copied from PCs (7 days, 3 GB quota), dictation corrections and statistics, desk state | `web/files.py`, voice module |
 | `.dispatch/web/` | Desk state: `layout.json` (desk layout), `boxes.json` and `boxfiles/` (boxes), `ink.json` (shared pen drawing), `presence.json` | desk |
 | `.dispatch/web/desk.json` (fallback `.dispatch/files/desk.json`), `.dispatch/desk.jsonl` | Queue of the Producer's commands to the desk (`{version, seq, cmds:[{id, at, ttl, action, kind, target, urgent, status, by}]}`, TTL 15 min) and journal of its actions on the desk (never purged) — [desk-tools](desk-tools.md) | `web/desk.py` (`POST /api/desk/*`); dispatch (`desk_log`) |
@@ -114,6 +114,8 @@ are relative to the service user's home.
 | `.dispatch/hygiene.json` | Weekly disk report per machine, purges, anomalies | `hygiene.py` |
 | `.claude/projects/<project>/*.jsonl` | Transcript of the Producer; the newest file is the active conversation | Claude Code |
 | `.claude/projects/<project>/memory/*.md` | Producer's automatic memory (`MEMORY.md` = index), shown in the desk's memory window | Producer |
+| `.claude/projects/<project>/memory/archive/open-loops-<year>.json` | Closed registry items archived by the daily upkeep (JSON list), read by the journal — [registry](registry.md) | `registry_upkeep.py` |
+| `.dispatch/memwatch/` | `snapshots.jsonl`, `b.jsonl`, `curve.html`: size of the always-read memory and context at the first call (B), "Curve" tab of the Memory window — [registry](registry.md#always-read-memory-memory_watchpy) | `memory_watch.py` |
 | `maestro/handoff.md`, `maestro/session-context.md` | Handoff note before a session reset; full text of what the `SessionStart` hook summarises | Producer; hook |
 | `.ssh/config`, `.ssh/id_ed25519` | Aliases of the worker PCs; the host's key (one key to all PCs) | install, manual |
 
@@ -126,6 +128,7 @@ are relative to the service user's home.
 | `dispatch/quota_guard.py`, `quota_probe.py` | Quota levels per account (green, caution, tight, ceiling), survival mode for the Producer's account | `~/dispatch/` |
 | `dispatch/health_check.py`, `metrics_probe.py`, `loops_reminder.py`, `open_loops.py`, `webpush.py` | Timers and helpers | `~/dispatch/` |
 | `dispatch/events.py` | Watcher of `when` subscriptions (service `maestro-events`) | `~/dispatch/` |
+| `dispatch/registry_upkeep.py`, `memory_watch.py` | Daily, no tokens: archive closed registry items, put forgotten decisions to sleep; watch the always-read memory ([registry](registry.md)) | `~/dispatch/` |
 | `dispatch/hygiene.py`, `hygiene_win.ps1` | Weekly purge and disk report, on the host and on PCs | `~/dispatch/` |
 | `dispatch/settings.py` | Typed settings: one table, precedence, `python3 settings.py` prints effective values | `~/dispatch/` |
 | `dispatch/modules.py` | Optional module loader (discovery, manifest, activation) | `~/dispatch/` |

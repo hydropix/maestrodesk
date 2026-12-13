@@ -3,13 +3,16 @@
 The file ~/maestro/open-loops.json is written by Maestro alone; this module reads it (web desk,
 scheduled reminder) and never writes it. Format:
   {"_doc": "...", "items": [{"id", "project", "machine", "task_id", "question", "recommendation",
-                              "asked_at": "YYYY-MM-DD", "status": "open|done|dropped",
+                              "asked_at": "YYYY-MM-DD", "status": "open|todo|done|dropped|dormant",
                               "last_reminded": "YYYY-MM-DD" | null,
                               "options": [{"label", "description"}] (optional),
                               "recommended": index (0 = first) | letter | label (optional),
                               "freeze": {"account", "until"?, "since"?} (optional: freeze of an account),
                               "quota_override": same (optional: Director's override of the quota rule),
-                              "constraint": true (optional: prohibition in force, shown first at startup)}]}
+                              "constraint": true (optional: prohibition in force, shown first at startup),
+                              "keep": true (optional: never put to sleep), "dormant_at" / "woken_at" (upkeep)}]}
+`dormant`: forgotten `open` decision put to sleep by dispatch/registry_upkeep.py (docs/registry.md); out of the
+pending view, reminders and the start-up context; woken = status set back to `open`.
 """
 import datetime as dt
 import json

@@ -65,6 +65,14 @@ report, or a document of the Producer under `~/.dispatch/files/`; otherwise noth
 `FICHIER:` line keeps its behaviour (attachment; a `.md` opens by itself). In a worker report an `OUVRIR:` line is
 ignored. For a window to open or close at a given moment, or urgently, use `desk_show` / `desk_close`.
 
+## Upgrading
+
+- Install `maestro/.claude/settings.json` (the six `mcp__dispatch__…` permissions) and the rendered Producer prompt
+  **before** the Reconnect of the `dispatch` MCP server: otherwise each new tool opens a permission prompt in tmux.
+- `deploy.sh web --restart`: new `web/desk.py` and `/api/desk/*` routes need a restart of the desk.
+- `desk.json` and `desk.jsonl` are created on first use: no migration.
+- Set `desk_url` when the desk listens only on a non-loopback address (`MAESTRO_WEB_BIND`).
+
 ## Tests
 
 `tests/test_desk.py` (guard, force, archive, journal, boxes against a fake desk serving the real `web/boxes.py`, registration),
