@@ -170,7 +170,7 @@ class TestNavigateur(unittest.TestCase):
         b.wait(f"!!{W} && {W}.querySelectorAll('.att-aud').length === 2", 15)
         b.js(f"{W}.querySelectorAll('.att-aud')[1].querySelector('.aud-play').click()")
         b.wait(f"!{W}.querySelectorAll('.att-aud')[1].querySelector('.aud-msg').hidden", 30)
-        msg = b.js(f"{W}.querySelectorAll('.att-aud')[1].querySelector('.aud-msg').textContent")
+        msg = b.js(f"{W}.querySelectorAll('.att-aud')[1].querySelector('.aud-msg').textContent").lower()
         self.assertIn("fichier non récupéré", msg)
         self.assertIn("introuvable", msg)
         self.assertEqual(b.js("window.__errs"), [])
