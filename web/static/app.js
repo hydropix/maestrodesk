@@ -4389,7 +4389,7 @@ async function adSend(ch, reco) {
     adPick.delete(c.key); adOther.delete(c.key); adSkip.delete(c.key);
   }
   adDone(i18n.t('ui.reponses_envoyees_au_producer'), nDec(go.length));
-  qRender();
+  qRender(); renderPend(); // counter at once (decAnswered quiet: no decClosed)
 }
 // Confirmation in the right pane, then the next item (the window closes if nothing is left)
 function adDone(title, small) {

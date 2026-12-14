@@ -146,6 +146,8 @@ picture). The full-screen viewer already had its bar at the top.
 - « En attente » opening the window directly (2026-12-14): static check only (`test_chantiers.test_en_attente_ouvre_la_fenetre`);
   browser tests adapted, not run here: `test_decisions` (close then reopen, re-asked decision), `test_boite`,
   `test_ui_echelle` (popover removed from the inventory).
+  First host run (CI, 2026-12-14): `test_decisions`, `test_boite`, `test_ui_echelle` pass; `test_chantiers_ui` showed the
+  counter not refreshed after a chantier batch answer (fixed: `renderPend` in `adSend`).
 - Not handled: `registry_upkeep.py` may put an open thing to do to sleep (`dormant`) after 10 days like a decision;
   the Journal counts things to do as decisions; a gallery filed in a user box is not copied by `Keep` (images
   removed with the files cache); `thumb=1` of `/api/loop/image` serves the full picture.

@@ -351,6 +351,11 @@ class DeskWiringTest(unittest.TestCase):
             self.assertNotIn("pend-pop", src)
             self.assertNotIn("decKeep", src)
 
+    def test_compteur_apres_lot(self):
+        """Host failure 2026-12-14: after a chantier batch answer « En attente (n) » kept its old count until the next
+        read (decAnswered quiet = no decClosed, the only caller of renderPend on that path)."""
+        self.assertIn("renderPend()", self.body("async function adSend("))
+
 
 if __name__ == "__main__":
     unittest.main()
