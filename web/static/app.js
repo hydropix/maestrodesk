@@ -3021,8 +3021,8 @@ function renderHist() {
   const html = !all.length ? ('<div class="win-msg">' + i18n.t('ui.aucune_tache_pour_linstant') + '</div>') :
     `<div class="lbl hist-h">${i18n.t('ui.en_cours_et_a_lire')}</div>` + (live.map(histRow).join('') || ('<div class="act-none">' + i18n.t('ui.rien_en_cours_tout_est_dans') + '</div>')) +
     (arch.length ? `<details class="mem-grp hist-arch"${open ? ' open' : ''}><summary>${i18n.t('ui.archives')} <span class="mem-n">${arch.length}</span></summary><div class="hist-list">${arch.map(histRow).join('')}</div></details>` : '');
-  hist.el.querySelector('.hist-sub').textContent = sub;
-  const sig = html + '|' + Math.floor(Date.now() / 6e4);
+  const hs = hist.el.querySelector('.hist-sub'); if (hs.textContent !== sub) hs.textContent = sub;
+  const sig = html; // every time string is already in the HTML: no forced rewrite each minute
   if (sig === hist.sig) return;
   hist.sig = sig;
   const body = hist.el.querySelector('.hist-body'), top = body.scrollTop;
@@ -6053,7 +6053,7 @@ function quotaParts(q, account) {
     aria: five ? i18n.t('ui.quota_du_compte_sur_5_heures', account || '', p5, p7) : i18n.t('ui.quota_pas_encore_releve_2'),
   };
 }
-// Cards are rebuilt at each reading: without alignment, the orbit and indicator lights would restart from
+// Cards are rebuilt when what they show changes (renderMachines, machKey): without alignment, the orbit and indicator lights would restart from
 // zero (jump). --ph = negative delay that aligns their phase with the animation clock (1.6 s period).
 // Beyond CRIT % (95; 5 h or 7 d window), the red gauge (≥ 85 %) pulses: halo aligned on the animation clock
 // (3.2 s period) so it does not restart from zero at each reading.
@@ -6236,14 +6236,19 @@ world.addEventListener('click', (e) => {
     if (save && v && v !== old) {
       try { await post('/api/machine', { name, place: v }); } catch (err) { toast((i18n.t('ui.renommage_impossible') + ' ') + err.message); }
     }
+    const card = inp.closest('.obj'); if (card) card._mk = null; // name button to put back: rewrite even if nothing else changed
     inp.remove(); delete sigs.machines; renderMachines();
   };
   inp.addEventListener('keydown', (k) => { if (k.key === 'Enter') finish(true); if (k.key === 'Escape') finish(false); });
   inp.addEventListener('blur', () => finish(true));
 });
+// Card HTML without the animation phases (--ph / --pc, read from the animation clock at each build): the key
+// that says whether a PC card must be rewritten
+const machKey = (html) => html.replace(/--p[hc]:-\d+ms/g, '');
 function renderMachines() {
   if (!changed('machines', [D.machines, D.machines.map((m) => machineTasks(m.name).map((t) => [t.id, t.state, t.answered, tasksRead.has(t.id), t.title, t.blocked])), D.meetings, mhShown, Math.floor(Date.now() / 6e4)])) return;
   const fresh = [];
+  let dirty = false;
   for (const m of D.machines) {
     const id = 'm:' + m.name;
     let el = objs.get(id);
@@ -6254,9 +6259,16 @@ function renderMachines() {
       world.appendChild(el);
       fresh.push([id, el]);
     }
-    if (el.querySelector('.eng-in')) continue;
-    el.innerHTML = `<div class="grip" title="${i18n.t('html.deplacer_double_clic_cadrer')}"><i></i></div><button type="button" class="eng eng-btn" data-rename="${esc(m.name)}" title="${i18n.t('ui.ecrire_au_producer_a_propos_de_2', esc(m.name))}">${esc(m.place || m.name)}</button>${machineHtml(m)}`;
+    if (el.querySelector('.eng-in')) { el._mk = null; continue; }
+    const html = `<div class="grip" title="${i18n.t('html.deplacer_double_clic_cadrer')}"><i></i></div><button type="button" class="eng eng-btn" data-rename="${esc(m.name)}" title="${i18n.t('ui.ecrire_au_producer_a_propos_de_2', esc(m.name))}">${esc(m.place || m.name)}</button>${machineHtml(m)}`;
+    // Rewritten only if what is shown changed: the signature above moves at every reading (task ages in
+    // seconds, metrics), and a rebuilt card is repainted whole (visible flicker on big desks, 2026-12-14)
+    const key = machKey(html);
+    if (el._mk === key) continue;
+    el._mk = key; el.innerHTML = html; dirty = true;
   }
+  const gone = [...objs.keys()].filter((id) => id.startsWith('m:') && !D.machines.some((m) => 'm:' + m.name === id));
+  if (!dirty && !fresh.length && !gone.length) return; // nothing rewritten: no layout reads (offsetHeight, restack, minimap)
   // New machines: half on the left, half on the right of the console, stacked
   const names = D.machines.map((m) => 'm:' + m.name);
   const left = Math.ceil(names.length / 2);
@@ -6268,7 +6280,7 @@ function renderMachines() {
     if (i < left) yl += h + 40; else yr += h + 40;
     if (!objs.has(id)) register(id, el, def);
   });
-  for (const id of [...objs.keys()]) if (id.startsWith('m:') && !names.includes(id)) { objs.get(id).remove(); objs.delete(id); }
+  for (const id of gone) { objs.get(id).remove(); objs.delete(id); }
   restack(); drawMini();
 }
 world.addEventListener('click', (e) => {

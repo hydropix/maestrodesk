@@ -222,6 +222,31 @@ class TestCartesPc(unittest.TestCase):
         self.assertEqual(b.js("document.querySelectorAll('.machine .pw').length"), 0)
         self.shot("cartes-pc-en-cours")
 
+    def test_pas_de_reecriture_sans_changement(self):
+        """A reading that shows nothing new leaves the PC cards untouched (no innerHTML: a rebuilt card is repainted
+        whole, flicker during dictation on a big desk, 2026-12-14); a visible change rewrites only its own card;
+        renaming (Shift + click, Escape) puts the name button back."""
+        b = self.b
+        self.load()
+        r = b.js("""(() => {
+          const mo = new MutationObserver(() => {});
+          document.querySelectorAll('.mat').forEach((el) => mo.observe(el, { childList: true, subtree: true, attributes: true, characterData: true }));
+          // Same data, signature forced (as when task ages in seconds move): animation phases differ, nothing else
+          for (let i = 0; i < 3; i++) { delete sigs.machines; renderMachines(); }
+          const same = mo.takeRecords().length;
+          D.machines.find((m) => m.name === 'repos').place = 'Repos bis';
+          delete sigs.machines; renderMachines();
+          const hit = [...new Set(mo.takeRecords().map((x) => (x.target.closest?.('.mat') || x.target.parentElement?.closest('.mat'))?.dataset.obj))];
+          mo.disconnect();
+          return { same, hit };
+        })()""")
+        self.assertEqual(r["same"], 0, "aucune écriture sans changement visible")
+        self.assertEqual(r["hit"], ["m:repos"], "seule la fiche changée est réécrite")
+        b.js("""(() => { const btn = document.querySelector('[data-obj="m:actif"] .eng-btn');
+          btn.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
+          document.querySelector('.eng-in').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); })()""")
+        b.wait("!document.querySelector('.eng-in') && !!document.querySelector('[data-obj=\"m:actif\"] .eng-btn')")
+
     def test_taches_cliquables(self):
         """Each running task has its line (title); a click opens the task window, the meeting its own."""
         b = self.b

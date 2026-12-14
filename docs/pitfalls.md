@@ -135,6 +135,7 @@ building and running MaestroDesk; they are generic and carry no dates, machines 
 | After an item closes and is reopened with the same registry id, its buttons stay greyed out until a reload | Key local state by id, forget it when the item closes (`gone`), and tie it to the content (signature); test "closed, then reopened with the same id" without reloading |
 | A phone panel is empty after an action that closes the current window | After such an action, re-render explicitly and test the content shown, not only the stack |
 | The page script's errors are hard to find | Record `window.__errs` before loading the script (`e.lineno`, `e.error.stack`) |
+| Windows on the desk flicker at a regular rhythm (every reading of `/api/state`), worst with many or large windows and while something else animates (dictation meter) | A render guard whose signature holds a value that moves on every poll (ages in seconds, `Date.now()`, metrics) rewrites `innerHTML` each time and the whole window is repainted. Compare the generated HTML (minus per-build values such as animation phases) with the last one written, and skip layout reads when nothing was written; check with "Paint flashing" in the browser's rendering tools |
 
 ## Git
 

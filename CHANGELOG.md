@@ -37,6 +37,12 @@ once releases start.
 
 ### Fixed
 
+- Desk: PC cards no longer rebuild on every 2-second reading. Task ages in seconds changed the cards' signature
+  on every poll, so every card was rewritten (`innerHTML`) and repainted whole, which showed as regular flicker on
+  big desks, mostly while dictating. A card is now rewritten only when what it shows changes (HTML compared without
+  the animation phases), and nothing is measured when no card changed. The History window no longer rewrites its
+  list every minute when nothing changed.
+
 - "To decide": an answer is now kept on the host (`answered.json`), the same on every device: answered on the phone
   = answered on the PC, with no 2-hour expiry, until the Producer closes the item; rewritten after the answer, it
   comes back once. Registry items dated by `date` (the Producer's field) show their age again.
