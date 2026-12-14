@@ -18,6 +18,10 @@ function anchorK(el) {
 function setUiZoom(el, k) { el.style.zoom = String(k); return k; }
 // Public https address of the desk (setting `public_url`, sent by /api/state): « (host) » or nothing.
 const httpsHost = () => { try { return D?.public_url ? ` (${new URL(D.public_url).host})` : ''; } catch { return ''; } };
+// Writes only a value that changed: labels refreshed at every reading of /api/state (same value = no DOM write)
+function setText(el, v) { v = String(v ?? ''); if (el && el.textContent !== v) el.textContent = v; }
+function setProp(el, k, v) { if (el && el[k] !== v) el[k] = v; }
+function setStyle(el, k, v) { if (el && el.dataset['s_' + k] !== v) { el.dataset['s_' + k] = v; el.style[k] = v; } }
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ZMIN = 0.15, ZMAX = 2;
 
@@ -1651,19 +1655,19 @@ function renderTaskWin(id) {
   const time = t ? (running ? i18n.t('ui.depuis_0', dur(t.duration)) : i18n.t('ui.duree', dur(t.duration)) + (t.ended_ago != null ? ' · ' + i18n.t('ui.finie_il_y_a_0', dur(t.ended_ago)) : '')) : '';
   const sub = [leadOf(d.project, d.machine), d.direct ? i18n.t('ui.message_direct') : d.parent ? i18n.t('ui.suite_0') : '', d.id, d.started ? i18n.t('ui.lancee_0', d.started.slice(11, 16)) : '', time, modelLabel(d), quotaNote(d), d.interrupted ? i18n.t('ui.interrompue_0', d.interrupted) : '', d.leftover ? i18n.t('ui.processus_laisses_sur_le_pc') : ''].filter(Boolean).join(' · ');
   const bar = tw.el.querySelector('.win-bar');
-  bar.querySelector('.led').className = 'led ' + led;
-  bar.querySelector('.win-name').textContent = d.title || d.project;
-  bar.querySelector('.win-name').title = d.title || '';
-  bar.querySelector('.twin-sub').textContent = sub;
+  setProp(bar.querySelector('.led'), 'className', 'led ' + led);
+  setText(bar.querySelector('.win-name'), d.title || d.project);
+  setProp(bar.querySelector('.win-name'), 'title', d.title || '');
+  setText(bar.querySelector('.twin-sub'), sub);
   const pills = `<span class="mt-chip mt-chip-p" title="${i18n.t('ui.projet')}">${meetIco('proj')}<span class="mt-chip-t">${esc(d.project || '')}</span></span>` +
     `<span class="mt-chip mt-chip-m" title="${i18n.t('ui.machine')}">${meetIco('pc')}<span class="mt-chip-t">${esc(placeOf(d.machine))}</span></span>`;
   const pe = tw.el.querySelector('.twin-pills');
   if (pe.innerHTML !== pills) pe.innerHTML = pills;
   tw.el.classList.toggle('busy', running);
   const st = bar.querySelector('.twin-st');
-  st.textContent = label; st.style.color = color;
+  setText(st, label); setStyle(st, 'color', color);
   const ff = tw.el.querySelector('.twin-f');
-  ff.hidden = !FOLLOW_STATES.includes(d.state) && !running;
+  setProp(ff, 'hidden', !FOLLOW_STATES.includes(d.state) && !running);
   if (ff.classList.contains('slip') !== running) { // task running: the message is injected (read as soon as possible)
     ff.classList.toggle('slip', running);
     ff.querySelector('button:not([type=button])').textContent = running ? i18n.t('ui.glisser_au_lead') : i18n.t('ui.envoyer_au_lead');
@@ -1696,6 +1700,10 @@ function slipState(s) {
   if (s.state === 'sent') return i18n.t('ui.non_lu_relance_dans_0', `<button type="button" class="twin-slip-to" data-open-task="${esc(s.sent_to || '')}">${esc(s.sent_to || '?')}</button>`);
   return SLIP_STATES[s.state] || esc(s.state);
 }
+// State of an injected message on its chat card (text only: the card is a button)
+const SLIP_CARD = { pending: i18n.t('ui.slip_card_pending'), late: i18n.t('ui.slip_card_late'), sent: i18n.t('ui.slip_card_sent'), dropped: i18n.t('ui.slip_card_dropped') };
+const slipCardState = (st) => !st ? i18n.t('ui.slip_card_injected') : st.state === 'read' ? (st.read_at ? i18n.t('ui.slip_card_read_at', hhmm(new Date(st.read_at * 1000).toISOString())) : i18n.t('ui.lu'))
+  : SLIP_CARD[st.state] || esc(st.state);
 function slipsHtml(list) {
   if (!list || !list.length) return '';
   return ('<span class="lbl">' + i18n.t('ui.messages_glisses') + '</span><div class="twin-slips">') + list.map((s) =>
@@ -2045,21 +2053,21 @@ function renderMeetIds(id) {
   const mw = meetWins.get(id), d = mw?.data;
   if (!d) return;
   const bar = mw.el.querySelector('.win-bar'), place = placeOf(d.machine);
-  bar.querySelector('.mt-chip-p .mt-chip-t').textContent = d.project;
-  mw.el.querySelector('.mt-with').textContent = i18n.t('ui.reunion_avec_le_0', leadOf(d.project, d.machine));
+  setText(bar.querySelector('.mt-chip-p .mt-chip-t'), d.project);
+  setText(mw.el.querySelector('.mt-with'), i18n.t('ui.reunion_avec_le_0', leadOf(d.project, d.machine)));
   setPh(mw.el.querySelector('.mt-in'), i18n.t('ui.ecrire_a_la_reunion_0', d.project));
-  bar.querySelector('.mt-chip-p').title = i18n.t('ui.projet_0', d.project);
+  setProp(bar.querySelector('.mt-chip-p'), 'title', i18n.t('ui.projet_0', d.project));
   // Associated projects in small text; "+ project" only if the desk knows how to do it (extra_projects present)
   const extra = d.extra_projects || [], ex = bar.querySelector('.mt-extra');
-  ex.textContent = extra.map((p) => '+ ' + p).join(' ');
-  ex.title = extra.length ? i18n.t('ui.projets_associes_lus_aussi_en_lecture_0', extra.join(', ')) : '';
-  ex.hidden = !extra.length;
+  setText(ex, extra.map((p) => '+ ' + p).join(' '));
+  setProp(ex, 'title', extra.length ? i18n.t('ui.projets_associes_lus_aussi_en_lecture_0', extra.join(', ')) : '');
+  setProp(ex, 'hidden', !extra.length);
   const have = new Set([d.project, ...extra]);
-  bar.querySelector('.mt-add').hidden = !D?.meeting_extra || d.state !== 'open' || !machineProjects(d.machine).some((p) => !have.has(p));
-  bar.querySelector('.mt-chip-m .mt-chip-t').textContent = place;
-  bar.querySelector('.mt-chip-m').title = i18n.t('ui.machine_0', place) + (place !== d.machine ? ' (' + d.machine + ')' : '');
-  bar.querySelector('.twin-sub').textContent = [i18n.t('ui.ouverte_0', histStart({ age: meetAge(d) })), d.test ? 'test' : ''].filter(Boolean).join(' · ');
-  bar.querySelector('.twin-sub').title = i18n.t('ui.reunion_2_0', d.id);
+  setProp(bar.querySelector('.mt-add'), 'hidden', !D?.meeting_extra || d.state !== 'open' || !machineProjects(d.machine).some((p) => !have.has(p)));
+  setText(bar.querySelector('.mt-chip-m .mt-chip-t'), place);
+  setProp(bar.querySelector('.mt-chip-m'), 'title', i18n.t('ui.machine_0', place) + (place !== d.machine ? ' (' + d.machine + ')' : ''));
+  setText(bar.querySelector('.twin-sub'), [i18n.t('ui.ouverte_0', histStart({ age: meetAge(d) })), d.test ? 'test' : ''].filter(Boolean).join(' · '));
+  setProp(bar.querySelector('.twin-sub'), 'title', i18n.t('ui.reunion_2_0', d.id));
 }
 function renderMeetWin(id, quick) {
   const mw = meetWins.get(id), d = mw?.data;
@@ -2067,9 +2075,9 @@ function renderMeetWin(id, quick) {
   const [label, color, led] = meetSt(d);
   const running = d.turn === 'running' && meetLive(d);
   const bar = mw.el.querySelector('.win-bar');
-  bar.querySelector('.mt-st .led').className = 'led ' + (running ? 'mt-busy' : led);
-  bar.querySelector('.win-name').textContent = d.subject;
-  bar.querySelector('.win-name').title = d.subject;
+  setProp(bar.querySelector('.mt-st .led'), 'className', 'led ' + (running ? 'mt-busy' : led));
+  setText(bar.querySelector('.win-name'), d.subject);
+  setProp(bar.querySelector('.win-name'), 'title', d.subject);
   renderMeetIds(id);
   const st = bar.querySelector('.twin-st'); st.textContent = running && d.state === 'open' ? i18n.t('ui.reponse_en_cours') : label;
   bar.querySelector('.mt-st').style.color = color;
@@ -2258,17 +2266,19 @@ function renderTalkList() {
   const el = talkList.el; if (!el || !D) return;
   const rows = D.talks || [], ready = D.talk || { ok: true, why: '' };
   for (const [id, g] of talkList.gone) if (g.done && !rows.some((r) => r.id === id)) talkList.gone.delete(id); // erased: forgotten
-  const sig = JSON.stringify([rows, ready, [...talkList.gone].map(([k, g]) => k + g.done), !!wins[TALKS_ID]?.arch, Math.floor(Date.now() / 60000)]);
-  if (sig === talkList.sig || el.querySelector('.dl-ren')) return; // renaming in progress: do not rewrite
-  talkList.sig = sig;
-  const nb = el.querySelector('.dl-new');
-  nb.disabled = !ready.ok;
-  nb.title = ready.ok ? i18n.t('ui.nouvelle_discussion_libre_avec_claude_op') : i18n.t('ui.indisponible_0', ready.why || i18n.t('ui.raison_inconnue'));
+  if (el.querySelector('.dl-ren')) return; // renaming in progress: do not rewrite
   const live = rows.filter((r) => !r.archived), arch = rows.filter((r) => r.archived);
-  const body = el.querySelector('.dl-list'), top = body.scrollTop;
-  body.innerHTML = (ready.ok ? '' : `<div class="dl-band" role="status"><b>${i18n.t('ui.discussions_indisponibles')}</b><span>${esc(ready.why || i18n.t('ui.raison_inconnue'))}</span></div>`) +
+  // Compared with the last HTML written (row times are minute-level): no rewrite every minute when nothing changed
+  const html = (ready.ok ? '' : `<div class="dl-band" role="status"><b>${i18n.t('ui.discussions_indisponibles')}</b><span>${esc(ready.why || i18n.t('ui.raison_inconnue'))}</span></div>`) +
     (live.length ? `<div class="dl-rows">${live.map(talkRowHtml).join('')}</div>` : `<div class="win-msg dl-empty">${i18n.t('ui.aucune_discussion_en_cours', ready.ok ? (' ' + i18n.t('ui.nouvelle_discussion_en_ouvre_une_claude')) : '')}</div>`) +
     (arch.length ? `<details class="mem-grp dl-arch"${wins[TALKS_ID]?.arch ? ' open' : ''}><summary>${i18n.t('ui.archives')} <span class="mem-n">${arch.length}</span></summary><div class="dl-rows">${arch.map(talkRowHtml).join('')}</div></details>` : '');
+  if (html === talkList.sig) return;
+  talkList.sig = html;
+  const nb = el.querySelector('.dl-new'); // written with the list only (talkNew disables it during its request)
+  nb.disabled = !ready.ok;
+  nb.title = ready.ok ? i18n.t('ui.nouvelle_discussion_libre_avec_claude_op') : i18n.t('ui.indisponible_0', ready.why || i18n.t('ui.raison_inconnue'));
+  const body = el.querySelector('.dl-list'), top = body.scrollTop;
+  body.innerHTML = html;
   body.scrollTop = top;
 }
 async function talkNew(btn) {
@@ -2558,29 +2568,29 @@ function renderTalkWin(id, quick) {
   setPh(el.querySelector('.dl-in'), i18n.t('ui.ecrire_a_la_discussion')); // after the script has been read (phRO)
   const running = !!d.busy;
   const nameEl = bar.querySelector('.win-name');
-  if (nameEl) { nameEl.textContent = d.title; nameEl.title = i18n.t('ui.double_clic_renommer_0', d.title); }
+  if (nameEl) { setText(nameEl, d.title); setProp(nameEl, 'title', i18n.t('ui.double_clic_renommer_0', d.title)); }
   const [ml, mt, prudent] = talkModel(d), chip = bar.querySelector('.dl-model');
-  chip.hidden = false; chip.textContent = ml; chip.title = mt; chip.classList.toggle('prudent', prudent);
+  setProp(chip, 'hidden', false); setText(chip, ml); setProp(chip, 'title', mt); chip.classList.toggle('prudent', prudent);
   const ct = talkTs(d.created);
-  bar.querySelector('.twin-sub').textContent = isNaN(ct) ? '' : i18n.t('ui.ouverte_0', histStart({ age: talkNow() - ct }));
-  bar.querySelector('.twin-sub').title = (i18n.t('ui.discussion') + ' ') + d.id;
+  setText(bar.querySelector('.twin-sub'), isNaN(ct) ? '' : i18n.t('ui.ouverte_0', histStart({ age: talkNow() - ct })));
+  setProp(bar.querySelector('.twin-sub'), 'title', (i18n.t('ui.discussion') + ' ') + d.id);
   const [label, color] = running ? TALK_ST.running : d.archived ? TALK_ST.archived : d.state === 'failed' || d.state === 'interrupted' ? TALK_ST.cut : TALK_ST.open;
-  bar.querySelector('.dl-st .twin-st').textContent = label;
-  bar.querySelector('.dl-st').style.color = color;
-  bar.querySelector('.dl-st .led').className = 'led' + (running ? ' mt-busy' : '');
+  setText(bar.querySelector('.dl-st .twin-st'), label);
+  setStyle(bar.querySelector('.dl-st'), 'color', color);
+  setProp(bar.querySelector('.dl-st .led'), 'className', 'led' + (running ? ' mt-busy' : ''));
   // Banner: discussions unavailable (token…) or Producer's quota hard limit
   const band = el.querySelector('.dl-band');
   const resets = q.resets ? hhmm(new Date(q.resets * 1000).toISOString()) : '';
   const bandTxt = !ready.ok ? [i18n.t('ui.discussions_indisponibles'), ready.why || ''] : q.blocked ? [i18n.t('ui.limite_de_quota_du_producer'), resets ? i18n.t('ui.reprise_apres_0', resets) : i18n.t('ui.reprise_au_reset_de_la_fenetre')] : null;
-  band.hidden = !bandTxt;
-  if (bandTxt) { band.innerHTML = `<b>${esc(bandTxt[0])}</b><span>${esc(bandTxt[1])}</span>`; band.title = q.why || ''; }
+  setProp(band, 'hidden', !bandTxt);
+  if (bandTxt) { const bh = `<b>${esc(bandTxt[0])}</b><span>${esc(bandTxt[1])}</span>`; if (band.dataset.h !== bh) { band.dataset.h = bh; band.innerHTML = bh; } setProp(band, 'title', q.why || ''); }
   const blocked = !ready.ok || !!q.blocked;
   el.querySelector('[data-dl=stop]').hidden = !running;
   el.querySelector('[data-dl=archive]').hidden = !!d.archived;
   el.querySelector('[data-dl=unarchive]').hidden = !d.archived;
   el.querySelector('[data-dl=producer]').disabled = !talkLastAnswer(d);
-  el.querySelector('.dl-comp .send').disabled = running || tw.sending || blocked;
-  el.querySelector('.dl-note').textContent = tw.sending ? i18n.t('ui.envoi_2') : running ? i18n.t('ui.claude_repond_2') : blocked ? i18n.t('ui.rien_ne_part_pour_le_moment') : i18n.t('ui.a_part_le_producer_nentend_pas');
+  setProp(el.querySelector('.dl-comp .send'), 'disabled', running || tw.sending || blocked);
+  setText(el.querySelector('.dl-note'), tw.sending ? i18n.t('ui.envoi_2') : running ? i18n.t('ui.claude_repond_2') : blocked ? i18n.t('ui.rien_ne_part_pour_le_moment') : i18n.t('ui.a_part_le_producer_nentend_pas'));
   // Session files (written by Claude, attachments in pj/)
   const files = d.files || [], fd = el.querySelector('.dl-files');
   fd.hidden = !files.length;
@@ -3462,12 +3472,12 @@ function renderReportWin(id) {
   const rw = repWins.get(id); if (!rw) return;
   const t = taskById()[id], d = rw.data, hd = repHead(t, d);
   const bar = rw.el.querySelector('.win-bar');
-  bar.querySelector('.led').className = 'led ' + hd.led;
-  bar.querySelector('.win-name').textContent = hd.title || wins['r:' + id]?.name || i18n.t('ui.rapport');
-  bar.querySelector('.win-name').title = hd.title;
-  bar.querySelector('.twin-sub').textContent = hd.sub;
+  setProp(bar.querySelector('.led'), 'className', 'led ' + hd.led);
+  setText(bar.querySelector('.win-name'), hd.title || wins['r:' + id]?.name || i18n.t('ui.rapport'));
+  setProp(bar.querySelector('.win-name'), 'title', hd.title);
+  setText(bar.querySelector('.twin-sub'), hd.sub);
   const st = bar.querySelector('.twin-st');
-  st.textContent = hd.label; st.style.color = (STATES[hd.st] || STATES.done)[1];
+  setText(st, hd.label); setStyle(st, 'color', (STATES[hd.st] || STATES.done)[1]);
   if (!d || rw.shown) return;
   rw.shown = true; // the report no longer changes: written once (keeps the reading position)
   const report = (d.result || '').replace(FILE_LINE, '').trim(); // files: as attachments
@@ -4282,14 +4292,30 @@ function openDecWin(key, restore, auto) {
   queueMicrotask(() => { if (D) renderAd(); }); // restoration: D declared further below
 }
 // Row of the left list: chantier (title, "n decisions · age", count) or decision alone (title, origin · age)
+// sub: HTML (adMeta)
 function adRowHtml(id, title, sub, n, on) {
-  return `<button type="button" class="ad-row${on ? ' on' : ''}" data-ad-sel="${esc(id)}" aria-current="${on}"><span class="ad-row-t"><b>${esc(title)}</b><small>${esc(sub)}</small></span>${n ? `<span class="ad-row-n">${n}</span>` : ''}</button>`;
+  return `<button type="button" class="ad-row${on ? ' on' : ''}" data-ad-sel="${esc(id)}" aria-current="${on}"><span class="ad-row-t"><b>${esc(title)}</b><small>${sub}</small></span>${n ? `<span class="ad-row-n">${n}</span>` : ''}</button>`;
 }
 const nDec = (n) => (i18n.many(n) ? i18n.t('ui.n_decisions_d', n) : i18n.t('ui.n_decision_d', n));
 const oldestAge = (cs) => { const c = [...cs].sort((a, b) => (b.days ?? -1) - (a.days ?? -1))[0]; return c?.age || ''; };
+// Ages of "To decide" (task questions: seconds, then minutes) in their own span: renderAd compares the HTML without
+// them and only updates their text, so the list and the pane (pictures, open details, radios) are not rebuilt every reading
+const adAge = (a) => (a ? `<span class="ad-age">${esc(a)}</span>` : '');
+// Meta line: text parts escaped, { age } parts in an adAge span, empty ones dropped
+const adMeta = (...parts) => parts.filter((x) => x && (typeof x === 'string' || x.age)).map((x) => (typeof x === 'string' ? esc(x) : adAge(x.age))).join(' · ');
+const AD_AGE_RE = /<span class="ad-age">([^<]*)<\/span>/g;
+const unesc = (h) => { const t = document.createElement('textarea'); t.innerHTML = h; return t.value; };
+// Writes el.innerHTML only if the HTML without the ages changed (key kept in st[k]); otherwise updates the ages in place
+function adPatch(el, html, st, k) {
+  const key = html.replace(AD_AGE_RE, '');
+  if (key !== st[k]) { st[k] = key; el.innerHTML = html; return true; }
+  const ages = [...html.matchAll(AD_AGE_RE)].map((m) => unesc(m[1])), spans = el.querySelectorAll('span.ad-age');
+  ages.forEach((a, i) => setText(spans[i], a));
+  return false;
+}
 function adListHtml(g, sel) {
-  return (g.chantiers.length ? `<div class="lbl ad-sec">${i18n.t('ui.ad_chantiers')}</div>` + g.chantiers.map((x) => adRowHtml(x.id, x.title, [nDec(x.items.length), oldestAge(x.items)].filter(Boolean).join(' · '), x.items.length, x.id === sel)).join('') : '') +
-    (g.singles.length ? `<div class="lbl ad-sec">${i18n.t('ui.ad_seules')}</div>` + g.singles.map((c) => adRowHtml(c.key, c.title, [c.meta, c.age].filter(Boolean).join(' · '), 0, c.key === sel)).join('') : '') ||
+  return (g.chantiers.length ? `<div class="lbl ad-sec">${i18n.t('ui.ad_chantiers')}</div>` + g.chantiers.map((x) => adRowHtml(x.id, x.title, adMeta(nDec(x.items.length), { age: oldestAge(x.items) }), x.items.length, x.id === sel)).join('') : '') +
+    (g.singles.length ? `<div class="lbl ad-sec">${i18n.t('ui.ad_seules')}</div>` + g.singles.map((c) => adRowHtml(c.key, c.title, adMeta(c.meta, { age: c.age }), 0, c.key === sel)).join('') : '') ||
     `<div class="win-msg">${i18n.t('ui.rien_a_decider')}</div>`;
 }
 // Answer of a chantier block: ticked and an answer chosen (option, recommendation or free text)
@@ -4331,7 +4357,7 @@ function adBlockHtml(c, scope = 'w') {
   return `<div class="ad-blk${on ? '' : ' off'}" data-blk="${k}">
     <div class="ad-blk-h"><input type="checkbox" class="ad-inc" data-inc aria-label="${i18n.t('ui.ad_inclure')}" ${on ? 'checked' : ''}><div class="ad-blk-q">
       <div class="q-text b-mae">${qMd(s.text)}</div>${s.recoLine ? `<div class="l-reco">${i18n.t('ui.recommandation_2', inline(s.recoLine))}</div>` : ''}
-      <div class="lbl ad-blk-m">${esc([c.meta, c.age].filter(Boolean).join(' · '))}${c.task ? ' · ' + taskLink(c.task) : ''}</div></div></div>
+      <div class="lbl ad-blk-m">${adMeta(c.meta, { age: c.age })}${c.task ? ' · ' + taskLink(c.task) : ''}</div></div></div>
     <div class="ad-opts">${opts}${radio(AD_OTHER, `<span class="ad-opt-l">${i18n.t('ui.autre')}</span>`)}
       <input class="ad-other" data-adother autocomplete="off" placeholder="${i18n.t('ui.ta_reponse')}" value="${esc(adOther.get(c.key) || '')}"${other ? '' : ' hidden'}></div>
   </div>`;
@@ -4341,7 +4367,7 @@ function adChHtml(x, scope = 'w') {
   const on = x.items.filter(adOn).length, left = x.items.length - on, projs = [...new Set(x.items.map((c) => c.proj).filter(Boolean))];
   const todos = adTodos(x.ch).length;
   return `<div class="ad-ch" data-ch="${esc(x.ch)}"><div class="ad-ch-h"><div class="ad-ch-t">${esc(x.title)}</div>
-      <div class="lbl ad-ch-m">${esc([nDec(x.items.length), projs.join(', '), oldestAge(x.items)].filter(Boolean).join(' · '))}</div></div>
+      <div class="lbl ad-ch-m">${adMeta(nDec(x.items.length), projs.join(', '), { age: oldestAge(x.items) })}</div></div>
     ${todos ? `<button type="button" class="ad-todo-link" data-af-ch="${esc(x.ch)}">${i18n.t('ui.ad_a_faire_liees', todos)} ›</button>` : ''}
     ${x.items.map((c) => adBlockHtml(c, scope)).join('')}
     <div class="ad-foot"><span class="lbl ad-count">${i18n.t('ui.ad_cochees', on, left)}</span>
@@ -4362,17 +4388,14 @@ function renderAd() {
   // closes nothing); it comes back with the next decision
   if (!n && !ad.done) { if (ad.emptyOf !== D) { ad.emptyOf = D; ad.empty++; } if (ad.empty >= DEC_GONE) { closeWin(AD_ID); return; } } else ad.empty = 0; // counted once per read
   if (wins[AD_ID] && sel && wins[AD_ID].sel !== sel) { wins[AD_ID].sel = sel; save(); }
-  ad.el.querySelector('.ad-kind').textContent = `${i18n.t('html.a_decider')} · ${n}`;
+  setText(ad.el.querySelector('.ad-kind'), `${i18n.t('html.a_decider')} · ${n}`);
   const list = ad.el.querySelector('.ad-list'), pane = ad.el.querySelector('.ad-pane');
-  const lh = adListHtml(g, sel);
-  if (lh !== ad.lsig) { ad.lsig = lh; list.innerHTML = lh; }
+  adPatch(list, adListHtml(g, sel), ad, 'lsig');
   const a = document.activeElement;
   if (dictBusyIn(pane) || (pane.contains(a) && a.matches('input:not([type=radio]):not([type=checkbox]),textarea'))) return; // typing: left in place
-  const ph = adPaneHtml(g, sel);
-  if (ph === ad.sig) return;
   const top = ad.sig && pane.dataset.sel === sel ? pane.scrollTop : 0;
-  ad.sig = ph; pane.dataset.sel = sel || '';
-  pane.innerHTML = ph; pane.scrollTop = top;
+  if (!adPatch(pane, adPaneHtml(g, sel), ad, 'sig')) return;
+  pane.dataset.sel = sel || ''; pane.scrollTop = top;
 }
 // Chantier pane: one message, one line per decision ticked; each one marked answered (dsig) and confirmed
 async function adSend(ch, reco) {
@@ -4507,7 +4530,7 @@ function renderTodo() {
   if (!af.el || !D) return;
   const items = todoItems(), g = todoGroups(items), sel = todoSel(items);
   if (wins[AF_ID] && sel && wins[AF_ID].sel !== sel) { wins[AF_ID].sel = sel; save(); }
-  af.el.querySelector('.ad-kind').textContent = `${i18n.t('ui.af_a_faire')} · ${items.length}`;
+  setText(af.el.querySelector('.ad-kind'), `${i18n.t('ui.af_a_faire')} · ${items.length}`);
   const list = af.el.querySelector('.ad-list'), pane = af.el.querySelector('.af-pane');
   const lh = todoListHtml(g, sel);
   if (lh !== af.lsig) { af.lsig = lh; list.innerHTML = lh; }
@@ -4525,8 +4548,8 @@ const todoBtn = $('#c-todo');
 function renderTodoBtn() {
   if (!D || !todoBtn) return;
   const n = todoItems().length;
-  todoBtn.hidden = !n && !objs.has(AF_ID);
-  todoBtn.lastElementChild.textContent = i18n.t('ui.af_a_faire_n', n);
+  setProp(todoBtn, 'hidden', !n && !objs.has(AF_ID));
+  setText(todoBtn.lastElementChild, i18n.t('ui.af_a_faire_n', n));
   todoBtn.classList.toggle('none', !n);
 }
 todoBtn?.addEventListener('click', () => openTodoWin());
@@ -4907,8 +4930,12 @@ const phRO = new ResizeObserver((es) => es.forEach((e) => fitPh(e.target)));
 function setPh(el, text) {
   if (!el) return;
   if (!el.dataset.ph) phRO.observe(el);
-  el.dataset.ph = text; fitPh(el);
+  // Same text and font as last time: nothing measured (called at every reading; resizes go through phRO)
+  const k = text + (el.classList.contains('ghost') ? '' : '');
+  if (el._phk === k) return;
+  el._phk = k; el.dataset.ph = text; fitPh(el);
 }
+document.fonts?.addEventListener?.('loadingdone', () => document.querySelectorAll('[data-ph]').forEach(fitPh)); // web font arrived: refit
 function fitPh(el) {
   const full = el.dataset.ph, s = getComputedStyle(el);
   const w = el.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) - 2;
@@ -5388,21 +5415,21 @@ function renderHead() {
   const run = D.tasks.filter((t) => t.state === 'running').length;
   const qs = openQs().length;
   const exp = D.maestro_expires ? Math.floor((Date.parse(D.maestro_expires) - Date.now()) / 864e5) : null;
-  $('#con-sub').textContent = ['homelab', prettyModel(D.model), exp != null && exp < 7 ? i18n.t('ui.connexion_ze', exp) : ''].filter(Boolean).join(' · ');
+  setText($('#con-sub'), ['homelab', prettyModel(D.model), exp != null && exp < 7 ? i18n.t('ui.connexion_ze', exp) : ''].filter(Boolean).join(' · '));
   window.MaestroLogo?.set(!online ? 'erreur' : qs ? 'attend' : busy ? 'travaille' : run ? 'taches' : 'repos');
   const Q = quotaParts(D.maestro_quota, i18n.t('ui.du_producer'));
   if (changed('mq', [D.maestro_quota, busy, Math.floor(Date.now() / 6e4)])) {
     $('#c-quota').innerHTML = dialHtml(Q, busy, Q.aria + Q.seen, 'sm') + `<div class="m-q">${chipsHtml(Q, i18n.t('ui.quota_pas_encore_releve'), true)}</div>`;
   }
   const b = $('#c-busy');
-  b.firstElementChild.className = 'led ' + (!online ? 'led-r' : busy ? 'on' : 'led-t');
-  b.title = !online ? i18n.t('ui.producer_hors_ligne') : busy ? i18n.t('ui.le_producer_reflechit') : i18n.t('ui.le_producer_est_a_lecoute'); // indicator light only: detail in a tooltip
-  b.lastElementChild.textContent = b.title;
-  $('#c-run span:last-child').textContent = i18n.t('ui.en_cours_4', run);
-  $('#c-run .led').className = 'led' + (run ? ' on' : '');
+  setProp(b.firstElementChild, 'className', 'led ' + (!online ? 'led-r' : busy ? 'on' : 'led-t'));
+  setProp(b, 'title', !online ? i18n.t('ui.producer_hors_ligne') : busy ? i18n.t('ui.le_producer_reflechit') : i18n.t('ui.le_producer_est_a_lecoute')); // indicator light only: detail in a tooltip
+  setText(b.lastElementChild, b.title);
+  setText($('#c-run span:last-child'), i18n.t('ui.en_cours_4', run));
+  setProp($('#c-run .led'), 'className', 'led' + (run ? ' on' : ''));
   renderPend();
   renderCtx();
-  $('#stop').hidden = !busy;
+  setProp($('#stop'), 'hidden', !busy);
   renderVoice();
   if (mic.dataset.state === 'idle') mic.title = modActive('voice') && D.voice ? i18n.t('html.dicter_au_producer') : i18n.t('ui.dicter_dans_lapp_claude_meme_conversatio');
 }
@@ -5478,11 +5505,12 @@ function renderChat(force) {
     if (it || now - p.at > (p.ok ? 1800000 : 120000)) pending.splice(pending.indexOf(p), 1);
     else p.unsure = p.ok && now - p.okAt > PENDING_UNSURE && items.some((x) => x.k === 'maestro' && !p.known.has(x.id));
   }
-  const tasks = taskById();
-  const sig = [items.map((i) => i.id + (i.task_id || '') + (i.files ? i.files.length : '') + (i.uploads ? 'u' + i.uploads.length : '')), pending.map((p) => p.at + (p.ok ? 'ok' : '') + (p.unsure ? '?' : '') + (p.checking ? 'c' : '')), D && D.busy && D.online,
+  const tasks = taskById(), typing = !!(D && D.online && D.busy);
+  // Producer's turn (typing dots) outside the signature: toggled on its own below, the conversation is not rebuilt
+  const sig = [items.map((i) => i.id + (i.task_id || '') + (i.slip_st ? i.slip_st.state + (i.slip_st.read_at || '') : '') + (i.files ? i.files.length : '') + (i.uploads ? 'u' + i.uploads.length : '')), pending.map((p) => p.at + (p.ok ? 'ok' : '') + (p.unsure ? '?' : '') + (p.checking ? 'c' : '')), items.length || pending.length ? null : typing,
     items.filter((i) => i.task_id).map((i) => tasks[i.task_id] && stateKey(tasks[i.task_id]))];
   renderSugg();
-  if (!changed('chat', sig) && !force) return;
+  if (!changed('chat', sig) && !force) return chatTyping(typing);
   const atBottom = chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight < 120;
   let html = '';
   for (const it of items) {
@@ -5499,6 +5527,13 @@ function renderChat(force) {
     else if (it.k === 'interrupt') html += `<div class="b-compact">${i18n.t('ui.producer_interrompu_ze', hhmm(it.ts))}</div>`;
     else if (it.k === 'auto') html += `<div class="b-compact" title="${esc(it.text)}">${i18n.t('ui.message_automatique_ze', hhmm(it.ts))}</div>`;
     else if (it.k === 'maestro') html += `<div class="b-mae">${md(it.text)}<div class="ts">${hhmm(it.ts)}</div></div>` + (it.files ? attHtml('', it.files) : '');
+    else if (it.k === 'task' && it.slip) { // follow_up injected into a running task: the message, then its state in small
+      const t = tasks[it.slip], st = it.slip_st;
+      html += `<button type="button" class="card slip ${esc(st ? st.state : '')}" data-task="${esc(it.slip)}" title="${esc(it.msg)}">
+        <div class="slip-ico" aria-hidden="true">↪</div>
+        <div style="flex:1;min-width:0"><div class="slip-t">${esc(it.msg)}</div><div class="slip-to">${i18n.t('ui.slip_card_into', esc(t ? taskTitle(t) : it.slip) + (t ? ' · ' + esc(placeOf(t.machine)) : ''))}</div></div>
+        <span class="lbl slip-st">${slipCardState(st)}</span></button>`;
+    }
     else if (it.k === 'task') {
       const t = tasks[it.task_id];
       const [label, color, led] = STATES[t ? stateKey(t) : 'running'];
@@ -5515,9 +5550,19 @@ function renderChat(force) {
     const text = withoutPieces(p.text), clips = names.map((n) => '📎 ' + esc(n)).join('<br>');
     html += `<div class="b-user${p.unsure ? '' : ' pending'}">${esc(text)}${clips ? `<div class="pj-names">${clips}</div>` : ''}<div class="ts">${p.unsure ? i18n.t('ui.envoye_non_confirme') : p.ok ? i18n.t('ui.en_file') : p.checking ? i18n.t('ui.verification_2') : i18n.t('ui.envoi_2')}</div></div>`;
   }
-  if (D && D.online && D.busy) html += ('<div class="typing" aria-label="' + i18n.t('ui.le_producer_reflechit') + '"><i></i><i></i><i></i></div>');
+  if (typing) html += TYPING_HTML();
   chatEl.innerHTML = html || ('<div class="empty">' + i18n.t('ui.la_conversation_apparaitra_ici') + '</div>');
   if (atBottom || force) chatEl.scrollTop = chatEl.scrollHeight;
+}
+const TYPING_HTML = () => '<div class="typing" aria-label="' + i18n.t('ui.le_producer_reflechit') + '"><i></i><i></i><i></i></div>';
+// Typing dots at the end of the conversation, added or removed alone (kept at the bottom if the reader was there)
+function chatTyping(on) {
+  const ty = chatEl.querySelector(':scope > .typing');
+  if (on === !!ty) return;
+  if (!on) { ty.remove(); return; }
+  const atBottom = chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight < 120;
+  chatEl.insertAdjacentHTML('beforeend', TYPING_HTML());
+  if (atBottom) chatEl.scrollTop = chatEl.scrollHeight;
 }
 // ---------- suggested reply ----------
 // Maestro sometimes ends a message with `<!-- suggestion: … -->` (removed by the server → `suggest`).
@@ -5890,9 +5935,9 @@ function pendCounts(items = decItems()) {
 function renderPend() {
   if (!D) return;
   const { items, n } = pendCounts();
-  pendBtn.hidden = !items.length;
-  pendBtn.firstElementChild.className = 'led ' + (n ? 'led-s' : '');
-  pendBtn.lastElementChild.textContent = i18n.t('ui.en_attente_5', n);
+  setProp(pendBtn, 'hidden', !items.length);
+  setProp(pendBtn.firstElementChild, 'className', 'led ' + (n ? 'led-s' : ''));
+  setText(pendBtn.lastElementChild, i18n.t('ui.en_attente_5', n));
   pendBtn.classList.toggle('none', !n);
   renderTodoBtn();
 }
