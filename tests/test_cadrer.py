@@ -52,12 +52,12 @@ class TestCadrer(unittest.TestCase):
         b.wait("typeof MaestroLayout === 'object' && !!MaestroLayout.boot && document.getElementById('o-console').style.left !== ''", 60)
         b.js("window.__errs = []; addEventListener('error', (e) => window.__errs.push(String(e.message)));"
              "for (const id of Object.keys(wins)) closeWin(id);")
-        # A tall Markdown window, two decisions (one folded, the other far out of view)
+        # A tall Markdown window, the "To decide" window, History folded far out of view
         b.js(f"openWin({json.dumps(self.md)})")
         self.mid = b.js(f"winId({json.dumps(self.md)})")
-        b.js("openDecWin('l:q0'); openDecWin('l:q1')")
-        b.wait("objs.has('d:l:q0') && objs.has('d:l:q1')")
-        b.js("pos['d:l:q1'] = [6000, 4000]; placeObj('d:l:q1'); winMin('d:l:q1', true)")
+        b.js("openDecWin('l:q0'); openHistWin()")
+        b.wait("objs.has('ad') && objs.has('hist')")
+        b.js("pos.hist = [6000, 4000]; placeObj('hist'); winMin('hist', true)")
         b.js("fit(rectOf('console'), 0.5, true)")
         self.settle()
 
@@ -107,24 +107,24 @@ class TestCadrer(unittest.TestCase):
         self.b.page("Input.dispatchKeyEvent", type="keyUp", key="f", code="KeyF", windowsVirtualKeyCode=70, modifiers=modifiers)
 
     def all_on_screen(self):
-        for oid in ("console", self.mid, "d:l:q0", "d:l:q1"):
+        for oid in ("console", self.mid, "ad", "hist"):
             self.assertTrue(self.on_screen(oid), oid)
-        self.assertTrue(self.b.js("wins['d:l:q1'].min"))
+        self.assertTrue(self.b.js("wins.hist.min"))
 
     def test_f_seul(self):
         b = self.b
-        # Small card (decision) under the pointer (on its "x"): F alone -> centered, text ~ 17 px, nothing is closed
+        # Card (To decide) under the pointer (on its "x"): F alone -> centered, text ~ 17 px, nothing is closed
         b.js("goView(V.x, V.y, 0.3, true)")
-        cx, cy = self.center_of('[data-obj="d:l:q0"] .win-x, [data-obj="d:l:q0"] [aria-label=Fermer]')
+        cx, cy = self.center_of('[data-obj="ad"] .win-x, [data-obj="ad"] [aria-label=Fermer]')
         self.assertTrue(0 < cx < self.W and 0 < cy < self.H)
         self.move(cx, cy)
         self.press_f()
         self.settle()
-        self.assertTrue(b.js("objs.has('d:l:q0') && !wins['d:l:q0'].min"))
-        self.assertAlmostEqual(b.js("textPx(objs.get('d:l:q0')) * V.z"), 17, delta=0.6)
-        x, y = self.center_of('[data-obj="d:l:q0"]')
+        self.assertTrue(b.js("objs.has('ad') && !wins['ad'].min"))
+        self.assertAlmostEqual(b.js("textPx(objs.get('ad')) * V.z"), 17, delta=0.6)
+        x, y = self.center_of('[data-obj="ad"]')
         self.assertAlmostEqual(x, self.W / 2, delta=3)
-        self.assertTrue(self.on_screen("d:l:q0", 30))
+        self.assertTrue(self.on_screen("ad", 30))
         # Key held (repeats): no new framing
         b.js("goView(V.x + 50, V.y, V.z, true)")
         v = b.js("[V.x, V.y, V.z]")
@@ -161,7 +161,7 @@ class TestCadrer(unittest.TestCase):
 
     def test_pas_pendant_la_saisie(self):
         b = self.b
-        mx, my = self.center_of('[data-obj="d:l:q0"]')
+        mx, my = self.center_of('[data-obj="ad"]')
         self.move(mx, my)
         v0 = b.js("[V.x, V.y, V.z]")
         # Ctrl / Alt + F: nothing

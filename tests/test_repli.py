@@ -87,7 +87,7 @@ class TestRepli(unittest.TestCase):
     def ids(self):
         return self.b.js("""(() => { const o = {}; for (const e of document.querySelectorAll('section.win')) {
             const c = e.classList, k = c.contains('win-doc') ? 'doc' : c.contains('win-photo') ? 'img' : c.contains('win-sheet') ? 'code'
-              : c.contains('dwin') ? 'dec' : c.contains('aswin') ? 'aside' : c.contains('fbox') ? 'box' : c.contains('rwin') ? 'report'
+              : c.contains('adwin') || c.contains('dwin') ? 'dec' : c.contains('aswin') ? 'aside' : c.contains('fbox') ? 'box' : c.contains('rwin') ? 'report'
               : c.contains('hwin') ? 'hist' : c.contains('wtool') ? 'mem' : c.contains('mwin') ? 'meet' : 'task';
             o[k] = e.dataset.obj; } return o; })()""")
 

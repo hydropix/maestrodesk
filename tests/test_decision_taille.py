@@ -1,4 +1,4 @@
-"""Desk: "To decide" window with long text - the option buttons
+"""Desk: "To decide" window, a decision alone in the right pane, with long text - the option buttons
 stay visible without enlarging the window, the text scrolls in its zone, the registry history is folded.
 Real case of 2026-12-10: item `alpha-frises-sombres` whose `question` the Producer lengthened at each step.
 Headless Chromium (tools of test_decisions / test_layout). Screenshots: MAESTRO_SHOTS=<folder>.
@@ -43,7 +43,12 @@ class TestTailleDecision(unittest.TestCase):
         b.screen(1600, 1000)
         b.goto(self.s.base + "/")
         b.wait("typeof MaestroLayout === 'object' && !!MaestroLayout.boot && document.getElementById('o-console').style.left !== ''")
-        b.wait("document.querySelectorAll('.dwin .q-opt').length >= 8")
+        b.wait("!!document.querySelector(\"[data-obj='ad'] .q-opt\")", 20)
+
+    def show(self, key):
+        """The "To decide" window open at this decision (right pane)."""
+        self.b.js(f"openDecWin('{key}')")
+        self.b.wait(f"document.querySelector(\"[data-ad-sel='{key}']\")?.classList.contains('on') && document.querySelectorAll(\".ad-pane .q-opt\").length >= 4")
         time.sleep(0.5)
 
     def shot(self, id_, name):
@@ -64,38 +69,40 @@ class TestTailleDecision(unittest.TestCase):
     def test_texte_long(self):
         b = self.b
         self.load()
-        self.shot("d:l:longue", "decision-longue.png")
-        vis = self.boutons_visibles("d:l:longue")
+        self.show("l:longue")
+        self.shot("ad", "decision-longue.png")
+        vis = self.boutons_visibles("ad")
         self.assertEqual(len(vis), 4)
         self.assertTrue(all(vis), f"boutons cachés sous le texte : {vis}")
-        h = b.js("document.querySelector(\"[data-obj='d:l:longue']\").offsetHeight")
+        h = b.js("document.querySelector(\"[data-obj='ad']\").offsetHeight")
         self.assertLessEqual(h, 760, "fenêtre trop haute pour un texte long")
         # The text scrolls in its own zone, to the end
-        t = b.js("(() => { const q = document.querySelector(\"[data-obj='d:l:longue'] .q-text\"); q.scrollTop = 1e6; return [q.scrollHeight > q.clientHeight, q.scrollTop > 0]; })()")
+        t = b.js("(() => { const q = document.querySelector(\"[data-obj='ad'] .q-text\"); q.scrollTop = 1e6; return [q.scrollHeight > q.clientHeight, q.scrollTop > 0]; })()")
         self.assertEqual(t, [True, True])
         # Window enlarged by hand: the text takes the gained space, the buttons stay visible
-        b.js("(() => { const e = document.querySelector(\"[data-obj='d:l:longue']\"); e.classList.add('dwin-h'); e.style.height = '880px'; })()")
+        b.js("(() => { const e = document.querySelector(\"[data-obj='ad']\"); e.style.height = '880px'; })()")
         time.sleep(0.2)
-        self.assertTrue(all(self.boutons_visibles("d:l:longue")))
-        self.assertGreater(b.js("document.querySelector(\"[data-obj='d:l:longue'] .q-text\").clientHeight"), 350)
-        b.js("(() => { const e = document.querySelector(\"[data-obj='d:l:longue']\"); e.style.height = '600px'; })()")
+        self.assertTrue(all(self.boutons_visibles("ad")))
+        self.assertGreater(b.js("document.querySelector(\"[data-obj='ad'] .q-text\").clientHeight"), 350)
+        b.js("(() => { const e = document.querySelector(\"[data-obj='ad']\"); e.style.height = '600px'; })()")
         time.sleep(0.2)
-        self.assertTrue(all(self.boutons_visibles("d:l:longue")), "fenêtre réduite : texte rétréci, boutons gardés")
+        self.assertTrue(all(self.boutons_visibles("ad")), "fenêtre réduite : texte rétréci, boutons gardés")
 
     def test_historique_replie(self):
         b = self.b
         self.load()
-        sel = "[data-obj='d:l:courte']"
+        self.show("l:courte")
+        sel = "[data-obj='ad']"
         self.assertTrue(b.js(f"!!document.querySelector(\"{sel} details.q-hist:not([open])\")"), "historique replié")
         self.assertNotIn("étape 3", b.js(f"document.querySelector(\"{sel} .q-text\").textContent"))
-        self.assertTrue(all(self.boutons_visibles("d:l:courte")))
+        self.assertTrue(all(self.boutons_visibles("ad")))
         self.assertEqual(b.js(f"document.querySelectorAll(\"{sel} .q-hist li\").length"), 8)
         self.assertEqual(b.js(f"document.querySelector(\"{sel} .q-text\").offsetHeight < 60"), True, "texte court : pas de vide")
-        self.shot("d:l:courte", "decision-historique.png")
+        self.shot("ad", "decision-historique.png")
         b.js(f"document.querySelector(\"{sel} .q-hist summary\").click()")
         time.sleep(0.3)
         self.assertTrue(b.js(f"document.querySelector(\"{sel} details.q-hist\").open"))
-        self.shot("d:l:courte", "decision-historique-ouvert.png")
+        self.shot("ad", "decision-historique-ouvert.png")
 
 
 if __name__ == "__main__":

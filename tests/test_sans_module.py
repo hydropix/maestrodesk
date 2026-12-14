@@ -94,14 +94,14 @@ class SansModule(Base):
         self.assertIsNone(b.js("document.getElementById('op-btn')"))
         self.assertTrue(b.js("document.getElementById('mic').hidden"), "no microphone")
         # decision window (field with dictation): no microphone in the fields
-        b.wait("!!document.querySelector('.dwin [data-dict]')", 15)
+        b.wait("!!document.querySelector('.adwin [data-dict]')", 15)
         self.assertEqual(self.field_mics(), 0)
         # Memory window: no "Dictée" tab
         b.js("document.getElementById('mem-btn').click()")
         b.wait("!!document.querySelector('.mem-tab')")
         self.assertNotIn("dictee", b.js("[...document.querySelectorAll('.mem-tab')].map((x) => x.dataset.memTab)"))
         # selection: no « Demander… » (aside module off)
-        self.assertFalse(self.select_in(".dwin .q-text"))
+        self.assertFalse(self.select_in(".adwin .q-text"))
         self.assertEqual(b.js("window.__errs"), [])
 
     def test_telephone(self):
@@ -128,12 +128,12 @@ class AvecModules(Base):
         self.assertEqual(sorted(b.js("Maestro.modules.list().filter((m) => m.enabled).map((m) => m.id)")),
                          ["aside", "presence", "voice"])
         self.assertFalse(b.js("document.documentElement.classList.contains('no-voice')"))
-        b.wait("!!document.querySelector('.dwin [data-dict]')", 15)
+        b.wait("!!document.querySelector('.adwin [data-dict]')", 15)
         self.assertGreater(self.field_mics(), 0)
         b.js("document.getElementById('mem-btn').click()")
         b.wait("!!document.querySelector('.mem-tab')")
         self.assertIn("dictee", b.js("[...document.querySelectorAll('.mem-tab')].map((x) => x.dataset.memTab)"))
-        self.assertTrue(self.select_in(".dwin .q-text"))
+        self.assertTrue(self.select_in(".adwin .q-text"))
         self.assertEqual(b.js("window.__errs"), [])
 
 

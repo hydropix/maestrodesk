@@ -118,7 +118,10 @@ const wins = saved.wins || {}; // open file windows: id -> {task, n, name, …, 
 // Tool windows (Memory, History, module tools): position and size at close, to reopen in the same place
 //: {id: {x, y, w, h, s: [screen width, height]}}
 const memo = saved.memo && typeof saved.memo === 'object' ? saved.memo : {};
-const MEMO_IDS = ['mem', 'hist']; // + tool windows declared by modules (Maestro.modules)
+const MEMO_IDS = ['mem', 'hist', 'ad', 'af']; // + tool windows declared by modules (Maestro.modules); ad / af: To decide, To do
+// Windows "To decide" (AD_ID) and "To do" (AF_ID), gallery keys g:<message> (GAL_PFX): declared early, read by closeWin / boxWin
+const AD_ID = 'ad', AF_ID = 'af', GAL_PFX = 'g:';
+const ad = { el: null, sig: '', lsig: '', done: null, empty: 0 }, af = { el: null, sig: '', lsig: '', ask: false };
 // ---------- optional modules, page side (docs/modules.md#desk-side) ----------
 // layout.js prefetched /api/modules (MaestroLayout.modules) and linked the modules' CSS; their scripts run once this
 // file is done (modLoad, at the end), then call Maestro.modules.define. MOD holds what they declared.
@@ -504,7 +507,7 @@ function drawMini() {
   for (const id of order) {
     if (!objs.has(id)) continue;
     const r = rectOf(id);
-    const cls = id === 'console' ? 'mm-console' : id.startsWith('d:') ? 'mm-q' : id.startsWith('m:') ? 'mm-mat' : 'mm-obj';
+    const cls = id === 'console' ? 'mm-console' : id === AD_ID || id === AF_ID ? 'mm-q' : id.startsWith('m:') ? 'mm-mat' : 'mm-obj';
     html += box(r.x, r.y, r.w, r.h, cls);
     if (id.startsWith('m:')) { const d = objs.get(id).querySelector('.dev'); html += box(r.x + d.offsetLeft, r.y + d.offsetTop, d.offsetWidth, d.offsetHeight, 'mm-obj'); }
   }
@@ -3349,7 +3352,8 @@ function closeWin(id, quiet) { // quiet: no saving (the caller takes care of it)
   dictLeave(objs.get(id));
   if (id.startsWith('a:')) asides.delete(id);
   if (id.startsWith('r:')) { repWins.delete(id.slice(2)); markRead(id.slice(2), true); }
-  if (id.startsWith('d:')) { const d = decWins.get(id); clearTimeout(d?.closing); decWins.delete(id); }
+  if (id === AD_ID) { clearTimeout(ad.done?.timer); ad.el = null; ad.sig = ''; ad.lsig = ''; ad.done = null; ad.empty = 0; }
+  if (id === AF_ID) { af.el = null; af.sig = ''; af.lsig = ''; af.ask = false; }
   if (MEMO_IDS.includes(id) && pos[id] && wins[id]) memo[id] = { x: pos[id][0], y: pos[id][1], w: wins[id].w, h: wins[id].h, s: [vp.clientWidth, vp.clientHeight] };
   objs.get(id)?.remove(); objs.delete(id);
   delete pos[id]; delete wins[id];
@@ -3489,10 +3493,10 @@ function boxAway(now = Date.now(), use = lastUse, where = D?.where) {
   return now - use >= BOX_AWAY && (!where || where.age == null || where.age * 1000 >= BOX_AWAY);
 }
 const BOX_GRIP = '<svg class="fcard-grip" viewBox="0 0 12 20" aria-hidden="true"><g fill="currentColor"><circle cx="3.5" cy="4" r="1.6"/><circle cx="8.5" cy="4" r="1.6"/><circle cx="3.5" cy="10" r="1.6"/><circle cx="8.5" cy="10" r="1.6"/><circle cx="3.5" cy="16" r="1.6"/><circle cx="8.5" cy="16" r="1.6"/></g></svg>';
-const boxWin = (it) => (it.k === 'report' ? 'r:' + it.id : it.k === 'task' ? 't:' + it.id : it.k === 'meet' ? 'mt:' + it.id : it.k === 'dec' ? 'd:' + it.id : winId(it.f));
+const boxWin = (it) => (it.k === 'report' ? 'r:' + it.id : it.k === 'task' ? 't:' + it.id : it.k === 'meet' ? 'mt:' + it.id : it.k === 'dec' ? 'd:' + it.id : it.k === 'gal' ? GAL_PFX + it.id : winId(it.f));
 const boxHas = (wid) => !!wins[BOX_ID]?.items?.some((it) => boxWin(it) === wid);
-const boxKind = (id) => /^(r|t|mt|f|u):/.test(id) && !!wins[id]; // placed on their own, counted for the threshold: report, task, meeting, file
-const boxStorable = (id) => boxKind(id) || (/^d:/.test(id) && !!wins[id]); // + decision: filed by hand
+const boxKind = (id) => /^(r|t|mt|f|u|g):/.test(id) && !!wins[id]; // placed on their own, counted for the threshold: report, task, meeting, file, gallery
+const boxStorable = boxKind; // a decision has a box card (d:<key>, absent Director) but no window of its own to file
 const autoCount = () => Object.entries(wins).filter(([id, w]) => w.auto && objs.has(id) && boxKind(id)).length;
 let boxDrag = null; // card being dragged (the poll does not rewrite the box meanwhile)
 // Automatic opening: Director away → box without wave (a single one on return); burst or already BOX_AT cards placed
@@ -3535,6 +3539,10 @@ function boxFill(it) {
     const m = meetById(it.id); if (m) { it.t = m.subject; it.s = leadOf(m.project, m.machine); it.p = m.project; }
   } else if (it.k === 'dec') {
     const c = decItems().find((x) => x.key === it.id); if (c) { it.t = c.title; it.s = c.meta; }
+  } else if (it.k === 'gal') {
+    const f = it.files?.[0] || {}, t = f.task && taskById()[f.task];
+    it.t = i18n.t('ui.gal_images_n', it.files?.length || 0); it.s = (it.files || []).map((x) => x.name).join(', ');
+    it.p = f.rel ? relLbl(f) : t ? t.project : f.machine ? machShort(f.machine) : '';
   } else if (it.f && !it.s) {
     const f = it.f, t = f.task && taskById()[f.task];
     it.t = it.t || f.name; it.s = f.rel ? relLbl(f) : t ? leadOf(t.project, t.machine) : f.machine ? machShort(f.machine) : '';
@@ -3558,6 +3566,7 @@ function boxTitle(items) {
 const boxKo = (it) => it.st === 'failed' || it.st === 'interrupted';
 function boxTabOf(it) {
   if (it.k === 'dec') return [BOX_TAB.dec, ' sig'];
+  if (it.k === 'gal') return [i18n.t('ui.gal_images'), ''];
   const ko = boxKo(it);
   if (ko) return [STATES[it.st][0], ' ko'];
   if (it.k === 'file') { const v = viewOf(it.f); return [v === 'md' ? i18n.t('ui.document') : v === 'image' ? i18n.t('ui.image') : v === 'video' ? i18n.t('ui.video_2') : (it.f.ext || i18n.t('ui.fichier')), '']; }
@@ -3567,7 +3576,7 @@ const dayMonth = (ms) => { const d = new Date(ms); return isNaN(d) ? '' : d.toLo
 function boxCard(it, manual) {
   const st = it.st && STATES[it.st], led = st?.[2] || '';
   const v = it.k === 'file' ? viewOf(it.f) : '';
-  const ico = it.k === 'file' ? (v === 'md' || v === 'pdf' ? 'doc' : v === 'image' ? 'img' : v === 'text' ? 'code' : 'file') : it.k === 'meet' ? 'meet' : it.k;
+  const ico = it.k === 'file' ? (v === 'md' || v === 'pdf' ? 'doc' : v === 'image' ? 'img' : v === 'text' ? 'code' : 'file') : it.k === 'meet' ? 'meet' : it.k === 'gal' ? 'img' : it.k;
   let tile = winTile(ico, !!led || it.k === 'dec'); if (it.k === 'dec') tile = tile.replace('class="led"', 'class="led led-s"'); if (led) tile = tile.replace('class="led"', `class="led ${led}"`);
   const [tab, cls] = boxTabOf(it), key = boxWin(it);
   const hint = manual ? i18n.t('ui.cliquer_pour_louvrir_glisser_pour_la') : i18n.t('ui.glisser_hors_de_la_boite_pour');
@@ -3665,7 +3674,7 @@ function boxTake(key, at) {
   const b = wins[BOX_ID], it = b?.items?.find((x) => boxWin(x) === key); if (!it) return;
   b.items = b.items.filter((x) => x !== it);
   const wid = boxWin(it);
-  if (!objs.has(wid) && !isPhone()) {
+  if (!objs.has(wid) && !isPhone() && it.k !== 'dec') { // decision: opens the "To decide" window, which keeps its place
     const r = objs.has(BOX_ID) ? rectOf(BOX_ID) : null, p = at || (r && [r.x + r.w + 40, r.y]);
     if (p) pos[wid] = p.map((v) => Math.round(v / 20) * 20);
     if (it.w) wins[wid] = { w: it.w, h: it.h }; // size it had before being filed
@@ -3676,13 +3685,13 @@ function boxTake(key, at) {
 // Full window of a card (position already set in pos if wanted)
 function boxOpenIt(it) {
   if (it.k === 'report') openReportWin(it.id); else if (it.k === 'task') openTaskWin(it.id);
-  else if (it.k === 'meet') openMeetWin(it.id); else if (it.k === 'dec') openDecWin(it.id); else openWin(it.f);
+  else if (it.k === 'meet') openMeetWin(it.id); else if (it.k === 'dec') openDecWin(it.id); else if (it.k === 'gal') openGalWin(it); else openWin(it.f);
 }
 // Card header of an open window (to file it)
 function boxItemOf(id) {
   const w = wins[id]; if (!w || !boxStorable(id)) return null;
   const it = id.startsWith('r:') ? boxItem('report', w.task) : id.startsWith('t:') ? boxItem('task', w.task) : id.startsWith('mt:') ? boxItem('meet', w.meeting)
-    : id.startsWith('d:') ? boxItem('dec', w.key)
+    : id.startsWith(GAL_PFX) ? boxFill({ k: 'gal', id: w.msg, files: w.files, at: Date.now() })
     : boxFill({ k: 'file', f: { task: w.task, n: w.n, name: w.name, ext: w.ext, kind: w.kind, inline: w.inline, machine: w.machine, path: w.path, rel: w.rel, doc: w.doc }, at: Date.now() });
   const name = objs.get(id)?.querySelector('.win-name')?.textContent;
   if (name && (!it.t || it.t === it.id)) it.t = name;
@@ -4203,50 +4212,396 @@ for (const ev of ['pointerdown', 'wheel']) {
     if (id && wins[id]?.auto) { delete wins[id].auto; save(); }
   }, { capture: true, passive: true });
 }
-// ---------- TO DECIDE: one window per worker question or registry item ----------
-//. Window d:<key> (key t:<task> or l:<decision>), wins type 'decision'. Opened
-// by itself once (dec.seen), cascading under the console; closing or folding is not answering ("En attente (n)"
-// list in the header); answer sent → confirmation then closing. Phone: list.
-const decWins = new Map(); // window id -> {el, sig, closing}
-const DEC_W = 560, DEC_H = 320, DEC_AUTO_MAX = 6, DEC_DONE_MS = 1600, DEC_SENT_TTL = 2 * 3600e3;
-const decId = (key) => 'd:' + key;
-function decPlace(w, h) {
-  // Dedicated zone: under the console, side by side (4 per row, following rows offset by 70 in
-  // cascade); first free spot (never two windows at the same place) that covers no input
-  // field; otherwise the least intrusive spot around (spotNear)
-  const c = objs.has('console') ? rectOf('console') : { x: 760, y: 200, w: 1060, h: 900 };
-  const taken = [...decWins.keys()].filter((id) => pos[id]).map((id) => pos[id]), slots = [];
-  for (let k = 0; k < 24; k++) {
-    const p = [c.x + (k % 4) * (w + 30), c.y + c.h + 40 + Math.floor(k / 4) * 70];
-    if (!taken.some((q) => Math.abs(q[0] - p[0]) < 24 && Math.abs(q[1] - p[1]) < 24)) slots.push(p);
+// ---------- TO DECIDE: one window in two panes (docs/registry-desk.md) ----------
+// Singleton AD_ID (wins type 'decide'): on the left the chantiers (registry items sharing `chantier`) then the decisions
+// alone (worker questions included); on the right the selected chantier (one block per decision, sent in one message)
+// or the decision alone (cardHtml, unchanged). Opened by itself when a decision is ready (dec.seen, shared between PCs),
+// without taking the view nor the focus; closing or folding is not answering ("Pending (n)" list in the header).
+// Box cards keep the key d:<key> (absent Director, Director boxes); taken out, they open this window at that key.
+const AD_W = 1060, AD_H = 700, DEC_DONE_MS = 1600, DEC_SENT_TTL = 2 * 3600e3;
+const decId = (key) => 'd:' + key; // key of a decision's box card (no window of its own any more)
+const adPick = new Map();  // decision key → answer chosen in a chantier block (default: the recommendation)
+const adSkip = new Set();  // decision keys unticked in a chantier block (left pending)
+const adOther = new Map(); // decision key → free answer typed in a chantier block ("Other…")
+const AD_OTHER = '@other@'; // choice "Other…" of a block (an answer text never takes this form)
+// Stray layout entries of a box card taken out (mbOpen / boxTake prepare a place for its key): no window d:<key> any more
+function decStray(key) { const id = decId(key); if (!objs.has(id)) { delete wins[id]; delete pos[id]; order = order.filter((o) => o !== id); } }
+// Decisions shown: not answered (server mark or this desk's own), except reopened by hand from "Pending" (decKeep)
+const adItems = () => decItems().filter((c) => !decSent(c.key) || decKeep.has(c.key));
+const chTitle = (c) => c.chT || c.ch;
+// { chantiers: [{id: 'c:<key>', ch, title, items}], singles: [cards] }; a chantier keeps the order of its oldest decision
+function adGroups(items = adItems()) {
+  const by = new Map(), singles = [];
+  for (const c of items) {
+    if (!c.ch) { singles.push(c); continue; }
+    if (!by.has(c.ch)) by.set(c.ch, { id: 'c:' + c.ch, ch: c.ch, title: chTitle(c), items: [] });
+    by.get(c.ch).items.push(c);
   }
-  const o = slots[0] || [c.x, c.y + c.h + 40];
-  return spotNear(w, h, o[0], o[1], 40, { pref: slots, onScreen: false }).map(Math.round);
+  return { chantiers: [...by.values()], singles };
+}
+// Selection target of a decision key: its chantier if it has one
+function adTarget(key) { const c = decItems().find((x) => x.key === key); return c?.ch ? 'c:' + c.ch : key; }
+function adSel(g = adGroups()) {
+  const sel = wins[AD_ID]?.sel, ids = [...g.chantiers.map((x) => x.id), ...g.singles.map((c) => c.key)];
+  return ids.includes(sel) ? sel : ids[0] || null;
 }
 function openDecWin(key, restore, auto) {
+  if (key) decStray(key);
   if (isPhone()) { if (!auto) phOpen('questions'); return; }
-  const id = decId(key);
-  if (objs.has(id)) { if (!auto) refocus(id); return; } // already placed: an automatic relaunch does not unfold it
-  const old = wins[id], w = old?.w || DEC_W;
-  wins[id] = { type: 'decision', key, w, h: old?.h, min: old?.min || undefined, unseen: old?.unseen || undefined };
+  const to = key ? adTarget(key) : null;
+  if (objs.has(AD_ID)) {
+    const w = wins[AD_ID], g = adGroups(), valid = [...g.chantiers.map((x) => x.id), ...g.singles.map((c) => c.key)].includes(w.sel);
+    if (to && (!auto || !valid)) { w.sel = to; ad.sig = ''; clearTimeout(ad.done?.timer); ad.done = null; save(); }
+    if (key) boxPrune((it) => it.k === 'dec' && it.id === key); // opened here: no longer in the box
+    if (auto) { if (!w.min) { w.unseen = true; ad.el.classList.add('unseen'); focusGuard(AD_ID); toFront(AD_ID); save(); wave(AD_ID); } } else refocus(AD_ID);
+    renderAd();
+    return;
+  }
+  const old = wins[AD_ID], w = memoSize(AD_ID, 'w', AD_W), h = memoSize(AD_ID, 'h', AD_H);
+  wins[AD_ID] = { type: 'decide', w, h, sel: to || old?.sel || undefined, min: old?.min || undefined, unseen: old?.unseen || undefined };
   const el = document.createElement('section');
-  el.className = 'dev obj win dwin';
+  el.className = 'dev obj win adwin';
   el.setAttribute('aria-label', i18n.t('html.a_decider'));
-  el.style.width = w + 'px'; if (old?.h) { el.style.height = old.h + 'px'; el.classList.add('dwin-h'); } // enlarged by hand: text without cap
-  // Action ticket: banner, perforation (notch cut by mask, see app.css .dwin-card), card
-  el.innerHTML = `<div class="dwin-shape"><div class="dwin-card"><div class="win-bar dwin-band">${winTile('dec')}
-    <div class="win-t"><div class="lbl dwin-kind">${i18n.t('html.a_decider')}</div><div class="win-name">${i18n.t('html.a_decider')}</div><div class="lbl twin-sub"></div></div>
-    <button type="button" class="key win-btn win-min dwin-min" aria-label="${i18n.t('ui.reduire')}" title="${i18n.t('ui.reduire_reste_en_attente')}">${MIN_ICO(true)}</button>
-    <button type="button" class="key win-btn win-x" aria-label="${i18n.t('ui.fermer_d')}" title="${i18n.t('ui.fermer_reste_en_attente_en_attente')}">×</button></div>
-    <div class="dwin-perf" aria-hidden="true"></div>
-    <div class="win-body dwin-body" data-scroll><div class="win-msg">${i18n.t('ui.chargement')}</div></div></div></div>
+  el.style.width = w + 'px'; el.style.height = h + 'px';
+  el.innerHTML = `<div class="win-bar ad-band">${winTile('dec')}
+    <div class="win-t"><div class="lbl ad-kind">${i18n.t('html.a_decider')}</div><div class="win-name">${i18n.t('ui.ad_titre')}</div></div>
+    ${MIN_BTN}<button type="button" class="key win-btn win-x" aria-label="${i18n.t('ui.fermer_d')}" title="${i18n.t('ui.fermer_reste_en_attente_en_attente')}">×</button></div>
+    <div class="ad-body"><nav class="ad-list" data-scroll aria-label="${i18n.t('html.a_decider')}"></nav><div class="ad-pane dwin-body" data-scroll></div></div>
     <div class="win-rs" title="${i18n.t('ui.redimensionner')}" aria-hidden="true"></div>`;
   world.appendChild(el);
-  decWins.set(id, { el, sig: '' });
-  register(id, el, () => decPlace(w, old?.h || DEC_H));
+  ad.el = el; ad.sig = ''; ad.lsig = ''; ad.done = null;
+  register(AD_ID, el, () => (restore ? null : memoPlace(AD_ID, w, h)) || winPlace(w, h));
+  winEnter(AD_ID, restore, auto, false);
+  arrived(AD_ID, auto, restore);
+  if (key) boxPrune((it) => it.k === 'dec' && it.id === key);
+  queueMicrotask(() => { if (D) renderAd(); }); // restoration: D declared further below
+}
+// Row of the left list: chantier (title, "n decisions · age", count) or decision alone (title, origin · age)
+function adRowHtml(id, title, sub, n, on) {
+  return `<button type="button" class="ad-row${on ? ' on' : ''}" data-ad-sel="${esc(id)}" aria-current="${on}"><span class="ad-row-t"><b>${esc(title)}</b><small>${esc(sub)}</small></span>${n ? `<span class="ad-row-n">${n}</span>` : ''}</button>`;
+}
+const nDec = (n) => (i18n.many(n) ? i18n.t('ui.n_decisions_d', n) : i18n.t('ui.n_decision_d', n));
+const oldestAge = (cs) => { const c = [...cs].sort((a, b) => (b.days ?? -1) - (a.days ?? -1))[0]; return c?.age || ''; };
+function adListHtml(g, sel) {
+  return (g.chantiers.length ? `<div class="lbl ad-sec">${i18n.t('ui.ad_chantiers')}</div>` + g.chantiers.map((x) => adRowHtml(x.id, x.title, [nDec(x.items.length), oldestAge(x.items)].filter(Boolean).join(' · '), x.items.length, x.id === sel)).join('') : '') +
+    (g.singles.length ? `<div class="lbl ad-sec">${i18n.t('ui.ad_seules')}</div>` + g.singles.map((c) => adRowHtml(c.key, c.title, [c.meta, c.age].filter(Boolean).join(' · '), 0, c.key === sel)).join('') : '') ||
+    `<div class="win-msg">${i18n.t('ui.rien_a_decider')}</div>`;
+}
+// Answer of a chantier block: ticked and an answer chosen (option, recommendation or free text)
+function adRecAns(c) { const s = c.secs[0], o = s.opts.find((x) => x.rec); return o ? ansOf(o) : !s.opts.length && s.reco ? i18n.t('ui.je_suis_ta_recommandation_ze') : ''; }
+function adAns(c) {
+  const p = adPick.has(c.key) ? adPick.get(c.key) : adRecAns(c);
+  return p === AD_OTHER ? (adOther.get(c.key) || '').trim() : p;
+}
+const adOn = (c) => !adSkip.has(c.key) && !!adAns(c);
+// Picture row of a decision whose options carry pictures (card alone and chantier block): click = choose, "enlarge" =
+// viewer with ‹ › between the options; a picture that does not load leaves the label alone (qiBroken)
+const loopImg = (id, i) => `/api/loop/image?id=${encodeURIComponent(id)}&i=${i}`;
+function qiRowHtml(s, pick, attr) {
+  return `<div class="qi-row">${s.opts.map((o) => {
+    const a = ansOf(o), on = a === pick;
+    return `<div class="qi-card${on ? ' on' : ''}${o.rec ? ' rec' : ''}${o.img ? '' : ' qi-none'}">` +
+      `<button type="button" class="qi-fig" ${attr}="${esc(a)}" aria-pressed="${on}" title="${esc(ansOf(o))}">${o.img ? `<img class="qi-img" src="${loopImg(s.loop, o.i)}&thumb=1" alt="" loading="lazy" draggable="false">` : ''}<span class="qi-tick" aria-hidden="true">✓</span></button>` +
+      `<span class="qi-cap"><span class="q-opt-k">${esc(o.key)}</span><span class="qi-l">${inline(o.label)}</span>${o.rec ? '<span class="q-opt-rec">' + i18n.t('ui.recommande') + '</span>' : ''}</span>` +
+      (o.img ? `<button type="button" class="q-more qi-zoom" data-zoom="${o.i}">${i18n.t('ui.agrandir')}</button>` : '') + '</div>';
+  }).join('')}</div>`;
+}
+const qiHas = (s) => !!s.loop && s.opts.some((o) => o.img);
+function qiZoom(s, i, proj) {
+  const list = s.opts.filter((o) => o.img).map((o) => ({ url: loopImg(s.loop, o.i), name: ansOf(o), sub: proj || '', ext: 'png', kind: 'image', i: o.i }));
+  lbOpen(list, Math.max(0, list.findIndex((x) => x.i === +i)));
+}
+document.addEventListener('error', (e) => { if (e.target.classList?.contains('qi-img')) e.target.closest('.qi-card')?.classList.add('qi-broken'); }, true);
+// Block of a decision in the chantier pane: tick, question, options as radios (recommended preselected) or pictures,
+// "Other…" with a free answer, details (task window)
+function adBlockHtml(c) {
+  const s = c.secs[0], pick = adPick.has(c.key) ? adPick.get(c.key) : adRecAns(c), on = adOn(c), k = esc(c.key);
+  const radio = (a, label, extra = '') => `<label class="ad-opt${pick === a ? ' on' : ''}"><input type="radio" name="adp-${k}" data-adpick="${esc(a)}" ${pick === a ? 'checked' : ''}>${label}${extra}</label>`;
+  const opts = qiHas(s) ? qiRowHtml(s, pick, 'data-adpick')
+    : s.opts.length ? s.opts.map((o) => radio(ansOf(o), `<span class="q-opt-k">${esc(o.key)}</span><span class="ad-opt-l">${inline(o.label)}${o.desc ? `<small>${inline(o.desc)}</small>` : ''}</span>`, o.rec ? '<span class="q-opt-rec">' + i18n.t('ui.recommande') + '</span>' : '')).join('')
+      : s.reco ? radio(i18n.t('ui.je_suis_ta_recommandation_ze'), `<span class="ad-opt-l">${i18n.t('ui.suivre_la_recommandation')}</span>`) : '';
+  const other = pick === AD_OTHER;
+  return `<div class="ad-blk${on ? '' : ' off'}" data-blk="${k}">
+    <div class="ad-blk-h"><input type="checkbox" class="ad-inc" data-inc aria-label="${i18n.t('ui.ad_inclure')}" ${on ? 'checked' : ''}><div class="ad-blk-q">
+      <div class="q-text b-mae">${qMd(s.text)}</div>${s.recoLine ? `<div class="l-reco">${i18n.t('ui.recommandation_2', inline(s.recoLine))}</div>` : ''}
+      <div class="lbl ad-blk-m">${esc([c.meta, c.age].filter(Boolean).join(' · '))}${c.task ? ' · ' + taskLink(c.task) : ''}</div></div></div>
+    <div class="ad-opts">${opts}${radio(AD_OTHER, `<span class="ad-opt-l">${i18n.t('ui.autre')}</span>`)}
+      <input class="ad-other" data-adother autocomplete="off" placeholder="${i18n.t('ui.ta_reponse')}" value="${esc(adOther.get(c.key) || '')}"${other ? '' : ' hidden'}></div>
+  </div>`;
+}
+const adTodos = (ch) => todoItems().filter((l) => l.chantier === ch);
+function adChHtml(x) {
+  const on = x.items.filter(adOn).length, left = x.items.length - on, projs = [...new Set(x.items.map((c) => c.proj).filter(Boolean))];
+  const todos = adTodos(x.ch).length;
+  return `<div class="ad-ch" data-ch="${esc(x.ch)}"><div class="ad-ch-h"><div class="ad-ch-t">${esc(x.title)}</div>
+      <div class="lbl ad-ch-m">${esc([nDec(x.items.length), projs.join(', '), oldestAge(x.items)].filter(Boolean).join(' · '))}</div></div>
+    ${todos ? `<button type="button" class="ad-todo-link" data-af-ch="${esc(x.ch)}">${i18n.t('ui.ad_a_faire_liees', todos)} ›</button>` : ''}
+    ${x.items.map(adBlockHtml).join('')}
+    <div class="ad-foot"><span class="lbl ad-count">${i18n.t('ui.ad_cochees', on, left)}</span>
+      <button type="button" class="key" data-ad-reco>${i18n.t('ui.ad_suivre_les_recommandations')}</button>
+      <button type="button" class="key hot" data-ad-send ${on ? '' : 'disabled'}>${i18n.t('ui.ad_valider_la_selection', on)}</button></div></div>`;
+}
+function adPaneHtml(g, sel) {
+  if (ad.done) return `<div class="dwin-ok" role="status"><span aria-hidden="true">✓</span><b>${esc(ad.done.title)}</b><small>${esc(ad.done.small)}</small></div>`;
+  const x = g.chantiers.find((y) => y.id === sel);
+  if (x) return adChHtml(x);
+  const c = g.singles.find((y) => y.key === sel);
+  return c ? `<div class="ad-one"><div class="ad-ch-t">${esc(c.title)}</div><div class="lbl ad-ch-m">${esc(c.meta)}</div>${cardHtml(c, true)}</div>` : `<div class="win-msg">${i18n.t('ui.rien_a_decider')}</div>`;
+}
+function renderAd() {
+  if (!ad.el || !D) return;
+  const g = adGroups(), sel = adSel(g), n = g.chantiers.reduce((a, x) => a + x.items.length, 0) + g.singles.length;
+  // Nothing left to decide: empty pane, the window goes after DEC_GONE reads (a registry read during its write
+  // closes nothing); it comes back with the next decision
+  if (!n && !ad.done) { if (ad.emptyOf !== D) { ad.emptyOf = D; ad.empty++; } if (ad.empty >= DEC_GONE) { closeWin(AD_ID); return; } } else ad.empty = 0; // counted once per read
+  if (wins[AD_ID] && sel && wins[AD_ID].sel !== sel) { wins[AD_ID].sel = sel; save(); }
+  ad.el.querySelector('.ad-kind').textContent = `${i18n.t('html.a_decider')} · ${n}`;
+  const list = ad.el.querySelector('.ad-list'), pane = ad.el.querySelector('.ad-pane');
+  const lh = adListHtml(g, sel);
+  if (lh !== ad.lsig) { ad.lsig = lh; list.innerHTML = lh; }
+  const a = document.activeElement;
+  if (dictBusyIn(pane) || (pane.contains(a) && a.matches('input:not([type=radio]):not([type=checkbox]),textarea'))) return; // typing: left in place
+  const ph = adPaneHtml(g, sel);
+  if (ph === ad.sig) return;
+  const top = ad.sig && pane.dataset.sel === sel ? pane.scrollTop : 0;
+  ad.sig = ph; pane.dataset.sel = sel || '';
+  pane.innerHTML = ph; pane.scrollTop = top;
+}
+// Chantier pane: one message, one line per decision ticked; each one marked answered (dsig) and confirmed
+async function adSend(ch, reco) {
+  const x = adGroups().chantiers.find((y) => y.ch === ch); if (!x) return;
+  if (reco) for (const c of x.items) { const a = adRecAns(c); if (a) { adPick.set(c.key, a); adSkip.delete(c.key); } else adSkip.add(c.key); }
+  const go = x.items.filter(adOn); if (!go.length) { renderAd(); return; }
+  const lines = go.map((c) => '· ' + c.secs[0].msg(adAns(c)));
+  const text = (i18n.many(go.length) ? i18n.t('ui.ad_lot', ch, go.length) : i18n.t('ui.ad_lot_1', ch)) + '\n' + lines.join('\n');
+  if (!await send(text, false)) { ad.sig = ''; renderAd(); return; }
+  for (const c of go) {
+    const s = c.secs[0], a = adAns(c);
+    qAnswered.set(s.id, { a, sig: qSig(s) });
+    decAnswered(c.key, c.task, true);
+    adPick.delete(c.key); adOther.delete(c.key); adSkip.delete(c.key);
+  }
+  adDone(i18n.t('ui.reponses_envoyees_au_producer'), nDec(go.length));
+  qRender();
+}
+// Confirmation in the right pane, then the next item (the window closes if nothing is left)
+function adDone(title, small) {
+  if (!ad.el) return;
+  clearTimeout(ad.done?.timer);
+  ad.done = { title, small, timer: setTimeout(() => { ad.done = null; ad.sig = ''; renderAd(); }, DEC_DONE_MS) };
+  ad.sig = ''; renderAd();
+}
+function onAdClick(e) {
+  const row = e.target.closest('[data-ad-sel]');
+  if (row && wins[AD_ID]) { wins[AD_ID].sel = row.dataset.adSel; clearTimeout(ad.done?.timer); ad.done = null; ad.sig = ''; save(); renderAd(); return; }
+  const af = e.target.closest('[data-af-ch]'); if (af) { openTodoWin(false, null, af.dataset.afCh); return; }
+  const chEl = e.target.closest('[data-ch]'); if (!chEl) return;
+  const ch = chEl.dataset.ch;
+  if (e.target.closest('[data-ad-send]')) return adSend(ch, false);
+  if (e.target.closest('[data-ad-reco]')) return adSend(ch, true);
+  const blk = e.target.closest('[data-blk]'); if (!blk) return;
+  const key = blk.dataset.blk, c = decItems().find((y) => y.key === key); if (!c) return;
+  const z = e.target.closest('[data-zoom]'); if (z) return qiZoom(c.secs[0], z.dataset.zoom, c.proj);
+  const inc = e.target.closest('[data-inc]');
+  if (inc) { if (inc.checked) { adSkip.delete(key); if (!adAns(c)) adPick.set(key, AD_OTHER); } else adSkip.add(key); adRefresh(blk); return; }
+  const p = e.target.closest('[data-adpick]');
+  if (p) {
+    adPick.set(key, p.dataset.adpick); adSkip.delete(key);
+    adRefresh(blk);
+    if (p.dataset.adpick === AD_OTHER) blk.querySelector('[data-adother]')?.focus({ preventScroll: true });
+  }
+}
+// Rewrites the pane (or the phone list) after a choice; the typed "Other…" text is kept (adOther)
+function adRefresh(blk) { if (blk?.closest('#questions')) { sigs.questions = null; renderQuestions(); } else { ad.sig = ''; const a = document.activeElement; if (ad.el?.contains(a)) a.blur(); renderAd(); } }
+function onAdInput(e) {
+  const inp = e.target.closest('[data-adother]'); if (!inp) return;
+  const key = inp.closest('[data-blk]')?.dataset.blk; if (!key) return;
+  adOther.set(key, inp.value); adPick.set(key, AD_OTHER); adSkip.delete(key);
+  const chEl = inp.closest('[data-ch]'), x = chEl && adGroups().chantiers.find((y) => y.ch === chEl.dataset.ch); if (!x) return;
+  const on = x.items.filter(adOn).length; // counts and button updated without rewriting the field being typed
+  chEl.querySelector('.ad-count').textContent = i18n.t('ui.ad_cochees', on, x.items.length - on);
+  const b = chEl.querySelector('[data-ad-send]'); b.disabled = !on; b.textContent = i18n.t('ui.ad_valider_la_selection', on);
+  const box = inp.closest('[data-blk]'); box.classList.toggle('off', !adOn(x.items.find((c) => c.key === key))); box.querySelector('[data-inc]').checked = !box.classList.contains('off');
+}
+world.addEventListener('click', (e) => { if (e.target.closest('.adwin:not(.afwin)')) onAdClick(e); });
+world.addEventListener('input', (e) => { if (e.target.closest('.adwin:not(.afwin)')) onAdInput(e); });
+world.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches?.('.adwin [data-adother]')) { e.preventDefault(); const ch = e.target.closest('[data-ch]')?.dataset.ch; if (ch) adSend(ch, false); } });
+// ---------- TO DO: things the Director has to do (registry `kind: "action"` + `steps`; docs/registry-desk.md) ----------
+// Singleton AF_ID (wins type 'todo'), opened only by the Director ("To do (n)" button of the console header, phone
+// menu); never by itself; can stay open, folded. Left: grouped by chantier, then "without chantier"; right: steps
+// (ticked = shared by every browser, POST /api/todo/step), linked decisions of the chantier, "A question…", "Mark done"
+// (message to the Producer + the answered mark of the item: it leaves every desk until the Producer closes it).
+const AF_W = 980, AF_H = 640;
+const todoItems = () => (D?.open_loops || []).filter((l) => l.kind && !decSent('l:' + l.id));
+const todoTitle = (l) => l.label || String(l.question || '').split('\n')[0].trim() || l.id;
+const todoDone = (l) => (l.steps_done || []).length;
+function openTodoWin(restore, id, ch) {
+  const pick = id || (ch && todoItems().find((l) => l.chantier === ch)?.id);
+  if (objs.has(AF_ID)) {
+    if (pick) { wins[AF_ID].sel = pick; wins[AF_ID].detail = true; af.sig = ''; af.ask = false; save(); }
+    if (isPhone()) { phOpen(AF_ID); renderTodo(); return; }
+    refocus(AF_ID); renderTodo(); return;
+  }
+  const old = wins[AF_ID], w = memoSize(AF_ID, 'w', AF_W), h = memoSize(AF_ID, 'h', AF_H);
+  wins[AF_ID] = { type: 'todo', w, h, sel: pick || old?.sel || undefined, detail: pick ? true : undefined, min: old?.min || undefined };
+  const el = document.createElement('section');
+  el.className = 'dev obj win adwin afwin';
+  el.setAttribute('aria-label', i18n.t('ui.af_a_faire'));
+  el.style.width = w + 'px'; el.style.height = h + 'px';
+  el.innerHTML = `<div class="win-bar ad-band">${winTile('report')}
+    <div class="win-t"><div class="lbl ad-kind">${i18n.t('ui.af_a_faire')}</div><div class="win-name">${i18n.t('ui.af_pour_toi')}</div></div>
+    ${MIN_BTN}<button type="button" class="key win-btn win-x" aria-label="${i18n.t('ui.fermer_c1')}" title="${i18n.t('ui.fermer_c1')}">×</button></div>
+    <div class="ad-body"><nav class="ad-list" data-scroll aria-label="${i18n.t('ui.af_a_faire')}"></nav><div class="ad-pane af-pane" data-scroll></div></div>
+    <div class="win-rs" title="${i18n.t('ui.redimensionner')}" aria-hidden="true"></div>`;
+  world.appendChild(el);
+  af.el = el; af.sig = ''; af.lsig = ''; af.ask = false;
+  register(AF_ID, el, () => (restore ? null : memoPlace(AF_ID, w, h)) || winPlace(w, h));
+  winEnter(AF_ID, restore, false); // opened by the Director
+  if (!restore) phOpen(AF_ID);
+  queueMicrotask(() => { if (D) renderTodo(); });
+}
+function todoGroups(items = todoItems()) {
+  const by = new Map(), none = [];
+  for (const l of items) {
+    if (!l.chantier) { none.push(l); continue; }
+    if (!by.has(l.chantier)) by.set(l.chantier, { ch: l.chantier, title: l.chantier_titre || l.chantier, items: [] });
+    by.get(l.chantier).items.push(l);
+  }
+  return { chantiers: [...by.values()], none };
+}
+function todoSel(items = todoItems()) { const s = wins[AF_ID]?.sel; return items.some((l) => l.id === s) ? s : items[0]?.id || null; }
+function todoRowHtml(l, on) {
+  const n = (l.steps || []).length, k = todoDone(l);
+  return `<button type="button" class="ad-row${on ? ' on' : ''}" data-af-sel="${esc(l.id)}" aria-current="${on}"><span class="ad-row-t"><b>${esc(todoTitle(l))}</b>` +
+    `<small>${esc([l.project, loopAge(l)].filter(Boolean).join(' · '))}</small></span>${n ? `<span class="ad-row-n${k === n ? ' full' : ''}">${k}/${n}</span>` : ''}</button>`;
+}
+function todoListHtml(g, sel) {
+  return g.chantiers.map((x) => `<div class="af-ch">${esc(x.title)}</div>` + x.items.map((l) => todoRowHtml(l, l.id === sel)).join('')).join('') +
+    (g.none.length ? `<div class="lbl ad-sec">${i18n.t('ui.af_sans_chantier')}</div>` + g.none.map((l) => todoRowHtml(l, l.id === sel)).join('') : '') ||
+    `<div class="win-msg">${i18n.t('ui.af_rien_a_faire')}</div>`;
+}
+function todoPaneHtml(l) {
+  if (!l) return `<div class="win-msg">${i18n.t('ui.af_rien_a_faire')}</div>`;
+  const steps = l.steps || [], done = new Set(l.steps_done || []);
+  const decs = l.chantier ? adItems().filter((c) => c.ch === l.chantier) : [];
+  const chT = l.chantier_titre || l.chantier;
+  const meta = [l.project, l.machine && machShort(l.machine), loopAge(l), l.due && i18n.t('ui.af_pour_le', l.due)].filter(Boolean).join(' · ');
+  return `<div class="af-one" data-af="${esc(l.id)}"><button type="button" class="q-more af-back" data-af-back>‹ ${i18n.t('ui.af_a_faire')}</button><div class="ad-ch-t">${esc(todoTitle(l))}</div><div class="lbl ad-ch-m">${esc(meta)}</div>
+    ${l.label && l.question ? `<div class="q-text b-mae af-q">${qMd(l.question)}</div>` : ''}
+    ${steps.length ? `<div class="lbl af-h">${i18n.t('ui.af_consignes')} <span class="af-prog">${done.size}/${steps.length}</span></div><ol class="af-steps">${steps.map((s, i) =>
+      `<li><label class="af-step${done.has(i) ? ' on' : ''}"><input type="checkbox" data-step="${i}" ${done.has(i) ? 'checked' : ''}><span>${inline(s)}</span></label></li>`).join('')}</ol>` : ''}
+    ${decs.length ? `<button type="button" class="af-link" data-ad-ch="${esc(l.chantier)}"><span class="lbl">${i18n.t('ui.af_chantier', esc(chT))}</span><span>${esc(nDec(decs.length))} ${i18n.t('ui.af_en_attente')}</span><b>${i18n.t('ui.af_ouvrir')} ›</b></button>` : ''}
+    ${l.task_id ? `<div class="af-task">${taskLink(l.task_id)}</div>` : ''}
+    <form class="af-ask"${af.ask ? '' : ' hidden'}><label class="sr" for="af-q-${esc(l.id)}">${i18n.t('ui.af_une_question')}</label>${dictField('reply', `<input id="af-q-${esc(l.id)}" autocomplete="off" placeholder="${i18n.t('ui.af_ta_question')}">`)}<button class="key hot">${i18n.t('ui.envoyer_ze')}</button></form>
+    <div class="ad-foot"><button type="button" class="key" data-af-ask>${i18n.t('ui.af_une_question')}</button><button type="button" class="key hot" data-af-done>${i18n.t('ui.af_marquer_fait')}</button></div></div>`;
+}
+function renderTodo() {
+  renderTodoBtn();
+  if (!af.el || !D) return;
+  const items = todoItems(), g = todoGroups(items), sel = todoSel(items);
+  if (wins[AF_ID] && sel && wins[AF_ID].sel !== sel) { wins[AF_ID].sel = sel; save(); }
+  af.el.querySelector('.ad-kind').textContent = `${i18n.t('ui.af_a_faire')} · ${items.length}`;
+  const list = af.el.querySelector('.ad-list'), pane = af.el.querySelector('.af-pane');
+  const lh = todoListHtml(g, sel);
+  if (lh !== af.lsig) { af.lsig = lh; list.innerHTML = lh; }
+  af.el.classList.toggle('af-detail', !!wins[AF_ID]?.detail); // phone: list, then the detail of the chosen item
+  const a = document.activeElement;
+  if (dictBusyIn(pane) || (pane.contains(a) && a.matches('input:not([type=checkbox]),textarea'))) return;
+  const ph = todoPaneHtml(items.find((l) => l.id === sel));
+  if (ph === af.sig) return;
+  const top = pane.dataset.sel === sel ? pane.scrollTop : 0;
+  af.sig = ph; pane.dataset.sel = sel || '';
+  pane.innerHTML = ph; pane.scrollTop = top;
+}
+// "To do (n)" next to "Pending (n)" in the console header (PC); phone: menu entry
+const todoBtn = $('#c-todo');
+function renderTodoBtn() {
+  if (!D || !todoBtn) return;
+  const n = todoItems().length;
+  todoBtn.hidden = !n && !objs.has(AF_ID);
+  todoBtn.lastElementChild.textContent = i18n.t('ui.af_a_faire_n', n);
+  todoBtn.classList.toggle('none', !n);
+}
+todoBtn?.addEventListener('click', () => openTodoWin());
+async function todoStep(l, i, on) {
+  const prev = l.steps_done || [];
+  l.steps_done = on ? [...new Set([...prev, i])].sort((a, b) => a - b) : prev.filter((x) => x !== i);
+  af.sig = ''; renderTodo();
+  try { const r = await post('/api/todo/step', { id: l.id, i, done: on }); l.steps_done = r.steps_done || l.steps_done; }
+  catch (err) { l.steps_done = prev; toast(i18n.t('ui.af_consigne_non_enregistree', err.message)); }
+  af.sig = ''; renderTodo();
+}
+async function todoMarkDone(l, b) {
+  b.disabled = true;
+  const proj = l.project ? ' (' + l.project + ')' : '';
+  if (!await send(i18n.t('ui.af_fait_msg', l.id, proj, todoTitle(l)), false)) { b.disabled = false; return; }
+  const key = 'l:' + l.id;
+  dec.sent[key] = Date.now(); save();
+  decMark(key, l.dsig);
+  toast(i18n.t('ui.af_marque_fait', todoTitle(l)));
+  af.sig = ''; renderTodo(); renderPend();
+}
+function onTodoClick(e) {
+  const row = e.target.closest('[data-af-sel]');
+  if (row && wins[AF_ID]) { wins[AF_ID].sel = row.dataset.afSel; wins[AF_ID].detail = true; af.ask = false; af.sig = ''; save(); renderTodo(); return; }
+  const back = e.target.closest('[data-af-back]'); if (back && wins[AF_ID]) { delete wins[AF_ID].detail; save(); renderTodo(); return; }
+  const chB = e.target.closest('[data-ad-ch]'); if (chB) { const c = adItems().find((x) => x.ch === chB.dataset.adCh); if (c) openDecWin(c.key); return; }
+  const one = e.target.closest('[data-af]'); if (!one) return;
+  const l = todoItems().find((x) => x.id === one.dataset.af); if (!l) return;
+  const st = e.target.closest('[data-step]'); if (st) return todoStep(l, +st.dataset.step, st.checked);
+  if (e.target.closest('[data-af-ask]')) { af.ask = !af.ask; af.sig = ''; renderTodo(); if (af.ask) af.el?.querySelector('.af-ask input')?.focus({ preventScroll: true }); return; }
+  const d = e.target.closest('[data-af-done]'); if (d) return todoMarkDone(l, d);
+}
+async function onTodoSubmit(e) {
+  e.preventDefault();
+  const inp = e.target.querySelector('input'), v = inp.value.trim(), dp = dictPrefixOf(inp);
+  const l = todoItems().find((x) => x.id === e.target.closest('[data-af]')?.dataset.af);
+  if (!v || !l) return;
+  if (await send(dp.prefix + i18n.t('ui.af_question_msg', l.id, l.project ? ' (' + l.project + ')' : '', v), false, dp.prefix ? dp.fixes : [])) { dictClear(inp); af.ask = false; af.sig = ''; renderTodo(); }
+}
+world.addEventListener('click', (e) => { if (e.target.closest('.afwin')) onTodoClick(e); });
+world.addEventListener('submit', (e) => { if (e.target.closest('.afwin')) onTodoSubmit(e); });
+// ---------- Gallery: several images of one Producer message (docs/registry-desk.md#gallery) ----------
+// A message whose OUVRIR: / FICHIER: lines cite 2 images or more, one of them at least to open (OUVRIR:): one window
+// g:<message id> (wins type 'gal': grid of thumbnails, caption = file name), instead of one window per image. Click =
+// viewer with ‹ › across the gallery. One card for the boxes and the automatic opening (autoSeen.doc: every image marked).
+const galFile = (f) => ({ task: f.task, n: f.n, name: f.name, ext: f.ext, kind: f.kind, inline: !!f.inline, machine: f.machine, path: f.path, rel: f.rel });
+const galUrl = (f) => (f.rel ? upUrl(f.rel) : fileUrl(f.task, f.n));
+function openGalWin(g, restore, auto) {
+  const id = GAL_PFX + g.id;
+  if (objs.has(id)) { if (isPhone()) { if (!auto) phOpen(id); return; } if (!auto) refocus(id); return; }
+  const old = wins[id], files = (g.files || old?.files || []).slice(0, 20).map(galFile), n = files.length;
+  if (!n) { delete wins[id]; delete pos[id]; return; }
+  const w = old?.w || clamp(240 * Math.min(n, 3) + 60, 560, 860), h = old?.h || (n > 3 ? 640 : 420);
+  wins[id] = { type: 'gal', msg: g.id, files, w, h, unseen: old?.unseen || undefined, min: old?.min || undefined };
+  const el = document.createElement('section');
+  el.className = 'dev obj win win-photo galwin';
+  el.setAttribute('aria-label', i18n.t('ui.gal_images_n', n));
+  el.style.width = w + 'px'; el.style.height = h + 'px';
+  const sub = files[0].rel ? relLbl(files[0]) : files[0].machine ? machShort(files[0].machine) : '';
+  el.innerHTML = `<div class="win-bar">${winTile('img')}
+    <div class="win-t"><div class="lbl gal-kind">${i18n.t('ui.gal_images_n', n)}</div><div class="win-name">${esc(files.map((f) => f.name).join(', '))}</div></div>
+    ${MIN_BTN}<button type="button" class="key win-btn win-x" aria-label="${i18n.t('ui.fermer')}" title="${i18n.t('ui.fermer')}">×</button></div>
+    <div class="win-body gal-body" data-scroll><div class="gal-grid">${files.map((f, i) =>
+      `<button type="button" class="gal-it" data-gi="${i}" title="${esc(f.path || f.name)}"><span class="gal-fig"><img loading="lazy" alt="${esc(f.name)}" src="${esc(galUrl(f))}" draggable="false"></span><span class="gal-cap">${esc(f.name)}</span></button>`).join('')}</div>
+      ${sub ? `<div class="lbl gal-sub">${esc(sub)}</div>` : ''}</div>
+    <div class="win-rs" title="${i18n.t('ui.redimensionner')}" aria-hidden="true"></div>`;
+  world.appendChild(el);
+  register(id, el, () => winPlace(w, h));
   winEnter(id, restore, auto, false);
   arrived(id, auto, restore);
-  queueMicrotask(() => { if (D) renderDecWins(); }); // restoration: D declared further below
+  if (!restore && !auto) phOpen(id);
+}
+world.addEventListener('click', (e) => {
+  const b = e.target.closest('.galwin [data-gi]'); if (!b) return;
+  const id = b.closest('[data-obj]')?.dataset.obj, files = wins[id]?.files || [];
+  lbOpen(files.map((f) => ({ ...f })), +b.dataset.gi);
+});
+document.addEventListener('error', (e) => { if (e.target.closest?.('.gal-fig')) e.target.closest('.gal-it').classList.add('gal-broken'); }, true);
+// Images of a Producer message that make a gallery (null: not a gallery)
+function galOf(it) {
+  const imgs = (it.files || []).filter((f) => f.kind === 'image');
+  return imgs.length >= 2 && imgs.some((f) => f.open) ? imgs : null;
 }
 // Fold of all windows ("–" / "+"): header bar only (PC; nothing on
 // phone), kept in the layout (wins[id].min). Content left in place (display:none); content rewritten
@@ -4273,7 +4628,7 @@ function minSync(id) {
 world.addEventListener('click', (e) => { const b = e.target.closest('.win-min'); if (b) { const id = b.closest('[data-obj]').dataset.obj; winMin(id, !wins[id]?.min); } });
 // Windows open before the reload (the file comes from the homelab cache, otherwise re-copied)
 // Restoration: an invalid entry of the layout (shared between PCs) is forgotten instead of stopping the script
-const CORE_TYPES = new Set(['aside', 'task', 'mem', 'hist', 'jr', 'report', 'box', 'pile', 'mbox', 'meeting', 'talks', 'talk', 'decision']);
+const CORE_TYPES = new Set(['aside', 'task', 'mem', 'hist', 'jr', 'report', 'box', 'pile', 'mbox', 'meeting', 'talks', 'talk', 'decision', 'decide', 'todo', 'gal']);
 function restoreWin(id, w) {
   if (w.type && !CORE_TYPES.has(w.type)) { MOD.parked.push(id); return; } // module window: reopened once its script ran (modLoad)
   if (w.type === 'aside') { delete wins[id]; delete pos[id]; } else if (w.type === 'task') openTaskWin(w.task, true); else if (w.type === 'mem') openMemWin(true); else if (w.type === 'hist') openHistWin(true); else if (w.type === 'jr') openJrWin(true);
@@ -4282,7 +4637,11 @@ function restoreWin(id, w) {
   else if (w.type === 'meeting') { if (w.meeting) openMeetWin(w.meeting, true); else { delete wins[id]; delete pos[id]; } }
   else if (w.type === 'talks') openTalksWin(true);
   else if (w.type === 'talk') { if (w.talk) openTalkWin(w.talk, true); else { delete wins[id]; delete pos[id]; } }
-  else if (w.type === 'decision') { if (isPhone() || !w.key) { delete wins[id]; delete pos[id]; } } else openWin(w, true); // decision: rebuilt at the 1st poll (autoDecs), only if still pending
+  else if (w.type === 'decision') { delete wins[id]; delete pos[id]; order = order.filter((o) => o !== id); } // window of one decision (before the "To decide" window): removed, never shown
+  else if (w.type === 'decide') { if (isPhone()) { delete wins[id]; delete pos[id]; } else openDecWin(null, true); } // rebuilt now, emptied / closed at the 1st poll if nothing is pending
+  else if (w.type === 'todo') openTodoWin(true);
+  else if (w.type === 'gal') openGalWin({ id: w.msg, files: w.files }, true);
+  else openWin(w, true);
 }
 for (const [id, w] of Object.entries(wins)) {
   try { restoreWin(id, w); } catch (e) { console.error(i18n.t('ui.bureau_fenetre_non_restauree_d', id), e); delete wins[id]; delete pos[id]; }
@@ -4296,10 +4655,21 @@ const DOCS_FRESH = 30 * 60e3;
 function autoDocs() {
   const done = new Set(autoList('doc') || []), add = [];
   let opened = false;
+  const docKey = (it, f) => (f.rel ? `${it.id}|${f.rel}` : `${it.id}|${f.task}|${f.n}`);
   for (const it of D.chat) {
     if (it.k !== 'maestro' || !it.files) continue;
+    const gal = galOf(it); // several images to open: one gallery window, all its images marked
+    if (gal) {
+      const fresh = gal.map((f) => docKey(it, f)).filter((k) => !done.has(k));
+      if (fresh.length) {
+        for (const k of fresh) { done.add(k); add.push(k); }
+        const g = { id: it.id, files: gal.map(galFile) }, gid = GAL_PFX + it.id;
+        if (Date.now() - Date.parse(it.ts) < DOCS_FRESH && !boxHas(gid) && !mbWhere(gid)) { opened = true; autoOpen({ k: 'gal', id: it.id, files: g.files, at: Date.now() }, () => openGalWin(g, false, true)); }
+      }
+    }
     for (const f of it.files) {
-      const key = f.rel ? `${it.id}|${f.rel}` : `${it.id}|${f.task}|${f.n}`;
+      if (gal && f.kind === 'image') continue; // in the gallery
+      const key = docKey(it, f);
       if (!(MD_EXT.has(f.ext) || f.open) || done.has(key)) continue;
       done.add(key); add.push(key);
       const g = { ...f, inline: !!f.inline }; // already filed (new version of a document in a box): the box is authoritative
@@ -5256,8 +5626,8 @@ function loopOptions(l) {
   }
   const opts = l.options.slice(0, 8).map((o, i) => {
     const key = String.fromCharCode(65 + i);
-    return typeof o === 'string' ? optOf(key, o) : { key, label: String(o?.label || ''), desc: String(o?.description || ''), rec: false };
-  }).filter((o) => o.label);
+    return { ...(typeof o === 'string' ? optOf(key, o) : { key, label: String(o?.label || ''), desc: String(o?.description || ''), rec: false }), i, img: !!o?.has_image };
+  }).filter((o) => o.label); // i: index of the option on the server (GET /api/loop/image), img: it has a picture
   const r = l.recommended;
   const hit = typeof r === 'number' ? opts[r]
     : typeof r === 'string' && r.trim() ? opts.find((o) => o.key === r.trim().toUpperCase() || o.label.toLowerCase() === r.trim().toLowerCase())
@@ -5287,7 +5657,7 @@ function taskCard(t) {
     ? p.subs.map((s) => ({ id: `${t.id}#${s.key}`, label: i18n.t('ui.question', s.key), text: s.text, opts: [], yesNo: true,
       part: (a) => `${s.key}) ${a}`, msg: (a) => `${head} : ${s.key}) ${a}` }))
     : [{ id: t.id, text: p.text, opts: p.opts, yesNo: !p.opts.length && !hasReco, reco: hasReco ? p.reco : '', recoLine: p.reco, part: (a) => a, msg: (a) => `${head} : ${a}` }];
-  return { key: 't:' + t.id, dsig: t.dsig || '', title: taskTitle(t) || t.project || t.id, meta: decOrigin(t.id, t.project, t.machine),
+  return { key: 't:' + t.id, dsig: t.dsig || '', proj: t.project || '', title: taskTitle(t) || t.project || t.id, meta: decOrigin(t.id, t.project, t.machine),
     age: t.ended_ago != null ? i18n.t('ui.il_y_a_ze', dur(t.ended_ago)) : '',
     aside: taskLink(t.id) + dismissBtn(t.id), dismiss: t.id, intro: p.subs.length ? p.text : '', secs, all: (parts) => `${head} :\n${parts.join('\n')}` };
 }
@@ -5311,14 +5681,15 @@ function loopCard(l, tasks) {
   // Title: the linked task, otherwise the project — then removed from the subtitle (never twice)
   const t = tasks[l.task_id], title = taskTitle(t) || proj || i18n.t('html.producer');
   return { key: 'l:' + l.id, dsig: l.dsig || '', task: l.task_id || '', title, meta: decOrigin(l.task_id, proj, l.machine, true),
+    proj, ch: l.chantier || '', chT: l.chantier_titre || '', days: l.age_days,
     age: loopAge(l), aside: loopAgeHtml(l) + (t ? taskLink(t.id) : ''), intro: '',
-    secs: [{ id: l.id, label: '', age: '', text: o.text || i18n.t('ui.sans_texte'), opts: o.opts, reco, recoLine: reco, hist: histSteps(l.historique), part: m, msg: m }], all: (parts) => parts.join('\n') };
+    secs: [{ id: l.id, loop: l.id, label: '', age: '', text: o.text || i18n.t('ui.sans_texte'), opts: o.opts, reco, recoLine: reco, hist: histSteps(l.historique), part: m, msg: m }], all: (parts) => parts.join('\n') };
 }
 // Everything waiting for an answer from the Director ("TO DECIDE"): worker questions not taken over by
 // Maestro, then open registry items (one card each)
 function decItems() {
   const covered = loopTasks(), tasks = taskById();
-  return [...openQs().filter((t) => !covered.has(t.id)).map(taskCard), ...(D?.open_loops || []).map((l) => loopCard(l, tasks))];
+  return [...openQs().filter((t) => !covered.has(t.id)).map(taskCard), ...(D?.open_loops || []).filter((l) => !l.kind).map((l) => loopCard(l, tasks))]; // kind "action": To do window
 }
 // Row of the state behind a card: registry item (l:<id>) or worker question (t:<task>), with the server's mark
 // (answered_at: answered from any browser, PC or phone; reasked: the Producer rewrote it after the answer; dsig)
@@ -5346,7 +5717,12 @@ function decMark(key, sig) {
 function secHtml(s, multi) {
   const done = qDone(s), pick = qPicks.get(s.id), dis = done ? 'disabled' : '';
   let btns;
-  if (s.opts.length) {
+  if (qiHas(s)) { // options with pictures: click = choose, then "Validate this choice" (same text as the option button)
+    const sel = done || pick || (s.opts.find((o) => o.rec) ? ansOf(s.opts.find((o) => o.rec)) : '');
+    btns = qiRowHtml(s, sel, done ? 'disabled data-x' : 'data-pick') +
+      `<div class="qi-pick lbl">${sel ? i18n.t('ui.qi_choix', esc(sel)) : i18n.t('ui.qi_choisis')}</div>` +
+      `<div class="q-btns"><button type="button" class="key" data-other ${dis}>${i18n.t('ui.autre')}</button><button type="button" class="key hot" data-send-pick="${esc(sel)}" ${sel && !done ? '' : 'disabled'}>${i18n.t('ui.qi_valider')}</button></div>`;
+  } else if (s.opts.length) {
     btns = `<div class="q-opts">${s.opts.map((o) => {
       const a = ansOf(o), on = a === (done || pick);
       return `<button type="button" class="key q-opt${o.rec ? ' rec' : ''}${on ? ' on' : ''}" data-ans="${esc(a)}" aria-pressed="${on}" ${dis}>
@@ -5385,35 +5761,21 @@ function cardHtml(c, inWin) {
 function renderQuestions() {
   if (dictBusyIn($('#questions'))) return; // dictation in an answer: the card stays in place
   const items = decItems();
-  if (!changed('questions', [items.map((c) => [c.key, c.title, c.meta, c.secs.map((x) => [x.text, x.opts, x.recoLine])]), [...qAnswered], [...qPicks]])) return;
+  if (!changed('questions', [items.map((c) => [c.key, c.title, c.meta, c.ch, decSent(c.key), c.secs.map((x) => [x.text, x.opts, x.recoLine])]), [...qAnswered], [...qPicks], [...adPick], [...adSkip], todoItems().length])) return;
   $('#q-title').innerHTML = `<span class="led ${items.length ? 'led-s' : ''}"></span>${items.length ? i18n.t('ui.a_decider_3', items.length) : i18n.t('ui.rien_a_decider')}`;
-  $('#questions').innerHTML = items.map((c) => cardHtml(c)).join('') || ('<div class="none">' + i18n.t('ui.quand_une_decision_tattend_question_dun') + '</div>');
+  const g = adGroups(items.filter((c) => !c.ch || !decSent(c.key) || decKeep.has(c.key)));
+  $('#questions').innerHTML = g.chantiers.map((x) => `<div class="lbl ad-sec">${esc(x.title)}</div>` + adChHtml(x)).join('') +
+    (g.chantiers.length && g.singles.length ? `<div class="lbl ad-sec">${i18n.t('ui.ad_seules')}</div>` : '') +
+    (g.singles.map((c) => cardHtml(c)).join('') || (g.chantiers.length ? '' : '<div class="none">' + i18n.t('ui.quand_une_decision_tattend_question_dun') + '</div>'));
 }
 // Pending: decisions noted by Maestro in its registry (read-only; the answer goes into the conversation)
 function loopAge(l) {
   if (l.age_days == null) return '';
   return l.age_days < 1 ? i18n.t('ui.aujourdhui_2') : i18n.t('ui.depuis_j_ze', l.age_days);
 }
-// Content of the open decision windows (rewritten only if it changes)
-function renderDecWins() {
-  if (!decWins.size || !D) return;
-  const by = Object.fromEntries(decItems().map((c) => [c.key, c]));
-  for (const [id, d] of decWins) {
-    const c = by[wins[id]?.key]; if (!c || d.closing || dictBusyIn(d.el)) continue;
-    const html = cardHtml(c, true), sub = c.meta;
-    if (d.sig === html + sub + c.title) continue;
-    d.sig = html + sub + c.title;
-    d.el.querySelector('.win-name').textContent = c.title;
-    d.el.querySelector('.win-name').title = c.title;
-    d.el.querySelector('.twin-sub').textContent = sub;
-    d.el.setAttribute('aria-label', i18n.t('ui.a_decider_titre_ze', c.title));
-    d.el.querySelector('.dwin-body').innerHTML = html;
-  }
-}
-// New decision → its window, only once (dec.seen, shared between PCs); at most DEC_AUTO_MAX
-// decision windows open at the same time (the others: "Pending" list). Closed decisions
+// New decision → shown once in the "To decide" window (dec.seen, shared between PCs). Closed decisions
 // (absent from DEC_GONE consecutive reads: a registry read during its write closes nothing):
-// window closed, layout entries (pos, wins, order) and dec entries removed.
+// box card and dec entries removed; the window drops them at its next rendering.
 const decGone = new Map(), DEC_GONE = 3;
 // Deferred placement: a decision is placed only once the state is stable — seen for
 // DEC_SETTLE, Producer out of turn (D.busy: it may still take it over in the registry, answer it, file it),
@@ -5429,19 +5791,11 @@ function decReady(c, now) {
   const t = c.key.startsWith('t:') && taskById()[c.key.slice(2)];
   return !t || !!t.seen;
 }
-// Worker question taken over in the registry by the Producer: its window (or its box card) becomes that of
-// the registry item, in place (same position, no ripple) — never closed then reopened
+// Worker question taken over in the registry by the Producer: its box card and the selection of the "To decide"
+// window become those of the registry item, in place (no ripple) — never closed then reopened
 function decRekey(from, to) {
-  const a = decId(from), b = decId(to);
   for (const it of wins[BOX_ID]?.items || []) if (it.k === 'dec' && it.id === from) { it.id = to; boxFill(it); if (objs.has(BOX_ID)) renderBox(); }
-  if (!wins[a] || wins[b] || decWins.get(a)?.closing) return;
-  wins[b] = { ...wins[a], key: to }; delete wins[a];
-  if (pos[a]) { pos[b] = pos[a]; delete pos[a]; }
-  order = order.map((o) => (o === a ? b : o));
-  const el = objs.get(a), d = decWins.get(a);
-  if (el) { objs.delete(a); objs.set(b, el); el.dataset.obj = b; }
-  if (d) { decWins.delete(a); d.sig = ''; decWins.set(b, d); }
-  drawMini(); save(); renderDecWins();
+  if (wins[AD_ID]?.sel === from) { wins[AD_ID].sel = adTarget(to); ad.sig = ''; save(); renderAd(); }
 }
 function autoDecs() {
   const items = decItems(), keys = new Set(items.map((c) => c.key)), now = Date.now();
@@ -5451,7 +5805,7 @@ function autoDecs() {
   for (const c of items) {
     if (!c.task || prev.has(c.key) || !qOpen.has(c.task)) continue;
     const from = 't:' + c.task;
-    if (!wins[decId(from)] && !boxHas(decId(from))) continue;
+    if (wins[AD_ID]?.sel !== from && !boxHas(decId(from))) continue;
     decRekey(from, c.key); handed.push(c.key);
   }
   for (const k of [...decFirst.keys()]) if (!keys.has(k)) decFirst.delete(k);
@@ -5459,21 +5813,12 @@ function autoDecs() {
   // dec.seen / dec.sent; once the registry item is closed, it does not reopen by itself
   const alive = new Set([...keys, ...openQs().map((t) => 't:' + t.id)]);
   const before = JSON.stringify({ ...dec, seen: dec.seen || [] }); // null → [] only: not a change to send
-  const known = [...(dec.seen || []), ...Object.keys(dec.sent), ...Object.values(wins).filter((w) => w.type === 'decision').map((w) => w.key)];
+  const known = [...(dec.seen || []), ...Object.keys(dec.sent)];
   for (const k of [...decGone.keys()]) if (keys.has(k)) decGone.delete(k);
   for (const k of new Set(known)) if (!keys.has(k)) decGone.set(k, (decGone.get(k) || 0) + 1);
   const hidden = (k) => !keys.has(k) && decGone.get(k) >= DEC_GONE, gone = (k) => hidden(k) && !alive.has(k);
   const seen = new Set([...(dec.seen || []), ...handed].filter((k) => !gone(k)));
   for (const k of alive) if (!keys.has(k)) seen.add(k);
-  // Decision closed or settled elsewhere (answered in the conversation…): its window is removed — intended. Window
-  // not yet rebuilt (reload, other PC): removed without ever having been shown
-  for (const [id, w] of Object.entries(wins)) {
-    if (w.type !== 'decision') continue;
-    if (!objs.has(id)) {
-      if (keys.has(w.key) && !isPhone() && !decDone(w.key)) openDecWin(w.key, true);
-      else if (hidden(w.key) || decDone(w.key)) { delete wins[id]; delete pos[id]; order = order.filter((o) => o !== id); save(); }
-    } else if (hidden(w.key) || (decDone(w.key) && !decWins.get(id)?.closing)) closeWin(id);
-  }
   boxPrune((it) => it.k === 'dec' && (hidden(it.id) || decDone(it.id))); // decision closed or answered: its card leaves the box
   for (const k of Object.keys(dec.sent)) if (gone(k)) delete dec.sent[k];
   for (const k of Object.keys(dec.reask)) if (gone(k)) delete dec.reask[k];
@@ -5481,43 +5826,40 @@ function autoDecs() {
   for (const k of Object.keys(qCards)) if (gone(k)) { for (const x of qCards[k].secs) { qAnswered.delete(x.id); qPicks.delete(x.id); } delete qCards[k]; }
   for (const k of [...decGone.keys()]) if (gone(k)) decGone.delete(k);
   if (!isPhone()) {
-    let open = Object.values(wins).filter((w) => w.type === 'decision').length;
+    let shown = false;
     for (const c of items) {
       // Rewritten by the Producer after the Director's answer: new question, placed again once (dec.reask, shared between PCs)
       const r = decRow(c.key);
       if (r?.reasked && r.dsig && dec.reask[c.key] !== r.dsig && seen.has(c.key)) { seen.delete(c.key); dec.reask[c.key] = r.dsig; }
       if (seen.has(c.key) || !decReady(c, now)) continue;
       seen.add(c.key);
-      if (decSent(c.key) || objs.has(decId(c.key))) continue;
-      if (boxAway()) { boxAddAway(boxItem('dec', c.key)); continue; } // absent: at the head of the box, no ticket placed alone
-      if (open >= DEC_AUTO_MAX) continue;
-      openDecWin(c.key, false, true); open++;
+      if (decSent(c.key)) continue;
+      if (boxAway()) { boxAddAway(boxItem('dec', c.key)); continue; } // absent: at the head of the box, the window does not open
+      if (!shown || !objs.has(AD_ID)) openDecWin(c.key, false, true); // one wave per read
+      shown = true;
     }
   } else for (const c of items) seen.add(c.key); // phone: nothing opens, badge and list
   if (dec.seen || seen.size) dec.seen = [...seen]; // nothing pending on a new desk: layout unchanged
   if (JSON.stringify({ ...dec, seen: dec.seen || [] }) !== before) save();
-  renderPend();
+  renderAd(); renderPend();
 }
 // Answer sent: short confirmation in the window, then it closes (the decision stays listed
 // "answer sent" until Maestro closes it)
-function decAnswered(key, task) {
-  dec.sent[key] = Date.now();
+function decAnswered(key, task, quiet) {
+  dec.sent[key] = Date.now(); decKeep.delete(key);
   if (task) dec.sent['t:' + task] = dec.sent[key]; // item linked to a task: its question is answered too
   decMark(key, qCards[key]?.dsig);
   if (task && !decRow('t:' + task)?.answered) decMark('t:' + task);
   save();
-  decClosed(key, i18n.t('ui.reponse_envoyee_au_producer'), i18n.t('ui.la_fenetre_se_ferme'));
+  if (!quiet) decClosed(key, i18n.t('ui.reponse_envoyee_au_producer'), i18n.t('ui.ad_decision_suivante'));
 }
+// Answer sent or question filed: confirmation in the "To decide" window when it shows this decision, then the next one
 function decClosed(key, title, small) {
-  const id = decId(key), d = decWins.get(id);
-  if (d && !d.closing) {
-    d.el.classList.add('done');
-    d.el.querySelector('.dwin-body').innerHTML = `<div class="dwin-ok" role="status"><span aria-hidden="true">✓</span><b>${esc(title)}</b><small>${esc(small)}</small></div>`;
-    d.closing = setTimeout(() => closeWin(id), DEC_DONE_MS);
-  }
+  const sel = wins[AD_ID]?.sel;
+  if (ad.el && (sel === key || sel === adTarget(key))) adDone(title, small);
   renderPend();
 }
-const qRender = () => { sigs.questions = null; renderQuestions(); for (const d of decWins.values()) d.sig = ''; renderDecWins(); };
+const qRender = () => { sigs.questions = null; renderQuestions(); ad.sig = ''; renderAd(); };
 async function qSend(text, ids, c, fixes) {
   if (!await send(text, false, fixes)) return false;
   for (const [id, a] of ids) { const s = c?.secs.find((x) => x.id === id); qAnswered.set(id, { a, sig: s ? qSig(s) : '' }); qPicks.delete(id); }
@@ -5543,15 +5885,14 @@ function renderPend() {
   pendBtn.classList.toggle('none', !n);
   if (!items.length) pendClose();
   if (!pendPop.hidden) pendPop.innerHTML = pendHtml(items);
+  renderTodoBtn();
 }
 function pendHtml(items) {
-  const st = (c) => decSent(c.key) ? i18n.t('ui.reponse_envoyee') : boxHas(decId(c.key)) ? i18n.t('ui.dans_la_boite') : !objs.has(decId(c.key)) ? i18n.t('ui.fermee') : wins[decId(c.key)]?.min ? i18n.t('ui.reduite') : i18n.t('ui.ouverte_ze');
-  const closed = items.filter((c) => st(c) === i18n.t('ui.fermee') || st(c) === i18n.t('ui.reduite')).length;
-  return `<div class="pend-head"><b>${i18n.t('ui.en_attente_4')}</b><span class="lbl">${i18n.t('ui.une_fenetre_par_chose_a_decider')}</span></div>` +
+  const st = (c) => decSent(c.key) ? i18n.t('ui.reponse_envoyee') : boxHas(decId(c.key)) ? i18n.t('ui.dans_la_boite') : c.ch ? chTitle(c) : !objs.has(AD_ID) ? i18n.t('ui.fermee') : wins[AD_ID]?.min ? i18n.t('ui.reduite') : i18n.t('ui.ouverte_ze');
+  return `<div class="pend-head"><b>${i18n.t('ui.en_attente_4')}</b><span class="lbl">${i18n.t('ui.ad_pend_sub')}</span></div>` +
     (items.map((c) => `<button type="button" class="pend-it${decSent(c.key) ? ' sent' : ''}" data-dec="${esc(c.key)}">${winTile('dec')}` +
       `<span class="pend-t"><b>${esc(c.title)}</b><small>${esc([c.meta, c.age].filter(Boolean).join(' · '))}</small></span>` +
-      `<span class="pend-st">${st(c)}</span></button>`).join('') || ('<div class="none">' + i18n.t('ui.rien_en_attente') + '</div>')) +
-    (closed > 1 ? `<button type="button" class="key pend-all" data-dec-all>${i18n.t('ui.ouvrir_les_fermees', closed)}</button>` : '');
+      `<span class="pend-st">${esc(st(c))}</span></button>`).join('') || ('<div class="none">' + i18n.t('ui.rien_en_attente') + '</div>'));
 }
 function pendOpen() {
   if (isPhone()) { phOpen('questions'); return; }
@@ -5565,10 +5906,6 @@ function pendOpen() {
 function pendClose() { if (pendPop.hidden) return; pendPop.hidden = true; pendBtn.setAttribute('aria-expanded', 'false'); }
 pendBtn.addEventListener('click', (e) => { e.stopPropagation(); if (pendPop.hidden) pendOpen(); else pendClose(); });
 pendPop.addEventListener('click', (e) => {
-  if (e.target.closest('[data-dec-all]')) {
-    for (const c of decItems()) if (!decSent(c.key) && (!objs.has(decId(c.key)) || wins[decId(c.key)]?.min)) openDecWin(c.key, false, false);
-    pendClose(); return;
-  }
   const b = e.target.closest('[data-dec]'); if (!b) return;
   pendClose(); decKeep.add(b.dataset.dec); openDecWin(b.dataset.dec);
 });
@@ -5606,6 +5943,14 @@ function onQClick(e) {
     const ids = ss.map((s) => [s.id, qPicks.get(s.id)]);
     return qSend(ss.length === 1 ? ss[0].msg(ids[0][1]) : c.all(ss.map((s, i) => s.part(ids[i][1]))), ids, c);
   }
+  const qi = e.target.closest('[data-pick],[data-send-pick],[data-zoom]');
+  if (qi) {
+    const sq = c.secs.find((x) => x.id === qi.closest('[data-sec]')?.dataset.sec); if (!sq) return;
+    if (qi.dataset.zoom != null) return qiZoom(sq, qi.dataset.zoom, c.proj);
+    if (qi.dataset.pick != null) { qPicks.set(sq.id, qi.dataset.pick); qRender(); return; }
+    const a = qi.dataset.sendPick; if (a) return qSend(sq.msg(a), [[sq.id, a]], c);
+    return;
+  }
   const b = e.target.closest('[data-ans],[data-other]'); if (!b) return;
   const secEl = b.closest('[data-sec]'), s = c.secs.find((x) => x.id === secEl.dataset.sec);
   if (!s) return;
@@ -5625,6 +5970,7 @@ async function onQSubmit(e) {
   if (v && s && await qSend(d.prefix + s.msg(v), [[s.id, v]], c, d.prefix ? d.fixes : [])) dictClear(inp);
 }
 $('#questions').addEventListener('click', onQClick); $('#questions').addEventListener('submit', onQSubmit);
+$('#questions').addEventListener('click', onAdClick); $('#questions').addEventListener('input', onAdInput);
 world.addEventListener('click', (e) => { if (e.target.closest('.dwin-body')) onQClick(e); });
 world.addEventListener('submit', (e) => { if (e.target.closest('.dwin-body')) onQSubmit(e); });
 
@@ -6043,7 +6389,7 @@ async function poll() {
   }
   // Renders: each isolated (an error no longer skips the following ones nor passes for a network failure), reported in the console
   try {
-    pollStep(renderMachines); pollStep(renderHead); pollStep(renderChat); pollStep(renderHist); pollStep(renderQuestions); pollStep(renderDecWins);
+    pollStep(renderMachines); pollStep(renderHead); pollStep(renderChat); pollStep(renderHist); pollStep(renderQuestions); pollStep(renderAd); pollStep(renderTodo);
     pollStep(() => { $('#jr-btn').hidden = !D.journal; }); // Journal button: only if the desk serves /api/journal
     pollStep(() => { $('#dl-btn').hidden = !Array.isArray(D.talks); }); // Discussions button: desk restarted with web/chats.py
     pollStep(renderTalkList);
@@ -6075,15 +6421,16 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { si
 // the history: the phone's back returns to the previous panel, then to the conversation.
 const phSheet = $('#ph-sheet'), phBody = $('#ph-body'), phMenu = $('#ph-menu'), phMenuIn = $('#ph-menu-in'), phNote = $('#ph-note'), phQ = $('#ph-q');
 const phStack = []; // 'questions', 'pc', MEM_ID, HIST_ID, or a window id (f:…, u:…, t:…)
-const PH_TITLES = { questions: i18n.t('ui.en_attente_4'), pc: 'PC', [MEM_ID]: i18n.t('ui.memoire_2'), [HIST_ID]: i18n.t('ui.historique'), [JR_ID]: i18n.t('html.journal'), [TALKS_ID]: i18n.t('ui.discussions') }; // + tool windows of modules
+const PH_TITLES = { questions: i18n.t('ui.en_attente_4'), pc: 'PC', [MEM_ID]: i18n.t('ui.memoire_2'), [HIST_ID]: i18n.t('ui.historique'), [JR_ID]: i18n.t('html.journal'), [TALKS_ID]: i18n.t('ui.discussions'), [AF_ID]: i18n.t('ui.af_a_faire') }; // + tool windows of modules
 let phMenuSig = '';
 // Short title for the panel bar (the window already shows its name); long: full name
 function phTitle(id, long) {
   if (PH_TITLES[id]) return PH_TITLES[id];
   const w = wins[id];
-  if (!long) return { task: i18n.t('ui.tache_2'), report: i18n.t('ui.rapport'), box: i18n.t('ui.boite_2'), mbox: i18n.t('ui.boite_2'), aside: i18n.t('ui.aparte_2'), meeting: i18n.t('ui.reunion_2'), talk: i18n.t('ui.discussion') }[w?.type] || MOD.types[w?.type]?.title || (MD_EXT.has(w?.ext) ? i18n.t('ui.document') : i18n.t('ui.fichier'));
+  if (!long) return { task: i18n.t('ui.tache_2'), report: i18n.t('ui.rapport'), box: i18n.t('ui.boite_2'), mbox: i18n.t('ui.boite_2'), aside: i18n.t('ui.aparte_2'), meeting: i18n.t('ui.reunion_2'), talk: i18n.t('ui.discussion'), gal: i18n.t('ui.gal_images') }[w?.type] || MOD.types[w?.type]?.title || (MD_EXT.has(w?.ext) ? i18n.t('ui.document') : i18n.t('ui.fichier'));
   if (w?.type === 'box') return (i18n.t('ui.boite_3') + ' ') + boxTitle(w.items || []);
   if (w?.type === 'mbox') return mbBox(w.box)?.name || i18n.t('ui.boite_2');
+  if (w?.type === 'gal') return i18n.t('ui.gal_images_n', (w.files || []).length);
   if (w?.type === 'task') { const t = taskById()[w.task]; return t ? taskTitle(t) : i18n.t('ui.tache_2'); }
   return w?.name || '';
 }
@@ -6127,7 +6474,7 @@ function phRender(move) {
       phBody.append(...els);
       if (!els.length) phBody.innerHTML = ('<div class="none">' + i18n.t('ui.aucun_pc_enregistre') + '</div>');
       phBody.classList.toggle('fill', isWin);
-      $('#ph-close').hidden = !isWin || id === MEM_ID || id === HIST_ID || MOD.tools.has(id) || id === JR_ID || id === TALKS_ID || id.startsWith(MB_PFX);
+      $('#ph-close').hidden = !isWin || id === MEM_ID || id === HIST_ID || id === AF_ID || MOD.tools.has(id) || id === JR_ID || id === TALKS_ID || id.startsWith(MB_PFX);
       $('#ph-file').hidden = !boxStorable(id) || id === peekId;
       $('#ph-pin').hidden = id !== peekId;
       $('#ph-sheet').classList.toggle('peek', id === peekId);
@@ -6160,6 +6507,7 @@ const PH_ICON = {
   pc: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
   mem: '<path d="M12 5.5a3 3 0 0 0-5.4-1.8A3 3 0 0 0 3.8 7.6a3.4 3.4 0 0 0 .4 6A3.4 3.4 0 0 0 7.6 19a2.8 2.8 0 0 0 4.4.9z"/><path d="M12 5.5a3 3 0 0 1 5.4-1.8 3 3 0 0 1 2.8 3.9 3.4 3.4 0 0 1-.4 6 3.4 3.4 0 0 1-3.4 5.4 2.8 2.8 0 0 1-4.4.9"/><path d="M12 5.5v14.4M7.2 8.4c1.3.1 2.2 1 2.3 2.3M6.3 13.6c1.2.2 2.3-.3 2.9-1.3M16.8 8.4c-1.3.1-2.2 1-2.3 2.3M17.7 13.6c-1.2.2-2.3-.3-2.9-1.3"/>',
   jr: '<rect x="5" y="3" width="15" height="18" rx="2"/><path d="M9 3v18M12.5 8H17M12.5 12H17M12.5 16h3"/>',
+  todo: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.8h6V4M9 13l2 2 4-4"/>',
   talk: WIN_ICO.talk,
   theme: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17z" fill="currentColor"/>',
   push: '<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9M10 20a2 2 0 0 0 4 0"/>',
@@ -6175,7 +6523,9 @@ function phMenuHtml() {
   const busyPc = machines.filter((m) => m.running).length;
   let html = phHead(i18n.t('html.menu'));
   if (D) { const Q = quotaParts(D.maestro_quota, i18n.t('ui.du_producer')); html += `<div class="ph-quota"><span class="lbl">${i18n.t('ui.quota_du_producer')}</span><div class="m-q">${chipsHtml(Q, i18n.t('ui.pas_encore_releve'))}</div></div>`; }
+  const todo = D ? todoItems().length : 0;
   html += item('questions', phSvg('questions'), i18n.t('ui.en_attente_4'), qsub, P.n, 'v') +
+    item(AF_ID, phSvg('todo'), i18n.t('ui.af_a_faire'), todo ? i18n.t('ui.af_a_faire_n', todo) : i18n.t('ui.af_rien_a_faire'), todo, 'v') +
     item('pc', phSvg('pc'), 'PC', `${machines.length} PC${busyPc ? (` ` + i18n.t('ui.au_travail_2', busyPc)) : ''}`) +
     item(HIST_ID, phSvg('hist'), i18n.t('ui.historique'), run ? i18n.t('ui.en_cours_terminees_comprises', run) : i18n.t('ui.taches_recentes_terminees_comprises')) +
     item(MEM_ID, phSvg('mem'), i18n.t('html.memoire_du_producer'), i18n.t('ui.registre_notes_instructions')) +
@@ -6183,10 +6533,10 @@ function phMenuHtml() {
     (D?.journal ? item(JR_ID, phSvg('jr'), i18n.t('html.journal'), i18n.t('ui.qui_a_fait_quoi_jour_par')) : '') + // desk from before the journal: absent
     (Array.isArray(D?.talks) ? item(TALKS_ID, phSvg('talk'), i18n.t('ui.discussions'), i18n.t('ui.conversations_libres_sans_les_projets'), D.talks.filter((t) => t.busy).length) : ''); // desk from before the discussions: absent
   html += ('<div class="lbl ph-sep">' + i18n.t('ui.boites_2') + '</div>') + phBoxesHtml(item) + item('box-new', BOX_NEW_ICO, i18n.t('html.nouvelle_boite'), '', 0, '', ' ph-new');
-  const open = Object.entries(wins).filter(([id, w]) => id !== MEM_ID && id !== HIST_ID && !MOD.tools.has(id) && id !== JR_ID && id !== TALKS_ID && w.type !== 'decision' && w.type !== 'mbox' && w.type !== 'box' && objs.has(id));
+  const open = Object.entries(wins).filter(([id, w]) => id !== MEM_ID && id !== HIST_ID && !MOD.tools.has(id) && id !== JR_ID && id !== TALKS_ID && id !== AF_ID && w.type !== 'decision' && w.type !== 'decide' && w.type !== 'mbox' && w.type !== 'box' && objs.has(id));
   if (open.length) {
     html += ('<div class="lbl ph-sep">' + i18n.t('ui.ouverts') + '</div>') + open.map(([id, w]) => item(id,
-      `<span class="att-ico">${w.type === 'task' ? i18n.t('ui.tache_6') : w.type === 'meeting' ? i18n.t('ui.reun') : w.type === 'talk' ? i18n.t('ui.disc') : w.type === 'aside' ? i18n.t('ui.apar') : w.type === 'report' ? i18n.t('ui.fin') : w.type === 'box' ? i18n.t('ui.boite_4') : esc((w.ext || '?').slice(0, 4).toUpperCase())}</span>`,
+      `<span class="att-ico">${w.type === 'task' ? i18n.t('ui.tache_6') : w.type === 'meeting' ? i18n.t('ui.reun') : w.type === 'talk' ? i18n.t('ui.disc') : w.type === 'aside' ? i18n.t('ui.apar') : w.type === 'report' ? i18n.t('ui.fin') : w.type === 'box' ? i18n.t('ui.boite_4') : w.type === 'gal' ? 'IMG' : esc((w.ext || '?').slice(0, 4).toUpperCase())}</span>`,
       phTitle(id, true), w.type === 'box' ? nFiches(w.items?.length || 0) : w.type === 'meeting' ? i18n.t('ui.reunion_4') : w.type === 'talk' ? i18n.t('ui.discussion_libre_2') : w.task ? w.task : w.rel ? (String(w.rel).startsWith('h:') ? 'homelab' : i18n.t('ui.piece_jointe_2')) : w.machine || '', 0, '', w.unseen ? ' unseen' : '')).join('');
   }
   const light = document.documentElement.getAttribute('data-theme') === 'light', pushOn = pushBtn.classList.contains('on');
@@ -6250,6 +6600,7 @@ phMenu.addEventListener('click', (e) => {
   if (a === 'push') { phMenuClose(); pushBtn.click(); return; }
   if (a === MEM_ID) { phMenuClose(); openMemWin(); return; }
   if (a === HIST_ID) { phMenuClose(); openHistWin(); return; }
+  if (a === AF_ID) { phMenuClose(); openTodoWin(); return; }
   if (a.startsWith('mod:')) { const m = MOD.menu.find((x) => 'mod:' + x.id === a); phMenuClose(); m?.click(); return; }
   if (a === JR_ID) { phMenuClose(); openJrWin(); return; }
   if (a === TALKS_ID) { phMenuClose(); openTalksWin(); return; }
@@ -6411,7 +6762,7 @@ if (laySync()) laySync().onConflict = () => { if (!layReloading && layInUse()) l
 // Declarations: desk.window(type, {restore(id, w), close(id), title, tool, prefix}), desk.button({id, icon, title,
 // label, visible(D), click}), desk.menu({id, icon, label, sub, visible(D), click}), desk.onState(fn(D)),
 // desk.icon(name, svgPaths), desk.dictKind(name, spec). Exports: Maestro.modules.get(id).
-const MOD_RESERVED = ['t:', 'r:', 'mt:', 'd:', 'a:', 'f:', 'u:', 'm:', 'q:', TALK_PFX, MB_PFX]; // window keys of the core
+const MOD_RESERVED = ['t:', 'r:', 'mt:', 'd:', 'a:', 'f:', 'u:', 'm:', 'q:', 'g:', TALK_PFX, MB_PFX]; // window keys of the core
 const modShown = (x, d) => { try { return x.visible ? !!x.visible(d) : true; } catch (e) { return false; } };
 function modWindow(mid, type, spec) {
   const pre = spec.prefix || '';

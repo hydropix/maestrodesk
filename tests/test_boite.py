@@ -350,15 +350,16 @@ class TestBoite(unittest.TestCase):
         hidden = b.js("""[...document.querySelectorAll('.fbox .fcard-tab, .fbox .fsec-tab')].filter((t) => { const r = t.getBoundingClientRect();
             const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !(e === t || t.contains(e)); }).length""")
         self.assertEqual(hidden, 0)
-        # Take the decision out: its "To decide" window at the drop point, no longer in the box, still counted
+        # Take the decision out: the "To decide" window opens at that decision, no longer in the box, still counted
         x, y, w, h = self.rect(b, ".fbox .fcard b")
         bx = self.rect(b, "[data-obj='box']")
         self.mouse(b, x + w / 2, y + h / 2, bx[0] + bx[2] + 200, y)
-        b.wait("objs.has('d:l:sauvegarde')", 5)
+        b.wait("objs.has('ad') && wins.ad.sel === 'l:sauvegarde'", 5)
+        self.assertFalse(b.js("objs.has('d:l:sauvegarde')"), "plus de fenêtre par décision")
         self.assertEqual(b.js(BOX_COUNT), 4)
         self.assertEqual(b.js("document.getElementById('c-pend').lastElementChild.textContent"), "En attente (1)")
-        # File it again, then decision closed by the Producer -> the card leaves the box
-        b.js("boxStore('d:l:sauvegarde')")
+        # Back in the box, then decision closed by the Producer -> the card leaves the box
+        b.js("closeWin('ad'); boxAdd(boxItem('dec', 'l:sauvegarde'), false)")
         self.assertEqual(b.js("wins.box.items[0].id"), "l:sauvegarde")
         self.s.set_loops([])
         b.wait(f"{BOX_COUNT} === 4", 15)

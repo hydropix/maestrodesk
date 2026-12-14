@@ -1,7 +1,7 @@
 """Identity of the desk cards.
 
 A card = one key, set by the server at creation, the same everywhere (window, automatic box,
-Director's box, layout, other PC): r:<task>, t:<task>, mt:<meeting>, d:t:<task> / d:l:<id>,
+Director's box, layout, other PC): r:<task>, t:<task>, mt:<meeting>, d:t:<task> / d:l:<id>, g:<message> (gallery),
 u:<date>/<name>, and for a document delivered by a task (FICHIER: line) f:<task>:<n> of its **first
 delivery**. The same document delivered again = the same card, in several versions:
   - same machine and same path (another task, or the Producer, cites the same file);
@@ -162,8 +162,8 @@ def item_key(it):
     if not isinstance(it, dict):
         return None
     k = it.get("k")
-    if k in ("report", "task", "meet", "dec"):
-        return {"report": "r:", "task": "t:", "meet": "mt:", "dec": "d:"}[k] + str(it.get("id"))
+    if k in ("report", "task", "meet", "dec", "gal"):
+        return {"report": "r:", "task": "t:", "meet": "mt:", "dec": "d:", "gal": "g:"}[k] + str(it.get("id"))
     f = it.get("f")
     if isinstance(f, dict) and f.get("rel"):
         return "u:" + str(f["rel"])

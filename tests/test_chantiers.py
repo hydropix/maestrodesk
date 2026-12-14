@@ -236,5 +236,37 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.get("/api/loop/image?id=img&i=0", {"Sec-Fetch-Site": "cross-site"})[0], 403)
 
 
+class DeskWiringTest(unittest.TestCase):
+    """Without a browser: the gallery card key on the server side, and the windows wired in app.js / index.html
+    (the end-to-end checks are in tests/test_chantiers_ui.py, Chromium)."""
+    APP = (HERE.parent / "web" / "static" / "app.js").read_text(encoding="utf-8")
+
+    def test_cle_galerie(self):
+        import boxes
+        import fiches
+        self.assertTrue(boxes.KEY_RE.match("g:4f1c-9a2b"))
+        self.assertFalse(boxes.KEY_RE.match("g:../x"))
+        self.assertEqual(fiches.item_key({"k": "gal", "id": "4f1c-9a2b", "files": []}), "g:4f1c-9a2b")
+        self.assertEqual(fiches.item_key({"k": "dec", "id": "l:pont"}), "d:l:pont", "carte de décision de la boîte toujours valide")
+
+    def test_fenetres_branchees(self):
+        app = self.APP
+        for fn in ("function openDecWin(", "function renderAd(", "function adSend(", "function openTodoWin(", "function renderTodo(",
+                   "function todoStep(", "function openGalWin(", "function galOf("):
+            self.assertIn(fn, app)
+        self.assertIn("'decide', 'todo', 'gal'", app, "types gardés dans la disposition")
+        self.assertNotIn("function renderDecWins(", app, "plus une fenêtre par décision")
+        self.assertIn("/api/todo/step", app)
+        self.assertIn("/api/loop/image", app)
+        html = (HERE.parent / "web" / "static" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="c-todo"', html)
+
+    def test_ancienne_fenetre_retiree(self):
+        """Migration: an old per-decision window ('decision' type) of a saved layout is dropped on restore."""
+        i = self.APP.index("function restoreWin(")
+        body = self.APP[i:self.APP.index("\nfunction ", i + 10)]
+        self.assertIn("'decision'", body)
+
+
 if __name__ == "__main__":
     unittest.main()

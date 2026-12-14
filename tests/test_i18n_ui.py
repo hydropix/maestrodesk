@@ -135,7 +135,7 @@ class English(Base):
         self.assertEqual(b.js("document.getElementById('lb-plan').textContent"), "On the map")
         self.assertEqual(b.js("Maestro.modules.get ? typeof i18n.t : ''"), "function")
         self.assertIn("Producer memory", b.js("document.getElementById('mem-btn').title"))
-        b.wait("!!document.querySelector('.dwin')", 15)
+        b.wait("!!document.querySelector('.adwin')", 15)
         self.shot("desk")
         self.assert_english(self.texts())
         self.open_all()

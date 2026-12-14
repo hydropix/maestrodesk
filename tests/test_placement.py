@@ -105,7 +105,7 @@ class TestPlacement(unittest.TestCase):
                 for call, wid in ((f"openWin({json.dumps(md)}, false, true)", f"winId({json.dumps(md)})"),
                                   ("openReportWin('1207-120000-bbbb', false, true)", "'r:1207-120000-bbbb'"),
                                   ("openTaskWin('1207-120000-cccc', false, true)", "'t:1207-120000-cccc'"),
-                                  ("openDecWin('l:q0', false, true)", "'d:l:q0'")):
+                                  ("openDecWin('l:q0', false, true)", "'ad'")):
                     b.js(call); time.sleep(0.3)
                     i = b.js(wid); opened.append(i)
                     self.assertEqual(b.js("document.activeElement.className"), "twin-qin", (W, H, i))
@@ -173,8 +173,7 @@ class TestPlacement(unittest.TestCase):
         b.page("Input.insertText", text="notes")
         for k in range(3):
             b.js(f"openDecWin('l:q{k}', false, true)"); time.sleep(0.4)
-        for k in range(3):
-            self.assertEqual(self.covers(f"d:l:q{k}"), [], k)
+        self.assertEqual(self.covers("ad"), [])  # one "To decide" window for the three
         self.assertEqual(b.js("document.activeElement.classList.contains('mt-in')"), True)
         b.js(f"fit(bounds(), 1, true)")
         self.shot("placement-decisions-1600x1000.png")
@@ -197,7 +196,7 @@ class TestPlacement(unittest.TestCase):
                  ("openReportWin('1207-120000-eeee', false, true)", "'r:1207-120000-eeee'"),
                  ("openTaskWin('1207-120000-ffff', false, true)", "'t:1207-120000-ffff'"),
                  (f"openMeetWin({json.dumps(mid)}, false, true)", f"'mt:' + {json.dumps(mid)}"),
-                 ("openDecWin('l:q1', false, true)", "'d:l:q1'"),
+                 ("openDecWin('l:q1', false, true)", "'ad'"),
                  ("boxAdd(boxItem('report', '1207-120000-gggg'), true)", "BOX_ID"))
         for call, wid in cases:
             with self.subTest(ouverture=call):

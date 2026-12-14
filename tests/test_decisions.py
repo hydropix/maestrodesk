@@ -130,9 +130,14 @@ class TestFenetresDecisions(unittest.TestCase):
         b.js(FAKE_SEND)
         b.js("window.__errs = window.__errs || []; addEventListener('error', (e) => window.__errs.push(String(e.message)))")
 
-    def wins(self):
-        return self.b.js("[...document.querySelectorAll('.dwin')].map((e) => ({id: e.dataset.obj, x: parseFloat(e.style.left), y: parseFloat(e.style.top), "
-                         "w: e.offsetWidth, h: e.offsetHeight, title: e.querySelector('.win-name').textContent, min: e.classList.contains('min')}))")
+    def rows(self):
+        """Keys listed on the left of the "To decide" window."""
+        return self.b.js("[...document.querySelectorAll(\"[data-obj='ad'] .ad-row\")].map((e) => e.dataset.adSel)")
+
+    def pick(self, key):
+        """Row clicked: the right pane shows this decision."""
+        self.b.js(f"document.querySelector(\"[data-obj='ad'] [data-ad-sel='{key}']\").click()")
+        self.b.wait(f"document.querySelector(\"[data-obj='ad'] [data-ad-sel='{key}']\").classList.contains('on') && !!document.querySelector('.ad-pane .ad-one')")
 
     def server_layout(self, cond, timeout=10):
         end = time.time() + timeout
@@ -164,145 +169,134 @@ class TestFenetresDecisions(unittest.TestCase):
     def test_pc(self):
         b = self.b
         self.load()
-        # One "To decide" window per item: q1 taken up by base-site (registry only, no duplicate), q2, q3,
-        # sauvegarde, nom-domaine
-        b.wait("document.querySelectorAll('.dwin').length === 5")
-        ws = self.wins()
-        ids = sorted(w["id"] for w in ws)
-        self.assertEqual(ids, sorted(["d:l:base-site", f"d:t:{self.q2}", f"d:t:{self.q3}", "d:l:sauvegarde", "d:l:nom-domaine"]))
+        # One "To decide" window for every item, opened by itself once: q1 taken up by base-site (registry only,
+        # no duplicate), q2, q3, sauvegarde, nom-domaine
+        b.wait("document.querySelectorAll(\"[data-obj='ad'] .ad-row\").length === 5")
+        self.assertEqual(b.js("document.querySelectorAll('section.adwin').length"), 1)
+        self.assertEqual(sorted(self.rows()), sorted(["l:base-site", f"t:{self.q2}", f"t:{self.q3}", "l:sauvegarde", "l:nom-domaine"]))
         self.assertFalse(b.js("!!document.getElementById('o-questions').offsetWidth"), "ancien panneau caché sur PC")
         self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), "En attente (5)")
-        # A single type: "À décider" label, same tile; origin in small text
-        self.assertEqual(set(b.js("[...document.querySelectorAll('.dwin .dwin-kind')].map((e) => e.textContent)")), {"À décider"})
-        self.assertEqual(set(b.js("[...document.querySelectorAll('.dwin .dwin-band .wtile')].map((e) => e.dataset.ico)")), {"dec"})
-        sub = lambda k: b.js(f"document.querySelector(\"[data-obj='{k}'] .twin-sub\").textContent")
-        self.assertEqual(sub("d:l:base-site"), f"Producer · site-web · tâche {self.q1}")
-        self.assertEqual(sub(f"d:t:{self.q3}"), f"tâche {self.q3} · lead appli · pc2")
-        self.assertEqual(sub("d:l:sauvegarde"), "Producer · maestro")
-        # Registry: its rewording and options, only once
-        q1 = "[data-obj='d:l:base-site']"
-        self.assertEqual(b.js(f"[...document.querySelectorAll(\"{q1} .q-opt:not(.q-other) .q-opt-l\")].map((e) => e.textContent)"), ["SQLite", "Postgres"])
-        self.assertTrue(b.js(f"document.querySelector(\"{q1} .q-opt.rec\").textContent.includes('SQLite')"))
-        self.assertTrue(b.js(f"!!document.querySelector(\"{q1} .q-other\")"))
-        self.assertTrue(b.js(f"!!document.querySelector(\"{q1} [data-open-task='{self.q1}']\")"), "lien vers la tâche")
-        self.assertTrue(b.js("document.querySelector(\"[data-obj='d:l:sauvegarde'] .q-opt.rec\").textContent.includes('90 jours')"))
-        # Lone task question: options A / B extracted, recommended one marked; without options: "Suivre la
-        # recommandation"
-        q3 = f"[data-obj='d:t:{self.q3}']"
-        self.assertEqual(b.js(f"[...document.querySelectorAll(\"{q3} .q-opt:not(.q-other) .q-opt-l\")].map((e) => e.textContent)"), ["8080", "9000"])
-        self.assertTrue(b.js(f"document.querySelector(\"{q3} .q-opt.rec\").textContent.includes('8080')"))
-        q2 = f"[data-obj='d:t:{self.q2}']"
-        self.assertEqual(b.js(f"[...document.querySelectorAll(\"{q2} .q-btns .key\")].map((e) => e.textContent.trim())"), ["Suivre la recommandation", "Répondre…"])
-        # Cascade under the console: nothing on the console, not two windows at the same place
-        con = b.js("(() => { const e = document.getElementById('o-console'); return [parseFloat(e.style.left), parseFloat(e.style.top), e.offsetWidth, e.offsetHeight]; })()")
-        for w in ws:
-            self.assertGreaterEqual(w["y"], con[1] + con[3], w)
-        self.assertEqual(len({(w["x"], w["y"]) for w in ws}), 5)
-        for i, w in enumerate(ws):  # side by side: none covers another of its row (next rows cascade)
-            for v in ws[i + 1:]:
-                if w["y"] != v["y"]:
-                    continue
-                self.assertTrue(w["x"] + w["w"] <= v["x"] or v["x"] + v["w"] <= w["x"] or w["y"] + w["h"] <= v["y"] or v["y"] + v["h"] <= w["y"], (w, v))
+        self.assertEqual(b.js("document.querySelector(\"[data-obj='ad'] .ad-kind\").textContent"), "À décider · 5")
+        self.assertEqual(b.js("document.querySelector(\"[data-obj='ad'] .wtile\").dataset.ico"), "dec")
+        self.assertEqual(b.js("[...document.querySelectorAll(\"[data-obj='ad'] .ad-sec\")].map((e) => e.textContent)"), ["Seules"], "aucun chantier")
+        # Never on the console
+        self.assertFalse(b.js("(() => { const a = rectOf('ad'), c = rectOf('console'); return a.x < c.x + c.w && c.x < a.x + a.w && a.y < c.y + c.h && c.y < a.y + a.h; })()"))
+        # Registry: its rewording and options, only once; the existing card in the right pane
+        self.pick("l:base-site")
+        pane = "[data-obj='ad'] .ad-pane"
+        self.assertEqual(b.js(f"[...document.querySelectorAll(\"{pane} .q-opt:not(.q-other) .q-opt-l\")].map((e) => e.textContent)"), ["SQLite", "Postgres"])
+        self.assertTrue(b.js(f"document.querySelector(\"{pane} .q-opt.rec\").textContent.includes('SQLite')"))
+        self.assertTrue(b.js(f"!!document.querySelector(\"{pane} .q-other\")"))
+        self.assertTrue(b.js(f"!!document.querySelector(\"{pane} [data-open-task='{self.q1}']\")"), "lien vers la tâche")
+        self.assertEqual(b.js(f"document.querySelector(\"{pane} .ad-ch-m\").textContent"), f"Producer · site-web · tâche {self.q1}")
+        self.pick("l:sauvegarde")
+        self.assertTrue(b.js(f"document.querySelector(\"{pane} .q-opt.rec\").textContent.includes('90 jours')"))
+        # Lone task question: options A / B extracted; without options: "Suivre la recommandation"
+        self.pick(f"t:{self.q3}")
+        self.assertEqual(b.js(f"[...document.querySelectorAll(\"{pane} .q-opt:not(.q-other) .q-opt-l\")].map((e) => e.textContent)"), ["8080", "9000"])
+        self.assertTrue(b.js(f"document.querySelector(\"{pane} .q-opt.rec\").textContent.includes('8080')"))
+        self.assertEqual(b.js(f"document.querySelector(\"{pane} .ad-ch-m\").textContent"), f"tâche {self.q3} · lead appli · pc2")
+        self.pick(f"t:{self.q2}")
+        self.assertEqual(b.js(f"[...document.querySelectorAll(\"{pane} .q-btns .key\")].map((e) => e.textContent.trim())"), ["Suivre la recommandation", "Répondre…"])
         self.shot("decisions-pc.png", fit=True)
 
-        # Shared layout: windows and dec.seen on the server
+        # Shared layout: the window, its selection and dec.seen on the server; no per-decision window
         lay = self.server_layout(lambda l: len(l.get("dec", {}).get("seen") or []) == 6 and f"t:{self.q1}" in l["dec"]["seen"]
-                                and sum(1 for w in l["wins"].values() if w.get("type") == "decision") == 5)
-        self.assertNotIn("questions", lay["pos"])
+                                 and (l["wins"].get("ad") or {}).get("sel") == f"t:{self.q2}")
+        self.assertEqual(lay["wins"]["ad"]["type"], "decide")
+        self.assertFalse([k for k in lay["wins"] if k.startswith("d:")])
 
         # Moved aside: position kept on reload
-        sid = "d:l:nom-domaine"
-        before = next(w for w in ws if w["id"] == sid)
-        b.js("fit(bounds(), 1, true)")  # whole map on screen: the bar is visible
+        before = b.js("[...pos.ad]")
+        b.js("fit(bounds(), 1, true)")
         time.sleep(0.4)
-        z = b.js("parseFloat(document.getElementById('world').style.transform.match(/scale\\(([\\d.]+)\\)/)[1])")
-        self.drag(f"[data-obj='{sid}'] .win-bar", 300, -40)
-        moved = next(w for w in self.wins() if w["id"] == sid)
-        self.assertAlmostEqual(moved["x"] - before["x"], round(300 / z / 20) * 20, delta=21)
-        self.server_layout(lambda l: l["pos"].get(sid) == [moved["x"], moved["y"]])
+        self.drag("[data-obj='ad'] .ad-band", 300, -40)
+        moved = b.js("[...pos.ad]")
+        self.assertNotEqual(moved, before)
+        self.server_layout(lambda l: l["pos"].get("ad") == moved)
 
-        # Closing is not answering: counter unchanged, list "closed", reopened from the list
-        b.js(f"document.querySelector(\"[data-obj='d:t:{self.q2}'] .win-x\").click()")
-        self.assertEqual(b.js("document.querySelectorAll('.dwin').length"), 4)
+        # Closing is not answering: counter unchanged, list "fermée", reopened from the list at that decision
+        b.js("document.querySelector(\"[data-obj='ad'] .win-x\").click()")
+        self.assertFalse(b.js("objs.has('ad')"))
         self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), "En attente (5)")
         b.js("document.getElementById('c-pend').click()")
         self.assertIn("fermée", b.js(f"document.querySelector(\".pend-pop [data-dec='t:{self.q2}']\").textContent"))
         self.shot("decisions-pc-liste.png")
-        # Fold: the window keeps its bar alone, still waiting
-        b.js("document.getElementById('c-pend').click()")
-        b.js("document.querySelector(\"[data-obj='d:l:sauvegarde'] .dwin-min\").click()")
-        self.assertTrue(next(w for w in self.wins() if w["id"] == "d:l:sauvegarde")["min"])
-        self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), "En attente (5)")
-        self.server_layout(lambda l: l["wins"].get("d:l:sauvegarde", {}).get("min") is True and f"d:t:{self.q2}" not in l["wins"])
-
-        # Reload: positions kept, the closed window does not reopen, the folded one stays folded
-        self.load()
-        b.wait("document.querySelectorAll('.dwin').length === 4")
-        time.sleep(2.5)  # a few readings: nothing reopens
-        ws = {w["id"]: w for w in self.wins()}
-        self.assertNotIn(f"d:t:{self.q2}", ws)
-        self.assertEqual([ws[sid]["x"], ws[sid]["y"]], [moved["x"], moved["y"]])
-        self.assertTrue(ws["d:l:sauvegarde"]["min"])
-        # reopened from the list
-        b.js("document.getElementById('c-pend').click()")
-        b.js(f"document.querySelector(\".pend-pop [data-dec='t:{self.q2}']\").click()")
-        b.wait(f"!!document.querySelector(\"[data-obj='d:t:{self.q2}']\")")
+        b.js(f"document.querySelector(\".pend-pop [data-dec='l:nom-domaine']\").click()")
+        b.wait("objs.has('ad') && wins.ad.sel === 'l:nom-domaine'")
         self.assertTrue(b.js("document.querySelector('.pend-pop').hidden"))
+        # Fold: bar alone, still waiting
+        b.js("document.querySelector(\"[data-obj='ad'] .win-min\").click()")
+        self.assertTrue(b.js("wins.ad.min"))
+        self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), "En attente (5)")
+        self.server_layout(lambda l: (l["wins"].get("ad") or {}).get("min") is True)
 
-        # Answer: message to Maestro (registry prefix), confirmation, window closed by itself, counter 4
-        b.js(f"document.querySelector(\"{q1} .q-opt.rec\").click()")
-        b.wait(f"!!document.querySelector(\"{q1} .dwin-ok\")", 5)
+        # Reload: folded window and selection kept; nothing reopens by itself
+        self.load()
+        b.wait("objs.has('ad')")
+        time.sleep(2.5)
+        self.assertTrue(b.js("wins.ad.min"))
+        self.assertEqual(b.js("wins.ad.sel"), "l:nom-domaine")
+        self.assertEqual(b.js("document.querySelectorAll('section.adwin').length"), 1)
+        b.js("winMin('ad', false)")
+
+        # Answer: message to the Producer (registry prefix), confirmation, the row leaves, counter 4
+        self.pick("l:base-site")
+        b.js(f"document.querySelector(\"{pane} .q-opt.rec\").click()")
+        b.wait(f"!!document.querySelector(\"{pane} .dwin-ok\")", 5)
         self.shot("decisions-pc-reponse.png", fit=True)
         self.assertEqual(b.js("window.__sent"), ["Décision en attente base-site (site-web) : A — SQLite"])
-        b.wait(f"!document.querySelector(\"{q1}\")", 5)
+        b.wait("!document.querySelector(\"[data-ad-sel='l:base-site']\")", 8)
         self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), "En attente (4)")
         b.js("document.getElementById('c-pend').click()")
         self.assertIn("réponse envoyée", b.js("document.querySelector(\".pend-pop [data-dec='l:base-site']\").textContent"))
-        self.assertIn("Producer · site-web", b.js("document.querySelector(\".pend-pop [data-dec='l:base-site']\").textContent"))
         b.js("document.getElementById('c-pend').click()")
         # Lone task question: recommended option -> "Réponse à la question de la tâche …"
-        b.js(f"document.querySelector(\"{q3} .q-opt.rec\").click()")
+        self.pick(f"t:{self.q3}")
+        b.js(f"document.querySelector(\"{pane} .q-opt.rec\").click()")
         b.wait("window.__sent.length === 2", 5)
         self.assertEqual(b.js("window.__sent[1]"), f"Réponse à la question de la tâche {self.q3} (appli) : A — 8080")
-        b.wait(f"!document.querySelector(\"{q3}\")", 5)
+        b.wait(f"!document.querySelector(\"[data-ad-sel='t:{self.q3}']\")", 8)
         # "Autre…": free answer
-        sv = "[data-obj='d:l:nom-domaine']"
-        b.js(f"document.querySelector(\"{sv} [data-other]\").click()")
-        b.js(f"document.querySelector(\"{sv} .q-reply input\").value = 'Oui, 3 ans'")
-        b.js(f"document.querySelector(\"{sv} .q-reply\").requestSubmit()")
-        b.wait(f"!document.querySelector(\"{sv}\")", 5)
+        self.pick("l:nom-domaine")
+        b.js(f"document.querySelector(\"{pane} [data-other]\").click()")
+        b.js(f"document.querySelector(\"{pane} .q-reply input\").value = 'Oui, 3 ans'")
+        b.js(f"document.querySelector(\"{pane} .q-reply\").requestSubmit()")
+        b.wait("!document.querySelector(\"[data-ad-sel='l:nom-domaine']\")", 8)
         self.assertEqual(b.js("window.__sent")[-1], "Décision en attente nom-domaine (maestro) : Oui, 3 ans")
 
-        # Maestro closes the decisions (base-site too, before its follow_up): layout entries cleaned up
-        # (pos, wins, dec); q1 reappears in the list, already answered, without reopening
+        # The Producer closes the decisions and asks a new one: layout entries cleaned up (dec), the window
+        # shows the new one (brought forward, not focused); q1 kept "sent"
         self.s.set_loops([loop("sauvegarde", "Garder les sauvegardes 30 ou 90 jours ?\nA : 30 jours\nB : 90 jours", recommendation="B"),
                           loop("nouvelle", "Nouvelle décision : on migre le NAS ?")])
-        b.wait("!!document.querySelector(\"[data-obj='d:l:nouvelle']\")", 10)  # new -> opened by itself
-        lay = self.server_layout(lambda l: "nom-domaine" not in json.dumps(l) and "base-site" not in json.dumps(l) and "d:l:nouvelle" in l["wins"], 15)
+        b.wait("!!document.querySelector(\"[data-ad-sel='l:nouvelle']\")", 10)
+        lay = self.server_layout(lambda l: "nom-domaine" not in json.dumps(l) and "base-site" not in json.dumps(l), 15)
         self.assertNotIn("l:nom-domaine", lay["dec"]["seen"])
         self.assertIn(f"t:{self.q1}", lay["dec"]["sent"], "question de q1 répondue par sa décision : gardée « envoyée »")
-        self.assertFalse(b.js(f"!!document.querySelector(\"[data-obj='d:t:{self.q1}']\")"), "pas rouverte")
+        self.assertFalse(b.js(f"!!document.querySelector(\"[data-ad-sel='t:{self.q1}']\")"), "pas remontrée")
         self.assertEqual(b.js("window.__errs"), [])
 
     def test_reprise_par_maestro(self):
-        """Worker question already open, then taken up by Maestro in the registry (same task_id): its window
-        becomes the registry one, in place (same node, same position); never closed then reopened, never two
-        windows for the same question."""
+        """Worker question already shown, then taken up by Maestro in the registry (same task_id): its row becomes the
+        registry one, the selection follows (decRekey), the window stays in place."""
         b = self.b
         self.load()
-        q3 = f"d:t:{self.q3}"
-        b.wait(f"!!document.querySelector(\"[data-obj='{q3}']\")")
-        b.js(f"window.__node = objs.get('{q3}'); window.__pos = [...pos['{q3}']]")
+        q3 = f"t:{self.q3}"
+        b.wait(f"!!document.querySelector(\"[data-ad-sel='{q3}']\")")
+        self.pick(q3)
+        b.js("window.__node = objs.get('ad'); window.__pos = [...pos.ad]")
         items = json.loads(self.s.loops.read_text())["items"]
         self.s.set_loops(items + [loop("port", "Port du serveur : je garde 8080 ?", task_id=self.q3, project="appli", recommendation="Oui")])
-        b.wait("!!document.querySelector(\"[data-obj='d:l:port']\")", 10)
-        self.assertFalse(b.js(f"!!document.querySelector(\"[data-obj='{q3}']\")"))
-        self.assertTrue(b.js("objs.get('d:l:port') === window.__node && window.__node.isConnected"), "même fenêtre")
-        self.assertEqual(b.js("pos['d:l:port']"), b.js("window.__pos"))
+        b.wait("!!document.querySelector(\"[data-ad-sel='l:port']\")", 10)
+        self.assertFalse(b.js(f"!!document.querySelector(\"[data-ad-sel='{q3}']\")"))
+        self.assertEqual(b.js("wins.ad.sel"), "l:port", "sélection reprise")
+        self.assertTrue(b.js("objs.get('ad') === window.__node && window.__node.isConnected"), "même fenêtre")
+        self.assertEqual(b.js("[...pos.ad]"), b.js("window.__pos"))
         self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), "En attente (5)")
-        self.assertEqual(b.js("[...document.querySelectorAll(\"[data-obj='d:l:port'] .q-btns .key\")].map((e) => e.textContent.trim())"),
+        b.wait("!!document.querySelector('.ad-pane .q-btns .key.hot')")
+        self.assertEqual(b.js("[...document.querySelectorAll('.ad-pane .q-btns .key')].map((e) => e.textContent.trim())"),
                          ["Suivre la recommandation", "Répondre…"])
-        b.js("document.querySelector(\"[data-obj='d:l:port'] .q-btns .key.hot\").click()")
+        b.js("document.querySelector('.ad-pane .q-btns .key.hot').click()")
         b.wait("window.__sent.length === 1", 5)
         self.assertEqual(b.js("window.__sent[0]"), "Décision en attente port (appli) : je suis ta recommandation.")
         self.assertEqual(b.js("window.__errs"), [])
@@ -317,28 +311,27 @@ class TestFenetresDecisions(unittest.TestCase):
         urllib.request.urlopen(req, timeout=5).read()
 
     def test_repondue_ailleurs(self):
-        """Case of 2026-12-14: answered on the phone, the PC must neither rebuild its window from the shared layout
-        nor count it, without the 2 h limit; rewritten by the Producer, it is placed again once."""
+        """Case of 2026-12-14: answered on the phone, the PC must neither show it again nor count it, without the 2 h
+        limit; rewritten by the Producer, it is shown again once."""
         b = self.b
         self.load()
-        sv = "[data-obj='d:l:nom-domaine']"
-        b.wait(f"!!document.querySelector(\"{sv}\")", 15)
-        self.server_layout(lambda lay: "d:l:nom-domaine" in (lay.get("wins") or {}))
+        row = "[data-ad-sel='l:nom-domaine']"
+        b.wait(f"!!document.querySelector(\"{row}\")", 15)
         self.post_answered("l:nom-domaine")
-        b.wait(f"!document.querySelector(\"{sv}\")", 10)  # open page: the window leaves
+        b.wait(f"!document.querySelector(\"{row}\")", 10)  # open page: the row leaves
         self.assertTrue(b.js("decSent('l:nom-domaine')"))
         b.js("Date.now = ((n) => () => n() + 3 * 3600e3)(Date.now)")  # 3 h later: still answered
         self.assertTrue(b.js("decSent('l:nom-domaine')"))
         self.assertNotIn("l:nom-domaine", b.js("pendCounts().items.filter((c) => !decSent(c.key)).map((c) => c.key)"))
-        # other PC (reload): never rebuilt, layout entry removed
+        # other PC (reload): never shown
         self.load()
+        b.wait("objs.has('ad')")
         time.sleep(3)
-        self.assertFalse(b.js(f"!!document.querySelector(\"{sv}\")"), "fenêtre répondue rebâtie")
-        self.server_layout(lambda lay: "d:l:nom-domaine" not in (lay.get("wins") or {}))
-        # the Producer rewrites it after the answer: counted again, placed again once
+        self.assertFalse(b.js(f"!!document.querySelector(\"{row}\")"), "décision répondue remontrée")
+        # the Producer rewrites it after the answer: counted again, shown again once
         items = [i for i in json.loads(self.s.loops.read_text())["items"] if i["id"] != "nom-domaine"]
         self.s.set_loops(items + [loop("nom-domaine", "Nom de domaine : 2 ans ou 5 ans ?")])
-        b.wait(f"!!document.querySelector(\"{sv}\")", 20)
+        b.wait(f"!!document.querySelector(\"{row}\")", 20)
         self.assertFalse(b.js("decSent('l:nom-domaine')"))
         self.server_layout(lambda lay: (lay.get("dec") or {}).get("reask", {}).get("l:nom-domaine"))
         self.assertEqual(b.js("window.__errs"), [])
@@ -349,11 +342,12 @@ class TestFenetresDecisions(unittest.TestCase):
         buttons must be active (before: greyed out, "Envoyé au Producer", until reload)."""
         b = self.b
         self.load()
-        sv = "[data-obj='d:l:nom-domaine']"
-        b.wait(f"!!document.querySelector(\"{sv}\")")
-        b.js(f"document.querySelector(\"{sv} .q-btns .key.hot\").click()")  # Follow the recommendation
+        row = "[data-ad-sel='l:nom-domaine']"
+        b.wait(f"!!document.querySelector(\"{row}\")")
+        self.pick("l:nom-domaine")
+        b.js("document.querySelector('.ad-pane .q-btns .key.hot').click()")  # Follow the recommendation
         b.wait("window.__sent.length === 1", 5)
-        b.wait(f"!document.querySelector(\"{sv}\")", 5)
+        b.wait(f"!document.querySelector(\"{row}\")", 8)
         items = json.loads(self.s.loops.read_text())["items"]
         rest = [i for i in items if i["id"] != "nom-domaine"]
         # the Producer moves it to todo: it leaves "En attente" (at least DEC_GONE readings)
@@ -365,65 +359,13 @@ class TestFenetresDecisions(unittest.TestCase):
         b.wait("decItems().some((c) => c.key === 'l:nom-domaine' && c.secs[0].text.startsWith('Nom de domaine'))", 10)
         b.js("document.getElementById('c-pend').click()")
         b.js("document.querySelector(\".pend-pop [data-dec='l:nom-domaine']\").click()")
-        b.wait(f"!!document.querySelector(\"{sv} .q-opt\")", 5)
-        self.assertEqual(b.js(f"[...document.querySelectorAll(\"{sv} .q-opt\")].filter((e) => e.disabled).length"), 0, "boutons grisés")
-        self.assertFalse(b.js(f"!!document.querySelector(\"{sv} .q-sent\")"), "« Envoyé au Producer » d'une ancienne réponse")
+        b.wait("wins.ad?.sel === 'l:nom-domaine' && !!document.querySelector('.ad-pane .q-opt')", 5)
+        self.assertEqual(b.js("[...document.querySelectorAll('.ad-pane .q-opt')].filter((e) => e.disabled).length"), 0, "boutons grisés")
+        self.assertFalse(b.js("!!document.querySelector('.ad-pane .q-sent')"), "« Envoyé au Producer » d'une ancienne réponse")
         self.assertFalse(b.js("[...document.querySelectorAll('#questions .q-opt')].some((e) => e.disabled)"), "liste (téléphone) grisée")
-        b.js(f"document.querySelector(\"{sv} .q-opt.rec\").click()")
+        b.js("document.querySelector('.ad-pane .q-opt.rec').click()")
         b.wait("window.__sent.length === 2", 5)
         self.assertEqual(b.js("window.__sent[1]"), "Décision en attente nom-domaine (maestro) : A — Oui, maintenant")
-        self.assertEqual(b.js("window.__errs"), [])
-
-    def test_encoche_en_creux(self):
-        """Ticket notch = real void (mask on .dwin-card): through it, the desk background is visible."""
-        b = self.b
-        self.load()
-        b.wait("document.querySelectorAll('.dwin').length === 5")
-        sel = "[data-obj='d:l:sauvegarde']"  # first row: no other window on top
-        b.js("toFront('d:l:sauvegarde'); fit(rectOf('d:l:sauvegarde'), 1, true)")
-        time.sleep(0.4)
-        self.assertEqual(b.js(f"getComputedStyle(document.querySelector(\"{sel} .dwin-shape\"), '::before').content"), "none", "plus de rond plein")
-        self.assertEqual(b.js(f"getComputedStyle(document.querySelector(\"{sel} .dwin-card\")).maskImage.split('radial-gradient').length - 1"), 2)
-        # Desk background magenta, filter (edge, halo) off: the center of each notch must be magenta
-        b.js("document.documentElement.style.setProperty('background', '#ff00ff', 'important'); "
-             "for (const e of document.querySelectorAll('body, #desk, #vp, #plane')) e.style.setProperty('background', 'transparent', 'important'); "
-             "const st = document.createElement('style'); st.id = 'probe'; st.textContent = '.dwin-shape{filter:none!important}'; document.head.append(st)")
-        time.sleep(0.3)
-        pts = b.js(f"""(() => {{ const c = document.querySelector("{sel} .dwin-card").getBoundingClientRect(); const ny = 72 * c.width / document.querySelector("{sel} .dwin-card").offsetWidth;
-          return [[c.left + 3, c.top + ny], [c.right - 3, c.top + ny], [c.left + 3, c.top + ny + 30], [c.left + c.width / 2, c.top + ny + 30]]; }})()""")
-        import base64
-        shot = b.page("Page.captureScreenshot", format="png")["data"]
-        # Pixels read in the page (canvas): no image dependency on the Python side
-        b.js(f"""window.__px = null; (() => {{ const i = new Image(); i.onload = () => {{ const c = document.createElement('canvas'); c.width = i.width; c.height = i.height;
-          const g = c.getContext('2d'); g.drawImage(i, 0, 0); const d = devicePixelRatio;
-          window.__px = {json.dumps(pts)}.map(([x, y]) => [...g.getImageData(Math.floor(x * d), Math.floor(y * d), 1, 1).data.slice(0, 3)]); }};
-          i.src = 'data:image/png;base64,{shot}'; }})()""")
-        b.wait("window.__px !== null", 5)
-        px = [tuple(v) for v in b.js("window.__px")]
-        near = lambda p: p[0] > 200 and p[1] < 40 and p[2] > 180  # magenta (neighbouring shadows tolerated), the card has a green > 200
-        self.assertTrue(near(px[0]), f"encoche gauche vide : {px}")
-        self.assertTrue(near(px[1]), f"encoche droite vide : {px}")
-        self.assertFalse(near(px[2]), f"bord plein sous l'encoche : {px}")
-        self.assertFalse(near(px[3]), f"carte pleine : {px}")
-        b.js("document.getElementById('probe').remove(); document.documentElement.style.removeProperty('background'); "
-             "for (const e of document.querySelectorAll('body, #desk, #vp, #plane')) e.style.removeProperty('background')")
-        # Folded: banner only, without mask
-        b.js(f"document.querySelector(\"{sel} .dwin-min\").click()")
-        b.wait(f"document.querySelector(\"{sel}\").classList.contains('min')")
-        self.assertEqual(b.js(f"getComputedStyle(document.querySelector(\"{sel} .dwin-card\")).maskImage"), "none")
-        b.js(f"document.querySelector(\"{sel} .dwin-min\").click()")
-        b.wait(f"!document.querySelector(\"{sel}\").classList.contains('min')")
-        if SHOTS:  # close-up, dark then light
-            time.sleep(0.4)
-            b.js(f"document.querySelector(\"{sel}\").classList.remove('unseen')")  # ordinary state (already seen)
-            for _ in range(2):
-                name = f"encoche-{'clair' if b.js('document.documentElement.dataset.theme') == 'light' else 'sombre'}.png"
-                r = b.js(f"(() => {{ const r = document.querySelector(\"{sel}\").getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }})()")
-                data = b.page("Page.captureScreenshot", format="png", clip={"x": max(r[0] - 30, 0), "y": max(r[1] - 30, 0),
-                              "width": r[2] + 60, "height": r[3] + 60, "scale": 2})["data"]
-                Path(SHOTS, name).write_bytes(base64.b64decode(data))
-                b.js("document.getElementById('theme-btn').click()")
-                time.sleep(0.5)
         self.assertEqual(b.js("window.__errs"), [])
 
     def test_telephone(self):
@@ -431,7 +373,7 @@ class TestFenetresDecisions(unittest.TestCase):
         self.load(390, 844, mobile=True)
         b.wait("document.getElementById('ph-q').hidden === false")
         time.sleep(2.5)
-        self.assertEqual(b.js("document.querySelectorAll('.dwin').length"), 0, "pas de fenêtres flottantes")
+        self.assertEqual(b.js("document.querySelectorAll('.adwin, .dwin').length"), 0, "pas de fenêtres flottantes")
         self.assertEqual(b.js("document.querySelector('#ph-q b').textContent"), "5")
         # "Clean line" header: small text "5 à décider", flat ☰, all on one line
         self.assertEqual(b.js("document.getElementById('ph-q').textContent"), "5 à décider")

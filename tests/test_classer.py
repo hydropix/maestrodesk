@@ -183,9 +183,10 @@ class Navigateur(unittest.TestCase):
     def test_pc(self):
         b = self.b
         self.load()
-        b.wait("document.querySelectorAll('.dwin').length === 2")
+        b.wait("document.querySelectorAll('.ad-list .ad-row').length === 2")
         self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), "En attente (2)")
-        win = f"[data-obj='d:t:{self.q1}']"
+        b.js(f"openDecWin('t:{self.q1}')")  # the "To decide" window, at q1
+        win = "[data-obj='ad']"
         btn = f"{win} [data-dismiss='{self.q1}']"
         self.assertEqual(b.js(f"document.querySelector(\"{btn}\").textContent"), "Classer sans suite")
         # First click: confirmation, nothing is sent
@@ -193,16 +194,16 @@ class Navigateur(unittest.TestCase):
         self.assertEqual(b.js(f"document.querySelector(\"{btn}\").textContent"), "Confirmer : classer sans suite ?")
         time.sleep(0.5)
         self.assertNotIn("dismissed", self.meta(self.q1))
-        # Second click: dismissed, window closed, counter up to date, nothing sent to the Producer
+        # Second click: dismissed, gone from the window, counter up to date, nothing sent to the Producer
         self.click(btn)
-        b.wait(f"!document.querySelector(\"{win}\")", timeout=8)
+        b.wait(f"!document.querySelector(\"{btn}\") && !document.querySelector(\"[data-ad-sel='t:{self.q1}']\")", timeout=8)
         self.assertIn("dismissed", self.meta(self.q1))
         self.assertNotIn("dismissed", self.meta(self.q2))
         b.wait("document.getElementById('c-pend').textContent.trim() === 'En attente (1)'")
         self.assertEqual(b.js("window.__sent"), [])
         # Kept at the next reading (server: answered) and not reopened
         time.sleep(4)
-        self.assertFalse(b.js(f"!!document.querySelector(\"{win}\")"))
+        self.assertFalse(b.js(f"!!document.querySelector(\"[data-ad-sel='t:{self.q1}']\")"))
         self.assertEqual(b.js(f"D.tasks.find((t) => t.id === '{self.q1}').answered"), True)
         # Task window: DISMISSED state and mention
         b.js(f"openTaskWin('{self.q1}')")
@@ -210,7 +211,8 @@ class Navigateur(unittest.TestCase):
         self.assertTrue(b.js(f"document.querySelector(\"[data-obj='t:{self.q1}'] .twin-dis\").textContent.startsWith('Question classée sans suite le ')"))
         self.assertEqual(b.js(f"document.querySelector(\"[data-obj='t:{self.q1}'] .twin-st\").textContent"), "CLASSÉE")
         # Confirmation abandoned: comes back by itself
-        btn2 = f"[data-obj='d:t:{self.q2}'] [data-dismiss='{self.q2}']"
+        b.js(f"openDecWin('t:{self.q2}')")
+        btn2 = f"[data-obj='ad'] [data-dismiss='{self.q2}']"
         self.click(btn2)
         b.wait(f"document.querySelector(\"{btn2}\").textContent === 'Classer sans suite'", timeout=8)
         self.assertNotIn("dismissed", self.meta(self.q2))

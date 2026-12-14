@@ -193,7 +193,9 @@ class TestCfExpire(unittest.TestCase):
     def test_champ_a_decider(self):
         """Answer typed in a To decide window: restored in its field (form reopened) after reload."""
         self.load()
-        sel = "[data-obj='d:l:sauvegarde']"
+        sel = "[data-obj='ad']"  # the "To decide" window, open at this decision
+        self.b.wait("!!document.querySelector(\"[data-ad-sel='l:sauvegarde']\")", 20)
+        self.b.js("openDecWin('l:sauvegarde')")
         self.b.wait(f"!!document.querySelector(\"{sel} [data-other]\")", 20)
         self.b.js(f"document.querySelector(\"{sel} [data-other]\").click()")
         self.b.js(f"document.querySelector(\"{sel} .q-reply input\").value = 'Oui, trois ans'")

@@ -1702,3 +1702,111 @@ html.phone .ph-body .dl-act{width:42px;height:42px}
 .composer.dl-comp>.send{margin-bottom:30px} /* aligned on the field (the "Attach" row is below) */
 html.phone .ph-body .composer.dl-comp>.send{margin-bottom:40px}
 html.phone .ph-body .dl-note{display:none} /* phone: buttons on one line */
+/* "To decide" (#ad) and "To do" (#af): one window in two panes (docs/registry-desk.md); accent = --sig, no new colour */
+.win.adwin{padding:0;overflow:hidden}
+.adwin .ad-band{flex:none;box-sizing:border-box;min-height:64px;padding:0 14px;background:var(--sig-tint)}
+.adwin .ad-band .wtile{color:var(--sig)}
+.adwin .ad-band .win-t{display:flex;flex-direction:column;gap:1px}
+.ad-kind{color:var(--sig-t);letter-spacing:.16em}
+.adwin.unseen{box-shadow:0 0 0 2px var(--sig),0 0 22px var(--sig-halo)}
+.ad-body{flex:1;min-height:0;display:grid;grid-template-columns:300px 1fr}
+.ad-list{overflow-y:auto;padding:10px 8px;background:var(--scr-bg);box-shadow:var(--scr-sh)}
+.ad-sec{margin:12px 8px 6px;font-size:10.5px}
+.ad-sec:first-child{margin-top:4px}
+.ad-row{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px 9px 12px;border:0;border-radius:10px;background:none;color:var(--txt-soft);text-align:left;cursor:pointer;font:inherit}
+.ad-row:hover{background:var(--grip-h)}
+.ad-row.on{background:var(--sig-tint);box-shadow:inset 3px 0 0 var(--sig)}
+.ad-row-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ad-row-t b{font:600 14px Inter,sans-serif;color:var(--txt-h);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ad-row-t small{font:500 11px 'JetBrains Mono',monospace;color:var(--lbl);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ad-row-n{flex:none;min-width:22px;padding:2px 6px;border-radius:8px;background:var(--ring-in);font:600 11px 'JetBrains Mono',monospace;color:var(--sig-t);text-align:center}
+.ad-row-n.full{color:var(--ok-t)}
+.ad-pane{overflow-y:auto;min-width:0;padding:16px 22px 18px}
+.ad-ch-t{font:600 18px 'Space Grotesk',sans-serif;color:var(--txt-h)}
+.ad-ch-m{margin:3px 0 12px;text-transform:none;letter-spacing:.04em}
+.ad-blk{margin:10px 0;padding:12px 14px;border-radius:14px;background:var(--grip-h);box-shadow:inset 0 0 0 1px var(--divider)}
+.ad-blk.off{opacity:.62}
+.ad-blk-h{display:flex;gap:12px;align-items:flex-start}
+.ad-inc{flex:none;width:18px;height:18px;margin-top:3px;accent-color:var(--sig)}
+.ad-blk-q{flex:1;min-width:0}
+.ad-blk-q .q-text{max-height:180px;overflow:auto}
+.ad-blk-m{margin-top:6px;text-transform:none;letter-spacing:.04em}
+.ad-opts{display:flex;flex-direction:column;gap:6px;margin:10px 0 0 30px}
+.ad-opt{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:10px;cursor:pointer;color:var(--txt-soft)}
+.ad-opt:hover{background:var(--grip-h)}
+.ad-opt.on{box-shadow:inset 0 0 0 1.5px var(--sig)}
+.ad-opt input{accent-color:var(--sig);margin:0}
+.ad-opt-l{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}
+.ad-opt-l small{font-size:13px;color:var(--txt2)}
+.ad-other{height:38px;padding:0 12px;border:0;border-radius:10px;background:var(--scr-bg);box-shadow:var(--scr-sh);color:var(--txt);font:400 15px Inter,sans-serif}
+.ad-other[hidden]{display:none}
+.ad-foot{position:sticky;bottom:-18px;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:10px;margin:14px -22px -18px;padding:12px 22px;background:var(--card-bg);box-shadow:0 -1px 0 var(--divider)}
+.ad-foot .key{height:40px;padding:0 16px}
+.ad-count{flex:1;text-transform:none;letter-spacing:.04em}
+.ad-todo-link,.af-link{display:flex;align-items:center;gap:10px;width:100%;margin:4px 0 10px;padding:10px 12px;border:0;border-radius:12px;background:var(--sig-tint);box-shadow:inset 0 0 0 1px var(--sig-rim);color:var(--sig-t);font:600 12px 'JetBrains Mono',monospace;letter-spacing:.08em;text-transform:uppercase;text-align:left;cursor:pointer}
+.af-link span:nth-child(2){flex:1;font:500 13px Inter,sans-serif;letter-spacing:0;text-transform:none;color:var(--txt-soft)}
+.af-link .lbl{color:var(--sig-t)}
+.ad-one .q{margin-top:4px}
+/* decision alone: same rule as the former ticket — long text scrolls in its own zone, options and buttons always visible */
+.ad-pane:has(>.ad-one){display:flex;flex-direction:column;overflow:hidden}
+.ad-one{flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
+.ad-one>:not(.q),.ad-one .q>:not(.q-sec),.ad-one .q-sec>:not(.q-text){flex:none}
+.ad-one .q,.ad-one .q-sec{display:flex;flex-direction:column;flex:0 1 auto;min-height:0}
+.ad-one .q-sec>.q-text{flex:0 1 auto;min-height:0;overflow:auto;padding-right:6px}
+.ad-one .q-sec>.q-text.q-long{min-height:72px}
+/* Picture of an option (card alone and chantier block): click = choose (--sig rim + tick), "Enlarge" = viewer */
+.qi-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;margin-top:14px}
+.qi-card{display:flex;flex-direction:column;gap:6px;min-width:0}
+.qi-fig{position:relative;display:block;width:100%;aspect-ratio:4/3;padding:0;border:0;border-radius:12px;overflow:hidden;background:var(--scr-bg);box-shadow:var(--scr-sh);cursor:pointer}
+.qi-img{display:block;width:100%;height:100%;object-fit:cover}
+.qi-tick{position:absolute;top:8px;right:8px;display:none;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--sig);color:var(--bg);font:700 14px/1 Inter,sans-serif}
+.qi-card.on .qi-fig{box-shadow:0 0 0 2.5px var(--sig),0 0 16px var(--sig-halo)}
+.qi-card.on .qi-tick{display:grid}
+.qi-card.qi-none .qi-fig,.qi-card.qi-broken .qi-fig{aspect-ratio:auto;height:44px}
+.qi-card.qi-broken .qi-img{display:none}
+.qi-cap{display:flex;align-items:center;gap:8px;min-width:0;font-size:14px;color:var(--txt-soft)}
+.qi-cap .q-opt-k{width:24px;height:24px}
+.qi-l{flex:1;min-width:0;overflow-wrap:anywhere}
+.qi-zoom{align-self:flex-start}
+.qi-pick{margin-top:12px;text-transform:none;letter-spacing:.04em;color:var(--sig-t)}
+.ad-blk .qi-row{margin-top:0}
+/* To do: grouped by chantier, steps checklist */
+.af-ch{margin:12px 8px 6px;font:600 11px 'JetBrains Mono',monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--sig-t)}
+.af-ch:first-child{margin-top:4px}
+.af-q{margin:4px 0 12px}
+.af-h{display:flex;align-items:center;gap:8px;margin:14px 0 6px}
+.af-prog{color:var(--sig-t)}
+.af-steps{margin:0 0 12px;padding:0;list-style:none;counter-reset:afs}
+.af-steps li{counter-increment:afs}
+.af-step{display:flex;align-items:flex-start;gap:10px;padding:8px 10px;border-radius:10px;cursor:pointer;color:var(--txt-soft);line-height:1.45}
+.af-step:hover{background:var(--grip-h)}
+.af-step input{flex:none;width:18px;height:18px;margin:2px 0 0;accent-color:var(--sig)}
+.af-step.on span{color:var(--txt3);text-decoration:line-through}
+.af-task{margin:4px 0}
+.af-ask{display:flex;gap:8px;margin-top:12px}
+.af-ask[hidden]{display:none}
+.af-ask .dict-s{flex:1}
+.af-back{display:none}
+html.phone .adwin .ad-body{display:block;overflow:auto}
+html.phone .afwin .af-pane{display:none}
+html.phone .afwin.af-detail .af-pane{display:block}
+html.phone .afwin.af-detail .ad-list{display:none}
+html.phone .af-back{display:inline-block;margin-bottom:8px}
+html.phone .ad-foot{margin:14px -22px -18px}
+/* Phone list of "Pending": a chantier = its blocks and the same batch buttons */
+#questions .ad-ch{margin-bottom:18px}
+#questions .ad-foot{position:static;margin:10px 0 0;padding:10px 0;background:none;box-shadow:none}
+/* Gallery: several images of one Producer message in one window */
+.gal-body{padding:12px}
+.gal-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.gal-it{display:flex;flex-direction:column;gap:6px;padding:0;border:0;background:none;cursor:zoom-in;text-align:left;color:var(--txt-soft)}
+.gal-fig{display:block;aspect-ratio:4/3;border-radius:10px;overflow:hidden;background:var(--scr-bg)}
+.gal-fig img{display:block;width:100%;height:100%;object-fit:cover}
+.gal-it.gal-broken .gal-fig{opacity:.4}
+.gal-cap{font:500 12px 'JetBrains Mono',monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gal-kind{color:var(--txt2);letter-spacing:.16em}
+.gal-sub{margin-top:10px;text-transform:none}
+.c-todo .led-s{background:var(--sig)}
+html:not(.phone) .galwin .gal-it,html:not(.phone) .galwin .gal-sub{color:var(--photo-sub)}
+html:not(.phone) .galwin .gal-kind{color:var(--photo-sub)}
+html:not(.phone) .galwin .gal-body{padding:2px 0 8px;overflow:auto}

@@ -18,6 +18,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_layout as tl  # noqa: E402
 import test_decisions as td  # noqa: E402
 
+
+def row(key):
+    """JS: the \"To decide\" window lists this decision."""
+    return f"!!document.querySelector(\"[data-obj='ad'] [data-ad-sel='{key}']\")"
+
 # Set before app.js: simulated Producer (online, turn in progress = __busy) and windows life log
 SPY = """(() => {
   window.__busy = false;
@@ -156,7 +161,7 @@ class TestFichesUtiles(unittest.TestCase):
             self.assertEqual(b.js("(wins.box?.items || []).filter((it) => it.k === 'file').length"), 2)
 
         # 2. Worker question during the Producer's turn, which reads it then takes it up in the registry: never a
-        #    window for the worker's question, a single one for the registry item, placed after its turn
+        #    row for the worker's question, the registry item in the "To decide" window, opened after its turn
         self.busy(True)
         q1 = self.task("J'ai fini l'essai.\n\nQUESTION: Je garde la texture de jour ?\nA : oui\nB : non")
         time.sleep(10)
@@ -164,13 +169,13 @@ class TestFichesUtiles(unittest.TestCase):
         self.s.set_loops([td.loop("texture-jour", "Texture de jour : on la garde ?", task_id=q1, project="alpha")])
         time.sleep(4)
         for b in (A, B):
-            self.assertFalse(b.js("[...objs.keys()].some((k) => k.startsWith('d:'))"), "rien de posé pendant le tour du Producer")
+            self.assertFalse(b.js("objs.has('ad') || [...objs.keys()].some((k) => k.startsWith('d:'))"), "rien de posé pendant le tour du Producer")
         self.busy(False)
-        self.all("objs.has('d:l:texture-jour')", 15)
+        self.all(row("l:texture-jour"), 15)
         for b in (A, B):
-            self.assertFalse(self.added(b, f"d:t:{q1}"), "question reprise au registre : jamais posée")
+            self.assertFalse(b.js(row(f"t:{q1}")), "question reprise au registre : jamais montrée")
 
-        # 3. Question that the Producer settles itself (follow_up) during its turn: never placed
+        # 3. Question that the Producer settles itself (follow_up) during its turn: never shown
         self.busy(True)
         q2 = self.task("QUESTION: Je relance le rendu complet ?", project="alpha")
         self.all(f"D.tasks.some((t) => t.id === '{q2}' && t.state === 'needs_input')")
@@ -181,32 +186,31 @@ class TestFichesUtiles(unittest.TestCase):
         self.busy(False)
         time.sleep(12)
         for b in (A, B):
-            self.assertFalse(self.added(b, f"d:t:{q2}"), "question réglée par le Producer : jamais posée")
+            self.assertFalse(b.js(row(f"t:{q2}")), "question réglée par le Producer : jamais montrée")
 
-        # 4. Question placed (Producer out of turn, already read), rephrased later in the registry: same window, in
-        # place
+        # 4. Question shown (Producer out of turn, already read), rephrased later in the registry: same window, in
+        # place, the row becomes the registry one
         q3 = self.task("QUESTION: Quelle résolution pour la carte ? A : 2K / B : 4K", seen=True)
-        self.all(f"objs.has('d:t:{q3}')", 20)
-        before = {id(b): b.js(f"[...pos['d:t:{q3}']]") for b in (A, B)}
+        self.all(row(f"t:{q3}"), 20)
+        before = {id(b): b.js("[...pos.ad]") for b in (A, B)}
         time.sleep(4)
         self.s.set_loops([td.loop("texture-jour", "Texture de jour : on la garde ?", task_id=q1, project="alpha"),
                           td.loop("resolution", "Résolution de la carte : 2K ou 4K ?", task_id=q3, project="alpha")])
-        self.all(f"objs.has('d:l:resolution') && !objs.has('d:t:{q3}')")
+        self.all(f"{row('l:resolution')} && !{row(f't:{q3}')}")
         for b in (A, B):
-            self.assertEqual(b.js("[...pos['d:l:resolution']]"), before[id(b)], "fenêtre reprise sur place")
-            self.assertIn("Résolution de la carte", b.js("objs.get('d:l:resolution').querySelector('.dwin-body').textContent"))
-            self.assertFalse(b.js(f"(wins.box?.items || []).some((it) => it.id === 'l:resolution')"))
+            self.assertEqual(b.js("[...pos.ad]"), before[id(b)], "fenêtre gardée sur place")
+            self.assertTrue(b.js("decItems().find((c) => c.key === 'l:resolution').secs[0].text.includes('Résolution de la carte')"))
+            self.assertFalse(b.js("(wins.box?.items || []).some((it) => it.id === 'l:resolution')"))
 
-        # 5. The Director answers in the conversation at texture-jour; the Producer closes it: intended removal
-        # (after a real delay)
+        # 5. The Director answers in the conversation at texture-jour; the Producer closes it: its row leaves
         self.say("user", "Oui, garde la texture de jour.")
         self.s.set_loops([td.loop("resolution", "Résolution de la carte : 2K ou 4K ?", task_id=q3, project="alpha")])
         self.task(parent=q1, running=True)
-        self.all("!objs.has('d:l:texture-jour')", 15)
+        self.all(f"!{row('l:texture-jour')}", 15)
         time.sleep(1)  # layout sent
 
-        # 6. Other PC reloaded, with an outdated decision in the server layout: never shown;
-        # the decision still open comes back to its place
+        # 6. Other PC reloaded, with a window of the former one-window-per-decision desk in the server layout: never
+        # shown, removed; the "To decide" window comes back to its place
         logs["B1"] = self.log(B)
         lay = self.s.layout_of()
         lay["wins"]["d:l:perimee"] = {"type": "decision", "key": "l:perimee", "w": 560}
@@ -215,24 +219,22 @@ class TestFichesUtiles(unittest.TestCase):
                                      headers={"Content-Type": "application/json", "X-Maestro": "1"}, method="POST")
         urllib.request.urlopen(req, timeout=5).read()
         self.open(B)
-        B.wait("objs.has('d:l:resolution')", 10)
+        B.wait(row("l:resolution"), 10)
         time.sleep(10)
-        self.assertFalse(self.added(B, "d:l:perimee"), "décision périmée jamais montrée au rechargement")
+        self.assertFalse(self.added(B, "d:l:perimee"), "ancienne fenêtre de décision jamais montrée au rechargement")
         self.assertNotIn("d:l:perimee", B.js("Object.keys(wins)"))
 
-        # 7. Question answered: the Producer closes resolution -> removed from both PCs
+        # 7. Question answered: the Producer closes resolution -> nothing left, the window leaves both PCs
         self.s.set_loops([])
         self.task(parent=q3, running=True)
-        self.all("!objs.has('d:l:resolution')", 15)
+        self.all("!objs.has('ad')", 30)
 
         logs["A"], logs["B2"] = self.log(A), self.log(B)
-        self.check_log(logs["A"], {"d:l:texture-jour", "d:l:resolution"}, "PC A")
-        self.check_log(logs["B1"], {"d:l:texture-jour"}, "PC B")
-        self.check_log(logs["B2"], {"d:l:resolution"}, "PC B rechargé")
-        for k in ("A", "B1"):
-            self.assertTrue(any(e["ev"] == "rm" and e["id"] == "d:l:texture-jour" for e in logs[k]), "question répondue retirée")
+        self.check_log(logs["A"], {"ad"}, "PC A")
+        self.check_log(logs["B1"], set(), "PC B")
+        self.check_log(logs["B2"], {"ad"}, "PC B rechargé")
         for k in ("A", "B2"):
-            self.assertTrue(any(e["ev"] == "rm" and e["id"] == "d:l:resolution" for e in logs[k]), "décision close retirée")
+            self.assertTrue(any(e["ev"] == "rm" and e["id"] == "ad" for e in logs[k]), "fenêtre vide retirée")
         for b in (A, B):
             self.assertEqual(b.js("window.__errs"), [])
 

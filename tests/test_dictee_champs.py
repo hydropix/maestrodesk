@@ -69,7 +69,7 @@ class Champs(Base):
         self.load()
         # To decide: "Répondre…" -> mic in the field -> direct send (Send during listening)
         b.wait("!!document.querySelector('.dwin-body [data-other]')", 20)
-        b.js("centerOn(Object.keys(wins).find((k) => k.startsWith('d:')))")
+        b.js("centerOn('ad')")
         time.sleep(0.5)
         self.click(".dwin-body [data-other]")
         f = ".dwin-body [data-dict=reply]"
