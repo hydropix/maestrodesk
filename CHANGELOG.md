@@ -38,8 +38,8 @@ once releases start.
 ### Fixed
 
 - Desk: PC cards no longer rebuild on every 2-second reading. Task ages in seconds changed the cards' signature
-  on every poll, so every card was rewritten (`innerHTML`) and repainted whole, which showed as regular flicker on
-  big desks, mostly while dictating. A card is now rewritten only when what it shows changes (HTML compared without
+  on every poll, so every card was rewritten (`innerHTML`) and repainted whole: the likely cause of the regular
+  flicker seen on big desks, mostly while dictating (link to dictation not yet confirmed in a browser). A card is now rewritten only when what it shows changes (HTML compared without
   the animation phases), and nothing is measured when no card changed. The History window no longer rewrites its
   list every minute when nothing changed.
 

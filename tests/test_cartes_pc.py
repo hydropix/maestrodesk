@@ -236,12 +236,21 @@ class TestCartesPc(unittest.TestCase):
           const same = mo.takeRecords().length;
           D.machines.find((m) => m.name === 'repos').place = 'Repos bis';
           delete sigs.machines; renderMachines();
-          const hit = [...new Set(mo.takeRecords().map((x) => (x.target.closest?.('.mat') || x.target.parentElement?.closest('.mat'))?.dataset.obj))];
+          const hit = [...new Set(mo.takeRecords().filter((x) => x.type !== 'attributes').map((x) => (x.target.closest?.('.mat') || x.target.parentElement?.closest('.mat'))?.dataset.obj))];
           mo.disconnect();
           return { same, hit };
         })()""")
         self.assertEqual(r["same"], 0, "aucune écriture sans changement visible")
         self.assertEqual(r["hit"], ["m:repos"], "seule la fiche changée est réécrite")
+        # Real readings (new D, ages a few seconds older): a card is rewritten only if its shown HTML changed
+        b.js("""(() => { window.__cp = { n: 0, k: {}, w: new Set() };
+          const f0 = window.fetch; window.fetch = (u, ...o) => { if (String(u).includes('/api/state')) __cp.n++; return f0(u, ...o); };
+          document.querySelectorAll('.mat').forEach((el) => { __cp.k[el.dataset.obj] = el._mk; });
+          __cp.mo = new MutationObserver((rs) => rs.forEach((x) => { if (x.type === 'childList' && x.target.matches?.('.mat')) __cp.w.add(x.target.dataset.obj); }));
+          document.querySelectorAll('.mat').forEach((el) => __cp.mo.observe(el, { childList: true })); })()""")
+        b.wait("__cp.n >= 3", 30)  # 2 readings rendered, the 3rd sent
+        bad = b.js("(() => { __cp.mo.disconnect(); return [...__cp.w].filter((id) => document.querySelector(`[data-obj=\"${id}\"]`)._mk === __cp.k[id]); })()")
+        self.assertEqual(bad, [], "fiche réécrite alors que son contenu affiché n'a pas changé")
         b.js("""(() => { const btn = document.querySelector('[data-obj="m:actif"] .eng-btn');
           btn.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
           document.querySelector('.eng-in').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); })()""")
