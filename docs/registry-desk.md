@@ -77,7 +77,7 @@ per decision. Opens by itself with the same rules as before (`decReady`: stable 
 | Pane, decision alone | the existing card (`cardHtml(c, true)`: options, Other…, Reply…, Dismiss); long text scrolls in its zone, buttons always visible |
 | Pane, chantier | one block per decision: checkbox "include", radios with the recommendation preselected + « recommandé » pill, Other… field, « détails » (task); a decision with neither option nor recommendation starts unchecked. Footer: « n cochées · m laissées en attente », « Suivre les recommandations », « ✓ Valider la sélection (n) ». Link « À FAIRE LIÉES : n › » when things to do share the chantier |
 | Batch answer | ONE message: `Chantier <key>, n décisions :` then one line per included decision `· Décision en attente <id> (<projet>) : A — <label>` (or the free text); each included decision gets its answered mark (`decAnswered` → `decMark`, its `dsig`); unchecked ones stay pending |
-| Answered | confirmation, then the next row; empty window closed after `DEC_GONE` reads |
+| Answered | at once, before `/api/send` answers (`decLeave`: keys in `decSending`, `decSent` true, focused field blurred so the typing guard of `renderAd` does not hold the pane): the row leaves, the pane shows the next row (below, else above), or « ✓ Tout est répondu » (`.ad-all`) while answers wait for the Producer; send OK = `dec.sent` + server mark take over (no flicker); failed = `decBack`: back, selected, typed « Autre… » text in its field, toast « Réponse non envoyée… »; empty window closed after `DEC_GONE` reads |
 
 Entry points: the « En attente (n) » button opens the window directly (`pendGo`, 2026-12-14: no intermediate list;
 selection kept if already open, unfolded and brought forward; closed = first chantier / decision; the decisions it
@@ -124,6 +124,9 @@ close) at the top like every other window, white margin below the picture (2026-
 picture). The full-screen viewer already had its bar at the top.
 
 ## Not verified
+
+- Immediate answer (`decLeave` / `decBack`, 2026-12-14): browser tests `test_decisions.test_reponse_immediate` and the adapted
+  `test_pc` / `test_a_decider_chantier` run only in the GitHub CI; never tried against a real slow `/api/send` (Producer busy).
 
 - Shared "answered" mark (2026-12-14): server tested (store, `/api/state`, `POST /api/decision/answered`); not seen in a
   browser (`test_decisions.test_repondue_ailleurs` written, skipped without Chromium): answer on the phone then PC

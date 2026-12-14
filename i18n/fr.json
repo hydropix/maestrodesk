@@ -1680,6 +1680,8 @@
  "ui.ad_lot_1": "Chantier {0}, 1 décision :",
  "ui.reponses_envoyees_au_producer": "Réponses envoyées au {assistant}",
  "ui.ad_decision_suivante": "Au suivant dans un instant.",
+ "ui.ad_tout_repondu": "Tout est répondu",
+ "ui.ad_non_envoyee": "Réponse non envoyée : la décision revient dans « À décider ».",
  "ui.qi_choix": "Choix : {0}",
  "ui.qi_choisis": "Clique une image pour choisir",
  "ui.qi_valider": "✓ Valider ce choix",

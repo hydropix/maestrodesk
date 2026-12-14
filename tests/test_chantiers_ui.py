@@ -121,11 +121,16 @@ class TestChantiers(unittest.TestCase):
         b.wait("window.__sent.length === 1", 5)
         self.assertEqual(b.js("window.__sent[0]"), "Chantier pont-v2, 2 décisions :\n"
                          "· Décision en attente couleur (jeu) : A — Rouge\n· Décision en attente portee (jeu) : B — 60 m")
-        b.wait("!!document.querySelector('.ad-pane .dwin-ok')", 5)
-        st = self.state()  # answered marks on the server (every browser)
+        # at once, no confirmation step: "nom" stays, alone in its chantier
+        b.wait("document.querySelectorAll('.ad-pane .ad-blk').length === 1", 2)
+        self.assertFalse(b.js("!!document.querySelector('.ad-pane .dwin-ok')"))
+        for _ in range(30):  # answered marks on the server (every browser), posted once the send succeeded
+            st = self.state()
+            if st["couleur"]["answered_at"] and st["portee"]["answered_at"]:
+                break
+            time.sleep(0.2)
         self.assertTrue(st["couleur"]["answered_at"] and st["portee"]["answered_at"])
         self.assertIsNone(st["nom"]["answered_at"])
-        b.wait("document.querySelectorAll('.ad-pane .ad-blk').length === 1", 5)  # "nom" stays, alone in its chantier
         self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), "En attente (2)")
         # "Other…" free answer for "nom", sent with Enter
         b.js("document.querySelector(\"[data-blk='l:nom'] [data-adpick='@other@']\").click()")
@@ -140,6 +145,7 @@ class TestChantiers(unittest.TestCase):
         b.js("document.querySelector('.ad-pane .q-btns .key.hot').click()")
         b.wait("window.__sent.length === 3", 5)
         self.assertEqual(b.js("window.__sent[2]"), "Décision en attente seule (maestro) : je suis ta recommandation.")
+        b.wait("!!document.querySelector('.ad-pane .ad-all')", 2)  # nothing left: "all answered" until the window goes
         b.wait("!document.querySelector(\"[data-obj='ad']\")", 15)  # nothing left: the window goes
         for _ in range(30):  # the layout reaches the server a moment after the window closes
             lay = td.Server.layout_of(self.s)

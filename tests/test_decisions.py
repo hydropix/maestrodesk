@@ -96,6 +96,13 @@ FAKE_SEND = """(() => { if (window.__sent) return; window.__sent = []; const f =
     return Promise.resolve(new Response('{"ok":true}', {status: 200, headers: {'Content-Type': 'application/json'}})); }
     return f(u, o); }; })()"""
 
+# Send held until the test answers it: window.__go(true) = sent, window.__go(false) = refused (503, sent: false)
+HOLD_SEND = """(() => { const f = window.fetch; window.__held = [];
+  const json = (b, st) => new Response(JSON.stringify(b), {status: st, headers: {'Content-Type': 'application/json'}});
+  window.__go = (ok) => window.__held.shift()(ok ? json({ok: true}, 200) : json({error: 'refusé', sent: false}, 503));
+  window.fetch = (u, o) => { if (u === '/api/send') { window.__sent.push(JSON.parse(o.body).text); return new Promise((r) => window.__held.push(r)); }
+    return f(u, o); }; })()"""
+
 
 @unittest.skipUnless(tl.CHROMIUM and tl.VENV_PY.exists(), "Chromium ou venv de dispatch absent")
 class TestFenetresDecisions(unittest.TestCase):
@@ -240,13 +247,15 @@ class TestFenetresDecisions(unittest.TestCase):
         self.assertEqual(b.js("document.querySelectorAll('section.adwin').length"), 1)
         b.js("winMin('ad', false)")
 
-        # Answer: message to the Producer (registry prefix), confirmation, the row leaves, counter 4
+        # Answer: message to the Producer (registry prefix); at once the row leaves and the pane shows the next
+        # decision (no confirmation step), counter 4
         self.pick("l:base-site")
         b.js(f"document.querySelector(\"{pane} .q-opt.rec\").click()")
-        b.wait(f"!!document.querySelector(\"{pane} .dwin-ok\")", 5)
+        b.wait("!document.querySelector(\"[data-ad-sel='l:base-site']\")", 2)
+        self.assertNotEqual(b.js("wins.ad.sel"), "l:base-site")
+        self.assertTrue(b.js(f"!!document.querySelector(\"{pane} .q\") && !document.querySelector(\"{pane} .dwin-ok\")"))
         self.shot("decisions-pc-reponse.png", fit=True)
         self.assertEqual(b.js("window.__sent"), ["Décision en attente base-site (site-web) : A — SQLite"])
-        b.wait("!document.querySelector(\"[data-ad-sel='l:base-site']\")", 8)
         self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), "En attente (4)")
         # Lone task question: recommended option -> "Réponse à la question de la tâche …"
         self.pick(f"t:{self.q3}")
@@ -306,6 +315,46 @@ class TestFenetresDecisions(unittest.TestCase):
         req = urllib.request.Request(self.s.base + "/api/decision/answered", data=json.dumps({"key": key, "sig": sig}).encode(),
                                      headers={"Content-Type": "application/json", "X-Maestro": "1"})
         urllib.request.urlopen(req, timeout=5).read()
+
+    def test_reponse_immediate(self):
+        """Director's report of 2026-12-14: after Enter in « Autre… », only the left list moved; the pane waited (focus
+        kept in the field = typing guard, and the answer waited for /api/send). Now the decision leaves the pane at once,
+        stays out while the send runs (state reads), comes back with its typed text and a message if the send fails."""
+        b = self.b
+        self.load()
+        pane = "[data-obj='ad'] .ad-pane"
+        row = "[data-ad-sel='l:nom-domaine']"
+        b.wait(f"!!document.querySelector(\"{row}\")", 20)
+        b.js(HOLD_SEND)
+        self.pick("l:nom-domaine")
+        n0 = b.js("document.getElementById('c-pend').textContent.trim()")
+        b.js(f"document.querySelector(\"{pane} [data-other]\").click()")
+        b.js(f"(() => {{ const i = document.querySelector(\"{pane} .q-reply input\"); i.focus(); i.value = 'Oui, 3 ans'; }})()")
+        b.js(f"document.querySelector(\"{pane} .q-reply\").requestSubmit()")
+        # before /api/send answers: row and pane already moved on, the field is no longer focused
+        b.wait(f"!document.querySelector(\"{row}\")", 2)
+        self.assertEqual(b.js("window.__held.length"), 1, "envoi encore en cours")
+        self.assertNotEqual(b.js("wins.ad.sel"), "l:nom-domaine")
+        self.assertFalse(b.js(f"document.querySelector(\"{pane}\").textContent.includes('Nom de domaine')"))
+        self.assertNotEqual(b.js("document.getElementById('c-pend').textContent.trim()"), n0, "compteur à jour tout de suite")
+        time.sleep(3)  # state reads during the send: not shown again (no flicker)
+        self.assertFalse(b.js(f"!!document.querySelector(\"{row}\")"))
+        # refused: back, selected, typed answer in its field, message
+        b.js("window.__go(false)")
+        b.wait(f"!!document.querySelector(\"{row}\") && wins.ad.sel === 'l:nom-domaine'", 3)
+        b.wait(f"document.querySelector(\"{pane} .q-reply input\")?.value === 'Oui, 3 ans'", 3)
+        self.assertFalse(b.js(f"document.querySelector(\"{pane} .q-reply\").hidden"))
+        self.assertIn("Réponse non envoyée", b.js("document.getElementById('toast').textContent"))
+        self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), n0)
+        # sent again, accepted: leaves for good, still out after the state reads
+        b.js(f"document.querySelector(\"{pane} .q-reply\").requestSubmit()")
+        b.wait(f"!document.querySelector(\"{row}\")", 2)
+        b.js("window.__go(true)")
+        b.wait("decSent('l:nom-domaine') && !decSending.size", 3)
+        time.sleep(3)
+        self.assertFalse(b.js(f"!!document.querySelector(\"{row}\")"))
+        self.assertEqual(b.js("window.__sent")[-2:], ["Décision en attente nom-domaine (maestro) : Oui, 3 ans"] * 2)
+        self.assertEqual(b.js("window.__errs"), [])
 
     def test_repondue_ailleurs(self):
         """Case of 2026-12-14: answered on the phone, the PC must neither show it again nor count it, without the 2 h
