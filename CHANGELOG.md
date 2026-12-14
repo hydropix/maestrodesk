@@ -8,6 +8,9 @@ once releases start.
 
 ### Added
 
+- Desk: sounds (`.wav`, `.mp3`, `.ogg`, `.flac`, `.m4a`…) cited by `FILE:` / `OPEN:` play in the desk: a chip with
+  play / pause, time and seek bar in the thread and the task window (playback survives refreshes), a window with
+  the native player when the name is clicked, phone included. Served inline as `audio/*` with byte ranges.
 - Registry fields for the desk: `chantier` / `chantier_titre` group decisions and things to do; `kind: "action"` +
   `steps` (+ `due`) marks an open item as a thing to do by the user, not a decision (no Web Push reminder); options
   may carry an `image`, served by `GET /api/loop/image` from the host or from the files cited by the item's task (the

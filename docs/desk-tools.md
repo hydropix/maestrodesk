@@ -58,7 +58,7 @@ Texts: `core.desk_*`, `srv.desk_*` (server), `ui.desk_*` (page) in both catalogu
 
 A Producer message line `OUVRIR: <absolute path>` (`OPEN:` in English; capitals, alone on its line, bullet or bold
 allowed) attaches the file **and** makes the desk open it once by itself, whatever its format (PDF, image, video,
-`.md`, text): `web/files.py` `OPENED`, `extract(text, opens=True)` called by `app.py` `cited_files` (entry
+sound, `.md`, text): `web/files.py` `OPENED`, `extract(text, opens=True)` called by `app.py` `cited_files` (entry
 `open: true`), `app.js` `autoDocs` (same rules as a cited `.md`: message younger than 30 min, never reopened, not
 when the card is filed in a box, quiet `autoOpen`). The path must be one the desk can serve: a `FILE:` path of a task
 report, or a document of the Producer under `~/.dispatch/files/`; otherwise nothing is attached. A `FILE:` /

@@ -1701,5 +1701,9 @@
  "ui.af_question_msg": "Question sur {0}{1} : {2}",
  "ui.af_marque_fait": "Marqué fait : {0}",
  "ui.gal_images_n": "Images · {0}",
- "ui.gal_images": "Images"
+ "ui.gal_images": "Images",
+ "ui.son": "Son",
+ "ui.ecouter_0": "Écouter {0}",
+ "ui.pause_0": "Mettre {0} en pause",
+ "ui.son_illisible_0": "son illisible dans ce navigateur{0}"
 }

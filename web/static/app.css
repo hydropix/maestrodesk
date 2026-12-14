@@ -658,6 +658,24 @@ html:not(.phone) .win.min:not(.dwin) .win-bar.mt-bar{margin-bottom:-12px;padding
 .att-vid-bar{display:flex;align-items:center;gap:6px;min-width:0;padding:0 2px}
 .att-vmsg{color:var(--r3);font:12px Inter,sans-serif}
 .win-video{display:block;width:100%;height:100%;background:#000;object-fit:contain}
+/* Sound: ▶ / ❚❚ (shared player, app.js aud), name (window on the map), time, seek bar; 40 px tap targets on a phone */
+.att-aud{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:4px 6px;width:300px;max-width:100%;padding:5px 10px 6px 5px;border-radius:10px;background:var(--card-bg);box-shadow:var(--card-sh);box-sizing:border-box}
+.att-aud .att-aname{max-width:none;min-width:0;padding:2px 4px;background:none;box-shadow:none}
+.att-aud .att-aname:hover{background:var(--card-bg-h)}
+.aud-play{display:grid;place-items:center;width:34px;height:34px;padding:0;border:0;border-radius:50%;background:var(--track);color:var(--o3);cursor:pointer}
+.aud-play:hover,.att-aud.playing .aud-play{background:var(--o3);color:#fff}
+.aud-play:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.aud-time{color:var(--txt2);font:12px/1 'JetBrains Mono',monospace;white-space:nowrap}
+.aud-bar{grid-column:1/-1;position:relative;height:4px;margin:4px 2px 2px;border-radius:2px;background:var(--track);cursor:pointer}
+.aud-bar::before{content:'';position:absolute;inset:-8px 0}
+.aud-bar i{display:block;height:100%;border-radius:2px;background:var(--o3)}
+.aud-msg{grid-column:1/-1;color:var(--r3);font:12px Inter,sans-serif}
+.win-aud{display:flex;flex-direction:column;justify-content:center;gap:12px;height:100%;padding:16px 18px;box-sizing:border-box}
+.lb-doc .win-aud{margin:auto;width:min(520px,92vw);height:auto;border-radius:12px;background:var(--card-bg)}
+.win-aud-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--txt2);font:13px Inter,sans-serif}
+.win-audio{display:block;width:100%}
+.win-aud-msg{color:var(--r3);font:12px Inter,sans-serif}
+@media (pointer:coarse){.aud-play{width:40px;height:40px}}
 .att.loading{opacity:.55;cursor:progress}
 .att.loading .att-ico{animation:pulse 1s infinite}
 
