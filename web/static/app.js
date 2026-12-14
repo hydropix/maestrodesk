@@ -144,7 +144,8 @@ modSetList(MaestroLayout.modules);
 const sizes = saved.sizes || {}; // height chosen for the console: {console: h}
 // Decisions (one window each): seen = keys already opened on their own
 // (null: never, everything waiting opens), sent = answer sent {key: ms}. Cleaned up when they close.
-const dec = { seen: Array.isArray(saved.dec?.seen) ? saved.dec.seen : null, sent: saved.dec?.sent && typeof saved.dec.sent === 'object' ? saved.dec.sent : {} };
+const dec = { seen: Array.isArray(saved.dec?.seen) ? saved.dec.seen : null, sent: saved.dec?.sent && typeof saved.dec.sent === 'object' ? saved.dec.sent : {},
+  reask: saved.dec?.reask && typeof saved.dec.reask === 'object' ? saved.dec.reask : {} }; // reask: key → fingerprint of the question re-asked, reopened once
 // Cards already handled by automatic opening (reports, documents, meetings): in the layout, so
 // shared between PCs (a report closed on one PC does not come back from another); null = never (fresh browser).
 // The server takes the union of these lists (web/layout.py). Old local lists taken over (union).
@@ -5286,7 +5287,7 @@ function taskCard(t) {
     ? p.subs.map((s) => ({ id: `${t.id}#${s.key}`, label: i18n.t('ui.question', s.key), text: s.text, opts: [], yesNo: true,
       part: (a) => `${s.key}) ${a}`, msg: (a) => `${head} : ${s.key}) ${a}` }))
     : [{ id: t.id, text: p.text, opts: p.opts, yesNo: !p.opts.length && !hasReco, reco: hasReco ? p.reco : '', recoLine: p.reco, part: (a) => a, msg: (a) => `${head} : ${a}` }];
-  return { key: 't:' + t.id, title: taskTitle(t) || t.project || t.id, meta: decOrigin(t.id, t.project, t.machine),
+  return { key: 't:' + t.id, dsig: t.dsig || '', title: taskTitle(t) || t.project || t.id, meta: decOrigin(t.id, t.project, t.machine),
     age: t.ended_ago != null ? i18n.t('ui.il_y_a_ze', dur(t.ended_ago)) : '',
     aside: taskLink(t.id) + dismissBtn(t.id), dismiss: t.id, intro: p.subs.length ? p.text : '', secs, all: (parts) => `${head} :\n${parts.join('\n')}` };
 }
@@ -5299,7 +5300,7 @@ const dismissBtn = (id) => `<button type="button" class="q-more q-dismiss" data-
 const taskLink = (id) => `<button type="button" class="q-more" data-open-task="${esc(id)}" title="${i18n.t('ui.ouvrir_la_tache_demande_compte_rendu')}">${i18n.t('ui.details')}</button>`;
 function loopAgeHtml(l) {
   const tip = l.pushed ? i18n.t('ui.rappel_envoye_ze', new Date(l.pushed).toLocaleString(i18n.locale, { dateStyle: 'short', timeStyle: 'short' })) : '';
-  return `<span class="lbl l-age${l.age_days >= 1 ? ' old' : ''}" title="${esc([i18n.t('ui.demande_le_ze', l.asked_at || '?'), l.last_reminded ? i18n.t('ui.relance_producer_ze', l.last_reminded) : '', tip].filter(Boolean).join(' · '))}">${esc(loopAge(l))}</span>`;
+  return `<span class="lbl l-age${l.age_days >= 1 ? ' old' : ''}" title="${esc([i18n.t('ui.demande_le_ze', l.asked_at || l.date || '?'), l.last_reminded ? i18n.t('ui.relance_producer_ze', l.last_reminded) : '', tip].filter(Boolean).join(' · '))}">${esc(loopAge(l))}</span>`;
 }
 // A registry decision = one card (one window on PC)
 // History of a registry item (`historique`, steps separated by " | ", oldest first): collapsed
@@ -5309,7 +5310,7 @@ function loopCard(l, tasks) {
   const reco = l.recommendation || o.reco || '';
   // Title: the linked task, otherwise the project — then removed from the subtitle (never twice)
   const t = tasks[l.task_id], title = taskTitle(t) || proj || i18n.t('html.producer');
-  return { key: 'l:' + l.id, task: l.task_id || '', title, meta: decOrigin(l.task_id, proj, l.machine, true),
+  return { key: 'l:' + l.id, dsig: l.dsig || '', task: l.task_id || '', title, meta: decOrigin(l.task_id, proj, l.machine, true),
     age: loopAge(l), aside: loopAgeHtml(l) + (t ? taskLink(t.id) : ''), intro: '',
     secs: [{ id: l.id, label: '', age: '', text: o.text || i18n.t('ui.sans_texte'), opts: o.opts, reco, recoLine: reco, hist: histSteps(l.historique), part: m, msg: m }], all: (parts) => parts.join('\n') };
 }
@@ -5319,7 +5320,24 @@ function decItems() {
   const covered = loopTasks(), tasks = taskById();
   return [...openQs().filter((t) => !covered.has(t.id)).map(taskCard), ...(D?.open_loops || []).map((l) => loopCard(l, tasks))];
 }
-const decSent = (key) => (dec.sent[key] || 0) > Date.now() - DEC_SENT_TTL; // answer sent from this desk, not yet closed by the Producer
+// Row of the state behind a card: registry item (l:<id>) or worker question (t:<task>), with the server's mark
+// (answered_at: answered from any browser, PC or phone; reasked: the Producer rewrote it after the answer; dsig)
+const decRow = (key) => { const id = String(key).slice(2); return String(key).startsWith('l:') ? (D?.open_loops || []).find((l) => l.id === id) : (D?.tasks || []).find((t) => t.id === id); };
+// Answer sent, not yet closed by the Producer: mark of the server (no time limit), otherwise this desk's
+// own mark for DEC_SENT_TTL (server without the mark, or mark not recorded)
+function decSent(key) {
+  const r = decRow(key);
+  if (r?.answered_at) return true;
+  if (r?.reasked) return false;
+  return (dec.sent[key] || 0) > Date.now() - DEC_SENT_TTL;
+}
+// Mark kept on the server (answered.json), for the fingerprint of the question shown; failure = local mark only
+function decMark(key, sig) {
+  const r = decRow(key); sig = sig || r?.dsig;
+  if (!sig) return;
+  if (r) { r.answered_at = Date.now(); r.reasked = false; }
+  post('/api/decision/answered', { key, sig }).catch(() => {});
+}
 
 function secHtml(s, multi) {
   const done = qDone(s), pick = qPicks.get(s.id), dis = done ? 'disabled' : '';
@@ -5454,12 +5472,16 @@ function autoDecs() {
   }
   boxPrune((it) => it.k === 'dec' && hidden(it.id)); // decision closed: its card leaves the box
   for (const k of Object.keys(dec.sent)) if (gone(k)) delete dec.sent[k];
+  for (const k of Object.keys(dec.reask)) if (gone(k)) delete dec.reask[k];
   // decision closed: this tab's answer is forgotten (re-posted later under the same id = new question)
   for (const k of Object.keys(qCards)) if (gone(k)) { for (const x of qCards[k].secs) { qAnswered.delete(x.id); qPicks.delete(x.id); } delete qCards[k]; }
   for (const k of [...decGone.keys()]) if (gone(k)) decGone.delete(k);
   if (!isPhone()) {
     let open = Object.values(wins).filter((w) => w.type === 'decision').length;
     for (const c of items) {
+      // Rewritten by the Producer after the Director's answer: new question, placed again once (dec.reask, shared between PCs)
+      const r = decRow(c.key);
+      if (r?.reasked && r.dsig && dec.reask[c.key] !== r.dsig && seen.has(c.key)) { seen.delete(c.key); dec.reask[c.key] = r.dsig; }
       if (seen.has(c.key) || !decReady(c, now)) continue;
       seen.add(c.key);
       if (decSent(c.key) || objs.has(decId(c.key))) continue;
@@ -5477,6 +5499,8 @@ function autoDecs() {
 function decAnswered(key, task) {
   dec.sent[key] = Date.now();
   if (task) dec.sent['t:' + task] = dec.sent[key]; // item linked to a task: its question is answered too
+  decMark(key, qCards[key]?.dsig);
+  if (task && !decRow('t:' + task)?.answered) decMark('t:' + task);
   save();
   decClosed(key, i18n.t('ui.reponse_envoyee_au_producer'), i18n.t('ui.la_fenetre_se_ferme'));
 }

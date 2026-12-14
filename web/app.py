@@ -45,6 +45,7 @@ import layout  # noqa: E402  (desk layout, shared between browsers)
 import ink  # noqa: E402  (background pen drawing, shared across PCs, merged stroke by stroke)
 import boxes  # noqa: E402  (the Director's card boxes, shared across PCs, merged operation by operation)
 import desk  # noqa: E402  (queue of the Producer's commands: show / close a window)
+import answered  # noqa: E402  (decisions answered, shared by every browser: answered.json)
 import fiches  # noqa: E402  (card identity: a document delivered several times = a single card)
 import agenda  # noqa: E402  (upcoming deadlines of the clock: quota resets, dated registry, timers)
 import journal  # noqa: E402  (consolidated journal: view computed at read time from the traces, re-read live)
@@ -128,6 +129,8 @@ def keep_sync(kept):
 
 # Producer's commands to the desk (docs/desk-tools.md): desk.json next to layout.json
 DESK = desk.Store.beside(LAYOUT.paths)
+# Decisions answered by the Director (same mark on PC and phone, until the Producer closes or rewrites them)
+ANSWERED = answered.Store.beside(LAYOUT.paths)
 BOXES = boxes.Store.beside(LAYOUT.paths, on_change=keep_sync, canon=DOCS.canon, fix=lambda d: fiches.fix_boxes(d, DOCS.canon))
 
 
@@ -1286,6 +1289,13 @@ def pending_decisions():
     return [{**it, "historique": hist.get(it["id"]), "pushed": sent.get(it["id"])} for it in open_loops.open_items()]
 
 
+def decision_answered(data):
+    """POST /api/decision/answered {key, sig}: the Director answered this card (any browser)."""
+    items = open_loops.load_items()
+    ids = None if items is None else {str(i.get("id")) for i in items if i.get("status") == "open"}
+    return ANSWERED.mark(data.get("key"), data.get("sig"), ids)
+
+
 # ---------- Maestro's memory: four fixed sources, read-only (except deletion of a
 # dictation correction, dictee.delete) ----------
 # No path comes from the request: the registry, the .md files of the memory folder (listed by the
@@ -1455,6 +1465,8 @@ def tmux_alive():
 def state():
     dirs = task_dirs()
     tasks = doc_ids(list_tasks(dirs=dirs))
+    loops = pending_decisions()
+    ANSWERED.annotate(loops, tasks)
     mach, checked, maestro_quota = machines(tasks)
     chat = TRANSCRIPT.snapshot()
     thr = auto_thresholds(chat.get("base"), chat["context"], chat.get("calls") or 0)
@@ -1466,7 +1478,7 @@ def state():
             "ink_rev": INK.rev(), "boxes_rev": BOXES.rev(), "layout_at": LAYOUT.ats(),
             "public_url": dispatch.settings.get("public_url"), **MODULES.values("state"),
             "maestro_expires": maestro_expiry(), "maestro_quota": maestro_quota, "health_checked": checked,
-            "chat": cited_files(chat["items"], tasks), "tasks": tasks, "older": doc_ids(older_tasks(tasks, dirs)), "machines": mach, "open_loops": pending_decisions(),
+            "chat": cited_files(chat["items"], tasks), "tasks": tasks, "older": doc_ids(older_tasks(tasks, dirs)), "machines": mach, "open_loops": loops,
             "meetings": meeting_rows(), "meeting_extra": True,  # managed associated projects (app.js: controls shown)
             "meeting_archive": True,  # managed meeting archives ("Archive" button shown)
             "desk": DESK.public(),  # Producer commands (show / close): read and claimed by the browser
@@ -2318,6 +2330,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, INK.change(data.get("add"), data.get("del")))
             if self.path == "/api/desk/push":
                 return self._json(200, desk_push(self, data))
+            if self.path == "/api/decision/answered":
+                return self._json(200, decision_answered(data))
             if self.path == "/api/desk/ack":
                 return self._json(200, DESK.ack(str(data.get("id", "")), str(data.get("status", "")), str(data.get("client", ""))))
             if self.path == "/api/boxes":
@@ -2368,7 +2382,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 return self._json(404, {"error": i18n.t("srv.introuvable")})
             self._json(200, {"ok": True})
-        except (layout.LayoutError, ink.InkError, boxes.BoxError, desk.DeskError) as e:
+        except (layout.LayoutError, ink.InkError, boxes.BoxError, desk.DeskError, answered.AnsweredError) as e:
             self._json(e.code, {"error": str(e), **getattr(e, "extra", {})})
         except Busy as e:
             self._json(429, {"error": str(e), "sent": False})

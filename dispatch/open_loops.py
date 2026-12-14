@@ -29,7 +29,7 @@ import i18n  # noqa: E402
 
 PATH = Path(os.environ.get("MAESTRO_OPEN_LOOPS", Path.home() / "maestro/open-loops.json"))
 QUOTA = Path(os.environ.get("DISPATCH_HOME", Path.home() / ".dispatch")) / "quota.json"
-FIELDS = ("id", "project", "machine", "task_id", "question", "recommendation", "asked_at", "last_reminded")
+FIELDS = ("id", "project", "machine", "task_id", "question", "recommendation", "asked_at", "date", "last_reminded")
 MAX_TEXT = 4000
 MAX_OPTIONS = 8
 
@@ -54,6 +54,16 @@ def parse_date(s):
         return None
 
 
+def asked_of(it: dict):
+    """Day the question was asked: `asked_at`, otherwise `date` (form written by the Producer); both read as
+    "YYYY-MM-DD", "YYYY-MM-DD HH:MM" or ISO ("YYYY-MM-DDTHH:MM..."). None if neither is readable."""
+    for k in ("asked_at", "date"):
+        d = parse_date(it.get(k))
+        if d:
+            return d
+    return None
+
+
 def open_items(today: dt.date | None = None, path: Path = PATH) -> list[dict]:
     """`open` items of the registry, oldest to newest, with `age_days`
     (days since asked_at, None if the date is unreadable). File missing or unreadable → []."""
@@ -68,13 +78,13 @@ def open_items(today: dt.date | None = None, path: Path = PATH) -> list[dict]:
         if not isinstance(it, dict) or it.get("status") != "open":
             continue
         row = {k: (str(it[k])[:MAX_TEXT] if it.get(k) is not None else None) for k in FIELDS}
-        asked = parse_date(it.get("asked_at"))
+        asked = asked_of(it)
         row["age_days"] = (today - asked).days if asked else None
         row["options"] = options_of(it)
         rec = it.get("recommended")
         row["recommended"] = rec if isinstance(rec, int) and not isinstance(rec, bool) else (str(rec)[:300] if rec else None)
         res.append(row)
-    res.sort(key=lambda r: r["asked_at"] or "9999")
+    res.sort(key=lambda r: r["asked_at"] or r["date"] or "9999")
     return res
 
 

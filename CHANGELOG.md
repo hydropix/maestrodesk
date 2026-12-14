@@ -18,6 +18,10 @@ once releases start.
 
 ### Fixed
 
+- "To decide": an answer is now kept on the host (`answered.json`), the same on every device: answered on the phone
+  = answered on the PC, with no 2-hour expiry, until the Producer closes the item; rewritten after the answer, it
+  comes back once. Registry items dated by `date` (the Producer's field) show their age again.
+
 - Journal: the "producer" source failed as soon as `desk.jsonl` had a line (undefined status map).
 
 - Opening a file from the desk no longer replaces the app (installed app included): a PDF opens in a large window
