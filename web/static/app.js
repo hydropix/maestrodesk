@@ -4281,7 +4281,7 @@ function openDecWin(key, restore, auto) {
   el.className = 'dev obj win adwin' + (AD_STYLE ? ' ad-sty-' + AD_STYLE : '');
   el.setAttribute('aria-label', i18n.t('html.a_decider'));
   el.style.width = w + 'px'; el.style.height = h + 'px';
-  el.innerHTML = `${AD_STYLE === 'a' ? `<div class="eng ad-eng" aria-hidden="true">${i18n.t('html.a_decider')}</div>` : ''}<div class="win-bar ad-band">${winTile('dec')}
+  el.innerHTML = `<div class="win-bar ad-band">${AD_STYLE === 'a' ? `<div class="eng ad-eng" aria-hidden="true">${i18n.t('html.a_decider')}</div>` : ''}${winTile('dec')}
     <div class="win-t"><div class="lbl ad-kind">${i18n.t('html.a_decider')}</div><div class="win-name">${i18n.t('ui.ad_titre')}</div></div>
     ${MIN_BTN}<button type="button" class="key win-btn win-x" aria-label="${i18n.t('ui.fermer_d')}" title="${i18n.t('ui.fermer_reste_en_attente_en_attente')}">×</button></div>
     <div class="ad-body"><nav class="ad-list" data-scroll aria-label="${i18n.t('html.a_decider')}"></nav><div class="ad-pane dwin-body" data-scroll></div></div>

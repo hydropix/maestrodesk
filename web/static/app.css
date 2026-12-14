@@ -1704,8 +1704,8 @@ html.phone .ph-body .dl-note{display:none} /* phone: buttons on one line */
 .adwin.unseen{box-shadow:0 0 0 2px var(--sig),0 0 22px var(--sig-halo)}
 /* Contour variants of "To decide" (AD_STYLE / localStorage maestro-ad-style, docs/registry-desk.md#contour-variants):
    a double contour drawn as stacked box-shadow rings (the window keeps its size; pseudo-elements are taken by
-   unseen / arrive). --ad-ring = contour, --ad-hi = halo of a window opened by itself, --ad-drop = shadow on the floor */
-.adwin[class*="ad-sty-"]{--ad-hl:inset 0 1px 0 rgba(255,255,255,.09);--ad-drop:0 30px 60px rgba(0,0,0,.5),0 4px 10px rgba(0,0,0,.4);--ad-hi:0 0 0 0 transparent;box-shadow:var(--ad-hl),var(--ad-ring),var(--ad-hi),var(--ad-drop)}
+   unseen / arrive, their rims recoloured slate here). --ad-ring = contour, --ad-hi = halo of a window opened by itself, --ad-drop = shadow on the floor */
+.adwin[class*="ad-sty-"]{--unseen:var(--sig);--unseen-glow:var(--sig-halo);--ad-hl:inset 0 1px 0 rgba(255,255,255,.09);--ad-drop:0 30px 60px rgba(0,0,0,.5),0 4px 10px rgba(0,0,0,.4);--ad-hi:0 0 0 0 transparent;box-shadow:var(--ad-hl),var(--ad-ring),var(--ad-hi),var(--ad-drop)}
 [data-theme="light"] .adwin[class*="ad-sty-"]{--ad-hl:inset 0 1px 0 #fff;--ad-drop:0 30px 60px rgba(90,65,30,.16),0 4px 10px rgba(90,65,30,.1)}
 .adwin[class*="ad-sty-"].unseen{box-shadow:var(--ad-hl),var(--ad-ring),var(--ad-hi),var(--ad-drop)}
 .ad-eng{display:none}

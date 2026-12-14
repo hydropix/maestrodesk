@@ -97,11 +97,11 @@ Double contour inspired by the PC card (tray + device), under study (2026-12-14)
 `app.js` (`''` = current look), overridden in one browser by `localStorage['maestro-ad-style']` = `a` | `b` | `c`
 (then reload). Adds the class `ad-sty-<x>` to the "To decide" window only (not "To do", which shares `.adwin`). Drawn
 with stacked `box-shadow` rings (`--ad-ring`, halo `--ad-hi` when opened by itself, `--ad-drop`), window size unchanged:
-the contour overflows it by 12 to 42 px. Accent `--sig` and neutrals only.
+the contour overflows it by 12 to 42 px. Accent `--sig` and neutrals only (`--unseen` / arrival rims recoloured `--sig`).
 
 | Class | Name | Look |
 |---|---|---|
-| `ad-sty-a` | Slate tray | PC tray tinted slate, thick top with engraved `.ad-eng` « À DÉCIDER » (only element added), `--sig-rim` outer rim, dark groove; `overflow:visible`, band and body clipped to the radius |
+| `ad-sty-a` | Slate tray | PC tray tinted slate, thick top with engraved `.ad-eng` « À DÉCIDER » (only element added, inside `.ad-band` so it stays when folded), `--sig-rim` outer rim, dark groove; `overflow:visible`, band and body clipped to the radius |
 | `ad-sty-b` | Double rule | solid `--sig` line + `outline` 1 px `--sig-rim` at 6 px (floor between), radius 12, solid slate header plate |
 | `ad-sty-c` | Graphite frame | 11 px neutral frame (graphite / ivory), radius 6, slate spine on the left edge, untinted header, kicker as a slate tab |
 
