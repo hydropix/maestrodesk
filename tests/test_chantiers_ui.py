@@ -141,7 +141,11 @@ class TestChantiers(unittest.TestCase):
         b.wait("window.__sent.length === 3", 5)
         self.assertEqual(b.js("window.__sent[2]"), "Décision en attente seule (maestro) : je suis ta recommandation.")
         b.wait("!document.querySelector(\"[data-obj='ad']\")", 15)  # nothing left: the window goes
-        lay = td.Server.layout_of(self.s)
+        for _ in range(30):  # the layout reaches the server a moment after the window closes
+            lay = td.Server.layout_of(self.s)
+            if "ad" not in lay["wins"]:
+                break
+            time.sleep(0.3)
         self.assertNotIn("ad", lay["wins"])
         self.assertFalse([k for k in lay["wins"] if k.startswith("d:")])
         self.assertEqual(b.js("window.__errs"), [])
