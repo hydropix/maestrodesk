@@ -1837,3 +1837,28 @@ html.phone .ad-foot{margin:14px -22px -18px}
 html:not(.phone) .galwin .gal-it,html:not(.phone) .galwin .gal-sub{color:var(--photo-sub)}
 html:not(.phone) .galwin .gal-kind{color:var(--photo-sub)}
 html:not(.phone) .galwin .gal-body{padding:2px 0 8px;overflow:auto}
+/* Visuals of a decision ("To decide" description): one compact row, never taller than ~64 px; click = viewer */
+.dv{display:flex;align-items:center;gap:6px;min-width:0;margin:6px 0 2px}
+.atts.dv-strip{flex:0 1 auto;flex-wrap:nowrap;align-items:center;gap:6px;min-width:0;max-width:100%;margin:0;overflow-x:auto;overflow-y:hidden;padding:2px;scrollbar-width:thin}
+.dv-strip .att{flex:none;max-width:150px;padding:3px 8px 3px 3px;font-size:12px}
+.dv-strip .att-ico{min-width:30px}
+.dv-strip .att-img{width:84px;padding:3px}
+.dv-strip .att-img img{height:52px;border-radius:5px}
+.dv-strip .att-img .att-name,.dv-strip .att-vid-bar,.dv-strip .att-vmsg{display:none}
+.dv-strip .att-img.att-broken{width:auto}
+.dv-strip .att-img.att-broken .att-name{display:block}
+.dv-strip .att-vid{flex:none;width:96px}
+.dv-strip .att-vthumb{padding:3px;gap:0}
+.dv-strip .vt-pic{aspect-ratio:auto;height:52px;border-radius:5px}
+.dv-strip .vt-play{width:26px;height:26px;margin:-13px 0 0 -13px}
+.dv-strip .vt-play svg{width:14px;height:14px;margin-left:2px}
+.dv-html{position:relative;flex:none;width:96px;height:58px;border-radius:8px;overflow:hidden;background:#fff;box-shadow:var(--card-sh)}
+.dv-html.dv-nof{background:var(--card-bg)}
+.dv-frame{position:absolute;left:0;top:0;width:800px;height:484px;border:0;transform:scale(.12);transform-origin:0 0;pointer-events:none;background:#fff}
+.dv-strip .dv-cover{position:absolute;inset:0;max-width:none;align-items:flex-end;padding:3px;border-radius:8px;background:transparent;box-shadow:none}
+.dv-strip .dv-cover:hover{background:rgba(0,0,0,.06)}
+.dv-cover .att-name{display:none}
+.dv-nof .dv-cover{flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:3px 6px}
+.dv-nof .dv-cover .att-name{display:block;font-size:11px}
+.dv-more{flex:none;white-space:nowrap}
+.lb-html{background:#fff}

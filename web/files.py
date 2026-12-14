@@ -51,6 +51,11 @@ FILE_CSP = "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'uns
 # PDF: Chrome's built-in viewer does not display under "default-src 'none'" (inherited
 # object-src); we only keep the ban on being displayed in a page of another site.
 PDF_CSP = "frame-ancestors 'self'"
+# HTML boards previewed in the desk (GET /api/file?...&view=1, "To decide" visuals): rendered only inside a CSP sandbox
+# without allow-scripts / allow-same-origin = opaque origin, no script, no cookie, no request but images/fonts inline
+HTML_VIEW = {"html", "htm"}
+HTML_VIEW_CSP = ("sandbox; default-src 'none'; img-src 'self' data: blob:; media-src 'self' data:; "
+                 "style-src 'unsafe-inline'; font-src data:; frame-ancestors 'self'")
 
 # "FICHIER: C:\...\x.pdf" / "FILE: ..." (i18n.MARKERS: FICHIER in any case, FILE in capitals), possibly as a
 # bullet, in bold or between backticks
@@ -427,10 +432,11 @@ def byte_range(header, size, cap=RANGE_MAX):
     return start, min(end, start + cap - 1)
 
 
-def headers_for(entry):
-    """Safe (Content-Type, Content-Disposition): HTML, SVG and unknown types are downloaded."""
+def headers_for(entry, view=False):
+    """Safe (Content-Type, Content-Disposition): HTML, SVG and unknown types are downloaded.
+    view=True: an HTML board shown inline (the caller sends HTML_VIEW_CSP, never the desk's origin rights)."""
     name = entry["name"]
-    ctype = INLINE.get(entry["ext"])
+    ctype = "text/html; charset=utf-8" if view and entry["ext"] in HTML_VIEW else INLINE.get(entry["ext"])
     disp = "inline" if ctype else "attachment"
     if not ctype:
         ctype = "application/octet-stream"
