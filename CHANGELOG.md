@@ -27,6 +27,7 @@ once releases start.
 
 ### Changed
 
+- Desk: PC card name now opaque white (black in light theme) for legibility.
 - Desk: the « En attente (n) » button opens the "To decide" window directly; the list under the button is gone
   (nothing left to answer = a short notice, no empty window; an answer already sent can no longer be reopened).
 - Desk: "To decide" is one window in two panes (list of chantiers and single decisions, detail on the right) instead

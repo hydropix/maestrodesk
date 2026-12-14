@@ -466,6 +466,8 @@ html:not(.phone) .win.min:not(.dwin) .win-bar.mt-bar{margin-bottom:-12px;padding
 .dial.sm .dial-core small{font-size:9px}
 .dial.sm.busy::before{inset:-5px}
 .eng-btn{border:0;background:none;padding:2px 6px;margin:-2px -6px;border-radius:8px;cursor:pointer}
+.eng-btn{color:#fff;opacity:1}
+[data-theme="light"] .eng-btn{color:#000}
 .eng-btn:hover,.eng-btn:focus-visible{background:var(--grip-h);outline:none}
 .eng-in{position:absolute;left:30px;top:18px;width:300px;padding:4px 8px;border:1px solid var(--o);border-radius:8px;background:var(--ring-in);outline:none}
 .m-res{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:14px;padding:12px 14px;border-radius:14px;background:var(--ring-in)}
