@@ -39,6 +39,12 @@ once releases start.
 
 ### Fixed
 
+- Desk: other windows no longer rewrite on readings that show nothing new. "To decide" updates only the ages of
+  its list and pane (pictures no longer reload, open history and chosen options stay); the conversation is no
+  longer rebuilt at each start and end of a Producer turn (the typing dots come and go alone); the Discussions list
+  no longer rewrites every minute; window headers and console labels are written only when they change; the input
+  placeholders are measured again only when their text changes.
+
 - Desk: PC cards no longer rebuild on every 2-second reading. Task ages in seconds changed the cards' signature
   on every poll, so every card was rewritten (`innerHTML`) and repainted whole: the likely cause of the regular
   flicker seen on big desks, mostly while dictating (link to dictation not yet confirmed in a browser). A card is now rewritten only when what it shows changes (HTML compared without
