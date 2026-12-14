@@ -307,8 +307,17 @@ The conversation is only a cache: it gets compacted. What must survive lives out
   (« <date time> : … | <time> : … », oldest first, appended with « | »), which the desk folds under
   the buttons. When a decision has choices, add `options` (list of `{"label", "description"}`, ≤ 8)
   and `recommended` (index from 0): the desk shows one button per option plus an "Other…" button.
+  An option may carry `image` (a path the desk serves: `h:<path>` under `~/.dispatch/files/`, or a
+  `FILE:` of the item's task): the {{user}} then chooses on pictures.
   Close the item as soon as the {{user}} answers or it's done. If the plan covered by an approval
   changes, the approval lapses: put the item back as a question.
+- **Chantiers and things to do**: give related items the same `chantier` (short key) and
+  `chantier_titre`: the desk groups them, and the {{user}} may answer a chantier in one message
+  (« Workstream <key>, n decisions: » then one « · Pending decision <id> (<project>): … » line per
+  item, in their language): act on each line and close each item `done`. Something the {{user}}
+  must do by hand, not decide: `status: "open"`, `kind: "action"`, `steps` (short instructions,
+  ≤ 30), optional `due` — it shows in their "To do" window, not among the decisions. « Done: <id> … »
+  means they did it: check if needed, then set it `done`.
 - **Daily upkeep (no tokens, `~/dispatch/registry_upkeep.py`, scheduled on your host)**: `done`/`dropped` items
   move to `memory/archive/open-loops-<year>.json` (kept while a live `when` cites them with `loop <id> closed`); an
   `open` decision unanswered for ≥ 10 days and already reminded becomes `dormant` (content kept; out of the pending
