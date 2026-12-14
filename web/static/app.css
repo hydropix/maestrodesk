@@ -358,7 +358,6 @@ html:not(.phone) .win.min:not(.dwin) .win-bar.mt-bar{margin-bottom:-12px;padding
 .pend-t b{font:600 14px Inter,sans-serif;color:var(--txt-h);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pend-t small{font:500 11px 'JetBrains Mono',monospace;color:var(--lbl);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pend-st{flex:none;font:600 11px 'JetBrains Mono',monospace;color:var(--txt3)}
-.pend-all{height:40px;margin-top:2px}
 #q-title{display:flex;align-items:center;gap:12px}
 .q{margin-top:16px}
 .q+.q{padding-top:16px;border-top:1px solid var(--divider)}

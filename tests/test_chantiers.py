@@ -236,6 +236,34 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.get("/api/loop/image?id=img&i=0", {"Sec-Fetch-Site": "cross-site"})[0], 403)
 
 
+class LayoutRoundTripTest(unittest.TestCase):
+    """The new windows (ad, af, g:<message>) and a gallery box card survive the server layout (web/layout.py,
+    fiches.fix_layout): nothing filters their keys, types or fields."""
+
+    def test_aller_retour(self):
+        s = td.Server()
+        try:
+            s.start()
+            files = [{"rel": "h:pont/a.png", "name": "a.png", "ext": "png", "kind": "image"},
+                     {"rel": "h:pont/b.png", "name": "b.png", "ext": "png", "kind": "image"}]
+            lay = {"pos": {"ad": [100, 200], "af": [1300, 200], "g:u7": [100, 1000]}, "order": ["ad", "af", "g:u7"],
+                   "wins": {"ad": {"type": "decide", "w": 1060, "h": 700, "sel": "c:pont"},
+                            "af": {"type": "todo", "w": 980, "h": 640, "sel": "act", "min": True},
+                            "g:u7": {"type": "gal", "msg": "u7", "files": files},
+                            "box": {"type": "box", "items": [{"k": "gal", "id": "u8", "files": files, "at": 1},
+                                                             {"k": "dec", "id": "l:pont", "at": 2}]}}}
+            req = urllib.request.Request(s.base + "/api/layout", data=json.dumps({"c": "desktop", "layout": lay}).encode(),
+                                         headers={"Content-Type": "application/json", "X-Maestro": "1"})
+            urllib.request.urlopen(req, timeout=5).read()
+            got = s.layout_of()
+            for k in ("ad", "af", "g:u7"):
+                self.assertEqual(got["wins"][k], lay["wins"][k], k)
+                self.assertEqual(got["pos"][k], lay["pos"][k], k)
+            self.assertEqual([it["k"] for it in got["wins"]["box"]["items"]], ["gal", "dec"])
+        finally:
+            s.close()
+
+
 class DeskWiringTest(unittest.TestCase):
     """Without a browser: the gallery card key on the server side, and the windows wired in app.js / index.html
     (the end-to-end checks are in tests/test_chantiers_ui.py, Chromium)."""
