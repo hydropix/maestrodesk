@@ -91,6 +91,17 @@ cleaned layout is sent to the server at start (`layMigrated`: not taken as the s
 items `{k: 'dec'}` stay valid (`fiches.item_key` → `d:<key>`), taking one out opens the window at that decision.
 `desk_show` / `desk_close` have no decision target (`web/desk.py` KINDS): nothing to migrate; `desk_view` lists `ad`.
 
+### Slate tray
+
+Double contour inspired by the PC card (tray + device; variant A chosen by the Director on 2026-12-14 among three):
+class `ad-tray` on the "To decide" window only (not "To do", which shares `.adwin`). The tray is tinted slate, thick
+on top with the engraved `.ad-eng` « À DÉCIDER » (inside `.ad-band`, so it stays when folded), `--sig-rim` outer rim,
+dark groove around the window. Drawn with stacked `box-shadow` rings (`--ad-ring`, halo `--ad-hi` when opened by
+itself, `--ad-drop`): the window size is unchanged, the tray overflows it by `AD_RIM` = 14 px (sides, bottom) and
+42 px (top); `overflow:visible`, band and body clipped to the radius; the orange arrival / unseen rims are recoloured
+`--sig`. Automatic placement counts the tray (`adPlace` = `winPlace` on the enlarged box): it keeps the 20 px margins
+off input fields and screen edges.
+
 ## Picture choice (`options[].image`)
 
 Card alone and chantier block: an image row instead of the option buttons / radios. Each picture: letter, label,
@@ -127,6 +138,9 @@ picture). The full-screen viewer already had its bar at the top.
 
 - Immediate answer (`decLeave` / `decBack`, 2026-12-14): browser tests `test_decisions.test_reponse_immediate` and the adapted
   `test_pc` / `test_a_decider_chantier` run only in the GitHub CI; never tried against a real slow `/api/send` (Producer busy).
+- Slate tray `ad-tray` (2026-12-14): seen only on the comparison sheet, not in the live desk; `memoPlace` (window
+  brought back after a screen-size change) and other windows placed next to it still use the bare window box (the tray
+  may touch them by up to 22 px on top).
 
 - Shared "answered" mark (2026-12-14): server tested (store, `/api/state`, `POST /api/decision/answered`); not seen in a
   browser (`test_decisions.test_repondue_ailleurs` written, skipped without Chromium): answer on the phone then PC

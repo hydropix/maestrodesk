@@ -4356,6 +4356,10 @@ for (const ev of ['pointerdown', 'wheel']) {
 // or the decision alone (cardHtml, unchanged). Opened by itself when a decision is ready (dec.seen, shared between PCs),
 // without taking the view nor the focus; closing or folding is not answering ("Pending (n)" list in the header).
 // Box cards keep the key d:<key> (absent Director, Director boxes); taken out, they open this window at that key.
+// Slate tray around the "To decide" window (.ad-tray, docs/registry-desk.md#slate-tray): AD_RIM = its width on the sides
+// and bottom, then on top (engraved name); counted in the automatic placement (adPlace) so it stays off fields and screen edges
+const AD_RIM = [14, 42];
+const adPlace = (w, h) => { const [x, y] = winPlace(w + 2 * AD_RIM[0], h + AD_RIM[0] + AD_RIM[1]); return [x + AD_RIM[0], y + AD_RIM[1]]; };
 const AD_W = 1060, AD_H = 700, DEC_DONE_MS = 1600, DEC_SENT_TTL = 2 * 3600e3;
 const decId = (key) => 'd:' + key; // key of a decision's box card (no window of its own any more)
 const adPick = new Map();  // decision key → answer chosen in a chantier block (default: the recommendation)
@@ -4405,17 +4409,17 @@ function openDecWin(key, restore, auto) {
   const old = wins[AD_ID], w = memoSize(AD_ID, 'w', AD_W), h = memoSize(AD_ID, 'h', AD_H);
   wins[AD_ID] = { type: 'decide', w, h, sel: to || old?.sel || undefined, min: old?.min || undefined, unseen: old?.unseen || undefined };
   const el = document.createElement('section');
-  el.className = 'dev obj win adwin';
+  el.className = 'dev obj win adwin ad-tray';
   el.setAttribute('aria-label', i18n.t('html.a_decider'));
   el.style.width = w + 'px'; el.style.height = h + 'px';
-  el.innerHTML = `<div class="win-bar ad-band">${winTile('dec')}
+  el.innerHTML = `<div class="win-bar ad-band"><div class="eng ad-eng" aria-hidden="true">${i18n.t('html.a_decider')}</div>${winTile('dec')}
     <div class="win-t"><div class="lbl ad-kind">${i18n.t('html.a_decider')}</div><div class="win-name">${i18n.t('ui.ad_titre')}</div></div>
     ${MIN_BTN}<button type="button" class="key win-btn win-x" aria-label="${i18n.t('ui.fermer_d')}" title="${i18n.t('ui.fermer_reste_en_attente_en_attente')}">×</button></div>
     <div class="ad-body"><nav class="ad-list" data-scroll aria-label="${i18n.t('html.a_decider')}"></nav><div class="ad-pane dwin-body" data-scroll></div></div>
     <div class="win-rs" title="${i18n.t('ui.redimensionner')}" aria-hidden="true"></div>`;
   world.appendChild(el);
   ad.el = el; ad.sig = ''; ad.lsig = ''; ad.done = null;
-  register(AD_ID, el, () => (restore ? null : memoPlace(AD_ID, w, h)) || winPlace(w, h));
+  register(AD_ID, el, () => (restore ? null : memoPlace(AD_ID, w, h)) || adPlace(w, h));
   winEnter(AD_ID, restore, auto, false);
   arrived(AD_ID, auto, restore);
   if (key) boxPrune((it) => it.k === 'dec' && it.id === key);
