@@ -142,12 +142,8 @@ picture). The full-screen viewer already had its bar at the top.
   browser (radio names per container, migration sent to the server, gallery in message order, selection following a
   takeover, tests adjusted). Second run: 11 / 13 modules pass; fixed blind again: phone list no longer rendered on PC
   (`test_a_decider_chantier`: 6 picture cards), `test_fiches_utiles` updated for the gallery of its 2 `FICHIER:`
-  images (4 `doc` keys, gallery card in the box): to run again on the host.
-- « En attente » opening the window directly (2026-12-14): static check only (`test_chantiers.test_en_attente_ouvre_la_fenetre`);
-  browser tests adapted, not run here: `test_decisions` (close then reopen, re-asked decision), `test_boite`,
-  `test_ui_echelle` (popover removed from the inventory).
-  First host run (CI, 2026-12-14): `test_decisions`, `test_boite`, `test_ui_echelle` pass; `test_chantiers_ui` showed the
-  counter not refreshed after a chantier batch answer (fixed: `renderPend` in `adSend`).
+  images (4 `doc` keys, gallery card in the box). Full suite with Chromium green in CI on 2026-12-14 (after the
+  « En attente » change: button opens the window directly, counter refreshed after a chantier batch); host run to redo.
 - Not handled: `registry_upkeep.py` may put an open thing to do to sleep (`dormant`) after 10 days like a decision;
   the Journal counts things to do as decisions; a gallery filed in a user box is not copied by `Keep` (images
   removed with the files cache); `thumb=1` of `/api/loop/image` serves the full picture.
