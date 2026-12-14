@@ -42,6 +42,8 @@ once releases start.
 
 ### Fixed
 
+- "To decide": an answer (Enter, option, « Autre… », chantier batch) leaves the right pane at once, before the
+  message reaches the Producer; it no longer waits for the registry, and comes back with a message if the send fails.
 - Desk: a message injected into a running task (`follow_up` while the task runs) shows in the conversation as its
   own card — the message, "Injected into · <task>", and whether the worker has read it — instead of a task card
   stuck on "RUNNING".

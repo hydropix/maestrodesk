@@ -4361,6 +4361,9 @@ const decId = (key) => 'd:' + key; // key of a decision's box card (no window of
 const adPick = new Map();  // decision key → answer chosen in a chantier block (default: the recommendation)
 const adSkip = new Set();  // decision keys unticked in a chantier block (left pending)
 const adOther = new Map(); // decision key → free answer typed in a chantier block ("Other…")
+// Answers on their way to the Producer (decision keys): out of "To decide" as soon as sent, back if the send fails
+// (decLeave / decBack); once sent, dec.sent and the server mark take over (no flicker until the registry closes them)
+const decSending = new Set();
 const AD_OTHER = '@other@'; // choice "Other…" of a block (an answer text never takes this form)
 // Stray layout entries of a box card taken out (mbOpen / boxTake prepare a place for its key): no window d:<key> any more
 function decStray(key) { const id = decId(key); if (!objs.has(id)) { delete wins[id]; delete pos[id]; order = order.filter((o) => o !== id); } }
@@ -4379,6 +4382,7 @@ function adGroups(items = adItems()) {
 }
 // Selection target of a decision key: its chantier if it has one
 function adTarget(key) { const c = decItems().find((x) => x.key === key); return c?.ch ? 'c:' + c.ch : key; }
+const adIds = (g) => [...g.chantiers.map((x) => x.id), ...g.singles.map((c) => c.key)];
 function adSel(g = adGroups()) {
   const sel = wins[AD_ID]?.sel, ids = [...g.chantiers.map((x) => x.id), ...g.singles.map((c) => c.key)];
   if (ids.includes(sel)) return sel;
@@ -4505,7 +4509,9 @@ function adPaneHtml(g, sel) {
   const x = g.chantiers.find((y) => y.id === sel);
   if (x) return adChHtml(x);
   const c = g.singles.find((y) => y.key === sel);
-  return c ? `<div class="ad-one"><div class="ad-ch-t">${esc(c.title)}</div><div class="lbl ad-ch-m">${esc(c.meta)}</div>${cardHtml(c, true)}</div>` : `<div class="win-msg">${i18n.t('ui.rien_a_decider')}</div>`;
+  if (c) return `<div class="ad-one"><div class="ad-ch-t">${esc(c.title)}</div><div class="lbl ad-ch-m">${esc(c.meta)}</div>${cardHtml(c, true)}</div>`;
+  // nothing left: "all answered" while answers wait for the Producer to close them, otherwise "nothing to decide"
+  return decItems().length ? `<div class="dwin-ok ad-all" role="status"><span aria-hidden="true">✓</span><b>${i18n.t('ui.ad_tout_repondu')}</b><small>${i18n.t('ui.reponses_envoyees_au_producer')}</small></div>` : `<div class="win-msg">${i18n.t('ui.rien_a_decider')}</div>`;
 }
 function renderAd() {
   if (!ad.el || !D) return;
@@ -4528,17 +4534,44 @@ async function adSend(ch, reco) {
   const x = adGroups().chantiers.find((y) => y.ch === ch); if (!x) return;
   if (reco) for (const c of x.items) { const a = adRecAns(c); if (a) { adPick.set(c.key, a); adSkip.delete(c.key); } else adSkip.add(c.key); }
   const go = x.items.filter(adOn); if (!go.length) { renderAd(); return; }
-  const lines = go.map((c) => '· ' + c.secs[0].msg(adAns(c)));
+  const ans = go.map(adAns), keys = go.map((c) => c.key);
+  const lines = go.map((c, i) => '· ' + c.secs[0].msg(ans[i]));
   const text = (i18n.many(go.length) ? i18n.t('ui.ad_lot', ch, go.length) : i18n.t('ui.ad_lot_1', ch)) + '\n' + lines.join('\n');
-  if (!await send(text, false)) { ad.sig = ''; renderAd(); return; }
-  for (const c of go) {
-    const s = c.secs[0], a = adAns(c);
-    qAnswered.set(s.id, { a, sig: qSig(s) });
+  decLeave(keys); // out of the window at once; the choices (adPick / adOther) are kept until the send succeeds
+  if (!await send(text, false)) { decBack(keys); return; }
+  go.forEach((c, i) => {
+    const s = c.secs[0];
+    qAnswered.set(s.id, { a: ans[i], sig: qSig(s) });
     decAnswered(c.key, c.task, true);
     adPick.delete(c.key); adOther.delete(c.key); adSkip.delete(c.key);
-  }
-  adDone(i18n.t('ui.reponses_envoyees_au_producer'), nDec(go.length));
+  });
+  for (const k of keys) decSending.delete(k);
   qRender(); renderPend(); // counter at once (decAnswered quiet: no decClosed)
+}
+// Answer leaving (Enter, option, "Other…", chantier batch): the decision leaves "To decide" before the send ends;
+// the pane goes to the next row (the one below, else above), or to "all answered". The field typed in belongs to the
+// decision that leaves: blurred, otherwise renderAd keeps the pane in place (typing guard)
+function decLeave(keys) {
+  const before = ad.el ? adIds(adGroups()) : [], sel = wins[AD_ID]?.sel;
+  for (const k of keys) decSending.add(k);
+  if (ad.el) {
+    const a = document.activeElement; if (ad.el.contains(a)) a.blur();
+    clearTimeout(ad.done?.timer); ad.done = null;
+    const now = adIds(adGroups()), i = before.indexOf(sel);
+    if (wins[AD_ID] && !now.includes(sel)) {
+      wins[AD_ID].sel = before.slice(i + 1).find((id) => now.includes(id)) || before.slice(0, Math.max(i, 0)).reverse().find((id) => now.includes(id)) || undefined;
+      save();
+    }
+  }
+  qRender(); renderPend();
+}
+// Send failed: the decisions come back (selected in the window, choices kept) with a message
+function decBack(keys) {
+  for (const k of keys) decSending.delete(k);
+  if (wins[AD_ID] && keys.length) { wins[AD_ID].sel = adTarget(keys[0]); save(); }
+  qRender(); renderPend();
+  const t = $('#toast'), why = t.hidden ? '' : t.textContent; // reason given by send() (refused, session expired…) kept after ours
+  toast(why ? `${i18n.t('ui.ad_non_envoyee')} ${why}` : i18n.t('ui.ad_non_envoyee'));
 }
 // Confirmation in the right pane, then the next item (the window closes if nothing is left)
 function adDone(title, small) {
@@ -5880,6 +5913,7 @@ const decRow = (key) => { const id = String(key).slice(2); return String(key).st
 // Answer sent, not yet closed by the Producer: mark of the server (no time limit), otherwise this desk's
 // own mark for DEC_SENT_TTL (server without the mark, or mark not recorded)
 function decSent(key) {
+  if (decSending.has(key)) return true;
   const r = decRow(key);
   if (r?.answered_at) return true;
   if (r?.reasked) return false;
@@ -6045,9 +6079,13 @@ function decClosed(key, title, small) {
 }
 const qRender = () => { sigs.questions = null; renderQuestions(); ad.sig = ''; renderAd(); };
 async function qSend(text, ids, c, fixes) {
-  if (!await send(text, false, fixes)) return false;
+  // this send answers the whole card: it leaves "To decide" at once (decLeave), back on failure
+  const leave = c && c.secs.every((s) => qDone(s) || ids.some(([id]) => id === s.id)) ? [c.key] : [];
+  if (leave.length) decLeave(leave);
+  if (!await send(text, false, fixes)) { if (leave.length) decBack(leave); return false; }
   for (const [id, a] of ids) { const s = c?.secs.find((x) => x.id === id); qAnswered.set(id, { a, sig: s ? qSig(s) : '' }); qPicks.delete(id); }
   if (c && c.secs.every((s) => qDone(s))) decAnswered(c.key, c.task);
+  for (const k of leave) decSending.delete(k);
   qRender();
   return true;
 }
@@ -6130,7 +6168,12 @@ async function onQSubmit(e) {
   e.preventDefault();
   const inp = e.target.querySelector('input'), v = inp.value.trim(), d = dictPrefixOf(inp); // dictated answer: "[voice]" at the start
   const c = qCards[e.target.closest('[data-card]')?.dataset.card], s = c?.secs.find((x) => x.id === e.target.closest('[data-sec]').dataset.sec);
-  if (v && s && await qSend(d.prefix + s.msg(v), [[s.id, v]], c, d.prefix ? d.fixes : [])) dictClear(inp);
+  if (!v || !s) return;
+  if (await qSend(d.prefix + s.msg(v), [[s.id, v]], c, d.prefix ? d.fixes : [])) { dictClear(inp); return; }
+  // not sent: the card was rewritten when it came back; the typed answer returns to its field
+  const back = [...document.querySelectorAll(`[data-card="${CSS.escape(c.key)}"] [data-sec="${CSS.escape(s.id)}"] .q-reply`)].find((f) => f.isConnected);
+  const bi = back?.querySelector('input');
+  if (bi && bi !== inp) { back.hidden = false; bi.value = inp.value; bi.focus({ preventScroll: true }); }
 }
 $('#questions').addEventListener('click', onQClick); $('#questions').addEventListener('submit', onQSubmit);
 $('#questions').addEventListener('click', onAdClick); $('#questions').addEventListener('input', onAdInput);

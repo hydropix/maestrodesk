@@ -1680,6 +1680,8 @@
  "ui.ad_lot_1": "Workstream {0}, 1 decision:",
  "ui.reponses_envoyees_au_producer": "Answers sent to the {assistant}",
  "ui.ad_decision_suivante": "Next one in a moment.",
+ "ui.ad_tout_repondu": "All answered",
+ "ui.ad_non_envoyee": "Answer not sent: the decision is back in “To decide”.",
  "ui.qi_choix": "Choice: {0}",
  "ui.qi_choisis": "Click a picture to choose",
  "ui.qi_valider": "✓ Validate this choice",
