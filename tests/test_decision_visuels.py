@@ -40,6 +40,8 @@ def setup_home(s):
         "projects": {"site-web": {"machine": "pc1", "path": str(s.home), "notes": "", "permission_mode": "auto"}}}), encoding="utf-8")
     t1 = td.make_task(s.home, 1, "Fait.\n\n" + "\n".join(f"FICHIER: {out / n}" for n in ("notes.txt", "planche.html", "a.png", "b.png")))
     t2 = td.make_task(s.home, 2, f"Autre rendu.\n\nFICHIER: {out / 'c.png'}")
+    for t in (t1, t2):
+        (s.home / "tasks" / t / "prompt.txt").write_text("# Tâche\n", encoding="utf-8")  # read by /api/task/<id>
     return t1, t2
 
 
