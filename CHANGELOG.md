@@ -27,6 +27,7 @@ once releases start.
 
 ### Changed
 
+- "To decide" window: slate tray around it, like the PC cards' tray, with « À DÉCIDER » engraved on top.
 - Desk: the PC card tray (`.mat`) gradient is flipped, dark at the top next to the PC name, light at the bottom (both themes, colors unchanged).
 - Desk: PC card name now opaque white (black in light theme) for legibility.
 - Desk: the « En attente (n) » button opens the "To decide" window directly; the list under the button is gone

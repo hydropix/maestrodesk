@@ -91,19 +91,16 @@ cleaned layout is sent to the server at start (`layMigrated`: not taken as the s
 items `{k: 'dec'}` stay valid (`fiches.item_key` → `d:<key>`), taking one out opens the window at that decision.
 `desk_show` / `desk_close` have no decision target (`web/desk.py` KINDS): nothing to migrate; `desk_view` lists `ad`.
 
-### Contour variants
+### Slate tray
 
-Double contour inspired by the PC card (tray + device), under study (2026-12-14), **off by default**: `AD_STYLE` in
-`app.js` (`''` = current look), overridden in one browser by `localStorage['maestro-ad-style']` = `a` | `b` | `c`
-(then reload). Adds the class `ad-sty-<x>` to the "To decide" window only (not "To do", which shares `.adwin`). Drawn
-with stacked `box-shadow` rings (`--ad-ring`, halo `--ad-hi` when opened by itself, `--ad-drop`), window size unchanged:
-the contour overflows it by 12 to 42 px. Accent `--sig` and neutrals only (`--unseen` / arrival rims recoloured `--sig`).
-
-| Class | Name | Look |
-|---|---|---|
-| `ad-sty-a` | Slate tray | PC tray tinted slate, thick top with engraved `.ad-eng` « À DÉCIDER » (only element added, inside `.ad-band` so it stays when folded), `--sig-rim` outer rim, dark groove; `overflow:visible`, band and body clipped to the radius |
-| `ad-sty-b` | Double rule | solid `--sig` line + `outline` 1 px `--sig-rim` at 6 px (floor between), radius 12, solid slate header plate |
-| `ad-sty-c` | Graphite frame | 11 px neutral frame (graphite / ivory), radius 6, slate spine on the left edge, untinted header, kicker as a slate tab |
+Double contour inspired by the PC card (tray + device; variant A chosen by the Director on 2026-12-14 among three):
+class `ad-tray` on the "To decide" window only (not "To do", which shares `.adwin`). The tray is tinted slate, thick
+on top with the engraved `.ad-eng` « À DÉCIDER » (inside `.ad-band`, so it stays when folded), `--sig-rim` outer rim,
+dark groove around the window. Drawn with stacked `box-shadow` rings (`--ad-ring`, halo `--ad-hi` when opened by
+itself, `--ad-drop`): the window size is unchanged, the tray overflows it by `AD_RIM` = 14 px (sides, bottom) and
+42 px (top); `overflow:visible`, band and body clipped to the radius; the orange arrival / unseen rims are recoloured
+`--sig`. Automatic placement counts the tray (`adPlace` = `winPlace` on the enlarged box): it keeps the 20 px margins
+off input fields and screen edges.
 
 ## Picture choice (`options[].image`)
 
@@ -139,8 +136,9 @@ picture). The full-screen viewer already had its bar at the top.
 
 ## Not verified
 
-- Contour variants `ad-sty-a|b|c` (2026-12-14): never seen in a browser (no Chromium on the dev PC); comparison sheet
-  rendered elsewhere. Not checked: placement margins against the overflowing contour, minimised (`.min`) look.
+- Slate tray `ad-tray` (2026-12-14): seen only on the comparison sheet, not in the live desk; `memoPlace` (window
+  brought back after a screen-size change) and other windows placed next to it still use the bare window box (the tray
+  may touch them by up to 22 px on top).
 
 - Shared "answered" mark (2026-12-14): server tested (store, `/api/state`, `POST /api/decision/answered`); not seen in a
   browser (`test_decisions.test_repondue_ailleurs` written, skipped without Chromium): answer on the phone then PC
