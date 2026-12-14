@@ -1700,6 +1700,10 @@ function slipState(s) {
   if (s.state === 'sent') return i18n.t('ui.non_lu_relance_dans_0', `<button type="button" class="twin-slip-to" data-open-task="${esc(s.sent_to || '')}">${esc(s.sent_to || '?')}</button>`);
   return SLIP_STATES[s.state] || esc(s.state);
 }
+// State of an injected message on its chat card (text only: the card is a button)
+const SLIP_CARD = { pending: i18n.t('ui.slip_card_pending'), late: i18n.t('ui.slip_card_late'), sent: i18n.t('ui.slip_card_sent'), dropped: i18n.t('ui.slip_card_dropped') };
+const slipCardState = (st) => !st ? i18n.t('ui.slip_card_injected') : st.state === 'read' ? (st.read_at ? i18n.t('ui.slip_card_read_at', hhmm(new Date(st.read_at * 1000).toISOString())) : i18n.t('ui.lu'))
+  : SLIP_CARD[st.state] || esc(st.state);
 function slipsHtml(list) {
   if (!list || !list.length) return '';
   return ('<span class="lbl">' + i18n.t('ui.messages_glisses') + '</span><div class="twin-slips">') + list.map((s) =>
@@ -5503,7 +5507,7 @@ function renderChat(force) {
   }
   const tasks = taskById(), typing = !!(D && D.online && D.busy);
   // Producer's turn (typing dots) outside the signature: toggled on its own below, the conversation is not rebuilt
-  const sig = [items.map((i) => i.id + (i.task_id || '') + (i.files ? i.files.length : '') + (i.uploads ? 'u' + i.uploads.length : '')), pending.map((p) => p.at + (p.ok ? 'ok' : '') + (p.unsure ? '?' : '') + (p.checking ? 'c' : '')), items.length || pending.length ? null : typing,
+  const sig = [items.map((i) => i.id + (i.task_id || '') + (i.slip_st ? i.slip_st.state + (i.slip_st.read_at || '') : '') + (i.files ? i.files.length : '') + (i.uploads ? 'u' + i.uploads.length : '')), pending.map((p) => p.at + (p.ok ? 'ok' : '') + (p.unsure ? '?' : '') + (p.checking ? 'c' : '')), items.length || pending.length ? null : typing,
     items.filter((i) => i.task_id).map((i) => tasks[i.task_id] && stateKey(tasks[i.task_id]))];
   renderSugg();
   if (!changed('chat', sig) && !force) return chatTyping(typing);
@@ -5523,6 +5527,13 @@ function renderChat(force) {
     else if (it.k === 'interrupt') html += `<div class="b-compact">${i18n.t('ui.producer_interrompu_ze', hhmm(it.ts))}</div>`;
     else if (it.k === 'auto') html += `<div class="b-compact" title="${esc(it.text)}">${i18n.t('ui.message_automatique_ze', hhmm(it.ts))}</div>`;
     else if (it.k === 'maestro') html += `<div class="b-mae">${md(it.text)}<div class="ts">${hhmm(it.ts)}</div></div>` + (it.files ? attHtml('', it.files) : '');
+    else if (it.k === 'task' && it.slip) { // follow_up injected into a running task: the message, then its state in small
+      const t = tasks[it.slip], st = it.slip_st;
+      html += `<button type="button" class="card slip ${esc(st ? st.state : '')}" data-task="${esc(it.slip)}" title="${esc(it.msg)}">
+        <div class="slip-ico" aria-hidden="true">↪</div>
+        <div style="flex:1;min-width:0"><div class="slip-t">${esc(it.msg)}</div><div class="slip-to">${i18n.t('ui.slip_card_into', esc(t ? taskTitle(t) : it.slip) + (t ? ' · ' + esc(placeOf(t.machine)) : ''))}</div></div>
+        <span class="lbl slip-st">${slipCardState(st)}</span></button>`;
+    }
     else if (it.k === 'task') {
       const t = tasks[it.task_id];
       const [label, color, led] = STATES[t ? stateKey(t) : 'running'];

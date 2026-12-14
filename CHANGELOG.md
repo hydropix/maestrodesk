@@ -39,6 +39,10 @@ once releases start.
 
 ### Fixed
 
+- Desk: a message injected into a running task (`follow_up` while the task runs) shows in the conversation as its
+  own card — the message, "Injected into · <task>", and whether the worker has read it — instead of a task card
+  stuck on "RUNNING".
+
 - Desk: other windows no longer rewrite on readings that show nothing new. "To decide" updates only the ages of
   its list and pane (pictures no longer reload, open history and chosen options stay); the conversation is no
   longer rebuilt at each start and end of a Producer turn (the typing dots come and go alone); the Discussions list

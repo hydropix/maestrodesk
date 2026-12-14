@@ -253,6 +253,9 @@ CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';
 # ---------- conversation ----------
 
 LAUNCHED = re.compile(r"(?:Tâche|Task) (\S+) (?:lancée|started)")  # output of run_task / follow_up, in both languages (i18n)
+# follow_up injected into the running task (dispatch.slip_reply, both languages): no new task, the card shows the message
+SLIPPED = re.compile(r"Message glissé dans la tâche (\S+) en cours|Tâche (\S+) en cours, lancée avant les messages glissés"
+                     r"|Message injected into running task (\S+)|Task (\S+) is running, launched before injected messages")
 TASK_SPLIT = re.compile(r"(?:Tâche :|Task:)\n")  # separates the task instruction in prompt.txt (TASK_LABEL, in both languages)
 RC_URL = re.compile(r"https://claude\.ai/code/session_[A-Za-z0-9]+")
 NOISE = re.compile(r"^<\d+;\d+;\d+[Mm]")  # stray mouse sequence in the terminal
@@ -471,9 +474,12 @@ class Transcript:
                 texts = [b.get("text", "") for b in content if b.get("type") == "text"]
                 for b in content:
                     if b.get("type") == "tool_result" and b.get("tool_use_id") in self.tasks_by_tool:
-                        m = LAUNCHED.search(_flatten(b.get("content")))
-                        if m:
-                            self.tasks_by_tool[b["tool_use_id"]]["task_id"] = m.group(1)
+                        res = _flatten(b.get("content"))
+                        it = self.tasks_by_tool[b["tool_use_id"]]
+                        if (m := SLIPPED.search(res)) and it.get("msg"):
+                            it["slip"] = next(g for g in m.groups() if g)
+                        elif m := LAUNCHED.search(res):
+                            it["task_id"] = m.group(1)
                 if any(b.get("type") == "tool_result" for b in content):
                     self.busy = True
             for text in texts:
@@ -554,6 +560,8 @@ class Transcript:
                     item = {"id": b.get("id"), "k": "task", "ts": ts, "task_id": None,
                             "project": inp.get("project"), "parent": inp.get("task_id"),
                             "text": (inp.get("prompt") or inp.get("message") or "")[:400]}
+                    if inp.get("message"):  # follow_up: full text kept in case the message is injected (chat card)
+                        item["msg"] = str(inp["message"]).replace("\r\n", "\n").strip()[:4000]  # normalized like dispatch.slip
                     self.tasks_by_tool[b.get("id")] = item
                     self.items.append(item)
             self.busy = msg.get("stop_reason") != "end_turn"
@@ -1551,7 +1559,7 @@ def state():
             "ink_rev": INK.rev(), "boxes_rev": BOXES.rev(), "layout_at": LAYOUT.ats(),
             "public_url": dispatch.settings.get("public_url"), **MODULES.values("state"),
             "maestro_expires": maestro_expiry(), "maestro_quota": maestro_quota, "health_checked": checked,
-            "chat": cited_files(chat["items"], tasks), "tasks": tasks, "older": doc_ids(older_tasks(tasks, dirs)), "machines": mach, "open_loops": loops,
+            "chat": slip_cards(cited_files(chat["items"], tasks)), "tasks": tasks, "older": doc_ids(older_tasks(tasks, dirs)), "machines": mach, "open_loops": loops,
             "meetings": meeting_rows(), "meeting_extra": True,  # managed associated projects (app.js: controls shown)
             "meeting_archive": True,  # managed meeting archives ("Archive" button shown)
             "desk": DESK.public(),  # Producer commands (show / close): read and claimed by the browser
@@ -1567,6 +1575,31 @@ def doc_ids(rows):
     if KEEP_RUN["gen"] != DOCS.gen:
         keep_sync(BOXES.files())
     return rows
+
+
+def slip_cards(items):
+    """Chat cards of follow_ups injected into a running task (Transcript: `slip` = target task): the full text
+    (`msg`) and the message state (slips_view: pending | read | late | sent | dropped, read_at, sent_to) under
+    `slip_st`; the full text is kept only on these cards. Copies: the transcript cache is not touched."""
+    seen, res = {}, []
+    for it in items:
+        if "msg" in it and not it.get("slip"):
+            it = {k: v for k, v in it.items() if k != "msg"}
+        elif it.get("slip"):
+            tid = it["slip"]
+            if tid not in seen:
+                d = dispatch.TASKS / re.sub(r"[^\w-]", "_", tid)
+                try:
+                    seen[tid] = slips_view(d, dispatch.read_meta(d)) if (d / "meta.json").exists() else []
+                except Exception:  # noqa: BLE001 — unreadable trace: card without state
+                    seen[tid] = []
+            same = [s for s in seen[tid] if s.get("text") == it["msg"]]  # same text injected twice: the closest in time
+            age = iso_age(it.get("ts"))
+            when = time.time() - age if age is not None else None
+            s = min(same, key=lambda s: abs((s.get("at") or 0) - when)) if same and when else (same or [None])[-1]
+            it = {**it, "slip_st": {k: s.get(k) for k in ("state", "read_at", "sent_to")} if s else None}
+        res.append(it)
+    return res
 
 
 def cited_files(items, tasks):

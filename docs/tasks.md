@@ -67,6 +67,15 @@ goes to `after.jsonl`. An injected message not read by the end is sent again as 
 (`slip_pass`); a cancelled task is never restarted. `"glisser": false` in `config.json` restores the older
 behaviour. Injecting is refused for a frozen account and in survival mode ([quota](quota.md#alerts-and-hard-limit)).
 
+On the desk, a `follow_up` that was injected (reply of `slip_reply`, recognized in French and English by `SLIPPED`
+in `web/app.py`, checked before `LAUNCHED`) shows in the Producer's conversation as a card `.card.slip`: the message
+as title (2 lines; full text in the tooltip and in the task window on click), "Injected into · <task> · <place>",
+and the message state in small on the right (not read yet / read at HH:MM / unread · auto follow-up / unread ·
+followed up / never read; "injected" when not found). `Transcript` keeps the full message (`msg`, 4000 chars,
+normalized like `slip`); `slip_cards` (in `state()`) adds `slip_st` from `slips_view` (same text, closest in time)
+and drops `msg` from the other cards. Tests: `tests/test_glisse_carte.py` (server side; the card itself is not
+checked in a browser).
+
 ## Blocked tasks
 
 A worker that must wait for a human action (for example a Unity editor dialog) writes a line `WAIT: <action>` (`ATTENTE:`) and
