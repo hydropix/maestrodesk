@@ -12,6 +12,11 @@ once releases start.
   `steps` (+ `due`) marks an open item as a thing to do by the user, not a decision (no Web Push reminder); options
   may carry an `image`, served by `GET /api/loop/image` from the host or from the files cited by the item's task (the
   path never reaches the browser). Ticked steps are shared by every browser (`todo.json`, `POST /api/todo/step`).
+- Desk: "To do" window (button « À faire (n) », phone menu): things to do grouped by chantier, shared checklist,
+  question to the Producer, "Mark done"; never opens by itself.
+- Desk: several images cited in one Producer message open as one gallery window (grid, viewer with ‹ ›), one card
+  for the boxes.
+- Desk: a decision whose options carry pictures shows them; click to choose, "Enlarge" opens the viewer.
 - Daily registry upkeep without tokens (`dispatch/registry_upkeep.py`): closed items move to a yearly archive,
   forgotten decisions (asked 10 days ago or more and already reminded) become `dormant` instead of piling up, `keep`
   protects an item, the Producer wakes one by setting it back to `open`; `--dry-run`, `--week` report.
@@ -19,6 +24,12 @@ once releases start.
   start-up hook and registry, context at the first call after each start, `/clear` or compaction (from the
   transcripts), `--families`; shown in a new "Curve" tab of the Memory window. "Dormant" group in the Registry tab;
   archived decisions stay in the journal.
+
+### Changed
+
+- Desk: "To decide" is one window in two panes (list of chantiers and single decisions, detail on the right) instead
+  of one window per decision; a chantier is answered in one message ("Follow the recommendations" or a
+  selection). Old per-decision windows of a saved layout are dropped silently.
 
 ### Fixed
 

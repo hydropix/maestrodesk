@@ -63,6 +63,57 @@ any copy), path not cited by the task or item without `task_id` (404), other sit
 `thumb=1` serves the same file (no image thumbnail on the host); `check=1` = JSON `{ok, size}`. Index = index in the
 cleaned option list (`options_of`: options without label skipped), the same as the desk's buttons.
 
+## "To decide" window (`ad`)
+
+One window for every pending decision (`openDecWin`, layout type `decide`, id `ad`), replacing the former one window
+per decision. Opens by itself with the same rules as before (`decReady`: stable state, Producer out of its turn;
+`dec.seen` = never shown twice; `boxAway` = a box card instead); a new decision while it is open brings it forward
+(halo, never the focus). Never on the phone (list `#questions`).
+
+| Part | Content |
+|---|---|
+| Band | kicker `À DÉCIDER · n`, title « Décisions en attente », fold, × (closing is not answering) |
+| Left list | « CHANTIERS »: one row per `chantier` (title, "n decisions · age", count), then « SEULES »: decisions without chantier and worker questions (title, origin · age). Selection kept in `wins.ad.sel` (`c:<chantier>` or the decision key); `decRekey` follows a question taken up in the registry |
+| Pane, decision alone | the existing card (`cardHtml(c, true)`: options, Other…, Reply…, Dismiss); long text scrolls in its zone, buttons always visible |
+| Pane, chantier | one block per decision: checkbox "include", radios with the recommendation preselected + « recommandé » pill, Other… field, « détails » (task); a decision with neither option nor recommendation starts unchecked. Footer: « n cochées · m laissées en attente », « Suivre les recommandations », « ✓ Valider la sélection (n) ». Link « À FAIRE LIÉES : n › » when things to do share the chantier |
+| Batch answer | ONE message: `Chantier <key>, n décisions :` then one line per included decision `· Décision en attente <id> (<projet>) : A — <label>` (or the free text); each included decision gets its answered mark (`decAnswered` → `decMark`, its `dsig`); unchecked ones stay pending |
+| Answered | confirmation, then the next row; empty window closed after `DEC_GONE` reads |
+
+Entry points: « En attente (n) » list (row = window opened at that key), a decision card taken out of a box (same),
+phone: `#questions` grouped by chantier with the same batch buttons.
+
+Migration: a `d:<key>` window (type `decision`) of a saved layout is dropped silently at restore (never shown); box
+items `{k: 'dec'}` stay valid (`fiches.item_key` → `d:<key>`), taking one out opens the window at that decision.
+`desk_show` / `desk_close` have no decision target (`web/desk.py` KINDS): nothing to migrate; `desk_view` lists `ad`.
+
+## Picture choice (`options[].image`)
+
+Card alone and chantier block: an image row instead of the option buttons / radios. Each picture: letter, label,
+« recommandé » pill, « agrandir » (viewer with ‹ › over the options' pictures). Click = selection (--sig rim + tick),
+line « Choix : B — label », « Autre… » and « ✓ Valider ce choix » (sends the same text as the option button). In a
+chantier block the click selects the radio. A missing picture (404 / not reachable) leaves the label alone
+(`qi-broken`). Pictures load from `/api/loop/image` only.
+
+## "To do" window (`af`)
+
+Singleton (`openTodoWin`, layout type `todo`), **never opened by itself**: button « À faire (n) » next to « En
+attente (n) » (`#c-todo`, hidden at 0), phone menu entry (list, then detail with Back). Can be folded.
+
+| Part | Content |
+|---|---|
+| Band | kicker `À FAIRE · n`, « Pour toi » |
+| Left list | by chantier (--sig mono header), then « SANS CHANTIER »; row = title (`label`, else question), project · age, ticked `k/n` |
+| Right pane | meta (project, age, `due`), the question text, « CONSIGNES » checklist (ticks shared by every browser: `POST /api/todo/step`, optimistic), --sig box « n décisions du chantier » with « Ouvrir › » (opens "To decide" at that chantier) |
+| Actions | « Une question… » → `Question sur <id> (<projet>) : …`; « ✓ Marquer fait » → `Fait : <id> (<projet>) — <titre>` + answered mark (leaves the list everywhere until the Producer closes it) |
+
+## Gallery of images
+
+A Producer message citing at least two images (`OUVRIR:` / `FICHIER:`), one of them with `OUVRIR:`, opens ONE gallery
+window (`g:<message id>`, layout type `gal`, kicker `IMAGES · n`, grid with names) instead of one window per image;
+click = viewer with ‹ › over the gallery. For the automatic open and the boxes it is one card (`{k: 'gal', id, files}`,
+`boxes.KEY_RE` `g:…`, `fiches.item_key`); all its image keys are marked in `auto` (never reopened one by one). Other
+files of the message keep their own rules.
+
 ## Not verified
 
 - Shared "answered" mark (2026-12-14): server tested (store, `/api/state`, `POST /api/decision/answered`); not seen in a
@@ -71,3 +122,11 @@ cleaned option list (`options_of`: options without label skipped), the same as t
   n days" from `date`.
 - Registry fields, steps and option pictures (2026-12-14): server tested (`tests/test_chantiers.py`); picture of an
   option copied from a real PC (SSH, Windows path written by the Producer vs path cited by the worker) never tried.
+- Windows "To decide" (two panes), "To do", picture choice, gallery, phone list (2026-12-14): only `node --check` and
+  the static wiring (`tests/test_chantiers.py`); browser tests written, not run (no Chromium on the dev PC):
+  `tests/test_chantiers_ui.py`, `tests/test_decisions.py` and the adapted ones (`test_boite`, `test_fiches_utiles`,
+  `test_decision_taille`, `test_cadrer`, `test_classer`, `test_cf_expire`, `test_placement`, `test_repli`,
+  `test_dictee_champs`, `test_sans_module`, `test_i18n_ui`).
+- Not handled: `registry_upkeep.py` may put an open thing to do to sleep (`dormant`) after 10 days like a decision;
+  the Journal counts things to do as decisions; a gallery filed in a user box is not copied by `Keep` (images
+  removed with the files cache); `thumb=1` of `/api/loop/image` serves the full picture.

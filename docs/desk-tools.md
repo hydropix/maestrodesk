@@ -63,7 +63,9 @@ allowed) attaches the file **and** makes the desk open it once by itself, whatev
 when the card is filed in a box, quiet `autoOpen`). The path must be one the desk can serve: a `FILE:` path of a task
 report, or a document of the Producer under `~/.dispatch/files/`; otherwise nothing is attached. A `FILE:` /
 `FICHIER:` line keeps its behaviour (attachment; a `.md` opens by itself). In a worker report an `OUVRIR:` line is
-ignored. For a window to open or close at a given moment, or urgently, use `desk_show` / `desk_close`.
+ignored. Several images in one message, one of them `OUVRIR:`: one gallery window instead
+([gallery](registry-desk.md#gallery-of-images)). For a window to open or close at a given moment, or urgently, use
+`desk_show` / `desk_close`.
 
 ## Upgrading
 
