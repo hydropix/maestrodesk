@@ -99,6 +99,21 @@ line « Choix : B — label », « Autre… » and « ✓ Valider ce choix » (s
 chantier block the click selects the radio. A missing picture (404 / not reachable) leaves the label alone
 (`qi-broken`). Pictures load from `/api/loop/image` only.
 
+## Visuals of a decision
+
+In the description of every decision (card alone, chantier block, phone list), under the question and the
+recommendation, above the options: one row of small tiles (`dvHtml`, `.dv` / `.atts.dv-strip`, about 58 px high,
+scrolls sideways, never wraps), so the Director chooses without looking elsewhere.
+
+| Item | Rule |
+|---|---|
+| Sources | files cited (`FICHIER:` / `OUVRIR:`, `files.extract`) by the item's `task_id` (worker question: its own task) and by the task ids quoted in `question` / `recommendation` (`DV_ID` = `new_task_id` format), 3 tasks max (`DV_TASKS`), duplicates removed |
+| Where read | the task rows already in `/api/state` (`tasks`, `older`: nothing added to the survey); a task outside them: `GET /api/task/<id>` once per page, when its decision is rendered (`dvFetched`) |
+| Order, bounds | pictures, videos, HTML boards, other files (report order inside each); 8 tiles (`DV_MAX`), then « +n » = task window; the first 2 boards get a live preview (`DV_FRAMES`), the others a badge |
+| Tiles | picture (`loading="lazy"`), video (middle frame + ▶, same thumbnail as the thread), board (sandboxed frame scaled to 12 %, lazy, clicks go to a cover button), other file = compact chip; reuses `attHtml` and `/api/file` (copy from the PC on first display, same cache) |
+| Click | picture: full-screen viewer with ‹ › over the row's pictures; video: viewer; board: viewer with a sandboxed frame; other file: window on the map (as in the thread) |
+| HTML board | `GET /api/file?task&n&view=1`: `text/html`, `inline`, CSP `files.HTML_VIEW_CSP` (`sandbox` without any `allow-*` = opaque origin, no script, no desk cookie; images / fonts only from `data:` or the desk); frame `sandbox=""` too. Without `view=1` (or another type) unchanged: HTML is downloaded. Relative images of a board are not copied from the PC (not shown) |
+
 ## "To do" window (`af`)
 
 Singleton (`openTodoWin`, layout type `todo`), **never opened by itself**: button « À faire (n) » next to « En
@@ -124,6 +139,11 @@ close) at the top like every other window, white margin below the picture (2026-
 picture). The full-screen viewer already had its bar at the top.
 
 ## Not verified
+
+- Visuals of a decision (2026-12-14): server tested (`tests/test_decision_visuels.py`: `view=1` headers, refusals,
+  wiring); browser tests written (`TestVisuels`: window, viewer, sandboxed board, phone), not run on the dev PC (no
+  Chromium). Never seen: real pictures copied from a PC on first display, a board with relative images, a task outside
+  the survey (`/api/task/<id>` fetch).
 
 - Shared "answered" mark (2026-12-14): server tested (store, `/api/state`, `POST /api/decision/answered`); not seen in a
   browser (`test_decisions.test_repondue_ailleurs` written, skipped without Chromium): answer on the phone then PC

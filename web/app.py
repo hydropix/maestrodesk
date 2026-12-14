@@ -2170,7 +2170,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(500, {"error": f"cache inaccessible : {e}"})
         if q.get("check"):
             return self._json(200, {"ok": True, "size": size})
-        self._send_file(local, entry)
+        # view=1: HTML board shown in a sandboxed frame (files.HTML_VIEW_CSP); any other type is served as usual
+        self._send_file(local, entry, view=bool(q.get("view")) and entry["ext"] in files.HTML_VIEW)
 
     def _loop_image(self):
         """GET /api/loop/image?id=<registry id>&i=<option index>[&thumb=1][&check=1]: picture of an option of a decision.
@@ -2248,9 +2249,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(500, {"error": f"cache inaccessible : {e}"})
         self._json(200, {"ok": True})
 
-    def _send_file(self, local, entry):
-        """File served whole, or a range (Range: bytes=...) -> 206: seeking within a video."""
-        ctype, disp = files.headers_for(entry)
+    def _send_file(self, local, entry, view=False):
+        """File served whole, or a range (Range: bytes=...) -> 206: seeking within a video.
+        view: HTML board inline under the sandbox CSP (files.HTML_VIEW_CSP)."""
+        ctype, disp = files.headers_for(entry, view)
         st = local.stat()
         size = st.st_size
         # validators: a file replaced under the same name (re-encoded video) is never served again from the cache
@@ -2280,7 +2282,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("ETag", tag)
         self.send_header("Last-Modified", email.utils.formatdate(st.st_mtime, usegmt=True))
         self.send_header("Cache-Control", "private, no-cache")
-        self.send_header("Content-Security-Policy", files.PDF_CSP if entry["ext"] == "pdf" else files.FILE_CSP)
+        self.send_header("Content-Security-Policy", files.HTML_VIEW_CSP if view else files.PDF_CSP if entry["ext"] == "pdf" else files.FILE_CSP)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")

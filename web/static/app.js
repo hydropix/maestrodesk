@@ -1065,11 +1065,12 @@ function attHtml(task, files, machine, cls = '') {
     if (VIDEO_EXT.has(f.ext)) { // thumbnail (middle frame) + ▶; click = full-screen viewer
       const th = vthumbs.get(src);
       return `<div class="att-vid"><button type="button" class="att att-vthumb${th === 'none' ? ' vt-none' : ''}" ${data} aria-label="${i18n.t('ui.lire_en_grand', esc(f.name))}">` +
-        `<span class="vt-pic">${th === 'none' ? '' : `<img class="vt-img" alt="" draggable="false" data-vsrc="${src}" src="${typeof th === 'string' ? th : src + '&thumb=1'}">`}` +
+        `<span class="vt-pic">${th === 'none' ? '' : `<img class="vt-img" alt="" loading="lazy" draggable="false" data-vsrc="${src}" src="${typeof th === 'string' ? th : src + '&thumb=1'}">`}` +
         `<span class="vt-play" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg></span></span>` +
         `<span class="att-vid-bar">${badge}</span></button>` +
         `<div class="att-vmsg"${vtWhy.has(src) ? '' : ' hidden'}>${esc(vtWhy.get(src) || '')}</div></div>`;
     }
+    if (f.dvFrame !== undefined && HTML_EXT.has(f.ext)) return dvHtmlTile(f, src, data, badge); // "To decide" strip: board preview
     return f.kind === 'image'
       ? `<button type="button" class="att att-img" ${data}><img loading="lazy" alt="${esc(f.name)}" src="${src}">${badge}</button>`
       : `<button type="button" class="att" ${data}>${badge}</button>`;
@@ -1117,12 +1118,51 @@ document.addEventListener('click', (e) => {
     return;
   }
   if (VIDEO_EXT.has(b.dataset.attExt)) { lbOpen([attOf(b)], 0); return; } // video thumbnail: large playback
+  if (HTML_EXT.has(b.dataset.attExt) && b.closest('.dv') && !b.dataset.attRel) { lbOpen([attOf(b)], 0); return; } // board: sandboxed, full screen
   openWin(attOf(b), false, false, true);
 }, true);
 const attOf = (b) => {
   const s = b.dataset;
   return { task: s.attTask, n: +s.attN, name: s.attName, ext: s.attExt, kind: s.attKind, inline: s.inline === '1', machine: s.attMachine, path: b.title, rel: s.attRel || undefined, doc: s.attDoc || undefined };
 };
+// ---------- visuals of a decision ("To decide" description, docs/registry-desk.md#visuals-of-a-decision) ----------
+// Files cited by the linked task (FICHIER: / OUVRIR: lines of its report) and by the task ids quoted in the question:
+// one compact row (pictures, videos, HTML boards, then other files), click = viewer / window, nothing copied until shown
+// (pictures lazy, boards in a lazy sandboxed frame served with &view=1, web/files.py HTML_VIEW_CSP).
+const HTML_EXT = new Set(['html', 'htm']); // web/files.py HTML_VIEW
+const DV_MAX = 8, DV_TASKS = 3, DV_FRAMES = 2; // tiles shown (then "+n"), tasks read per decision, live board previews
+const DV_ID = /\b\d{4}-\d{6}-[0-9a-f]{4}\b/g; // dispatch new_task_id
+const dvFetched = new Map(); // task outside the survey → {files, machine} from /api/task/<id>; null = asked (once per page)
+function dvTask(id) {
+  const t = taskById()[id] || (D?.older || []).find((x) => x.id === id);
+  if (t) return { files: t.files || [], machine: t.machine };
+  if (dvFetched.has(id)) return dvFetched.get(id);
+  dvFetched.set(id, null);
+  fetch('/api/task/' + encodeURIComponent(id), { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+    if (!d?.files?.length) return;
+    dvFetched.set(id, { files: d.files, machine: d.machine });
+    ad.sig = ''; renderAd(); sigs.questions = null; renderQuestions(); // phone list: its signature does not see files
+  }).catch(() => {});
+  return null;
+}
+const dvRank = (f) => (f.kind === 'image' ? 0 : VIDEO_EXT.has(f.ext) ? 1 : HTML_EXT.has(f.ext) ? 2 : 3);
+function dvList(task, text) {
+  const ids = [...new Set([task, ...(String(text || '').match(DV_ID) || [])].filter(Boolean))].slice(0, DV_TASKS), out = [];
+  for (const id of ids) for (const f of dvTask(id)?.files || []) out.push({ ...f, task: id, machine: dvTask(id).machine });
+  return out.map((f, i) => [f, i]).sort((a, b) => dvRank(a[0]) - dvRank(b[0]) || a[1] - b[1]).map((x) => x[0]);
+}
+function dvHtml(task, text) {
+  const all = dvList(task, text);
+  if (!all.length) return '';
+  let frames = 0;
+  const shown = all.slice(0, DV_MAX).map((f) => (HTML_EXT.has(f.ext) ? { ...f, dvFrame: frames++ < DV_FRAMES } : f)), more = all.length - shown.length;
+  return `<div class="dv" role="group" aria-label="${i18n.t('ui.dv_visuels')}">${attHtml('', shown, '', ' dv-strip')}` +
+    (more ? `<button type="button" class="q-more dv-more" data-open-task="${esc(task || shown[0].task)}" title="${i18n.t('ui.dv_tout_voir')}">+${more}</button>` : '') + '</div>';
+}
+function dvHtmlTile(f, src, data, badge) {
+  const fr = f.dvFrame && !f.rel ? `<iframe class="dv-frame" sandbox="" loading="lazy" tabindex="-1" aria-hidden="true" referrerpolicy="no-referrer" src="${src}&view=1"></iframe>` : '';
+  return `<div class="dv-html${fr ? '' : ' dv-nof'}">${fr}<button type="button" class="att dv-cover" ${data} aria-label="${i18n.t('ui.dv_ouvrir_planche', esc(f.name))}">${badge}</button></div>`;
+}
 // ---------- video thumbnails ----------
 // <img> → /api/file…&thumb=1 (server cache, ffmpeg); 404 (no ffmpeg) → image grabbed here: hidden <video>, middle of
 // the duration, canvas → JPEG, shown right away and sent to the server (POST /api/file/thumb) for later renders and PCs.
@@ -1281,6 +1321,13 @@ async function lbDoc(f, url) {
   if (f.ext === 'pdf' && !pdfFrameOk()) { done(fileCard(f, url, i18n.t('ui.pdf_telephone'), i18n.t('ui.ouvrir_dans_le_lecteur'))); return; }
   if (f.ext === 'pdf') {
     const fr = Object.assign(document.createElement('iframe'), { className: 'lb-frame', title: f.name, src: url });
+    lb.doc.replaceChildren(fr);
+    fr.onload = () => { if (here()) { lb.msg.hidden = true; lb.el.classList.add('lb-ready'); } };
+    return;
+  }
+  if (HTML_EXT.has(f.ext) && f.task && !f.rel && !f.url) { // HTML board: own sandbox (frame) + server CSP sandbox (&view=1)
+    const fr = Object.assign(document.createElement('iframe'), { className: 'lb-frame lb-html', title: f.name, src: url + '&view=1' });
+    fr.setAttribute('sandbox', ''); fr.referrerPolicy = 'no-referrer';
     lb.doc.replaceChildren(fr);
     fr.onload = () => { if (here()) { lb.msg.hidden = true; lb.el.classList.add('lb-ready'); } };
     return;
@@ -4356,7 +4403,7 @@ function adBlockHtml(c, scope = 'w') {
   const other = pick === AD_OTHER;
   return `<div class="ad-blk${on ? '' : ' off'}" data-blk="${k}">
     <div class="ad-blk-h"><input type="checkbox" class="ad-inc" data-inc aria-label="${i18n.t('ui.ad_inclure')}" ${on ? 'checked' : ''}><div class="ad-blk-q">
-      <div class="q-text b-mae">${qMd(s.text)}</div>${s.recoLine ? `<div class="l-reco">${i18n.t('ui.recommandation_2', inline(s.recoLine))}</div>` : ''}
+      <div class="q-text b-mae">${qMd(s.text)}</div>${s.recoLine ? `<div class="l-reco">${i18n.t('ui.recommandation_2', inline(s.recoLine))}</div>` : ''}${s.dv ? dvHtml(...s.dv) : ''}
       <div class="lbl ad-blk-m">${adMeta(c.meta, { age: c.age })}${c.task ? ' · ' + taskLink(c.task) : ''}</div></div></div>
     <div class="ad-opts">${opts}${radio(AD_OTHER, `<span class="ad-opt-l">${i18n.t('ui.autre')}</span>`)}
       <input class="ad-other" data-adother autocomplete="off" placeholder="${i18n.t('ui.ta_reponse')}" value="${esc(adOther.get(c.key) || '')}"${other ? '' : ' hidden'}></div>
@@ -5714,6 +5761,7 @@ function taskCard(t) {
     ? p.subs.map((s) => ({ id: `${t.id}#${s.key}`, label: i18n.t('ui.question', s.key), text: s.text, opts: [], yesNo: true,
       part: (a) => `${s.key}) ${a}`, msg: (a) => `${head} : ${s.key}) ${a}` }))
     : [{ id: t.id, text: p.text, opts: p.opts, yesNo: !p.opts.length && !hasReco, reco: hasReco ? p.reco : '', recoLine: p.reco, part: (a) => a, msg: (a) => `${head} : ${a}` }];
+  secs[0].dv = [t.id, '']; // visuals of the task, once (first section)
   return { key: 't:' + t.id, dsig: t.dsig || '', proj: t.project || '', title: taskTitle(t) || t.project || t.id, meta: decOrigin(t.id, t.project, t.machine),
     age: t.ended_ago != null ? i18n.t('ui.il_y_a_ze', dur(t.ended_ago)) : '',
     aside: taskLink(t.id) + dismissBtn(t.id), dismiss: t.id, intro: p.subs.length ? p.text : '', secs, all: (parts) => `${head} :\n${parts.join('\n')}` };
@@ -5740,7 +5788,7 @@ function loopCard(l, tasks) {
   return { key: 'l:' + l.id, dsig: l.dsig || '', task: l.task_id || '', title, meta: decOrigin(l.task_id, proj, l.machine, true),
     proj, ch: l.chantier || '', chT: l.chantier_titre || '', days: l.age_days,
     age: loopAge(l), aside: loopAgeHtml(l) + (t ? taskLink(t.id) : ''), intro: '',
-    secs: [{ id: l.id, loop: l.id, label: '', age: '', text: o.text || i18n.t('ui.sans_texte'), opts: o.opts, reco, recoLine: reco, hist: histSteps(l.historique), part: m, msg: m }], all: (parts) => parts.join('\n') };
+    secs: [{ id: l.id, loop: l.id, label: '', age: '', text: o.text || i18n.t('ui.sans_texte'), opts: o.opts, reco, recoLine: reco, hist: histSteps(l.historique), part: m, msg: m, dv: [l.task_id || '', `${l.question || ''} ${reco}`] }], all: (parts) => parts.join('\n') };
 }
 // Everything waiting for an answer from the Director ("TO DECIDE"): worker questions not taken over by
 // Maestro, then open registry items (one card each)
@@ -5793,7 +5841,7 @@ function secHtml(s, multi) {
   const head = multi && (s.label || s.age) ? `<div class="q-sec-head"><span class="lbl">${esc(s.label)}</span>${s.age || ''}</div>` : '';
   return `<div class="q-sec" data-sec="${esc(s.id)}">${head}
     <div class="q-text b-mae${s.text.length > 240 ? ' q-long' : ''}">${qMd(s.text)}</div>
-    ${s.recoLine ? `<div class="l-reco">${i18n.t('ui.recommandation_2', inline(s.recoLine))}</div>` : ''}
+    ${s.recoLine ? `<div class="l-reco">${i18n.t('ui.recommandation_2', inline(s.recoLine))}</div>` : ''}${s.dv ? dvHtml(...s.dv) : ''}
     ${btns}${done ? ('<div class="q-sent">' + i18n.t('ui.envoye_au_producer_2') + '</div>') : ''}
     ${s.hist?.length ? `<details class="q-hist"><summary>${i18n.t('ui.historique_n_ze', s.hist.length)}</summary><ol>${s.hist.map((x) => `<li>${inline(x)}</li>`).join('')}</ol></details>` : ''}
     <form class="q-reply" hidden><label class="sr" for="r-${esc(s.id)}">${i18n.t('ui.ta_reponse_2')}</label>${dictField('reply', `<input id="r-${esc(s.id)}" autocomplete="off" placeholder="${i18n.t('ui.ta_reponse')}">`)}<button class="key hot">${i18n.t('ui.envoyer_ze')}</button></form>

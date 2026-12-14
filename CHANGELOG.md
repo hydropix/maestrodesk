@@ -8,6 +8,9 @@ once releases start.
 
 ### Added
 
+- "To decide": the description of a decision shows the visuals of its task (and of the task ids quoted in it) as one
+  compact row of tiles: pictures, videos, HTML boards (sandboxed preview, `GET /api/file?...&view=1`), other files;
+  click = full-screen viewer.
 - Registry fields for the desk: `chantier` / `chantier_titre` group decisions and things to do; `kind: "action"` +
   `steps` (+ `due`) marks an open item as a thing to do by the user, not a decision (no Web Push reminder); options
   may carry an `image`, served by `GET /api/loop/image` from the host or from the files cited by the item's task (the
