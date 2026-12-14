@@ -215,11 +215,13 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) saveF
 function layoutAdapt() {
   if (view && saved.screen && !isPhone()) Object.assign(V, MaestroLayout.adaptView(V, saved.screen, { w: vp.clientWidth, h: vp.clientHeight }, ZMIN, ZMAX));
 }
+let layMigrated = false;
 function layoutStart() {
   layoutReady = true;
   const s = snapshot();
   try { localStorage.setItem(LS, s); } catch (e) { /* plein */ }
-  if (BOOT.push) MaestroLayout.sync?.queue(s); else MaestroLayout.sync?.baseline(s);
+  // layMigrated: an old window dropped at restore (d:<key> decision): this layout must reach the server, not become the baseline
+  if (BOOT.push || layMigrated) MaestroLayout.sync?.queue(s); else MaestroLayout.sync?.baseline(s);
 }
 
 // ---------- objets ----------
@@ -4243,7 +4245,10 @@ function adGroups(items = adItems()) {
 function adTarget(key) { const c = decItems().find((x) => x.key === key); return c?.ch ? 'c:' + c.ch : key; }
 function adSel(g = adGroups()) {
   const sel = wins[AD_ID]?.sel, ids = [...g.chantiers.map((x) => x.id), ...g.singles.map((c) => c.key)];
-  return ids.includes(sel) ? sel : ids[0] || null;
+  if (ids.includes(sel)) return sel;
+  // worker question taken over in the registry (same task): the selection follows it (renderAd runs before autoDecs)
+  const to = typeof sel === 'string' && sel.startsWith('t:') && decItems().find((c) => c.task && 't:' + c.task === sel);
+  return (to && adTarget(to.key)) || ids[0] || null;
 }
 function openDecWin(key, restore, auto) {
   if (key) decStray(key);
@@ -4314,9 +4319,11 @@ function qiZoom(s, i, proj) {
 document.addEventListener('error', (e) => { if (e.target.classList?.contains('qi-img')) e.target.closest('.qi-card')?.classList.add('qi-broken'); }, true);
 // Block of a decision in the chantier pane: tick, question, options as radios (recommended preselected) or pictures,
 // "Other…" with a free answer, details (task window)
-function adBlockHtml(c) {
+// scope: 'w' window, 'p' phone list — radio names unique per container (one document = one radio group per name:
+// the hidden #questions list would otherwise uncheck the window's preselected option)
+function adBlockHtml(c, scope = 'w') {
   const s = c.secs[0], pick = adPick.has(c.key) ? adPick.get(c.key) : adRecAns(c), on = adOn(c), k = esc(c.key);
-  const radio = (a, label, extra = '') => `<label class="ad-opt${pick === a ? ' on' : ''}"><input type="radio" name="adp-${k}" data-adpick="${esc(a)}" ${pick === a ? 'checked' : ''}>${label}${extra}</label>`;
+  const radio = (a, label, extra = '') => `<label class="ad-opt${pick === a ? ' on' : ''}"><input type="radio" name="adp-${scope}-${k}" data-adpick="${esc(a)}" ${pick === a ? 'checked' : ''}>${label}${extra}</label>`;
   const opts = qiHas(s) ? qiRowHtml(s, pick, 'data-adpick')
     : s.opts.length ? s.opts.map((o) => radio(ansOf(o), `<span class="q-opt-k">${esc(o.key)}</span><span class="ad-opt-l">${inline(o.label)}${o.desc ? `<small>${inline(o.desc)}</small>` : ''}</span>`, o.rec ? '<span class="q-opt-rec">' + i18n.t('ui.recommande') + '</span>' : '')).join('')
       : s.reco ? radio(i18n.t('ui.je_suis_ta_recommandation_ze'), `<span class="ad-opt-l">${i18n.t('ui.suivre_la_recommandation')}</span>`) : '';
@@ -4330,13 +4337,13 @@ function adBlockHtml(c) {
   </div>`;
 }
 const adTodos = (ch) => todoItems().filter((l) => l.chantier === ch);
-function adChHtml(x) {
+function adChHtml(x, scope = 'w') {
   const on = x.items.filter(adOn).length, left = x.items.length - on, projs = [...new Set(x.items.map((c) => c.proj).filter(Boolean))];
   const todos = adTodos(x.ch).length;
   return `<div class="ad-ch" data-ch="${esc(x.ch)}"><div class="ad-ch-h"><div class="ad-ch-t">${esc(x.title)}</div>
       <div class="lbl ad-ch-m">${esc([nDec(x.items.length), projs.join(', '), oldestAge(x.items)].filter(Boolean).join(' · '))}</div></div>
     ${todos ? `<button type="button" class="ad-todo-link" data-af-ch="${esc(x.ch)}">${i18n.t('ui.ad_a_faire_liees', todos)} ›</button>` : ''}
-    ${x.items.map(adBlockHtml).join('')}
+    ${x.items.map((c) => adBlockHtml(c, scope)).join('')}
     <div class="ad-foot"><span class="lbl ad-count">${i18n.t('ui.ad_cochees', on, left)}</span>
       <button type="button" class="key" data-ad-reco>${i18n.t('ui.ad_suivre_les_recommandations')}</button>
       <button type="button" class="key hot" data-ad-send ${on ? '' : 'disabled'}>${i18n.t('ui.ad_valider_la_selection', on)}</button></div></div>`;
@@ -4602,7 +4609,10 @@ document.addEventListener('error', (e) => { if (e.target.closest?.('.gal-fig')) 
 // Gallery of a Producer message: 2 images or more, cited by OUVRIR: or FICHIER: (one image alone: unchanged)
 function galOf(it) {
   const imgs = (it.files || []).filter((f) => f.kind === 'image');
-  return imgs.length >= 2 ? imgs : null;
+  if (imgs.length < 2) return null;
+  // message order (the server lists FICHIER: lines before OUVRIR: ones; its indexes n stay as they are)
+  const text = String(it.text || ''), at = (f) => { const i = [f.path, f.name].map((x) => (x ? text.indexOf(x) : -1)).find((i) => i >= 0); return i ?? Infinity; };
+  return imgs.map((f, k) => [at(f), k, f]).sort((x, y) => x[0] - y[0] || x[1] - y[1]).map((x) => x[2]);
 }
 // Fold of all windows ("–" / "+"): header bar only (PC; nothing on
 // phone), kept in the layout (wins[id].min). Content left in place (display:none); content rewritten
@@ -4638,7 +4648,7 @@ function restoreWin(id, w) {
   else if (w.type === 'meeting') { if (w.meeting) openMeetWin(w.meeting, true); else { delete wins[id]; delete pos[id]; } }
   else if (w.type === 'talks') openTalksWin(true);
   else if (w.type === 'talk') { if (w.talk) openTalkWin(w.talk, true); else { delete wins[id]; delete pos[id]; } }
-  else if (w.type === 'decision') { delete wins[id]; delete pos[id]; order = order.filter((o) => o !== id); } // window of one decision (before the "To decide" window): removed, never shown
+  else if (w.type === 'decision') { delete wins[id]; delete pos[id]; order = order.filter((o) => o !== id); layMigrated = true; } // window of one decision (before the "To decide" window): removed, never shown
   else if (w.type === 'decide') { if (isPhone()) { delete wins[id]; delete pos[id]; } else openDecWin(null, true); } // rebuilt now, emptied / closed at the 1st poll if nothing is pending
   else if (w.type === 'todo') openTodoWin(true);
   else if (w.type === 'gal') openGalWin({ id: w.msg, files: w.files }, true);
@@ -5765,7 +5775,7 @@ function renderQuestions() {
   if (!changed('questions', [items.map((c) => [c.key, c.title, c.meta, c.ch, decSent(c.key), c.secs.map((x) => [x.text, x.opts, x.recoLine])]), [...qAnswered], [...qPicks], [...adPick], [...adSkip], todoItems().length])) return;
   $('#q-title').innerHTML = `<span class="led ${items.length ? 'led-s' : ''}"></span>${items.length ? i18n.t('ui.a_decider_3', items.length) : i18n.t('ui.rien_a_decider')}`;
   const g = adGroups(items.filter((c) => !c.ch || !decSent(c.key) || decKeep.has(c.key)));
-  $('#questions').innerHTML = g.chantiers.map((x) => `<div class="lbl ad-sec">${esc(x.title)}</div>` + adChHtml(x)).join('') +
+  $('#questions').innerHTML = g.chantiers.map((x) => `<div class="lbl ad-sec">${esc(x.title)}</div>` + adChHtml(x, 'p')).join('') +
     (g.chantiers.length && g.singles.length ? `<div class="lbl ad-sec">${i18n.t('ui.ad_seules')}</div>` : '') +
     (g.singles.map((c) => cardHtml(c)).join('') || (g.chantiers.length ? '' : '<div class="none">' + i18n.t('ui.quand_une_decision_tattend_question_dun') + '</div>'));
 }
@@ -5806,7 +5816,7 @@ function autoDecs() {
   for (const c of items) {
     if (!c.task || prev.has(c.key) || !qOpen.has(c.task)) continue;
     const from = 't:' + c.task;
-    if (wins[AD_ID]?.sel !== from && !boxHas(decId(from))) continue;
+    if (wins[AD_ID]?.sel !== from && wins[AD_ID]?.sel !== adTarget(c.key) && !boxHas(decId(from))) continue; // selection already moved by renderAd (adSel)
     decRekey(from, c.key); handed.push(c.key);
   }
   for (const k of [...decFirst.keys()]) if (!keys.has(k)) decFirst.delete(k);

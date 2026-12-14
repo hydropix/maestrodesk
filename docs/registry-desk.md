@@ -82,7 +82,8 @@ per decision. Opens by itself with the same rules as before (`decReady`: stable 
 Entry points: « En attente (n) » list (row = window opened at that key), a decision card taken out of a box (same),
 phone: `#questions` grouped by chantier with the same batch buttons.
 
-Migration: a `d:<key>` window (type `decision`) of a saved layout is dropped silently at restore (never shown); box
+Migration: a `d:<key>` window (type `decision`) of a saved layout is dropped silently at restore (never shown) and the
+cleaned layout is sent to the server at start (`layMigrated`: not taken as the sync baseline); box
 items `{k: 'dec'}` stay valid (`fiches.item_key` → `d:<key>`), taking one out opens the window at that decision.
 `desk_show` / `desk_close` have no decision target (`web/desk.py` KINDS): nothing to migrate; `desk_view` lists `ad`.
 
@@ -108,7 +109,7 @@ attente (n) » (`#c-todo`, hidden at 0), phone menu entry (list, then detail wit
 
 ## Gallery of images
 
-A Producer message citing at least two images (`OUVRIR:` and / or `FICHIER:` lines, `galOf`) opens ONE gallery
+A Producer message citing at least two images (`OUVRIR:` and / or `FICHIER:` lines, `galOf`, in message order) opens ONE gallery
 window (`g:<message id>`, layout type `gal`, kicker `IMAGES · n`, grid with names) instead of one window per image;
 a single image keeps its own rules (window only for `OUVRIR:`). Click = viewer with ‹ › over the gallery. For the automatic open and the boxes it is one card (`{k: 'gal', id, files}`,
 `boxes.KEY_RE` `g:…`, `fiches.item_key`); all its image keys are marked in `auto` (never reopened one by one). Other
@@ -132,7 +133,10 @@ picture). The full-screen viewer already had its bar at the top.
   `test_decision_taille`, `test_cadrer`, `test_classer`, `test_cf_expire`, `test_placement`, `test_repli`,
   `test_dictee_champs`, `test_sans_module`, `test_i18n_ui`). Also not seen: the image window bar at the top
   (`test_chantiers_ui.test_fenetre_image_barre_en_haut`, shot `image-fenetre.png`) and the gallery from `FICHIER:`
-  lines only (`test_galerie_fichier_seul`).
+  lines only (`test_galerie_fichier_seul`). First host run of the browser suite (2026-12-14) failed in
+  `test_chantiers_ui`, `test_decisions`, `test_repli`, `test_cadrer`, `test_classer`; fixed from the code without a
+  browser (radio names per container, migration sent to the server, gallery in message order, selection following a
+  takeover, tests adjusted): to run again on the host.
 - Not handled: `registry_upkeep.py` may put an open thing to do to sleep (`dormant`) after 10 days like a decision;
   the Journal counts things to do as decisions; a gallery filed in a user box is not copied by `Keep` (images
   removed with the files cache); `thumb=1` of `/api/loop/image` serves the full picture.

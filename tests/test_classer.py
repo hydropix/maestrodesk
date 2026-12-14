@@ -177,6 +177,11 @@ class Navigateur(unittest.TestCase):
         r = b.wait(f"(() => {{ const r = document.querySelector(\"{sel}\")?.getBoundingClientRect(); return r && r.width ? [r.x + r.width / 2, r.y + r.height / 2] : null; }})()")
         mouse(b, *r)
 
+    def select(self, key):
+        """Row of the "To decide" window clicked (in front, view unchanged): its decision in the right pane."""
+        self.b.js(f"toFront('ad'); document.querySelector(\"[data-obj='ad'] [data-ad-sel='{key}']\").click()")
+        self.b.wait(f"document.querySelector(\"[data-obj='ad'] [data-ad-sel='{key}']\")?.classList.contains('on')")
+
     def meta(self, tid):
         return json.loads((self.s.home / "tasks" / tid / "meta.json").read_text())
 
@@ -185,7 +190,9 @@ class Navigateur(unittest.TestCase):
         self.load()
         b.wait("document.querySelectorAll('.ad-list .ad-row').length === 2")
         self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), "En attente (2)")
-        b.js(f"openDecWin('t:{self.q1}')")  # the "To decide" window, at q1
+        # q1 selected by its row: openDecWin would move the view (refocus / centerOn, animated) and the real click below
+        # would land where the button was before the move
+        self.select(f"t:{self.q1}")
         win = "[data-obj='ad']"
         btn = f"{win} [data-dismiss='{self.q1}']"
         self.assertEqual(b.js(f"document.querySelector(\"{btn}\").textContent"), "Classer sans suite")
@@ -211,7 +218,7 @@ class Navigateur(unittest.TestCase):
         self.assertTrue(b.js(f"document.querySelector(\"[data-obj='t:{self.q1}'] .twin-dis\").textContent.startsWith('Question classée sans suite le ')"))
         self.assertEqual(b.js(f"document.querySelector(\"[data-obj='t:{self.q1}'] .twin-st\").textContent"), "CLASSÉE")
         # Confirmation abandoned: comes back by itself
-        b.js(f"openDecWin('t:{self.q2}')")
+        self.select(f"t:{self.q2}")
         btn2 = f"[data-obj='ad'] [data-dismiss='{self.q2}']"
         self.click(btn2)
         b.wait(f"document.querySelector(\"{btn2}\").textContent === 'Classer sans suite'", timeout=8)

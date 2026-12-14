@@ -113,7 +113,7 @@ class TestCadrer(unittest.TestCase):
 
     def test_f_seul(self):
         b = self.b
-        # Card (To decide) under the pointer (on its "x"): F alone -> centered, text ~ 17 px, nothing is closed
+        # Card (To decide) under the pointer (on its "x"): F alone -> centered, reading zoom (capped to fit), nothing is closed
         b.js("goView(V.x, V.y, 0.3, true)")
         cx, cy = self.center_of('[data-obj="ad"] .win-x, [data-obj="ad"] [aria-label=Fermer]')
         self.assertTrue(0 < cx < self.W and 0 < cy < self.H)
@@ -121,7 +121,10 @@ class TestCadrer(unittest.TestCase):
         self.press_f()
         self.settle()
         self.assertTrue(b.js("objs.has('ad') && !wins['ad'].min"))
-        self.assertAlmostEqual(b.js("textPx(objs.get('ad')) * V.z"), 17, delta=0.6)
+        # The two-pane "To decide" window (1060 x 700, mockup) does not fit at reading size on 1600 x 1000: F gives the
+        # reading zoom capped by "whole card with a margin" (fit), the documented fallback; the former 560 px ticket fitted
+        want = b.js("Math.min(READ_PX / textPx(objs.get('ad')), (vp.clientWidth - 80) / rectOf('ad').w, (vp.clientHeight - 150) / rectOf('ad').h)")
+        self.assertAlmostEqual(b.js("V.z"), want, delta=0.02)
         x, y = self.center_of('[data-obj="ad"]')
         self.assertAlmostEqual(x, self.W / 2, delta=3)
         self.assertTrue(self.on_screen("ad", 30))

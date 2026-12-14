@@ -110,6 +110,8 @@ building and running MaestroDesk; they are generic and carry no dates, machines 
 | Symptom | Method |
 |---|---|
 | A new function in the page script is never called, with no error: another function of the same name lower down wins | `grep -n "function <name>"` before naming a global function |
+| A radio button rendered `checked` shows unchecked: the same block is rendered twice in the page (a hidden list and a window) with the same `name`; outside a form one name = one group for the whole document, the last rendered wins | Make radio names unique per container (`name="adp-<scope>-<key>"`) |
+| A migration done while restoring the layout (old window dropped) never reaches the server | The first snapshot after start is the sync baseline (`layoutStart`): flag the migration so that snapshot is queued instead (`layMigrated`) |
 | The page stops at load with `Cannot access 'D' before initialization` | A function that runs during the restore of the layout must not read a `let`/`const` declared lower; read guarded values from the window table, the rest in `queueMicrotask` or at the first refresh |
 | A click on a non-button element of a draggable object does nothing: the `pointerdown` starts a drag and `click` never arrives | A clickable element that is not a `button` / `a` / `input` must be listed in the `INTERACTIVE` set of the page script |
 | `setPointerCapture` throws with synthetic pointers | Wrap it in `try` / `catch` |

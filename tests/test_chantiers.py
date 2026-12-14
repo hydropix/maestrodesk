@@ -293,7 +293,7 @@ class DeskWiringTest(unittest.TestCase):
         """2 images or more in one Producer message, OUVRIR: or FICHIER: only: a gallery; one image alone: none."""
         i = self.APP.index("function galOf(")
         body = self.APP[i:self.APP.index("\n}", i)]
-        self.assertIn("imgs.length >= 2", body)
+        self.assertIn("if (imgs.length < 2) return null;", body)
         self.assertNotIn(".open", body, "FICHIER: seul suffit")
 
     def test_photo_barre_en_haut(self):
@@ -302,6 +302,29 @@ class DeskWiringTest(unittest.TestCase):
         rule = css[css.index("html:not(.phone) .win-photo .win-bar{"):]
         rule = rule[:rule.index("}")]
         self.assertNotIn("order:", rule)
+
+    def body(self, start):
+        i = self.APP.index(start)
+        return self.APP[i:self.APP.index(chr(10) + "}", i)]
+
+    def test_radios_par_conteneur(self):
+        """Host failure 2026-12-14: the hidden phone list (#questions) and the window rendered radios with the same
+        name, one group per document: the list unchecked the window's preselected option."""
+        self.assertIn('name="adp-${scope}-${k}"', self.body("function adBlockHtml("))
+        self.assertIn("adChHtml(x, 'p')", self.APP)
+
+    def test_migration_envoyee(self):
+        """An old d:<key> window dropped at restore must reach the server (not become the sync baseline)."""
+        self.assertIn("layMigrated = true", self.body("function restoreWin("))
+        self.assertIn("BOOT.push || layMigrated", self.body("function layoutStart("))
+
+    def test_galerie_ordre_du_message(self):
+        """Gallery in message order (the server lists FICHIER: before OUVRIR: lines)."""
+        self.assertIn("text.indexOf", self.body("function galOf("))
+
+    def test_selection_suit_la_reprise(self):
+        """Worker question taken over in the registry: the selection follows it even when renderAd runs first."""
+        self.assertIn("'t:' + c.task === sel", self.body("function adSel("))
 
     def test_ancienne_fenetre_retiree(self):
         """Migration: an old per-decision window ('decision' type) of a saved layout is dropped on restore."""

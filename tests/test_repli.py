@@ -121,7 +121,7 @@ class TestRepli(unittest.TestCase):
             st = b.js(f"""(() => {{ const e = document.querySelector("{sel}"), bar = e.querySelector('.win-bar');
                 return {{min: e.classList.contains('min'), h: e.offsetHeight, bar: bar.offsetHeight, btn: e.querySelector('.win-min path').getAttribute('d'),
                          label: e.querySelector('.win-min').getAttribute('aria-label'), name: e.querySelector('.win-name').textContent,
-                         body: !!e.querySelector('.win-body, .fbox-well') && getComputedStyle(e.querySelector('.win-body, .fbox-well')).display}}; }})()""")
+                         body: !!e.querySelector('.win-body, .fbox-well, .ad-body') && getComputedStyle(e.querySelector('.win-body, .fbox-well, .ad-body')).display}}; }})()""")
             self.assertTrue(st["min"], k)
             self.assertEqual((st["btn"], st["label"]), ("M6 9l6 6 6-6", "Déplier"), k)
             self.assertEqual(st["body"], "none", k)
