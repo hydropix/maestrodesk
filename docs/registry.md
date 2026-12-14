@@ -77,6 +77,7 @@ Labels of the curve come from the catalogues (`mem.*`, language `lang`); command
 | Age (`open_loops.open_items`) | `age_days` from `asked_at`, otherwise `date` (the field the Producer writes); both read as `YYYY-MM-DD`, `YYYY-MM-DD HH:MM` or ISO (first 10 characters); `date` sent to the desk too (tooltip "asked on"); sort by the same date |
 | Answered (`web/answered.py`) | Mark kept on the host, the same for every browser (PC and phone): `POST /api/decision/answered {key, sig}` (key `l:<registry id>` or `t:<task>`), sent by the desk with the answer (`decAnswered` → `decMark`); `answered.json` next to `layout.json` (`{version, items: {key: {at, sig}}}`), atomic write |
 | Fingerprint `dsig` | `/api/state` adds `dsig`, `answered_at`, `reasked` to each open registry item (`loop_sig`: question, recommendation, options, recommended; not `last_reminded`) and to each worker question still waiting (`task_sig`: question). `answered_at` = mark with the same fingerprint: out of the "Pending (n)" count, never placed again, "answer sent" in the list, **no time limit** until the Producer closes the item |
+| Window of an answered item | Closed on every desk (open page: at the next read; reload / other PC: layout entry removed without being shown), box card removed; kept if reopened by hand from "Pending" in this tab (`decKeep`) |
 | Rewritten after the answer | Mark with another fingerprint → `reasked`: counted again, placed again **once** on PC (`dec.reask` key → fingerprint, in the desktop layout); its buttons are active (other text) |
 | Local fallback | No server mark (old server, failed POST): this browser's `dec.sent`, 2 h (`DEC_SENT_TTL`), as before |
 | Pruning | At each mark: `l:` keys of items no longer `open` (registry readable only), marks older than 60 days, 500 max |
@@ -102,7 +103,7 @@ On the host, as the service user, from an up-to-date clone (order matters):
 ## Not verified
 
 - Shared "answered" mark (2026-12-14): server tested (store, `/api/state`, `POST /api/decision/answered`); not seen in a
-  browser: answer on the phone then PC (count, list, no window), item rewritten by the Producer (placed again once),
+  browser (`test_decisions.test_repondue_ailleurs` written, skipped without Chromium): answer on the phone then PC (count, list, window closed / not rebuilt), item rewritten by the Producer (placed again once),
   answer then reload after 2 h, age "since n days" from `date`.
 
 - Curve tab (2026-12-13): never seen in a browser; tested: `curve()` empty / snapshots only / data, `/api/memory`

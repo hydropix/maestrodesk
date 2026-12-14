@@ -307,6 +307,42 @@ class TestFenetresDecisions(unittest.TestCase):
         self.assertEqual(b.js("window.__sent[0]"), "Décision en attente port (appli) : je suis ta recommandation.")
         self.assertEqual(b.js("window.__errs"), [])
 
+    def post_answered(self, key):
+        """Answer recorded from another browser (phone): server mark with the fingerprint of /api/state."""
+        with urllib.request.urlopen(self.s.base + "/api/state", timeout=10) as r:
+            st = json.loads(r.read())
+        sig = next(l["dsig"] for l in st["open_loops"] if "l:" + l["id"] == key)
+        req = urllib.request.Request(self.s.base + "/api/decision/answered", data=json.dumps({"key": key, "sig": sig}).encode(),
+                                     headers={"Content-Type": "application/json", "X-Maestro": "1"})
+        urllib.request.urlopen(req, timeout=5).read()
+
+    def test_repondue_ailleurs(self):
+        """Case of 2026-12-14: answered on the phone, the PC must neither rebuild its window from the shared layout
+        nor count it, without the 2 h limit; rewritten by the Producer, it is placed again once."""
+        b = self.b
+        self.load()
+        sv = "[data-obj='d:l:nom-domaine']"
+        b.wait(f"!!document.querySelector(\"{sv}\")", 15)
+        self.server_layout(lambda lay: "d:l:nom-domaine" in (lay.get("wins") or {}))
+        self.post_answered("l:nom-domaine")
+        b.wait(f"!document.querySelector(\"{sv}\")", 10)  # open page: the window leaves
+        self.assertTrue(b.js("decSent('l:nom-domaine')"))
+        b.js("Date.now = ((n) => () => n() + 3 * 3600e3)(Date.now)")  # 3 h later: still answered
+        self.assertTrue(b.js("decSent('l:nom-domaine')"))
+        self.assertNotIn("l:nom-domaine", b.js("pendCounts().items.filter((c) => !decSent(c.key)).map((c) => c.key)"))
+        # other PC (reload): never rebuilt, layout entry removed
+        self.load()
+        time.sleep(3)
+        self.assertFalse(b.js(f"!!document.querySelector(\"{sv}\")"), "fenêtre répondue rebâtie")
+        self.server_layout(lambda lay: "d:l:nom-domaine" not in (lay.get("wins") or {}))
+        # the Producer rewrites it after the answer: counted again, placed again once
+        items = [i for i in json.loads(self.s.loops.read_text())["items"] if i["id"] != "nom-domaine"]
+        self.s.set_loops(items + [loop("nom-domaine", "Nom de domaine : 2 ans ou 5 ans ?")])
+        b.wait(f"!!document.querySelector(\"{sv}\")", 20)
+        self.assertFalse(b.js("decSent('l:nom-domaine')"))
+        self.server_layout(lambda lay: (lay.get("dec") or {}).get("reask", {}).get("l:nom-domaine"))
+        self.assertEqual(b.js("window.__errs"), [])
+
     def test_reposee_meme_id_boutons_actifs(self):
         """Case of 2026-12-08 (`audit-reprise`): decision answered from here, then moved to `todo` by the Producer,
         then put back later under the same id (new text and options). In the page left open, its

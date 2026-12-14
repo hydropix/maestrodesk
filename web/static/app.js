@@ -5331,6 +5331,10 @@ function decSent(key) {
   if (r?.reasked) return false;
   return (dec.sent[key] || 0) > Date.now() - DEC_SENT_TTL;
 }
+// Answered (server mark, any browser) and not re-asked: its window and box card leave every desk, unless
+// reopened by hand from "Pending" in this tab (decKeep)
+const decKeep = new Set();
+const decDone = (key) => { const r = decRow(key); return !!r?.answered_at && !r.reasked && !decKeep.has(key); };
 // Mark kept on the server (answered.json), for the fingerprint of the question shown; failure = local mark only
 function decMark(key, sig) {
   const r = decRow(key); sig = sig || r?.dsig;
@@ -5466,11 +5470,11 @@ function autoDecs() {
   for (const [id, w] of Object.entries(wins)) {
     if (w.type !== 'decision') continue;
     if (!objs.has(id)) {
-      if (keys.has(w.key) && !isPhone()) openDecWin(w.key, true);
-      else if (hidden(w.key)) { delete wins[id]; delete pos[id]; order = order.filter((o) => o !== id); save(); }
-    } else if (hidden(w.key)) closeWin(id);
+      if (keys.has(w.key) && !isPhone() && !decDone(w.key)) openDecWin(w.key, true);
+      else if (hidden(w.key) || decDone(w.key)) { delete wins[id]; delete pos[id]; order = order.filter((o) => o !== id); save(); }
+    } else if (hidden(w.key) || (decDone(w.key) && !decWins.get(id)?.closing)) closeWin(id);
   }
-  boxPrune((it) => it.k === 'dec' && hidden(it.id)); // decision closed: its card leaves the box
+  boxPrune((it) => it.k === 'dec' && (hidden(it.id) || decDone(it.id))); // decision closed or answered: its card leaves the box
   for (const k of Object.keys(dec.sent)) if (gone(k)) delete dec.sent[k];
   for (const k of Object.keys(dec.reask)) if (gone(k)) delete dec.reask[k];
   // decision closed: this tab's answer is forgotten (re-posted later under the same id = new question)
@@ -5566,7 +5570,7 @@ pendPop.addEventListener('click', (e) => {
     pendClose(); return;
   }
   const b = e.target.closest('[data-dec]'); if (!b) return;
-  pendClose(); openDecWin(b.dataset.dec);
+  pendClose(); decKeep.add(b.dataset.dec); openDecWin(b.dataset.dec);
 });
 document.addEventListener('pointerdown', (e) => { if (!pendPop.hidden && !pendPop.contains(e.target) && !pendBtn.contains(e.target)) pendClose(); }, true);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pendPop.hidden) { pendClose(); pendBtn.focus(); } });
