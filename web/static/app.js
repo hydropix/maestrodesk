@@ -1062,6 +1062,7 @@ function attHtml(task, files, machine, cls = '') {
     const data = `data-att-task="${esc(ft)}" data-att-n="${f.n}" data-inline="${f.inline ? 1 : 0}" data-att-name="${esc(f.name)}" ` +
       `data-att-ext="${esc(f.ext)}" data-att-kind="${esc(f.kind)}" data-att-machine="${esc(f.machine || machine || '')}" data-att-rel="${esc(f.rel || '')}" data-att-doc="${esc(f.doc || '')}" title="${esc(f.path)}"`;
     const badge = `<span class="att-ico">${esc((f.ext || '?').slice(0, 4).toUpperCase())}</span><span class="att-name">${esc(f.name)}</span>`;
+    if (AUDIO_EXT.has(f.ext)) return audChip(src, f, data, badge); // ▶ / ❚❚, time, bar; the name opens the window
     if (VIDEO_EXT.has(f.ext)) { // thumbnail (middle frame) + ▶; click = full-screen viewer
       const th = vthumbs.get(src);
       return `<div class="att-vid"><button type="button" class="att att-vthumb${th === 'none' ? ' vt-none' : ''}" ${data} aria-label="${i18n.t('ui.lire_en_grand', esc(f.name))}">` +
@@ -1081,7 +1082,8 @@ const TEXT_EXT = new Set(['txt', 'log', 'json', 'jsonl', 'csv', 'tsv', 'xml', 'y
   'rs', 'cs', 'cpp', 'c', 'h', 'hpp', 'sh', 'ps1', 'bat', 'sql', 'diff', 'patch', 'shader', 'hlsl', 'glsl', 'wgsl']);
 const TEXT_MAX = 2 * 1024 * 1024;
 const VIDEO_EXT = new Set(['mp4', 'webm', 'mov']); // web/files.py VIDEOS
-const viewOf = (f) => (f.kind === 'image' ? 'image' : VIDEO_EXT.has(f.ext) ? 'video' : f.ext === 'pdf' ? 'pdf' : MD_EXT.has(f.ext) ? 'md' : TEXT_EXT.has(f.ext) ? 'text' : 'other');
+const AUDIO_EXT = new Set(['wav', 'mp3', 'ogg', 'oga', 'opus', 'flac', 'm4a']); // web/files.py AUDIOS
+const viewOf = (f) => (f.kind === 'image' ? 'image' : VIDEO_EXT.has(f.ext) ? 'video' : AUDIO_EXT.has(f.ext) ? 'audio' : f.ext === 'pdf' ? 'pdf' : MD_EXT.has(f.ext) ? 'md' : TEXT_EXT.has(f.ext) ? 'text' : 'other');
 // Identity of a document card: canonical key given by the server (f.doc = f:<task>:<n>
 // of its first delivery); the same document delivered again (same path, or same name in a task's follow-up)
 // = the same card, in several versions. Without doc (older server): the delivery itself.
@@ -1107,6 +1109,123 @@ function docShown(id) {
   if (!vs || vs.length < 2) return { task: w.task, n: w.n };
   const pin = w.v && vs.find((x) => `${x.task}:${x.n}` === w.v);
   return pin || vs[vs.length - 1];
+}
+// ---------- sounds: one shared player (aud.el, never in the page) so that a re-render of the thread or of a task
+// window (innerHTML) never stops playback; the chips only show its state (audPaint). Started inside the tap (iOS).
+const aud = { el: new Audio(), src: '', dur: new Map(), why: new Map(), q: [], tried: new Set(), probing: false, soon: 0, retry: 0 };
+const mmss = (s) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '–:––');
+const AUD_PLAY = '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15L19.5 12z" fill="currentColor"/></svg>';
+const AUD_PAUSE = '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5h4v15H6zM14 4.5h4v15h-4z" fill="currentColor"/></svg>';
+function audState(src) {
+  const a = aud.el, on = aud.src === src, d = on && Number.isFinite(a.duration) ? a.duration : aud.dur.get(src);
+  return { playing: on && !a.paused && !a.ended, t: on ? a.currentTime : 0, d, pc: d ? Math.min(100, (100 * (on ? a.currentTime : 0)) / d) : 0 };
+}
+const audTime = (s) => (s.t ? `${mmss(s.t)} / ${mmss(s.d)}` : mmss(s.d));
+const audLbl = (s, name) => (s.playing ? i18n.t('ui.pause_0', name) : i18n.t('ui.ecouter_0', name));
+function audChip(src, f, data, badge) {
+  const s = audState(src), why = aud.why.get(src) || '';
+  audSoon();
+  return `<div class="att-aud${s.playing ? ' playing' : ''}" data-asrc="${esc(src)}">` +
+    `<button type="button" class="aud-play" data-aud="${esc(src)}" data-p="${s.playing}" aria-label="${esc(audLbl(s, f.name))}">${s.playing ? AUD_PAUSE : AUD_PLAY}</button>` +
+    `<button type="button" class="att att-aname" ${data}>${badge}</button><span class="aud-time">${audTime(s)}</span>` +
+    `<span class="aud-bar" data-aud-seek="${esc(src)}" aria-hidden="true"><i style="width:${s.pc}%"></i></span>` +
+    `<div class="aud-msg"${why ? '' : ' hidden'}>${esc(why)}</div></div>`;
+}
+function audPaint() {
+  for (const c of document.querySelectorAll('.att-aud')) {
+    const src = c.dataset.asrc, s = audState(src), why = aud.why.get(src) || '', b = c.querySelector('.aud-play'), m = c.querySelector('.aud-msg');
+    c.classList.toggle('playing', s.playing);
+    if (b.dataset.p !== String(s.playing)) {
+      b.dataset.p = s.playing; b.innerHTML = s.playing ? AUD_PAUSE : AUD_PLAY;
+      b.setAttribute('aria-label', audLbl(s, c.querySelector('.att-aname')?.dataset.attName || ''));
+    }
+    c.querySelector('.aud-time').textContent = audTime(s);
+    c.querySelector('.aud-bar i').style.width = s.pc + '%';
+    m.textContent = why; m.hidden = !why;
+  }
+}
+for (const ev of ['play', 'pause', 'ended', 'timeupdate', 'durationchange', 'emptied']) {
+  aud.el.addEventListener(ev, () => { if (aud.src && Number.isFinite(aud.el.duration)) aud.dur.set(aud.src, aud.el.duration); audPaint(); });
+}
+function audToggle(src) {
+  const a = aud.el;
+  if (aud.src === src && a.getAttribute('src') && !aud.why.get(src)) { if (a.paused || a.ended) a.play().catch(() => {}); else a.pause(); return; }
+  clearTimeout(aud.retry); aud.why.delete(src);
+  aud.src = src; a.src = src; a.play().catch(() => {}); // in the tap itself: iOS refuses a play() after an await
+  audPaint();
+}
+// Error: same reasons as a video; a copy from the PC longer than COPY_WAIT (202) → retried every 3 s
+aud.el.addEventListener('error', async () => {
+  const src = aud.src, a = aud.el;
+  if (!src || a.getAttribute('src') !== src) return;
+  const me = vidErr(a);
+  let why = i18n.t('ui.son_illisible_0', me ? ' (' + me + ')' : '');
+  try {
+    const r = await fetch(src + '&check=1' + vidErrQ(me), { cache: 'no-store' }); const d = await r.json().catch(() => ({}));
+    if (aud.src !== src) return;
+    if (r.status === 202) {
+      aud.why.set(src, i18n.t('ui.copie_depuis_le_pc_en_cours_1')); audPaint();
+      aud.retry = setTimeout(() => { if (aud.src === src) { aud.why.delete(src); a.src = src; a.play().catch(() => {}); audPaint(); } }, 3000);
+      return;
+    }
+    if (!r.ok) why = i18n.t('ui.fichier_non_recupere_1', d.error || i18n.t('ui.erreur_0', r.status));
+  } catch (e) { why = e.message; }
+  if (aud.src === src) { aud.why.set(src, why); audPaint(); }
+});
+// Duration of the chips not played yet: metadata read one file at a time (copies it from the PC, like a video thumbnail)
+function audSoon() { if (!aud.soon) aud.soon = setTimeout(audProbe, 60); }
+function audProbe() {
+  aud.soon = 0;
+  for (const c of document.querySelectorAll('.att-aud')) { const s = c.dataset.asrc; if (!aud.tried.has(s)) { aud.tried.add(s); aud.q.push(s); } }
+  if (aud.probing) return;
+  const s = aud.q.shift(); if (!s) return;
+  if (aud.dur.has(s)) { audProbe(); return; }
+  aud.probing = true;
+  const p = new Audio();
+  const done = (d) => {
+    clearTimeout(to); p.onloadedmetadata = p.onerror = null; p.removeAttribute('src'); p.load(); aud.probing = false;
+    if (Number.isFinite(d) && !aud.dur.has(s)) aud.dur.set(s, d);
+    audPaint(); audSoon();
+  };
+  const to = setTimeout(() => done(NaN), 60000); // iOS ignores preload: never stuck on one file
+  p.onloadedmetadata = () => done(p.duration); p.onerror = () => done(NaN);
+  p.preload = 'metadata'; p.src = s;
+}
+document.addEventListener('click', (e) => {
+  const p = e.target.closest('[data-aud]');
+  if (p) { audToggle(p.dataset.aud); return; }
+  const bar = e.target.closest('[data-aud-seek]'), a = aud.el;
+  if (bar && bar.dataset.audSeek === aud.src && Number.isFinite(a.duration)) {
+    const r = bar.getBoundingClientRect();
+    a.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * a.duration;
+  }
+});
+// One sound at a time: a window's player pauses the shared one, and the other way round
+document.addEventListener('play', (e) => {
+  if (e.target === aud.el) { for (const m of document.querySelectorAll('audio.win-audio')) m.pause(); } else if (e.target.matches?.('audio.win-audio')) aud.el.pause();
+}, true);
+// Native player of a window or of the viewer, with the reason in place of it (copy in progress: retried every 3 s)
+function audBox(f, url, msg, autoplay) {
+  const box = Object.assign(document.createElement('div'), { className: 'win-aud' });
+  const a = Object.assign(document.createElement('audio'), { className: 'win-audio', controls: true, preload: 'metadata', src: url });
+  a.onerror = async () => {
+    if (!a.getAttribute('src') || !a.isConnected) return;
+    const me = vidErr(a);
+    let why = i18n.t('ui.son_illisible_0', me ? ' (' + me + ')' : '');
+    try {
+      const r = await fetch(url + '&check=1' + vidErrQ(me), { cache: 'no-store' }); const d = await r.json().catch(() => ({}));
+      if (r.status === 202) {
+        msg(i18n.t('ui.copie_depuis_le_pc_en_cours_1'));
+        setTimeout(() => { if (a.getAttribute('src') === url) a.src = url; }, 3000);
+        return;
+      }
+      if (!r.ok) why = i18n.t('ui.fichier_non_recupere_1', d.error || i18n.t('ui.erreur_0', r.status));
+    } catch (e) { why = e.message; }
+    msg(why);
+  };
+  box.append(Object.assign(document.createElement('div'), { className: 'win-aud-name', textContent: f.name }), a);
+  if (autoplay) a.play().catch(() => {});
+  return box;
 }
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-att-task]'); if (!b) return;
@@ -1285,6 +1404,10 @@ async function lbDoc(f, url) {
     fr.onload = () => { if (here()) { lb.msg.hidden = true; lb.el.classList.add('lb-ready'); } };
     return;
   }
+  if (AUDIO_EXT.has(f.ext)) { // link to a sound in a message: player in the viewer, started by the click
+    done(audBox(f, url, (text) => { if (here()) { lb.msg.hidden = false; lb.msg.textContent = text; } }, true));
+    return;
+  }
   if (MD_EXT.has(f.ext) || TEXT_EXT.has(f.ext)) {
     try {
       const r = await fetch(url);
@@ -1456,8 +1579,8 @@ function openWin(f, restore, auto, pick) {
   const view = viewOf(f), old = wins[id];
   // PDF: a very large window (Director 2026-12-13), most of the visible area, within bounds (map coordinates)
   const big = (k, lo, hi) => clamp(Math.round(k / V.z), lo, hi);
-  const w = old?.w || (view === 'pdf' ? big(vp.clientWidth * 0.9, 760, 1600) : view === 'video' ? 760 : view === 'image' ? 680 : view === 'md' ? 820 : 700);
-  const h = old?.h || (view === 'pdf' ? big(vp.clientHeight * 0.86, 640, 1800) : view === 'md' ? 900 : view === 'image' || view === 'video' ? 540 : 660);
+  const w = old?.w || (view === 'pdf' ? big(vp.clientWidth * 0.9, 760, 1600) : view === 'video' ? 760 : view === 'audio' ? 440 : view === 'image' ? 680 : view === 'md' ? 820 : 700);
+  const h = old?.h || (view === 'pdf' ? big(vp.clientHeight * 0.86, 640, 1800) : view === 'audio' ? 200 : view === 'md' ? 900 : view === 'image' || view === 'video' ? 540 : 660);
   wins[id] = { task: f.task, n: f.n, name: f.name, ext: f.ext, kind: f.kind, inline: f.inline, machine: f.machine, path: f.path, rel: f.rel, doc: f.rel ? undefined : f.doc || undefined,
     vers: f.vers || old?.vers || undefined, v: old?.v || undefined, w, h, unseen: old?.unseen || undefined, min: old?.min || undefined };
   if (pick && !f.rel && f.task) docPick(id, f, true);
@@ -1553,6 +1676,9 @@ async function loadWin(el, f, view, url) {
         msg(i18n.t('ui.video_illisible_onglet_0', me ? ' (' + me + ')' : ''));
       };
       show(v);
+    } else if (view === 'audio') { // msg() replaces the player by the reason; a copy in progress keeps it (retry)
+      const box = audBox(f, url, (text) => { const m = box.querySelector('.win-aud-msg') || box.appendChild(Object.assign(document.createElement('div'), { className: 'win-aud-msg' })); m.textContent = text; });
+      show(box);
     } else if ((view === 'md' || view === 'text') && d.size <= TEXT_MAX) {
       const t = await fetch(url);
       if (!t.ok) throw new Error(i18n.t('ui.erreur_0', t.status));
@@ -3581,7 +3707,7 @@ function boxTabOf(it) {
   if (it.k === 'gal') return [i18n.t('ui.gal_images'), ''];
   const ko = boxKo(it);
   if (ko) return [STATES[it.st][0], ' ko'];
-  if (it.k === 'file') { const v = viewOf(it.f); return [v === 'md' ? i18n.t('ui.document') : v === 'image' ? i18n.t('ui.image') : v === 'video' ? i18n.t('ui.video_2') : (it.f.ext || i18n.t('ui.fichier')), '']; }
+  if (it.k === 'file') { const v = viewOf(it.f); return [v === 'md' ? i18n.t('ui.document') : v === 'image' ? i18n.t('ui.image') : v === 'video' ? i18n.t('ui.video_2') : v === 'audio' ? i18n.t('ui.son') : (it.f.ext || i18n.t('ui.fichier')), '']; }
   return [BOX_TAB[it.k] || i18n.t('ui.fiche'), ''];
 }
 const dayMonth = (ms) => { const d = new Date(ms); return isNaN(d) ? '' : d.toLocaleDateString(i18n.locale, { day: 'numeric', month: 'short' }); };

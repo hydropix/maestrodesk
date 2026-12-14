@@ -51,7 +51,7 @@ maestro-events (user service): `when` conditions of the registry → `[event]` m
   (SFTP for PCs, local copy for the host), up to `files.MAX_SIZE` = 500 MB, `scp` timeout `files.COPY_TIMEOUT` = 30 min.
   A copy longer than `app.COPY_WAIT` = 50 s (a reverse proxy such as Cloudflare cuts a slow answer at about 100 s)
   goes on in a thread (`app.task_file_wait`): `/api/file` answers **202** `{copying: true}`, a later request joins the
-  same copy (never a second `scp`), and a video player retries every 3 s; images and PDFs are reloaded by hand.
+  same copy (never a second `scp`), and a video or sound player retries every 3 s; images and PDFs are reloaded by hand.
   Files are then served in chunks with `Range` → 206. `files.clean_path` drops a size suffix written after the path
   (`SIZE_SUFFIX`: `(23,7 Mo)`, `(1.2 GB)`, never `(1)` or `(v2)`). The `ssh` probe is tried twice; a machine still
   unreachable answers **503**, and the `ssh` / `scp` stderr is logged (logger `maestro.files`, journal of `maestro-web`).
@@ -63,6 +63,14 @@ maestro-events (user service): `when` conditions of the registry → `[event]` m
   a card offers "Open in the reader" (`download` → the system's reader, the app stays behind). "Tab ↗" (`.win-open`,
   `#lb-tab`) keeps its new tab (on a computer's installed app: a separate app window), except in the installed app on
   a touch screen, where it downloads (`fileOut`).
+- Sounds (`files.AUDIOS` = `wav`, `mp3`, `ogg`, `oga`, `opus`, `flac`, `m4a`, mirrored by `app.js` `AUDIO_EXT`) are
+  served inline (`audio/*` in `files.INLINE`, `Range` → 206 like a video; also under `~/.dispatch/files`, `HOME_EXT`).
+  An attachment shows a chip: ▶ / ❚❚, time and total, seek bar; its name opens a window with the native `<audio>`
+  player (`audBox`, also used by the viewer for a link and by `OPEN:`). The chips drive **one shared player**
+  (`aud.el`, a detached `Audio`), so a rewrite of the thread or of a task window (`innerHTML`) never stops playback;
+  `play()` runs in the tap itself (iOS). The total is read before playback, one file at a time (`audProbe`,
+  `preload="metadata"`: copies the file from the PC, like a video thumbnail). One sound at a time: a window's player
+  pauses the shared one and the reverse. A format the browser cannot decode shows the reason under the chip.
 - A meeting's final plan arrives as `[meeting concluded] … FILE: …`. These markers are protocol strings: the
   engine writes them in the `lang` language and reads the English and the French forms (`FICHIER:`, `ATTENTE:`,
   `REPRISE:`, `[réunion conclue]`…) whatever the setting. See [i18n](i18n.md#protocol-markers).
@@ -155,3 +163,6 @@ are relative to the service user's home.
   resumes in a real browser), real `scp` throughput against `COPY_TIMEOUT`; large images and PDFs have no automatic retry.
 - Files opened in the installed app (2026-12-13): PDF window and viewer, discussion links, "Tab ↗" in the app on
   Android / iPhone (download → system reader) and on a computer (separate window). Not tried in a browser.
+- Sounds (2026-12-14): a real iPhone / Android (tap, lock screen), Safari (`ogg`, `opus` unsupported there), 24-bit or
+  float WAV, a copy longer than `COPY_WAIT` (202, retry: a retried `play()` may need a second tap on iOS). Browser test
+  `tests/test_audio.py` covers desktop and phone width in headless Chromium.

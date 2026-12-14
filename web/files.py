@@ -41,7 +41,10 @@ IMAGES = {"png", "jpg", "jpeg", "gif", "webp", "bmp"}
 INLINE = {"pdf": "application/pdf", "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
           "gif": "image/gif", "webp": "image/webp", "bmp": "image/bmp", "txt": "text/plain; charset=utf-8",
           "log": "text/plain; charset=utf-8", "mp4": "video/mp4", "webm": "video/webm",
-          "mov": "video/quicktime"}
+          "mov": "video/quicktime", "wav": "audio/wav", "mp3": "audio/mpeg", "ogg": "audio/ogg", "oga": "audio/ogg",
+          "opus": "audio/ogg", "flac": "audio/flac", "m4a": "audio/mp4"}
+# Sounds: inline player in the attachment (shared player, app.js AUDIO_EXT) and in the window, served by ranges (byte_range)
+AUDIOS = {"wav", "mp3", "ogg", "oga", "opus", "flac", "m4a"}
 # Videos: thumbnail in the thread (thumb), player in the viewer and the window (app.js VIDEO_EXT), served by ranges (byte_range)
 VIDEOS = {"mp4", "webm", "mov"}
 FILE_CSP = "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'"
@@ -117,7 +120,7 @@ def extract(text, opens=False):
 # ---------- files written by Maestro on the homelab ----------
 # FICHIER: line of a Maestro message to ~/.dispatch/files/...: read in place, read-only, designated by
 # "h:<relative path>" (never by free path); document types only, never KEEP_DIRS (OpenProject session...)
-HOME_EXT = IMAGES | {"md", "markdown", "txt", "log", "csv", "tsv", "pdf", "mp4", "webm", "mov", "diff", "patch"}
+HOME_EXT = IMAGES | {"md", "markdown", "txt", "log", "csv", "tsv", "pdf", "mp4", "webm", "mov", "diff", "patch"} | AUDIOS
 HOME_REL = re.compile(r"[\w][\w.-]{0,120}(?:/[\w][\w.-]{0,120}){0,4}")
 
 
