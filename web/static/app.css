@@ -342,22 +342,9 @@ html:not(.phone) .win.min:not(.dwin) .win-bar.mt-bar{margin-bottom:-12px;padding
 .dwin.done{transition:opacity .4s}
 /* "Pending (n)" counter of the header and its list */
 .c-pend{display:flex;align-items:center;gap:7px;margin:-6px -8px;padding:6px 8px;border:0;border-radius:10px;background:none;font:inherit;color:var(--sig-t);cursor:pointer;white-space:nowrap}
-.c-pend:hover,.c-pend[aria-expanded="true"]{background:var(--key-bg-h)}
+.c-pend:hover{background:var(--key-bg-h)}
 .c-pend.none{opacity:.55}
 .c-pend[hidden]{display:none}
-.pend-pop{position:fixed;z-index:60;width:440px;max-width:calc(100vw - 16px);max-height:min(70vh,620px);overflow:auto;padding:12px;border-radius:18px;background:var(--panel-bg);box-shadow:var(--panel-sh);box-sizing:border-box;display:flex;flex-direction:column;gap:8px}
-.pend-pop[hidden]{display:none}
-.pend-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:2px 4px 4px}
-.pend-head b{font:600 16px 'Space Grotesk',sans-serif;color:var(--txt-h)}
-.pend-head .lbl{font-size:10px;text-transform:none;letter-spacing:.04em}
-.pend-it{display:flex;align-items:center;gap:12px;width:100%;padding:11px 13px;border:0;border-radius:12px;background:var(--key-bg);box-shadow:var(--key-sh);color:var(--txt-soft);text-align:left;cursor:pointer;font:inherit}
-.pend-it:hover{background:var(--key-bg-h)}
-.pend-it.sent{opacity:.6}
-.pend-it .wtile{width:26px;height:26px;border-radius:8px}.pend-it .wtile svg{width:15px;height:15px}
-.pend-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
-.pend-t b{font:600 14px Inter,sans-serif;color:var(--txt-h);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pend-t small{font:500 11px 'JetBrains Mono',monospace;color:var(--lbl);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pend-st{flex:none;font:600 11px 'JetBrains Mono',monospace;color:var(--txt3)}
 #q-title{display:flex;align-items:center;gap:12px}
 .q{margin-top:16px}
 .q+.q{padding-top:16px;border-top:1px solid var(--divider)}

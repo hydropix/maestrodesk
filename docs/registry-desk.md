@@ -32,7 +32,7 @@ Hooks: `check-loops.sh` only checks the object, `id` and `status`: the new field
 | Age (`open_loops.open_items`) | `age_days` from `asked_at`, otherwise `date` (the field the Producer writes); both read as `YYYY-MM-DD`, `YYYY-MM-DD HH:MM` or ISO (first 10 characters); `date` sent to the desk too (tooltip "asked on"); sort by the same date |
 | Answered | Mark kept on the host, the same for every browser (PC and phone): `POST /api/decision/answered {key, sig}` (key `l:<registry id>` or `t:<task>`), sent by the desk with the answer (`decAnswered` → `decMark`) and by "Mark done" of a thing to do; `answered.json` next to `layout.json` (`{version, items: {key: {at, sig}}}`), atomic write |
 | Fingerprint `dsig` | `/api/state` adds `dsig`, `answered_at`, `reasked` to each open registry item (`loop_sig`: question, recommendation, options, recommended; not `last_reminded`) and to each worker question still waiting (`task_sig`: question). `answered_at` = mark with the same fingerprint: out of the "Pending (n)" count, never placed again, "answer sent" in the list, **no time limit** until the Producer closes the item |
-| Answered item | Leaves the "To decide" window (and the "To do" window) on every desk at the next read, box card removed; kept if reopened by hand from "Pending" in this tab (`decKeep`) |
+| Answered item | Leaves the "To decide" window (and the "To do" window) on every desk at the next read, box card removed |
 | Rewritten after the answer | Mark with another fingerprint → `reasked`: counted again, shown again **once** on PC (`dec.reask` key → fingerprint, in the desktop layout); its buttons are active (other text) |
 | Local fallback | No server mark (old server, failed POST): this browser's `dec.sent`, 2 h (`DEC_SENT_TTL`), as before |
 | Pruning | At each mark: `l:` keys of items no longer `open` (registry readable only), marks older than 60 days, 500 max |
@@ -79,7 +79,10 @@ per decision. Opens by itself with the same rules as before (`decReady`: stable 
 | Batch answer | ONE message: `Chantier <key>, n décisions :` then one line per included decision `· Décision en attente <id> (<projet>) : A — <label>` (or the free text); each included decision gets its answered mark (`decAnswered` → `decMark`, its `dsig`); unchecked ones stay pending |
 | Answered | confirmation, then the next row; empty window closed after `DEC_GONE` reads |
 
-Entry points: « En attente (n) » list (row = window opened at that key), a decision card taken out of a box (same),
+Entry points: the « En attente (n) » button opens the window directly (`pendGo`, 2026-12-14: no intermediate list;
+selection kept if already open, unfolded and brought forward; closed = first chantier / decision; the decisions it
+shows leave the boxes; nothing left to answer = toast « Rien en attente. », no window; an answer already sent can no
+longer be reopened), a decision card taken out of a box (window at that key),
 phone: `#questions` grouped by chantier with the same batch buttons (rendered on the phone layout only, again on a
 switch to it; empty on PC).
 
@@ -140,6 +143,9 @@ picture). The full-screen viewer already had its bar at the top.
   takeover, tests adjusted). Second run: 11 / 13 modules pass; fixed blind again: phone list no longer rendered on PC
   (`test_a_decider_chantier`: 6 picture cards), `test_fiches_utiles` updated for the gallery of its 2 `FICHIER:`
   images (4 `doc` keys, gallery card in the box): to run again on the host.
+- « En attente » opening the window directly (2026-12-14): static check only (`test_chantiers.test_en_attente_ouvre_la_fenetre`);
+  browser tests adapted, not run here: `test_decisions` (close then reopen, re-asked decision), `test_boite`,
+  `test_ui_echelle` (popover removed from the inventory).
 - Not handled: `registry_upkeep.py` may put an open thing to do to sleep (`dormant`) after 10 days like a decision;
   the Journal counts things to do as decisions; a gallery filed in a user box is not copied by `Keep` (images
   removed with the files cache); `thumb=1` of `/api/loop/image` serves the full picture.

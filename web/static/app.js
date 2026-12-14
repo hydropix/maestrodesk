@@ -4228,8 +4228,8 @@ const adOther = new Map(); // decision key → free answer typed in a chantier b
 const AD_OTHER = '@other@'; // choice "Other…" of a block (an answer text never takes this form)
 // Stray layout entries of a box card taken out (mbOpen / boxTake prepare a place for its key): no window d:<key> any more
 function decStray(key) { const id = decId(key); if (!objs.has(id)) { delete wins[id]; delete pos[id]; order = order.filter((o) => o !== id); } }
-// Decisions shown: not answered (server mark or this desk's own), except reopened by hand from "Pending" (decKeep)
-const adItems = () => decItems().filter((c) => !decSent(c.key) || decKeep.has(c.key));
+// Decisions shown: not answered (server mark or this desk's own)
+const adItems = () => decItems().filter((c) => !decSent(c.key));
 const chTitle = (c) => c.chT || c.ch;
 // { chantiers: [{id: 'c:<key>', ch, title, items}], singles: [cards] }; a chantier keeps the order of its oldest decision
 function adGroups(items = adItems()) {
@@ -5714,10 +5714,8 @@ function decSent(key) {
   if (r?.reasked) return false;
   return (dec.sent[key] || 0) > Date.now() - DEC_SENT_TTL;
 }
-// Answered (server mark, any browser) and not re-asked: its window and box card leave every desk, unless
-// reopened by hand from "Pending" in this tab (decKeep)
-const decKeep = new Set();
-const decDone = (key) => { const r = decRow(key); return !!r?.answered_at && !r.reasked && !decKeep.has(key); };
+// Answered (server mark, any browser) and not re-asked: its window and box card leave every desk
+const decDone = (key) => { const r = decRow(key); return !!r?.answered_at && !r.reasked; };
 // Mark kept on the server (answered.json), for the fingerprint of the question shown; failure = local mark only
 function decMark(key, sig) {
   const r = decRow(key); sig = sig || r?.dsig;
@@ -5778,7 +5776,7 @@ function renderQuestions() {
   const items = decItems();
   if (!changed('questions', [items.map((c) => [c.key, c.title, c.meta, c.ch, decSent(c.key), c.secs.map((x) => [x.text, x.opts, x.recoLine])]), [...qAnswered], [...qPicks], [...adPick], [...adSkip], todoItems().length])) return;
   $('#q-title').innerHTML = `<span class="led ${items.length ? 'led-s' : ''}"></span>${items.length ? i18n.t('ui.a_decider_3', items.length) : i18n.t('ui.rien_a_decider')}`;
-  const g = adGroups(items.filter((c) => !c.ch || !decSent(c.key) || decKeep.has(c.key)));
+  const g = adGroups(items.filter((c) => !c.ch || !decSent(c.key)));
   $('#questions').innerHTML = g.chantiers.map((x) => `<div class="lbl ad-sec">${esc(x.title)}</div>` + adChHtml(x, 'p')).join('') +
     (g.chantiers.length && g.singles.length ? `<div class="lbl ad-sec">${i18n.t('ui.ad_seules')}</div>` : '') +
     (g.singles.map((c) => cardHtml(c)).join('') || (g.chantiers.length ? '' : '<div class="none">' + i18n.t('ui.quand_une_decision_tattend_question_dun') + '</div>'));
@@ -5861,7 +5859,7 @@ function autoDecs() {
 // Answer sent: short confirmation in the window, then it closes (the decision stays listed
 // "answer sent" until Maestro closes it)
 function decAnswered(key, task, quiet) {
-  dec.sent[key] = Date.now(); decKeep.delete(key);
+  dec.sent[key] = Date.now();
   if (task) dec.sent['t:' + task] = dec.sent[key]; // item linked to a task: its question is answered too
   decMark(key, qCards[key]?.dsig);
   if (task && !decRow('t:' + task)?.answered) decMark('t:' + task);
@@ -5883,50 +5881,29 @@ async function qSend(text, ids, c, fixes) {
   return true;
 }
 
-// "Pending (n)" counter in the header (PC) and its list: reopen a closed or minimized window
-const pendBtn = $('#c-pend'), pendPop = Object.assign(document.createElement('div'), { className: 'pend-pop', hidden: true });
-pendPop.setAttribute('role', 'dialog'); pendPop.setAttribute('aria-label', i18n.t('ui.en_attente_4'));
-document.body.append(pendPop);
+// "Pending (n)" counter in the header: a click opens "To decide" directly (PC; phone: the list), no intermediate list
+const pendBtn = $('#c-pend');
 function pendCounts(items = decItems()) {
   const live = items.filter((c) => !decSent(c.key));
   return { items, n: live.length };
 }
 function renderPend() {
   if (!D) return;
-  const { items, n, worker } = pendCounts();
+  const { items, n } = pendCounts();
   pendBtn.hidden = !items.length;
   pendBtn.firstElementChild.className = 'led ' + (n ? 'led-s' : '');
   pendBtn.lastElementChild.textContent = i18n.t('ui.en_attente_5', n);
   pendBtn.classList.toggle('none', !n);
-  if (!items.length) pendClose();
-  if (!pendPop.hidden) pendPop.innerHTML = pendHtml(items);
   renderTodoBtn();
 }
-function pendHtml(items) {
-  const st = (c) => decSent(c.key) ? i18n.t('ui.reponse_envoyee') : boxHas(decId(c.key)) ? i18n.t('ui.dans_la_boite') : c.ch ? chTitle(c) : !objs.has(AD_ID) ? i18n.t('ui.fermee') : wins[AD_ID]?.min ? i18n.t('ui.reduite') : i18n.t('ui.ouverte_ze');
-  return `<div class="pend-head"><b>${i18n.t('ui.en_attente_4')}</b><span class="lbl">${i18n.t('ui.ad_pend_sub')}</span></div>` +
-    (items.map((c) => `<button type="button" class="pend-it${decSent(c.key) ? ' sent' : ''}" data-dec="${esc(c.key)}">${winTile('dec')}` +
-      `<span class="pend-t"><b>${esc(c.title)}</b><small>${esc([c.meta, c.age].filter(Boolean).join(' · '))}</small></span>` +
-      `<span class="pend-st">${esc(st(c))}</span></button>`).join('') || ('<div class="none">' + i18n.t('ui.rien_en_attente') + '</div>'));
-}
-function pendOpen() {
+function pendGo() {
   if (isPhone()) { phOpen('questions'); return; }
-  pendPop.innerHTML = pendHtml(decItems());
-  const r = pendBtn.getBoundingClientRect();
-  const k = setUiZoom(pendPop, anchorK(pendBtn));
-  pendPop.style.top = (r.bottom + 8) / k + 'px';
-  pendPop.style.right = Math.max(8, innerWidth - r.right) / k + 'px';
-  pendPop.hidden = false; pendBtn.setAttribute('aria-expanded', 'true');
+  const keys = new Set(adItems().map((c) => c.key));
+  if (!keys.size) { toast(i18n.t('ui.rien_en_attente')); return; } // only answered ones left: no empty window
+  boxPrune((it) => it.k === 'dec' && keys.has(it.id)); // shown in the window: no longer in a box
+  openDecWin(null); // open: selection kept, unfolded, brought forward; closed: the first chantier / decision
 }
-function pendClose() { if (pendPop.hidden) return; pendPop.hidden = true; pendBtn.setAttribute('aria-expanded', 'false'); }
-pendBtn.addEventListener('click', (e) => { e.stopPropagation(); if (pendPop.hidden) pendOpen(); else pendClose(); });
-pendPop.addEventListener('click', (e) => {
-  const b = e.target.closest('[data-dec]'); if (!b) return;
-  pendClose(); decKeep.add(b.dataset.dec); openDecWin(b.dataset.dec);
-});
-document.addEventListener('pointerdown', (e) => { if (!pendPop.hidden && !pendPop.contains(e.target) && !pendBtn.contains(e.target)) pendClose(); }, true);
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pendPop.hidden) { pendClose(); pendBtn.focus(); } });
-vp.addEventListener('wheel', pendClose, { passive: true });
+pendBtn.addEventListener('click', (e) => { e.stopPropagation(); pendGo(); });
 const DISMISS_ARM_MS = 5000;
 async function qDismiss(b, c) {
   if (b.disabled) return;

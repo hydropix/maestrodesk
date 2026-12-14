@@ -215,16 +215,16 @@ class TestFenetresDecisions(unittest.TestCase):
         self.assertNotEqual(moved, before)
         self.server_layout(lambda l: l["pos"].get("ad") == moved)
 
-        # Closing is not answering: counter unchanged, list "fermée", reopened from the list at that decision
+        # Closing is not answering: counter unchanged; « En attente » reopens the window directly (no list) at the first row
         b.js("document.querySelector(\"[data-obj='ad'] .win-x\").click()")
         self.assertFalse(b.js("objs.has('ad')"))
         self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), "En attente (5)")
         b.js("document.getElementById('c-pend').click()")
-        self.assertIn("fermée", b.js(f"document.querySelector(\".pend-pop [data-dec='t:{self.q2}']\").textContent"))
+        b.wait("objs.has('ad') && !!wins.ad.sel && document.querySelector(\"[data-obj='ad'] .ad-row\").classList.contains('on')")
+        self.assertFalse(b.js("!!document.querySelector('.pend-pop')"))
         self.shot("decisions-pc-liste.png")
-        b.js(f"document.querySelector(\".pend-pop [data-dec='l:nom-domaine']\").click()")
-        b.wait("objs.has('ad') && wins.ad.sel === 'l:nom-domaine'")
-        self.assertTrue(b.js("document.querySelector('.pend-pop').hidden"))
+        self.pick("l:nom-domaine")
+        b.wait("wins.ad.sel === 'l:nom-domaine'")
         # Fold: bar alone, still waiting
         b.js("document.querySelector(\"[data-obj='ad'] .win-min\").click()")
         self.assertTrue(b.js("wins.ad.min"))
@@ -248,9 +248,6 @@ class TestFenetresDecisions(unittest.TestCase):
         self.assertEqual(b.js("window.__sent"), ["Décision en attente base-site (site-web) : A — SQLite"])
         b.wait("!document.querySelector(\"[data-ad-sel='l:base-site']\")", 8)
         self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), "En attente (4)")
-        b.js("document.getElementById('c-pend').click()")
-        self.assertIn("réponse envoyée", b.js("document.querySelector(\".pend-pop [data-dec='l:base-site']\").textContent"))
-        b.js("document.getElementById('c-pend').click()")
         # Lone task question: recommended option -> "Réponse à la question de la tâche …"
         self.pick(f"t:{self.q3}")
         b.js(f"document.querySelector(\"{pane} .q-opt.rec\").click()")
@@ -358,7 +355,8 @@ class TestFenetresDecisions(unittest.TestCase):
                                       options=[{"label": "Oui, maintenant"}, {"label": "Plus tard"}], recommended=0)])
         b.wait("decItems().some((c) => c.key === 'l:nom-domaine' && c.secs[0].text.startsWith('Nom de domaine'))", 10)
         b.js("document.getElementById('c-pend').click()")
-        b.js("document.querySelector(\".pend-pop [data-dec='l:nom-domaine']\").click()")
+        b.wait("objs.has('ad')", 5)
+        self.pick("l:nom-domaine")
         b.wait("wins.ad?.sel === 'l:nom-domaine' && !!document.querySelector('.ad-pane .q-opt')", 5)
         self.assertEqual(b.js("[...document.querySelectorAll('.ad-pane .q-opt')].filter((e) => e.disabled).length"), 0, "boutons grisés")
         self.assertFalse(b.js("!!document.querySelector('.ad-pane .q-sent')"), "« Envoyé au Producer » d'une ancienne réponse")

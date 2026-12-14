@@ -339,6 +339,18 @@ class DeskWiringTest(unittest.TestCase):
         body = self.APP[i:self.APP.index("\nfunction ", i + 10)]
         self.assertIn("'decision'", body)
 
+    def test_en_attente_ouvre_la_fenetre(self):
+        """Director 2026-12-14: « En attente » opens "To decide" directly (no intermediate list under the button);
+        nothing left to answer = a toast, never an empty window."""
+        body = self.body("function pendGo(")
+        self.assertIn("openDecWin(null)", body)
+        self.assertLess(body.index("toast("), body.index("openDecWin(null)"))
+        self.assertIn("pendBtn.addEventListener('click', (e) => { e.stopPropagation(); pendGo(); });", self.APP)
+        css = (HERE.parent / "web" / "static" / "app.css").read_text(encoding="utf-8")
+        for src in (self.APP, css):
+            self.assertNotIn("pend-pop", src)
+            self.assertNotIn("decKeep", src)
+
 
 if __name__ == "__main__":
     unittest.main()

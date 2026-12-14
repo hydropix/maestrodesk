@@ -45,7 +45,7 @@ TIP = """(() => {
 # Everything outside the map, including on-demand elements (copy bubble, forms, list)
 INVENTORY = """(() => {
   layoutReady = false; const v0 = {...V}; V.z = 1; applyView(); // vue de mesure, ni gardée ni envoyée (rendue à la fin)
-  cpBubble(document.getElementById('send'), 'Copié'); toast('essai'); pendOpen();
+  cpBubble(document.getElementById('send'), 'Copié'); toast('essai');
   document.getElementById('cf-exp').hidden = false;
   const out = [], seen = new Set();
   const add = (el, why) => { if (!seen.has(el)) { seen.add(el); out.push({id: el.id || el.className || el.tagName, z: parseFloat(getComputedStyle(el).zoom), why}); } };
@@ -61,16 +61,12 @@ PLACES = """(() => {
   const k = uiK(), send = document.getElementById('send');
   cpBubble(send, 'Copié');
   const c = document.querySelector('.cp-tip').getBoundingClientRect(), s = send.getBoundingClientRect();
-  pendOpen();
-  const p = pendPop.getBoundingClientRect(), b = pendBtn.getBoundingClientRect();
-  pendClose();
   toast('essai'); const ex = document.getElementById('cf-exp'), dp = document.getElementById('dict-pop'); ex.hidden = false; dp.hidden = false;
   const tr = document.getElementById('toast').getBoundingClientRect(), er = ex.getBoundingClientRect(), dr = dp.getBoundingClientRect();
   const dc = dp.firstElementChild.getBoundingClientRect();
   ex.hidden = true; dp.hidden = true;
   return {k, toastMid: tr.left + tr.width / 2, cfMid: er.left + er.width / 2, back: [dr.left, dr.top, dr.right, dr.bottom],
-          dlgMid: [dc.left + dc.width / 2, dc.top + dc.height / 2], H: innerHeight, cpMid: c.left + c.width / 2, sendMid: s.left + s.width / 2, cpGap: s.top - c.bottom,
-          popTop: p.top, btnBottom: b.bottom, popRight: p.right, btnRight: b.right, W: innerWidth};
+          dlgMid: [dc.left + dc.width / 2, dc.top + dc.height / 2], H: innerHeight, cpMid: c.left + c.width / 2, sendMid: s.left + s.width / 2, cpGap: s.top - c.bottom, W: innerWidth};
 })()"""
 
 
@@ -119,7 +115,7 @@ class TestUiEchelle(unittest.TestCase):
         g = self.b.js(INVENTORY)
         self.assertLess(g["k"], 1)
         ids = [e["id"] for e in g["els"]]
-        for need in ("nav", "tip", "toast", "cf-exp", "z-badge", "dict-pop", "lb-bar", "cp-tip", "pend-pop", "aside-btn"):
+        for need in ("nav", "tip", "toast", "cf-exp", "z-badge", "dict-pop", "lb-bar", "cp-tip", "aside-btn"):
             self.assertTrue(any(need in i for i in ids), (need, ids))
         for e in g["els"]:
             want = 1 if e["id"] in ("lb", "lb-img") else g["k"]  # visionneuse : l'image garde sa taille
@@ -132,8 +128,6 @@ class TestUiEchelle(unittest.TestCase):
             g = self.b.js(PLACES)
             self.assertAlmostEqual(g["cpMid"], g["sendMid"], delta=2, msg=g)
             self.assertAlmostEqual(g["cpGap"], 8, delta=1.5, msg=g)
-            self.assertAlmostEqual(g["popTop"], g["btnBottom"] + 8, delta=1.5, msg=g)
-            self.assertAlmostEqual(g["popRight"], g["btnRight"], delta=1.5, msg=g)
             # centered (left: 50 %) and full screen (inset: 0) always right under the zoom
             self.assertAlmostEqual(g["toastMid"], g["W"] / 2, delta=1.5, msg=g)
             self.assertAlmostEqual(g["cfMid"], g["W"] / 2, delta=1.5, msg=g)
@@ -156,12 +150,11 @@ class TestUiEchelle(unittest.TestCase):
             self.assertAlmostEqual(g["left"], g["aLeft"], delta=1, msg=g)
             self.assertAlmostEqual(g["top"], g["aBottom"] + 8, delta=1, msg=g)
             o = self.b.js(f"""(() => {{ V.z = {z}; applyView(); document.getElementById('c-pend').hidden = false;
-              const send = document.getElementById('send'); cpBubble(send, 'Copié'); pendOpen();
-              const r = {{cp: document.querySelector('.cp-tip').currentCSSZoom, pend: pendPop.currentCSSZoom, k: uiK(),
+              const send = document.getElementById('send'); cpBubble(send, 'Copié');
+              const r = {{cp: document.querySelector('.cp-tip').currentCSSZoom, k: uiK(),
                          toast: (toast('x'), document.getElementById('toast').currentCSSZoom)}};
-              pendClose(); return r; }})()""")
+              return r; }})()""")
             self.assertAlmostEqual(o["cp"], exp, delta=0.005, msg=(z, o))
-            self.assertAlmostEqual(o["pend"], exp, delta=0.005, msg=(z, o))
             self.assertAlmostEqual(o["toast"], o["k"], delta=0.005, msg=(z, o))  # not opened from the map: --ui-k
         self.b.js("window.Z1 = true; Object.assign(V, V0); applyView(); saveNow()")
         # rule alone (also that of the "Demander..." button of a selection in the map)

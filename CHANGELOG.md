@@ -27,6 +27,8 @@ once releases start.
 
 ### Changed
 
+- Desk: the « En attente (n) » button opens the "To decide" window directly; the list under the button is gone
+  (nothing left to answer = a short notice, no empty window; an answer already sent can no longer be reopened).
 - Desk: "To decide" is one window in two panes (list of chantiers and single decisions, detail on the right) instead
   of one window per decision; a chantier is answered in one message ("Follow the recommendations" or a
   selection). Old per-decision windows of a saved layout are dropped silently.

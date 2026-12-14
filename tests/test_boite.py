@@ -323,7 +323,7 @@ class TestBoite(unittest.TestCase):
         self.assertEqual(b.js("window.__waves"), [])
         self.assertEqual(b.js("wins.box.away"), 5)
         self.assertEqual(b.js("document.getElementById('c-pend').lastElementChild.textContent"), "En attente (1)")
-        self.assertIn("dans la boîte", b.js("pendHtml(decItems())"))
+        self.assertTrue(b.js("boxHas(decId(decItems()[0].key))"))
         # Sections: decisions, then the project with a failure (beta, the most recent), failures first; then alpha
         secs = b.js("[...document.querySelectorAll('.fbox .fsec')].map((e) => [e.dataset.sec, e.querySelector('.fsec-n').textContent])")
         self.assertEqual(secs, [["À décider", "1 décision"], ["beta", "3 fiches · 1 échec"], ["alpha", "1 fiche · 1 échec"]])
