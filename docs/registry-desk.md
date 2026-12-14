@@ -91,6 +91,20 @@ cleaned layout is sent to the server at start (`layMigrated`: not taken as the s
 items `{k: 'dec'}` stay valid (`fiches.item_key` → `d:<key>`), taking one out opens the window at that decision.
 `desk_show` / `desk_close` have no decision target (`web/desk.py` KINDS): nothing to migrate; `desk_view` lists `ad`.
 
+### Contour variants
+
+Double contour inspired by the PC card (tray + device), under study (2026-12-14), **off by default**: `AD_STYLE` in
+`app.js` (`''` = current look), overridden in one browser by `localStorage['maestro-ad-style']` = `a` | `b` | `c`
+(then reload). Adds the class `ad-sty-<x>` to the "To decide" window only (not "To do", which shares `.adwin`). Drawn
+with stacked `box-shadow` rings (`--ad-ring`, halo `--ad-hi` when opened by itself, `--ad-drop`), window size unchanged:
+the contour overflows it by 12 to 42 px. Accent `--sig` and neutrals only.
+
+| Class | Name | Look |
+|---|---|---|
+| `ad-sty-a` | Slate tray | PC tray tinted slate, thick top with engraved `.ad-eng` « À DÉCIDER » (only element added), `--sig-rim` outer rim, dark groove; `overflow:visible`, band and body clipped to the radius |
+| `ad-sty-b` | Double rule | solid `--sig` line + `outline` 1 px `--sig-rim` at 6 px (floor between), radius 12, solid slate header plate |
+| `ad-sty-c` | Graphite frame | 11 px neutral frame (graphite / ivory), radius 6, slate spine on the left edge, untinted header, kicker as a slate tab |
+
 ## Picture choice (`options[].image`)
 
 Card alone and chantier block: an image row instead of the option buttons / radios. Each picture: letter, label,
@@ -124,6 +138,9 @@ close) at the top like every other window, white margin below the picture (2026-
 picture). The full-screen viewer already had its bar at the top.
 
 ## Not verified
+
+- Contour variants `ad-sty-a|b|c` (2026-12-14): never seen in a browser (no Chromium on the dev PC); comparison sheet
+  rendered elsewhere. Not checked: placement margins against the overflowing contour, minimised (`.min`) look.
 
 - Shared "answered" mark (2026-12-14): server tested (store, `/api/state`, `POST /api/decision/answered`); not seen in a
   browser (`test_decisions.test_repondue_ailleurs` written, skipped without Chromium): answer on the phone then PC
