@@ -1661,5 +1661,11 @@
  "mem.page_title": "Mémoire lue du {assistant}",
  "mem.page_h1": "Mémoire lue à chaque démarrage du {assistant}",
  "mem.b_definition": "B = tokens de contexte au 1er appel après un démarrage, un /clear ou une compaction (transcripts).",
- "mem.updated": "Mis à jour le {0} · memory_watch.py"
+ "mem.updated": "Mis à jour le {0} · memory_watch.py",
+ "srv.registre_illisible": "registre illisible",
+ "srv.element_du_registre_introuvable": "élément du registre introuvable ou fermé",
+ "srv.pas_de_consignes_pour_cet_element": "pas de consignes pour cet élément",
+ "srv.pas_d_image_pour_cette_option": "pas d'image pour cette option",
+ "srv.image_hors_des_fichiers_cites_par_la": "image hors des fichiers cités par la tâche de l'élément",
+ "srv.pas_une_image": "pas une image"
 }

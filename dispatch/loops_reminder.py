@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Reminder of the "open loops" (maestro-loops.timer, twice a day). No Claude token.
 
-Reads Maestro's registry (~/maestro/open-loops.json, never written here) and flags the `open` items
+Reads Maestro's registry (~/maestro/open-loops.json, never written here) and flags the `open` decisions
+(not the things to do, `kind: "action"`)
 asked for at least 1 day ago and not reminded for more than 24 h, neither by Maestro
 (`last_reminded`) nor by this reminder. Flagging = Web Push notification on the devices subscribed
 to the desk (bell at the top right), end-to-end encrypted. Nothing during quiet hours
@@ -63,7 +64,7 @@ def main(now: dt.datetime | None = None, send=webpush.send_all) -> int:
     except (OSError, ValueError):
         state = {}
     sent = state.get("reminded") or {}
-    items = open_loops.open_items(now.date())
+    items = [it for it in open_loops.open_items(now.date()) if not it.get("kind")]  # decisions only: things to do (kind "action") are not reminded
     due = []
     for it in items:
         if it["age_days"] is None or it["age_days"] < 1:

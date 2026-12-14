@@ -1661,5 +1661,11 @@
  "mem.page_title": "Memory read by the {assistant}",
  "mem.page_h1": "Memory read at every start-up of the {assistant}",
  "mem.b_definition": "B = context tokens at the first call after a start-up, a /clear or a compaction (transcripts).",
- "mem.updated": "Updated {0} · memory_watch.py"
+ "mem.updated": "Updated {0} · memory_watch.py",
+ "srv.registre_illisible": "registry unreadable",
+ "srv.element_du_registre_introuvable": "registry item not found or closed",
+ "srv.pas_de_consignes_pour_cet_element": "no steps for this item",
+ "srv.pas_d_image_pour_cette_option": "no picture for this option",
+ "srv.image_hors_des_fichiers_cites_par_la": "picture outside the files cited by the item's task",
+ "srv.pas_une_image": "not a picture"
 }

@@ -17,6 +17,7 @@ the **engine** with Claude Code. The Producer's own role is `prompts/producer.md
 | [docs/desk-tools.md](docs/desk-tools.md) | Producer tools on the desk: `end_meeting` (guard 24 h / 30 min, `force`), `desk_view`, `box_arrange`, `desk_show` / `desk_close` / `desk_status` (queue `desk.json`, claimed then run by the browser), setting `desk_url` |
 | [docs/events.md](docs/events.md) | `when` subscriptions and the `maestro-events` service |
 | [docs/registry.md](docs/registry.md) | Daily registry upkeep without tokens (`registry_upkeep.py`: archive of closed items, status `dormant`, `keep`, wake, `--dry-run`, `--week`), always-read memory (`memory_watch.py`: snapshots, B from the transcripts, `--families`), "Curve" tab of the Memory window, installing |
+| [docs/registry-desk.md](docs/registry-desk.md) | Registry on the desk: fields `chantier`, `kind: "action"` + `steps`, `options[].image`; answered marks (`answered.json`), ticked steps (`todo.json`), `/api/loop/image`; windows "To decide" (two panes) and "To do", gallery of images |
 | [docs/deploy.md](docs/deploy.md) | `deploy.sh`: groups, refusals, checks, backup, rollback |
 | [docs/contributing-a-feature.md](docs/contributing-a-feature.md) | Taking a feature from an installation into the engine |
 | [docs/pitfalls.md](docs/pitfalls.md) | Pitfalls met while building it, each with the method that works |

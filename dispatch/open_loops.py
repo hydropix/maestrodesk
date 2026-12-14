@@ -5,12 +5,16 @@ scheduled reminder) and never writes it. Format:
   {"_doc": "...", "items": [{"id", "project", "machine", "task_id", "question", "recommendation",
                               "asked_at": "YYYY-MM-DD", "status": "open|todo|done|dropped|dormant",
                               "last_reminded": "YYYY-MM-DD" | null,
-                              "options": [{"label", "description"}] (optional),
+                              "options": [{"label", "description", "image"?}] (optional; image = path of a
+                                picture of the option on the task's machine, or "h:<relative>" under ~/.dispatch/files),
                               "recommended": index (0 = first) | letter | label (optional),
                               "freeze": {"account", "until"?, "since"?} (optional: freeze of an account),
                               "quota_override": same (optional: Director's override of the quota rule),
                               "constraint": true (optional: prohibition in force, shown first at startup),
-                              "keep": true (optional: never put to sleep), "dormant_at" / "woken_at" (upkeep)}]}
+                              "keep": true (optional: never put to sleep), "dormant_at" / "woken_at" (upkeep),
+                              "label" (short title), "chantier" (group key) + "chantier_titre" (its label),
+                              "kind": "action" + "steps": ["..."] + "due" (optional: an `open` thing TO DO by the
+                                Director, not a decision: desk window "To do", out of "To decide")}]}
 `dormant`: forgotten `open` decision put to sleep by dispatch/registry_upkeep.py (docs/registry.md); out of the
 pending view, reminders and the start-up context; woken = status set back to `open`.
 """
@@ -30,21 +34,50 @@ import i18n  # noqa: E402
 PATH = Path(os.environ.get("MAESTRO_OPEN_LOOPS", Path.home() / "maestro/open-loops.json"))
 QUOTA = Path(os.environ.get("DISPATCH_HOME", Path.home() / ".dispatch")) / "quota.json"
 FIELDS = ("id", "project", "machine", "task_id", "question", "recommendation", "asked_at", "date", "last_reminded")
+# Short texts added for the desk (grouping, To do window); absent = None
+EXTRA = {"label": 120, "chantier": 80, "chantier_titre": 120, "due": 40}
 MAX_TEXT = 4000
 MAX_OPTIONS = 8
+MAX_STEPS = 30
+MAX_STEP = 600
+MAX_IMAGE = 1000
+ACTION = "action"
 
 
-def options_of(it: dict) -> list[dict] | None:
-    """Options proposed for a decision (desk: one button each), cleaned; None if none."""
-    raw = it.get("options")
-    if not isinstance(raw, list):
+def options_of(it: dict, raw: bool = False) -> list[dict] | None:
+    """Options proposed for a decision (desk: one button each), cleaned; None if none.
+    `image` (picture of the option): never sent to the browser, only `has_image`; raw=True keeps the path
+    (server side: GET /api/loop/image). The index of an option is its index in this cleaned list."""
+    items = it.get("options")
+    if not isinstance(items, list):
         return None
     res = []
-    for o in raw[:MAX_OPTIONS]:
+    for o in items[:MAX_OPTIONS]:
         o = {"label": o} if isinstance(o, str) else o
         if isinstance(o, dict) and str(o.get("label") or "").strip():
-            res.append({"label": str(o["label"]).strip()[:300], "description": str(o.get("description") or "").strip()[:1000]})
+            row = {"label": str(o["label"]).strip()[:300], "description": str(o.get("description") or "").strip()[:1000]}
+            img = o.get("image")
+            if isinstance(img, str) and img.strip() and len(img.strip()) <= MAX_IMAGE:
+                if raw:
+                    row["image"] = img.strip()
+                else:
+                    row["has_image"] = True
+            res.append(row)
     return res or None
+
+
+def steps_of(it: dict) -> list[str] | None:
+    """Steps of an action item (`kind: "action"`), cleaned: non-empty strings; None if none."""
+    raw = it.get("steps")
+    if not isinstance(raw, list):
+        return None
+    res = [" ".join(str(s).split())[:MAX_STEP] for s in raw[:MAX_STEPS] if isinstance(s, (str, int, float)) and str(s).strip()]
+    return res or None
+
+
+def is_action(it: dict) -> bool:
+    """Thing to do by the Director (not a decision): `kind: "action"`."""
+    return str(it.get("kind") or "").strip().lower() == ACTION
 
 
 def parse_date(s):
@@ -80,6 +113,11 @@ def open_items(today: dt.date | None = None, path: Path = PATH) -> list[dict]:
         row = {k: (str(it[k])[:MAX_TEXT] if it.get(k) is not None else None) for k in FIELDS}
         asked = asked_of(it)
         row["age_days"] = (today - asked).days if asked else None
+        for k, n in EXTRA.items():
+            v = it.get(k)
+            row[k] = " ".join(str(v).split())[:n] if isinstance(v, (str, int, float)) and str(v).strip() else None
+        row["kind"] = ACTION if is_action(it) else None
+        row["steps"] = steps_of(it) if row["kind"] else None
         row["options"] = options_of(it)
         rec = it.get("recommended")
         row["recommended"] = rec if isinstance(rec, int) and not isinstance(rec, bool) else (str(rec)[:300] if rec else None)

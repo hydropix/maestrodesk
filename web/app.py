@@ -46,6 +46,7 @@ import ink  # noqa: E402  (background pen drawing, shared across PCs, merged str
 import boxes  # noqa: E402  (the Director's card boxes, shared across PCs, merged operation by operation)
 import desk  # noqa: E402  (queue of the Producer's commands: show / close a window)
 import answered  # noqa: E402  (decisions answered, shared by every browser: answered.json)
+import todo  # noqa: E402  (steps of the things to do ticked by the Director, shared by every browser: todo.json)
 import fiches  # noqa: E402  (card identity: a document delivered several times = a single card)
 import agenda  # noqa: E402  (upcoming deadlines of the clock: quota resets, dated registry, timers)
 import journal  # noqa: E402  (consolidated journal: view computed at read time from the traces, re-read live)
@@ -131,6 +132,8 @@ def keep_sync(kept):
 DESK = desk.Store.beside(LAYOUT.paths)
 # Decisions answered by the Director (same mark on PC and phone, until the Producer closes or rewrites them)
 ANSWERED = answered.Store.beside(LAYOUT.paths)
+# Steps of the things to do (registry `kind: "action"`) ticked by the Director, the same on PC and phone
+TODO = todo.Store.beside(LAYOUT.paths)
 BOXES = boxes.Store.beside(LAYOUT.paths, on_change=keep_sync, canon=DOCS.canon, fix=lambda d: fiches.fix_boxes(d, DOCS.canon))
 
 
@@ -1296,6 +1299,75 @@ def decision_answered(data):
     return ANSWERED.mark(data.get("key"), data.get("sig"), ids)
 
 
+def open_loop(iid):
+    """Raw registry item `iid` still open (image path, steps), or LookupError; registry unreadable: OSError."""
+    items = open_loops.load_items()
+    if items is None:
+        raise OSError(i18n.t("srv.registre_illisible"))
+    for it in items:
+        if str(it.get("id")) == str(iid) and it.get("status") == "open":
+            return it
+    raise LookupError(i18n.t("srv.element_du_registre_introuvable"))
+
+
+def todo_step(data):
+    """POST /api/todo/step {id, i, done}: step i of the thing to do `id` ticked or unticked (any browser)."""
+    try:
+        it = open_loop(str(data.get("id", "")))
+    except LookupError as e:
+        raise todo.TodoError(404, str(e))
+    except OSError as e:
+        raise todo.TodoError(503, str(e))
+    steps = open_loops.steps_of(it) if open_loops.is_action(it) else None
+    if not steps:
+        raise todo.TodoError(404, i18n.t("srv.pas_de_consignes_pour_cet_element"))
+    items = open_loops.load_items()
+    ids = None if items is None else {str(i.get("id")) for i in items if i.get("status") == "open" and open_loops.is_action(i)}
+    return TODO.tick(str(it.get("id")), data.get("i"), data.get("done") is not False, steps, ids)
+
+
+def loop_image(iid, i):
+    """Picture of option i of the registry item iid -> (entry, local path), resolved on the server only (the path never
+    reaches the browser): "h:<relative>" = file of the host under ~/.dispatch/files; otherwise a path cited by the
+    report of the item's task (FICHIER: lines, same allow-list as /api/file), copied from its PC. FileError otherwise."""
+    if not re.fullmatch(r"\d{1,2}", str(i or "")):
+        raise files.FileError(400, i18n.t("srv.parametres_invalides"))
+    try:
+        it = open_loop(iid)
+    except LookupError as e:
+        raise files.FileError(404, str(e))
+    except OSError as e:
+        raise files.FileError(503, str(e))
+    opts = open_loops.options_of(it, raw=True) or []
+    if int(i) >= len(opts) or not opts[int(i)].get("image"):
+        raise files.FileError(404, i18n.t("srv.pas_d_image_pour_cette_option"))
+    path = opts[int(i)]["image"]
+    if path.rsplit("/", 1)[-1].rsplit("\\", 1)[-1].rpartition(".")[2].lower() not in files.IMAGES:
+        raise files.FileError(415, i18n.t("srv.pas_une_image"))  # checked before any copy from a PC
+    if path.startswith("h:") or files.home_rel(path, FILE_CACHE.root):
+        rel = path if path.startswith("h:") else files.home_rel(path, FILE_CACHE.root)
+        try:
+            local, entry = upload_local(rel)
+        except uploads.UploadError as e:
+            raise files.FileError(e.code, str(e))
+    else:
+        task = str(it.get("task_id") or "")
+        if not task:
+            raise files.FileError(404, i18n.t("srv.image_hors_des_fichiers_cites_par_la"))
+        try:
+            out = dispatch.read_output(dispatch.task_dir(task))
+        except ValueError as e:
+            raise files.FileError(404, str(e))
+        want = (files.clean_path(path) or path).lower()
+        n = next((e["n"] for e in files.extract((out or {}).get("result")) if e["path"].lower() == want), None)
+        if n is None:
+            raise files.FileError(404, i18n.t("srv.image_hors_des_fichiers_cites_par_la"))
+        entry, local = task_file_wait(task, str(n))
+    if entry.get("ext") not in files.IMAGES:
+        raise files.FileError(415, i18n.t("srv.pas_une_image"))
+    return entry, local
+
+
 # ---------- Maestro's memory: four fixed sources, read-only (except deletion of a
 # dictation correction, dictee.delete) ----------
 # No path comes from the request: the registry, the .md files of the memory folder (listed by the
@@ -1467,6 +1539,7 @@ def state():
     tasks = doc_ids(list_tasks(dirs=dirs))
     loops = pending_decisions()
     ANSWERED.annotate(loops, tasks)
+    TODO.annotate(loops)
     mach, checked, maestro_quota = machines(tasks)
     chat = TRANSCRIPT.snapshot()
     thr = auto_thresholds(chat.get("base"), chat["context"], chat.get("calls") or 0)
@@ -2066,6 +2139,23 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {"ok": True, "size": size})
         self._send_file(local, entry)
 
+    def _loop_image(self):
+        """GET /api/loop/image?id=<registry id>&i=<option index>[&thumb=1][&check=1]: picture of an option of a decision.
+        thumb=1: the same file (no image thumbnail on the host; the browser scales it down)."""
+        if self.headers.get("Sec-Fetch-Site") not in (None, "same-origin", "none"):
+            return self._json(403, {"error": i18n.t("srv.origine_refusee")})
+        q = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
+        try:
+            entry, local = loop_image(q.get("id", [""])[0], q.get("i", [""])[0])
+            size = local.stat().st_size
+        except files.FileError as e:
+            return self._json(e.code, {"error": str(e), **({"copying": True} if e.code == 202 else {})})
+        except OSError as e:
+            return self._json(500, {"error": f"cache inaccessible : {e}"})
+        if q.get("check"):
+            return self._json(200, {"ok": True, "size": size})
+        self._send_file(local, entry)
+
     # ---------- video thumbnails ----------
     @staticmethod
     def _thumb_of(task_id, n):
@@ -2241,6 +2331,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._file()
         if path == "/api/upload":
             return self._upload_get()
+        if path == "/api/loop/image":
+            return self._loop_image()
         try:
             if path == "/api/state":
                 note_typing(self.headers.get("X-Maestro-Typing"))
@@ -2332,6 +2424,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, desk_push(self, data))
             if self.path == "/api/decision/answered":
                 return self._json(200, decision_answered(data))
+            if self.path == "/api/todo/step":
+                return self._json(200, todo_step(data))
             if self.path == "/api/desk/ack":
                 return self._json(200, DESK.ack(str(data.get("id", "")), str(data.get("status", "")), str(data.get("client", ""))))
             if self.path == "/api/boxes":
@@ -2382,7 +2476,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 return self._json(404, {"error": i18n.t("srv.introuvable")})
             self._json(200, {"ok": True})
-        except (layout.LayoutError, ink.InkError, boxes.BoxError, desk.DeskError, answered.AnsweredError) as e:
+        except (layout.LayoutError, ink.InkError, boxes.BoxError, desk.DeskError, answered.AnsweredError, todo.TodoError) as e:
             self._json(e.code, {"error": str(e), **getattr(e, "extra", {})})
         except Busy as e:
             self._json(429, {"error": str(e), "sent": False})

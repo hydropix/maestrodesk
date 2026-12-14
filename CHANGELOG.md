@@ -8,6 +8,10 @@ once releases start.
 
 ### Added
 
+- Registry fields for the desk: `chantier` / `chantier_titre` group decisions and things to do; `kind: "action"` +
+  `steps` (+ `due`) marks an open item as a thing to do by the user, not a decision (no Web Push reminder); options
+  may carry an `image`, served by `GET /api/loop/image` from the host or from the files cited by the item's task (the
+  path never reaches the browser). Ticked steps are shared by every browser (`todo.json`, `POST /api/todo/step`).
 - Daily registry upkeep without tokens (`dispatch/registry_upkeep.py`): closed items move to a yearly archive,
   forgotten decisions (asked 10 days ago or more and already reminded) become `dormant` instead of piling up, `keep`
   protects an item, the Producer wakes one by setting it back to `open`; `--dry-run`, `--week` report.
