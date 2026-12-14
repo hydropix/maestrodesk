@@ -916,11 +916,10 @@ html:not(.phone) .win-sheet .win-md :is(h1,h2,hr,th,td){border-color:var(--paper
 .win-listing .l{display:block;padding-left:62px;text-indent:-48px;white-space:pre-wrap;overflow-wrap:anywhere}
 .win-listing .l::before{counter-increment:ln;content:counter(ln);display:inline-block;width:36px;margin-right:12px;text-align:right;text-indent:0;color:var(--txt3);user-select:none;-webkit-user-select:none}
 html:not(.phone) .win-sheet .win-listing{color:var(--paper-txt)}
-/* Image = photo print: white margin, caption under the image */
-html:not(.phone) .win.win-photo{padding:12px 12px 0;border-radius:4px;background:var(--photo);box-shadow:var(--paper-sh)}
-html:not(.phone) .win-photo .win-bar{order:2;height:50px;padding:0 2px;box-sizing:border-box;--paper-rule:var(--photo-rule);--txt2:var(--photo-sub)}
-html:not(.phone) .win-photo .win-body{order:1;border-radius:2px;background:none;box-shadow:none}
-html:not(.phone) .win-photo .win-rs{order:3}
+/* Image = photo print: white margin; header bar (caption, fold, close) at the top like every other window */
+html:not(.phone) .win.win-photo{padding:0 12px 12px;border-radius:4px;background:var(--photo);box-shadow:var(--paper-sh)}
+html:not(.phone) .win-photo .win-bar{height:50px;padding:0 2px;box-sizing:border-box;--paper-rule:var(--photo-rule);--txt2:var(--photo-sub)}
+html:not(.phone) .win-photo .win-body{border-radius:2px;background:none;box-shadow:none}
 html:not(.phone) .win-photo .win-name{color:var(--photo-txt);font-size:14px}
 html:not(.phone) .win-photo .win-t .lbl{color:var(--photo-sub)}
 html:not(.phone) .win-photo .wtile{color:var(--photo-sub)}

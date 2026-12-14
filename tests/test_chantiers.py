@@ -289,6 +289,20 @@ class DeskWiringTest(unittest.TestCase):
         html = (HERE.parent / "web" / "static" / "index.html").read_text(encoding="utf-8")
         self.assertIn('id="c-todo"', html)
 
+    def test_galerie_fichier_seul(self):
+        """2 images or more in one Producer message, OUVRIR: or FICHIER: only: a gallery; one image alone: none."""
+        i = self.APP.index("function galOf(")
+        body = self.APP[i:self.APP.index("\n}", i)]
+        self.assertIn("imgs.length >= 2", body)
+        self.assertNotIn(".open", body, "FICHIER: seul suffit")
+
+    def test_photo_barre_en_haut(self):
+        """Image windows (photo, gallery): header bar (fold, close) at the top like the other windows."""
+        css = (HERE.parent / "web" / "static" / "app.css").read_text(encoding="utf-8")
+        rule = css[css.index("html:not(.phone) .win-photo .win-bar{"):]
+        rule = rule[:rule.index("}")]
+        self.assertNotIn("order:", rule)
+
     def test_ancienne_fenetre_retiree(self):
         """Migration: an old per-decision window ('decision' type) of a saved layout is dropped on restore."""
         i = self.APP.index("function restoreWin(")

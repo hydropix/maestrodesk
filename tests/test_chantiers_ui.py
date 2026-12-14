@@ -247,6 +247,40 @@ class TestChantiers(unittest.TestCase):
         self.assertFalse(b.js("!!document.querySelector('.galwin')"))
         self.assertEqual(b.js("window.__errs"), [])
 
+    def test_galerie_fichier_seul(self):
+        """Images cited only by FICHIER: lines (no OUVRIR:): one gallery too; a single image: no window."""
+        b = self.b
+        self.load()
+        r = (self.s.home / "files").as_posix()
+        self.say("assistant", f"Une seule vue.\n\nFICHIER: {r}/pont/photo3.png\n")
+        time.sleep(3)
+        self.assertFalse(b.js("!!document.querySelector('.galwin')"), "une image seule : inchangé")
+        self.say("assistant", f"Deux vues.\n\nFICHIER: {r}/pont/photo1.png\nFICHIER: {r}/pont/photo2.png\n")
+        b.wait("!!document.querySelector('.galwin')", 20)
+        self.assertEqual(b.js("document.querySelector('.galwin .gal-kind').textContent"), "Images · 2")
+        self.assertEqual(b.js("window.__errs"), [])
+
+    def test_fenetre_image_barre_en_haut(self):
+        """Image window (photo print) and gallery: fold and close at the top, like every other window."""
+        b = self.b
+        self.load()
+        r = (self.s.home / "files").as_posix()
+        self.say("assistant", f"La maquette.\n\nOUVRIR: {r}/pont/photo1.png\n")
+        b.wait("!!document.querySelector('section.win-photo:not(.galwin) .win-x')", 20)
+        for sel in ("section.win-photo:not(.galwin)",):
+            top = b.js(f"""(() => {{ const w = document.querySelector("{sel}").getBoundingClientRect(), x = document.querySelector("{sel} .win-x").getBoundingClientRect(),
+                m = document.querySelector("{sel} .win-min").getBoundingClientRect(), body = document.querySelector("{sel} .win-body").getBoundingClientRect();
+                return [x.bottom <= body.top + 1, m.bottom <= body.top + 1, x.top - w.top < 60]; }})()""")
+            self.assertEqual(top, [True, True, True], sel)
+        self.shot("image-fenetre.png", "section.win-photo:not(.galwin)")
+        self.say("assistant", f"Deux vues.\n\nOUVRIR: {r}/pont/photo2.png\nFICHIER: {r}/pont/photo3.png\n")
+        b.wait("!!document.querySelector('.galwin .win-x')", 20)
+        top = b.js("""(() => { const x = document.querySelector('.galwin .win-x').getBoundingClientRect(), body = document.querySelector('.galwin .win-body').getBoundingClientRect();
+            return x.bottom <= body.top + 1; })()""")
+        self.assertTrue(top, "galerie : × en haut")
+        self.shot("galerie-barre-en-haut.png", ".galwin")
+        self.assertEqual(b.js("window.__errs"), [])
+
     def test_ancienne_fenetre_de_decision(self):
         """Migration: a d:<key> window of the former one-window-per-decision desk, kept in a saved layout, is removed
         on load without ever being shown; the box card of a decision stays valid and opens "To decide"."""

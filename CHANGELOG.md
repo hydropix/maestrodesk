@@ -14,8 +14,8 @@ once releases start.
   path never reaches the browser). Ticked steps are shared by every browser (`todo.json`, `POST /api/todo/step`).
 - Desk: "To do" window (button « À faire (n) », phone menu): things to do grouped by chantier, shared checklist,
   question to the Producer, "Mark done"; never opens by itself.
-- Desk: several images cited in one Producer message open as one gallery window (grid, viewer with ‹ ›), one card
-  for the boxes.
+- Desk: two images or more cited in one Producer message (`OPEN:` or `FILE:` lines) open as one gallery window
+  (grid, viewer with ‹ ›), one card for the boxes.
 - Desk: a decision whose options carry pictures shows them; click to choose, "Enlarge" opens the viewer.
 - Daily registry upkeep without tokens (`dispatch/registry_upkeep.py`): closed items move to a yearly archive,
   forgotten decisions (asked 10 days ago or more and already reminded) become `dormant` instead of piling up, `keep`
@@ -30,6 +30,8 @@ once releases start.
 - Desk: "To decide" is one window in two panes (list of chantiers and single decisions, detail on the right) instead
   of one window per decision; a chantier is answered in one message ("Follow the recommendations" or a
   selection). Old per-decision windows of a saved layout are dropped silently.
+- Desk: image windows (single image, gallery) have their title bar with fold and close at the top, like every
+  other window, instead of under the picture.
 
 ### Fixed
 

@@ -108,11 +108,15 @@ attente (n) » (`#c-todo`, hidden at 0), phone menu entry (list, then detail wit
 
 ## Gallery of images
 
-A Producer message citing at least two images (`OUVRIR:` / `FICHIER:`), one of them with `OUVRIR:`, opens ONE gallery
+A Producer message citing at least two images (`OUVRIR:` and / or `FICHIER:` lines, `galOf`) opens ONE gallery
 window (`g:<message id>`, layout type `gal`, kicker `IMAGES · n`, grid with names) instead of one window per image;
-click = viewer with ‹ › over the gallery. For the automatic open and the boxes it is one card (`{k: 'gal', id, files}`,
+a single image keeps its own rules (window only for `OUVRIR:`). Click = viewer with ‹ › over the gallery. For the automatic open and the boxes it is one card (`{k: 'gal', id, files}`,
 `boxes.KEY_RE` `g:…`, `fiches.item_key`); all its image keys are marked in `auto` (never reopened one by one). Other
 files of the message keep their own rules.
+
+Image windows (photo print `.win-photo`: single image or video, gallery `.galwin`): header bar (caption, fold,
+close) at the top like every other window, white margin below the picture (2026-12-14; before: bar under the
+picture). The full-screen viewer already had its bar at the top.
 
 ## Not verified
 
@@ -126,7 +130,9 @@ files of the message keep their own rules.
   the static wiring (`tests/test_chantiers.py`); browser tests written, not run (no Chromium on the dev PC):
   `tests/test_chantiers_ui.py`, `tests/test_decisions.py` and the adapted ones (`test_boite`, `test_fiches_utiles`,
   `test_decision_taille`, `test_cadrer`, `test_classer`, `test_cf_expire`, `test_placement`, `test_repli`,
-  `test_dictee_champs`, `test_sans_module`, `test_i18n_ui`).
+  `test_dictee_champs`, `test_sans_module`, `test_i18n_ui`). Also not seen: the image window bar at the top
+  (`test_chantiers_ui.test_fenetre_image_barre_en_haut`, shot `image-fenetre.png`) and the gallery from `FICHIER:`
+  lines only (`test_galerie_fichier_seul`).
 - Not handled: `registry_upkeep.py` may put an open thing to do to sleep (`dormant`) after 10 days like a decision;
   the Journal counts things to do as decisions; a gallery filed in a user box is not copied by `Keep` (images
   removed with the files cache); `thumb=1` of `/api/loop/image` serves the full picture.

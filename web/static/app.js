@@ -4599,9 +4599,10 @@ world.addEventListener('click', (e) => {
 });
 document.addEventListener('error', (e) => { if (e.target.closest?.('.gal-fig')) e.target.closest('.gal-it').classList.add('gal-broken'); }, true);
 // Images of a Producer message that make a gallery (null: not a gallery)
+// Gallery of a Producer message: 2 images or more, cited by OUVRIR: or FICHIER: (one image alone: unchanged)
 function galOf(it) {
   const imgs = (it.files || []).filter((f) => f.kind === 'image');
-  return imgs.length >= 2 && imgs.some((f) => f.open) ? imgs : null;
+  return imgs.length >= 2 ? imgs : null;
 }
 // Fold of all windows ("–" / "+"): header bar only (PC; nothing on
 // phone), kept in the layout (wins[id].min). Content left in place (display:none); content rewritten
