@@ -4444,7 +4444,8 @@ function decBack(keys) {
   for (const k of keys) decSending.delete(k);
   if (wins[AD_ID] && keys.length) { wins[AD_ID].sel = adTarget(keys[0]); save(); }
   qRender(); renderPend();
-  toast(i18n.t('ui.ad_non_envoyee'));
+  const t = $('#toast'), why = t.hidden ? '' : t.textContent; // reason given by send() (refused, session expired…) kept after ours
+  toast(why ? `${i18n.t('ui.ad_non_envoyee')} ${why}` : i18n.t('ui.ad_non_envoyee'));
 }
 // Confirmation in the right pane, then the next item (the window closes if nothing is left)
 function adDone(title, small) {
