@@ -5565,6 +5565,7 @@ msgEl.addEventListener('keydown', (e) => {
 });
 for (const t of ['input', 'paste', 'focus', 'blur']) msgEl.addEventListener(t, () => setTimeout(renderSugg));
 phoneMQ.addEventListener?.('change', renderSugg);
+phoneMQ.addEventListener?.('change', () => { if (D) { sigs.questions = null; renderQuestions(); } }); // phone list: rendered on the phone layout only
 
 chatEl.addEventListener('click', (e) => { const c = e.target.closest('[data-task]'); if (c && c.dataset.task) openTaskWin(c.dataset.task); });
 
@@ -5770,6 +5771,9 @@ function cardHtml(c, inWin) {
 
 // Phone: list of all cards (#o-questions, "Pending" panel); on PC, hidden
 function renderQuestions() {
+  // PC: the list is not shown ("To decide" window); not rendered either — otherwise every block exists twice in the page
+  // (image rows loaded twice, same radio groups, selectors matching both). Rendered again on a switch to the phone layout.
+  if (!isPhone()) { if ($('#questions').firstChild) { $('#questions').innerHTML = ''; sigs.questions = null; } return; }
   if (dictBusyIn($('#questions'))) return; // dictation in an answer: the card stays in place
   const items = decItems();
   if (!changed('questions', [items.map((c) => [c.key, c.title, c.meta, c.ch, decSent(c.key), c.secs.map((x) => [x.text, x.opts, x.recoLine])]), [...qAnswered], [...qPicks], [...adPick], [...adSkip], todoItems().length])) return;

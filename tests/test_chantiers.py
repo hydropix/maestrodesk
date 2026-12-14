@@ -313,6 +313,13 @@ class DeskWiringTest(unittest.TestCase):
         self.assertIn('name="adp-${scope}-${k}"', self.body("function adBlockHtml("))
         self.assertIn("adChHtml(x, 'p')", self.APP)
 
+    def test_liste_telephone_seulement(self):
+        """Host failure 2026-12-14: on PC the hidden phone list (#questions) rendered every block a second time (6 picture
+        cards for 3 options). It is rendered on the phone layout only, and again on a switch to it."""
+        body = self.body("function renderQuestions(")
+        self.assertLess(body.index("if (!isPhone())"), body.index("decItems()"))
+        self.assertIn("phoneMQ.addEventListener?.('change', () => { if (D) { sigs.questions = null; renderQuestions(); } });", self.APP)
+
     def test_migration_envoyee(self):
         """An old d:<key> window dropped at restore must reach the server (not become the sync baseline)."""
         self.assertIn("layMigrated = true", self.body("function restoreWin("))

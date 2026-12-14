@@ -80,7 +80,8 @@ per decision. Opens by itself with the same rules as before (`decReady`: stable 
 | Answered | confirmation, then the next row; empty window closed after `DEC_GONE` reads |
 
 Entry points: « En attente (n) » list (row = window opened at that key), a decision card taken out of a box (same),
-phone: `#questions` grouped by chantier with the same batch buttons.
+phone: `#questions` grouped by chantier with the same batch buttons (rendered on the phone layout only, again on a
+switch to it; empty on PC).
 
 Migration: a `d:<key>` window (type `decision`) of a saved layout is dropped silently at restore (never shown) and the
 cleaned layout is sent to the server at start (`layMigrated`: not taken as the sync baseline); box
@@ -136,7 +137,9 @@ picture). The full-screen viewer already had its bar at the top.
   lines only (`test_galerie_fichier_seul`). First host run of the browser suite (2026-12-14) failed in
   `test_chantiers_ui`, `test_decisions`, `test_repli`, `test_cadrer`, `test_classer`; fixed from the code without a
   browser (radio names per container, migration sent to the server, gallery in message order, selection following a
-  takeover, tests adjusted): to run again on the host.
+  takeover, tests adjusted). Second run: 11 / 13 modules pass; fixed blind again: phone list no longer rendered on PC
+  (`test_a_decider_chantier`: 6 picture cards), `test_fiches_utiles` updated for the gallery of its 2 `FICHIER:`
+  images (4 `doc` keys, gallery card in the box): to run again on the host.
 - Not handled: `registry_upkeep.py` may put an open thing to do to sleep (`dormant`) after 10 days like a decision;
   the Journal counts things to do as decisions; a gallery filed in a user box is not copied by `Keep` (images
   removed with the files cache); `thumb=1` of `/api/loop/image` serves the full picture.

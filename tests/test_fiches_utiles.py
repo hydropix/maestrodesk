@@ -152,13 +152,17 @@ class TestFichesUtiles(unittest.TestCase):
         rest = [self.task() for _ in range(3)]
         self.all(f"(autoList('rep') || []).includes('{rest[-1]}')")
         self.say("assistant", "Les maquettes du alpha sont prêtes :\n\n" + "\n".join(f"FICHIER: {f}" for f in FILES))
-        self.all("(autoList('doc') || []).length === 2")
+        # 2 Markdown documents + the gallery of the 2 images (FICHIER: images of one Producer message = one gallery, intended
+        # since 2026-12-14): 4 keys marked (each image of the gallery too)
+        self.all("(autoList('doc') || []).length === 4")
         time.sleep(12)
         for b in (A, B):
-            # 2 reports placed, the rest of the burst (2 reports + 2 Markdown documents) in the box
+            # 2 reports placed, the rest of the burst (2 reports + 2 Markdown documents + 1 gallery) in the box
             self.assertEqual(b.js("[...objs.keys()].filter((k) => k.startsWith('r:')).sort()"), sorted([f"r:{t1}", f"r:{rest[0]}"]))
-            self.assertEqual(b.js("(wins.box?.items || []).length"), 4)
+            self.assertEqual(b.js("(wins.box?.items || []).length"), 5)
             self.assertEqual(b.js("(wins.box?.items || []).filter((it) => it.k === 'file').length"), 2)
+            self.assertEqual(b.js("(wins.box?.items || []).filter((it) => it.k === 'gal').map((it) => it.files.map((f) => f.name))"),
+                             [["alpha-jour.png", "alpha-nuit.png"]])
 
         # 2. Worker question during the Producer's turn, which reads it then takes it up in the registry: never a
         #    row for the worker's question, the registry item in the "To decide" window, opened after its turn
