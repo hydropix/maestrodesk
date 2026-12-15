@@ -8,6 +8,9 @@ clone to the installation, file by file (`install -D -m <mode>`), never a whole 
 that are not in the repository (registry, local Claude Code settings). Run it as the service user, from a clone
 on the default branch that is up to date (`git pull --ff-only`), without `sudo`.
 
+This is the contributors' tool (one group at a time, backups, rollback). A user updates a whole installation with
+`maestro update` ([install](install.md#24-updating)).
+
 ## Commands
 
 | Command | Effect |
