@@ -59,7 +59,7 @@ class Champs(Base):
 
     def popup(self):
         self.b.wait("!document.getElementById('dict-pop').hidden && !document.getElementById('dp-ok').disabled", 15)
-        self.assertEqual(self.b.js("document.getElementById('dp-text').textContent"), SAID)
+        self.assertEqual(self.b.js("document.getElementById('dp-in').value"), SAID)
 
     def idle(self, field):
         self.b.wait(f"document.getElementById('dict-pop').hidden && document.querySelector({json.dumps(field + ' .mic')})?.dataset.state !== 'rec' && !rec && !dictDirect", 15)
@@ -173,6 +173,7 @@ class Champs(Base):
         self.dictate(".meet-new [data-dict=ctx]")
         self.popup()
         self.assertIn("Contexte", b.js("document.getElementById('dp-ok').title"))
+        self.assertEqual(b.js("document.getElementById('dp-ok').textContent"), "Valider")  # fill: nothing is sent
         self.click("#dp-ok")
         b.wait("document.getElementById('dict-pop').hidden")
         self.assertEqual(b.js("document.getElementById('mn-ctx').value"), SAID)

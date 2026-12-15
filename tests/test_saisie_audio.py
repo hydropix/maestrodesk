@@ -106,13 +106,14 @@ class AvecDictee(Base):
         time.sleep(0.8)
         self.click("#mic")
         b.wait("!document.getElementById('dict-pop').hidden && !document.getElementById('dp-ok').disabled", 15)
-        self.assertEqual(b.js("document.getElementById('dp-text').textContent"), "Claude Code, et beta sur le homelab")
-        self.assertEqual(len(self.w.sent_texts()), 1, "rien ne part avant Valider")
-        # Edit: touch-up in the pop-up (no input area), then Validate
-        self.click("#dp-edit")
-        b.wait("!!document.querySelector('#dp-text .dp-in')")
-        self.assertEqual(b.js("document.activeElement.className"), "dp-in")
-        b.js("(() => { const t = document.querySelector('.dp-in'); t.value = t.value.replace('beta', 'Beta'); })()")
+        self.assertEqual(b.js("document.getElementById('dp-in').value"), "Claude Code, et beta sur le homelab")
+        self.assertEqual(len(self.w.sent_texts()), 1, "nothing sent before Send")
+        # Text editable in place (no input area, no "To the input box"), then Send
+        self.assertFalse(self.shown("#dp-edit"))
+        self.assertTrue(self.shown("#dp-in"))
+        self.assertEqual(b.js("document.getElementById('dp-ok').textContent"), "Envoyer")
+        self.click("#dp-in")
+        b.js("(() => { const t = document.getElementById('dp-in'); t.value = t.value.replace('beta', 'Beta'); t.dispatchEvent(new Event('input')); })()")
         self.shot("saisie-audio-telephone-edition.png")
         self.click("#dp-ok")
         sent = self.wait_sent(2)
@@ -177,7 +178,7 @@ class AvecDictee(Base):
         b.js("document.getElementById('mic-hint').hidden = false")
         self.assertFalse(self.shown("#mic-hint"), "never on a computer")
         b.js("document.getElementById('mic-hint').hidden = true")
-        # Edit keeps its behavior: text in the input area
+        # "To the input box" (former Edit): text in the input area, nothing is sent
         b.js("dpOpen(); dpFill('bonjour', '[voice] ', [])")
         self.click("#dp-edit")
         b.wait("document.getElementById('dict-pop').hidden")

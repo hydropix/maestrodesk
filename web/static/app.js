@@ -5208,7 +5208,7 @@ function dictTarget(f) {
   if (t) return t;
   const k = DICT_KINDS[f.dataset.dict] || {}, msg = f.querySelector('input,textarea'), form = f.closest('form');
   t = {
-    name: k.name || '', to: k.to || '', micTitle: k.micTitle, okTitle: k.okTitle, msg, field: f, mic: f.querySelector('.mic'), micCancel: f.querySelector('.mic-cancel'),
+    name: k.name || '', to: k.to || '', micTitle: k.micTitle, okTitle: k.okTitle, fill: !!k.fill, msg, field: f, mic: f.querySelector('.mic'), micCancel: f.querySelector('.mic-cancel'),
     viz: f.querySelector('.mic-viz'), sendBtn: form?.querySelector('button:not([type=button])') || null, prefix: '', fixes: [],
     send: async (text, fixes, prefix, direct) => {
       if (!msg.isConnected) { toast(i18n.t('ui.dictee_perdue_le_champ_a_ete')); return true; }
@@ -5338,47 +5338,103 @@ async function dictateDirect(blob) {
   finally { dictDirect = false; micState('idle'); }
 }
 
-// Validation pop-up: centred modal; Enter = Validate, Esc = Reject.
-const dpEl = $('#dict-pop'), dpText = $('#dp-text'), dpOk = $('#dp-ok'), dpLed = $('#dp-led');
-const dp = { job: 0, text: '', prefix: '', fixes: [], editing: false };
+// Review pop-up: centred modal, dictated text editable in place (#dp-in), Send (#dp-ok), "To the input box"
+// (#dp-edit, PC and fields: text put in the field without sending), Reject. PC: Enter = Send, Shift+Enter = new
+// line; phone (touch keyboard): Enter = new line, only the button sends. Esc = Reject (edited text: a 2nd Esc within
+// 3 s). Size adjustable on PC (grip, Enlarge button), kept in DP_SIZE_LS.
+const dpEl = $('#dict-pop'), dpBox = $('#dp-box'), dpIn = $('#dp-in'), dpTyped = $('#dp-typed'), dpWait = $('#dp-wait');
+const dpOk = $('#dp-ok'), dpLed = $('#dp-led'), dpKeys = $('#dp-keys'), dpBig = $('#dp-big'), dpGrip = $('#dp-grip');
+const dp = { job: 0, text: '', prefix: '', fixes: [], esc: 0 };
 const dpEditBtn = $('#dp-edit');
+const DP_KEYS = dpKeys.textContent, DP_SIZE_LS = 'maestro-dict-pop-size', DP_MIN = [380, 240], DP_TA_MAX = 360;
+const dpSaid = () => (dpIn.hidden ? '' : dpIn.value).trim(); // dictated text as edited in the pop-up
+const dpDirty = () => !dpIn.hidden && dpIn.value.trim() !== dp.text.trim();
+const dpTouchKb = () => isPhone() && touchKb.matches;
+function dpSync() { // Send greyed out when there is nothing to send; text area height follows the text (normal size)
+  if (!dpIn.hidden) dpOk.disabled = !dpSaid() && !dpTyped.textContent.trim();
+  if (!dpBox.classList.contains('sized')) {
+    dpIn.style.height = 'auto';
+    const max = Math.max(96, Math.min(innerHeight / uiK() * 0.46, DP_TA_MAX));
+    dpIn.style.height = Math.min(dpIn.scrollHeight + 2, max) + 'px';
+  } else dpIn.style.height = '';
+  if (dp.esc) { dp.esc = 0; dpKeys.textContent = DP_KEYS; dpKeys.classList.remove('warn'); }
+}
+// Size: null = normal; {w, h} in unzoomed px (--ui-k), bounded by the browser window
+function dpSizeGet() { try { const v = JSON.parse(localStorage.getItem(DP_SIZE_LS) || 'null'); return v && v.w > 0 && v.h > 0 ? v : null; } catch (e) { return null; } }
+function dpClamp(w, h) {
+  const k = uiK(), W = innerWidth / k - 32, H = innerHeight / k - 40;
+  return { w: Math.round(Math.max(Math.min(DP_MIN[0], W), Math.min(w, W))), h: Math.round(Math.max(Math.min(DP_MIN[1], H), Math.min(h, H))) };
+}
+function dpSizeApply(sz = dpSizeGet()) {
+  const on = !!sz && !isPhone(), big = on && sz.big;
+  dpBox.classList.toggle('sized', on);
+  if (on) { const c = dpClamp(sz.w, sz.h); dpBox.style.width = c.w + 'px'; dpBox.style.height = c.h + 'px'; }
+  else { dpBox.style.width = ''; dpBox.style.height = ''; }
+  dpBig.setAttribute('aria-pressed', String(!!big));
+  dpBig.title = big ? i18n.t('ui.taille_normale') : i18n.t('ui.agrandir_la_fenetre'); dpBig.setAttribute('aria-label', dpBig.title);
+  dpSync();
+}
+function dpSizeSet(sz) { try { if (sz) localStorage.setItem(DP_SIZE_LS, JSON.stringify(sz)); else localStorage.removeItem(DP_SIZE_LS); } catch (e) { /* full */ } dpSizeApply(sz); }
+dpBig.onclick = () => {
+  const k = uiK();
+  dpSizeSet(dpSizeGet()?.big ? null : { ...dpClamp(Math.min(1000, innerWidth / k * 0.8), innerHeight / k * 0.8), big: true });
+  dpIn.focus({ preventScroll: true });
+};
+// Grip (bottom right corner): the window is centred, it grows on both sides → 2 × the move, divided by --ui-k
+dpGrip.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || isPhone()) return;
+  e.preventDefault();
+  const k = uiK(), w0 = dpBox.offsetWidth, h0 = dpBox.offsetHeight, x0 = e.clientX, y0 = e.clientY; // offset*: no transform, no zoom
+  dpGrip.setPointerCapture(e.pointerId); dpBox.classList.add('resizing');
+  let sz = null;
+  const move = (ev) => { sz = dpClamp(w0 + 2 * (ev.clientX - x0) / k, h0 + 2 * (ev.clientY - y0) / k); dpSizeApply(sz); };
+  const up = () => {
+    dpGrip.removeEventListener('pointermove', move); dpGrip.removeEventListener('pointerup', up); dpGrip.removeEventListener('pointercancel', up);
+    dpBox.classList.remove('resizing');
+    if (sz) dpSizeSet(sz);
+  };
+  dpGrip.addEventListener('pointermove', move); dpGrip.addEventListener('pointerup', up); dpGrip.addEventListener('pointercancel', up);
+});
+dpGrip.addEventListener('dblclick', () => dpSizeSet(null));
+addEventListener('resize', () => { if (!dpEl.hidden) dpSizeApply(); });
+dpIn.addEventListener('input', dpSync);
 function dpOpen() {
-  dp.job++; dp.text = ''; dp.editing = false; dpEditBtn.disabled = false;
+  dp.job++; dp.text = ''; dp.esc = 0; dpEditBtn.disabled = false;
   dpOk.disabled = true; dpLed.className = 'led on';
-  dpText.innerHTML = ('<span class="dp-wait">' + i18n.t('ui.transcription') + '</span>');
-  dpEl.hidden = false; setTimeout(renderSugg);
+  dpTyped.hidden = true; dpTyped.textContent = ''; dpIn.hidden = true; dpIn.value = ''; dpWait.textContent = i18n.t('ui.transcription'); dpWait.hidden = false;
+  dpEditBtn.hidden = isPhone() && CX === consoleTarget; // phone: no input box, the text is edited here
+  dpOk.textContent = CX.fill ? i18n.t('ui.valider') : i18n.t('ui.envoyer');
+  dpKeys.textContent = DP_KEYS; dpKeys.classList.remove('warn');
+  dpEl.hidden = false; dpSizeApply(); setTimeout(renderSugg);
   return dp.job;
 }
 function dpFill(text, prefix, fixes) {
   dp.text = text; dp.prefix = prefix; dp.fixes = Array.isArray(fixes) ? fixes : [];
   const typed = CX.msg.value.trim();
   dpOk.title = CX.okTitle || i18n.t('ui.envoyer_ok_ze', CX.to);
-  dpText.innerHTML = (typed ? `<span class="dp-typed">${esc(typed)}</span> ` : '') + esc(text);
-  dpOk.disabled = false; dpLed.className = 'led led-t';
-  dpOk.focus({ preventScroll: true });
+  dpTyped.textContent = typed; dpTyped.hidden = !typed;
+  dpWait.hidden = true; dpIn.hidden = false; dpIn.value = text;
+  dpLed.className = 'led led-t';
+  dpSync();
+  if (dpTouchKb()) dpOk.focus({ preventScroll: true }); // phone: no keyboard over the pop-up; touch the text to edit it
+  else { dpIn.focus({ preventScroll: true }); dpIn.setSelectionRange(dpIn.value.length, dpIn.value.length); dpIn.scrollTop = dpIn.scrollHeight; }
 }
-function dpClose() { dp.job++; dp.editing = false; dpEditBtn.disabled = false; dpEl.hidden = true; setTimeout(renderSugg); }
+function dpClose() { dp.job++; dp.esc = 0; dpEditBtn.disabled = false; dpEl.hidden = true; dpIn.blur(); setTimeout(renderSugg); }
 async function dpValidate() {
-  if (dpOk.disabled || dpEl.hidden) return;
-  if (dp.editing) dp.text = (dpText.querySelector('.dp-in')?.value || '').trim(); // edited in the pop-up (phone)
-  const c = CX, typed = c.msg.value.trim(), text = [typed, dp.text].filter(Boolean).join(' '), prefix = dp.prefix;
+  if (dpOk.disabled || dpEl.hidden || dpIn.hidden) return;
+  const said = dpSaid(), c = CX, typed = c.msg.value.trim(), text = [typed, said].filter(Boolean).join(' '), prefix = dp.prefix;
+  if (!text) return;
   const fixes = (c.prefix ? c.fixes : []).concat(dp.fixes);
   dpClose(); c.msg.value = ''; c.prefix = ''; c.fixes = []; autosize(c.msg);
   if (!(await c.send(text, fixes, prefix)) && text) { c.give(text); c.prefix = prefix; c.fixes = fixes; } // real failure only: nothing was sent
 }
-function dpEdit() {
-  if (dpOk.disabled || dpEl.hidden || dp.editing) return;
-  if (isPhone() && CX === consoleTarget) { // no input field: the text is edited in the pop-up, Validate sends it
-    dp.editing = true; dpEditBtn.disabled = true;
-    const ta = Object.assign(document.createElement('textarea'), { className: 'dp-in', value: dp.text, rows: 3 });
-    ta.setAttribute('aria-label', i18n.t('ui.texte_dicte_a_retoucher'));
-    dpText.replaceChildren(ta); ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length);
-    return;
-  }
+function dpEdit() { // "To the input box": text (edited or not) appended to the field, cursor at the end, nothing is sent
+  if (dpEl.hidden || dpIn.hidden || dpEditBtn.hidden) return;
+  const said = dpSaid();
   dpClose();
-  // In the field (appended to text already typed), cursor at the end: the Director edits and sends
   const c = CX, el = c.msg, cur = el.value;
-  el.value = cur.trim() ? cur.replace(/\s*$/, ' ') + dp.text : dp.text;
+  if (!said) return;
+  el.value = cur.trim() ? cur.replace(/\s*$/, ' ') + said : said;
   c.fixes = (c.prefix ? c.fixes : []).concat(dp.fixes);
   c.prefix = dp.prefix;
   autosize(el); el.focus({ preventScroll: true });
@@ -5387,13 +5443,19 @@ function dpEdit() {
 }
 function dpReject() { if (dpEl.hidden) return; dpClose(); audioCtx(); beep('cancel'); }
 dpOk.onclick = dpValidate;
-$('#dp-edit').onclick = dpEdit;
+dpEditBtn.onclick = dpEdit;
 $('#dp-reject').onclick = dpReject;
 document.addEventListener('keydown', (e) => {
   if (dpEl.hidden || e.isComposing) return;
-  if (e.key === 'Enter' && !e.shiftKey) dpValidate();
-  else if (e.key === 'Escape') dpReject();
-  else return;
+  if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.target === dpIn && dpTouchKb()) return; // phone: new line, like the input box
+    if (e.target !== dpIn && e.target.closest?.('#dict-pop button')) return; // focused button: its own click
+    dpValidate();
+  } else if (e.key === 'Escape') {
+    if (dpDirty() && !(dp.esc && Date.now() - dp.esc < 3000)) { // edited text: not lost on a single key
+      dp.esc = Date.now(); dpKeys.textContent = i18n.t('ui.echap_encore_jeter'); dpKeys.classList.add('warn');
+    } else dpReject();
+  } else return;
   e.preventDefault(); e.stopPropagation();
 }, true);
 
@@ -6937,7 +6999,7 @@ function cfSaveDrafts(why) { // why: 'layout' (reload to take over the layout fr
   if (!cfExpired && !why) return;
   let main = msgEl.value.trim(), prefix = dictPrefix;
   if (!dpEl.hidden && dp.text && CX === consoleTarget) { // review open (phone: the text returns there after a failure)
-    const said = ((dp.editing ? dpText.querySelector('.dp-in')?.value : dp.text) || '').trim();
+    const said = dpSaid() || dp.text.trim();
     main = [main, said].filter(Boolean).join(' '); prefix = prefix || dp.prefix;
   }
   const fields = [];
