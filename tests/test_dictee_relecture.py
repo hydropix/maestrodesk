@@ -129,13 +129,14 @@ class Relecture(Base):
         # Size: grip (centred window → 2 × the move), kept after a reload
         b.js("dpOpen(); dpFill(" + json.dumps("Un long texte. " * 40) + ", '[voice] ', [])")
         w0, h0 = self.rect()
+        k = b.js("uiK()")  # interface scale (--ui-k): sizes in unzoomed px, pointer moves in screen px
         g = b.js("(() => { const r = document.getElementById('dp-grip').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()")
         b.page("Input.dispatchMouseEvent", type="mousePressed", x=g[0], y=g[1], button="left", clickCount=1, buttons=1)
         for i in range(1, 6):
             b.page("Input.dispatchMouseEvent", type="mouseMoved", x=g[0] + 20 * i, y=g[1] + 16 * i, button="left", buttons=1)
         b.page("Input.dispatchMouseEvent", type="mouseReleased", x=g[0] + 100, y=g[1] + 80, button="left", clickCount=1, buttons=0)
         w1, h1 = self.rect()
-        self.assertAlmostEqual(w1, w0 + 200, delta=6)
+        self.assertAlmostEqual(w1, w0 + 200 / k, delta=6)
         self.assertGreater(h1, h0 + 40)
         saved = json.loads(b.js("localStorage.getItem('maestro-dict-pop-size')"))
         self.assertAlmostEqual(saved["w"], w1, delta=2)
@@ -155,7 +156,7 @@ class Relecture(Base):
         self.assertEqual(b.js("document.getElementById('dp-big').getAttribute('aria-pressed')"), "true")
         w3, h3 = self.rect()
         self.assertGreaterEqual(w3, 990)
-        self.assertAlmostEqual(h3, 720, delta=4)
+        self.assertAlmostEqual(h3, b.js("innerHeight / uiK() * 0.8"), delta=4)
         self.assertEqual(b.js("document.activeElement.id"), "dp-in")
         self.shot("relecture-pc-agrandie.png")
         self.click("#dp-big")
