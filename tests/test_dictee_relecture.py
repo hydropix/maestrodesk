@@ -141,7 +141,7 @@ class Relecture(Base):
         saved = json.loads(b.js("localStorage.getItem('maestro-dict-pop-size')"))
         self.assertAlmostEqual(saved["w"], w1, delta=2)
         # the text area fills the enlarged window
-        self.assertGreater(b.js("document.getElementById('dp-in').getBoundingClientRect().height"), h1 - 220)
+        self.assertGreater(b.js("document.getElementById('dp-in').offsetHeight"), h1 - 220)
         self.shot("relecture-pc-poignee.png")
         self.esc()
         b.wait(CLOSED)
