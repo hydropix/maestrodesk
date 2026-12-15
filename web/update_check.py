@@ -23,6 +23,7 @@ from pathlib import Path
 API = "https://api.github.com"
 TIMEOUT = 10  # s
 MAX_COMMITS = 20
+MAX_BODY = 32 * 1024 * 1024  # bytes read from GitHub at most
 REFRESH_MIN = 300  # s: ?refresh=1 forces a check at most this often
 ERROR_RETRY = 3600  # s: after a failure, next try after min(interval, ERROR_RETRY)
 COMMAND = "maestro update"
@@ -103,13 +104,17 @@ class Checker:
         req = urllib.request.Request(url, headers={"User-Agent": "MaestroDesk", "Accept": "application/vnd.github+json"})
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as r:
-                d = json.loads(r.read(4 * 1024 * 1024))
+                body = r.read(MAX_BODY)  # the answer also lists up to 300 changed files with their patches
         except urllib.error.HTTPError as e:
             reason = "rate limited" if e.code in (403, 429) else "installed commit or branch not found on GitHub" \
                 if e.code == 404 else e.reason
             return {"error": f"GitHub {e.code}: {reason}"}
-        except (OSError, ValueError) as e:  # URLError, timeout, invalid JSON
+        except (OSError, ValueError) as e:  # URLError, timeout
             return {"error": f"GitHub unreachable: {getattr(e, 'reason', None) or e}"}
+        try:
+            d = json.loads(body)
+        except ValueError:  # invalid, or cut at MAX_BODY
+            d = None
         if not isinstance(d, dict) or not isinstance(d.get("ahead_by"), int):
             return {"error": "GitHub: unexpected answer"}
         commits = [c for c in d.get("commits") or [] if isinstance(c, dict) and isinstance(c.get("sha"), str)]

@@ -105,6 +105,16 @@ class Update(unittest.TestCase):
         self.git(self.clone, "remote", "set-url", "origin", "git@github.com:owner/maestrodesk.git")
         self.sh([sys.executable, str(self.clone / "bin" / "maestro"), "engine", "--install"])
         self.assertEqual(self.engine_record()["repo"], "owner/maestrodesk")
+        # system mode: the service user reads a clone owned by another account (git "dubious ownership")
+        other = {**self.env, "GIT_TEST_ASSUME_DIFFERENT_OWNER": "1"}
+        plain = subprocess.run(["git", "-C", str(self.clone), "status", "--short"], env=other, capture_output=True, text=True)
+        if plain.returncode == 0:
+            return  # git without the GIT_TEST_ASSUME_DIFFERENT_OWNER hook: nothing to simulate
+        (self.home / ".dispatch" / "engine.json").unlink()
+        r = subprocess.run([sys.executable, str(self.clone / "bin" / "maestro"), "engine", "--install"], env=other,
+                           capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.engine_record()["commit"], self.git(self.up, "rev-parse", "HEAD").strip())
 
     def test_update_flow(self):
         out = self.update("--check")

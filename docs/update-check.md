@@ -58,4 +58,9 @@ window, hide, phone menu (headless Chromium).
 ## Not verified
 
 - Browser test `tests/test_update_ui.py` (2026-12-15): written, not yet run (no Chromium on the dev PC).
-- A real request to api.github.com from a host (the tests use a fake server), system mode (`safe.directory`).
+- A real request to api.github.com from a host (the tests use a fake server).
+- System mode on a real host: `-c safe.directory` tested with git 2.43 (`GIT_TEST_ASSUME_DIFFERENT_OWNER`,
+  `tests/test_update.py`); older git may ignore it on the command line, then `engine.json` has no `commit` and the
+  desk shows nothing.
+- More than 250 commits behind: GitHub lists at most 250 commits in a compare, so `latest` may not be the branch
+  head; "Hide until the next version" then holds until the update.

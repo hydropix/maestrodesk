@@ -4898,7 +4898,8 @@ world.addEventListener('click', (e) => {
   if (chk) { chk.disabled = true; updPoll(true).finally(() => { chk.disabled = false; }); return; }
   if (e.target.closest('[data-upd-hide]') && upd.data?.latest) {
     try { localStorage.setItem(UPD_HIDE, upd.data.latest); } catch (err) { /* private mode: hidden for this page only */ upd.data.available = false; }
-    closeWin(UPD_ID); renderUpd(); if (isPhone()) phRender(true);
+    if (isPhone() && phStack.at(-1) === UPD_ID) { closeWin(UPD_ID); phBack(); } else closeWin(UPD_ID); // phone: like ✕ of the panel
+    renderUpd();
     toast(i18n.t('ui.maj_masquee'));
   }
 });
