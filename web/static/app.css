@@ -1290,6 +1290,12 @@ html.phone .as-in{font-size:16px}
 .mt-think{display:flex;align-items:center;gap:8px;font:500 12px 'JetBrains Mono',monospace;color:var(--txt2);overflow-wrap:anywhere}
 .mt-think code{font-size:11px}
 .mt-warn{font-size:13px;color:var(--r3)}
+.mt-wait{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:8px;
+  max-width:calc(100% - 48px);padding:18px 26px;border-radius:18px;background:var(--dev-bg);box-shadow:var(--dev-sh);text-align:center;color:var(--txt-h)}
+.mt-wait[hidden]{display:none}
+.mt-wait-t{font-size:15px}
+.mt-spin{width:34px;height:34px;border-radius:50%;border:3px solid color-mix(in srgb,currentColor 18%,transparent);border-top-color:var(--o);animation:orbit 1s linear infinite}
+@media (prefers-reduced-motion:reduce){.mt-spin{animation:none;border-color:var(--o)}}
 .mt-plan{padding:4px 2px}
 /* Lower area of the meeting: room texture (finely ruled background, --salle-rim rim) — stands apart from Maestro's input */
 .mt-foot{display:flex;flex-direction:column;gap:8px;margin:10px -2px -2px;padding:10px 12px 12px;border-radius:20px;

@@ -2125,6 +2125,7 @@ function openMeetWin(id, restore, auto) {
     <span class="mt-st"><span class="led"></span><span class="twin-st"></span></span>
     ${MIN_BTN}<button type="button" class="key win-btn win-x" aria-label="${i18n.t('ui.suspendre')}" title="${i18n.t('ui.suspendre_fermer_la_fenetre_la_reunion')}">×</button></div>
     <div class="win-body twin-body mt-body" data-scroll><div class="win-msg">${i18n.t('ui.chargement')}</div></div>
+    <div class="mt-wait" hidden role="status" aria-live="polite"><span class="mt-spin" aria-hidden="true"></span><b class="mt-wait-t">${i18n.t('ui.conclusion_en_cours')}</b><span class="mt-wait-s lbl"></span></div>
     <div class="mt-foot">
       <div class="mt-acts"><span class="mt-note lbl"></span>
         <button type="button" class="key win-btn" data-mt="stop" hidden title="${i18n.t('ui.arreter_la_reponse_en_cours_la')}">${i18n.t('ui.arreter')}</button>
@@ -2166,7 +2167,7 @@ async function meetSay(id, text) {
   const mw = meetWins.get(id);
   text = text.trim();
   if (!text || !mw || mw.sending) return false;
-  mw.sending = true; mw.pendingText = text; renderMeetWin(id, true);
+  mw.sending = true; mw.pendingText = text; mw.concludeErr = ''; renderMeetWin(id, true);
   try { await post('/api/meeting/say', { id, text }); mw.pendingText = ''; await refreshMeetWin(id, true); return true; }
   catch (e) { mw.pendingText = ''; renderMeetWin(id, true); toast(i18n.t('ui.message_non_envoye_au_lead_0', e.message)); return false; }
   finally { mw.sending = false; }
@@ -2202,27 +2203,49 @@ function meetAddProject(id) {
 async function meetAction(id, act, btn) {
   if (act === 'end' && !confirm(i18n.t('ui.terminer_la_reunion_sans_plan_le_2'))) return;
   btn.disabled = true;
-  try { await post('/api/meeting/' + (act === 'unarchive' ? 'archive' : act), { id, ...(act === 'unarchive' ? { archived: false } : {}) }); poll();
+  // Conclude: spinner and "End without a plan" removed from the click on (the server launches the turn before it
+  // answers); a refused request brings the buttons back with its error in the window
+  const mw = act === 'conclude' ? meetWins.get(id) : null;
+  if (mw) { mw.concluding = true; mw.concludeErr = ''; renderMeetWin(id, true); }
+  try { await post('/api/meeting/' + (act === 'unarchive' ? 'archive' : act), { id, ...(act === 'unarchive' ? { archived: false } : {}) });
+    // A read started before the click may still answer "open": dropped (seq), the window shows "concluding" at once
+    if (mw) { mw.seq = (mw.seq || 0) + 1; if (mw.data?.state === 'open') { mw.data = { ...mw.data, state: 'concluding' }; renderMeetWin(id, true); } }
+    poll();
     // Archive succeeded: the card closes immediately (Leave archives keeps it open)
     if (act === 'archive') { closeWin('mt:' + id); return; }
     await refreshMeetWin(id, true); }
-  catch (e) { toast(i18n.t('ui.reunion_3_0', e.message)); }
+  catch (e) {
+    toast(i18n.t('ui.reunion_3_0', e.message));
+    if (mw) { mw.concludeErr = i18n.t('ui.conclusion_non_lancee_0', e.message); mw.concluding = false; renderMeetWin(id, true); }
+  }
+  if (mw) mw.concluding = false;
   btn.disabled = false;
+}
+// Conclusion in progress, as the window shows it (spinner): 'send' = request on its way (local, until the server
+// answers), 'plan' = the lead writes the plan (server state, survives a reload), 'notify' = plan written, the
+// Producer not told yet (meetings loop, every 4 s). A failed notification ends it (note "new try").
+function meetConcluding(d, mw) {
+  if (mw?.concluding && d.state === 'open') return 'send';
+  if (d.state === 'concluding') return 'plan';
+  if (d.state === 'concluded' && !d.archived && !d.notify) return 'notify';
+  return '';
 }
 async function refreshMeetWin(id, force) {
   const mw = meetWins.get(id);
   if (!mw || mw.busy) return;
   const s = meetById(id), d = mw.data;
   if (!force) {
-    const live = d && (d.turn === 'running' || d.state === 'concluding');
+    const live = d && (d.turn === 'running' || !!meetConcluding(d, mw));
     const moved = s && d && (s.state !== d.state || s.archived !== d.archived || s.turn !== d.turn || s.updated !== d.updated);
     if (!moved && Date.now() - mw.at < (live ? MEET_LIVE : MEET_IDLE)) return;
   }
   mw.busy = true;
+  const seq = mw.seq;
   try {
     const r = await fetch('/api/meeting/' + encodeURIComponent(id), { cache: 'no-store' });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(data.error || i18n.t('ui.erreur_0', r.status));
+    if (seq !== mw.seq) return;
     mw.data = data;
     if (wins['mt:' + id] && wins['mt:' + id].name !== data.subject) { wins['mt:' + id].name = data.subject; save(); }
     renderMeetWin(id);
@@ -2260,7 +2283,7 @@ function renderMeetIds(id) {
   setProp(ex, 'title', extra.length ? i18n.t('ui.projets_associes_lus_aussi_en_lecture_0', extra.join(', ')) : '');
   setProp(ex, 'hidden', !extra.length);
   const have = new Set([d.project, ...extra]);
-  setProp(bar.querySelector('.mt-add'), 'hidden', !D?.meeting_extra || d.state !== 'open' || !machineProjects(d.machine).some((p) => !have.has(p)));
+  setProp(bar.querySelector('.mt-add'), 'hidden', !D?.meeting_extra || d.state !== 'open' || !!mw.concluding || !machineProjects(d.machine).some((p) => !have.has(p)));
   setText(bar.querySelector('.mt-chip-m .mt-chip-t'), place);
   setProp(bar.querySelector('.mt-chip-m'), 'title', i18n.t('ui.machine_0', place) + (place !== d.machine ? ' (' + d.machine + ')' : ''));
   setText(bar.querySelector('.twin-sub'), [i18n.t('ui.ouverte_0', histStart({ age: meetAge(d) })), d.test ? 'test' : ''].filter(Boolean).join(' · '));
@@ -2278,11 +2301,17 @@ function renderMeetWin(id, quick) {
   renderMeetIds(id);
   const st = bar.querySelector('.twin-st'); st.textContent = running && d.state === 'open' ? i18n.t('ui.reponse_en_cours') : label;
   bar.querySelector('.mt-st').style.color = color;
-  const open = d.state === 'open';
+  const busy = meetConcluding(d, mw);
+  const open = d.state === 'open' && !busy;
   mw.el.querySelector('.mt-comp').hidden = !open;
   mw.el.querySelector('[data-mt=conclude]').hidden = !open;
-  mw.el.querySelector('[data-mt=end]').hidden = !meetLive(d);
+  // Director 2026-12-15: once the plan is asked for, "End without a plan" goes away (back if the conclusion fails);
+  // Stop stays: it interrupts the conclusion and reopens the meeting
+  mw.el.querySelector('[data-mt=end]').hidden = !meetLive(d) || !!busy;
   mw.el.querySelector('[data-mt=stop]').hidden = !running;
+  const wait = mw.el.querySelector('.mt-wait');
+  setProp(wait, 'hidden', !busy);
+  setText(wait.querySelector('.mt-wait-s'), { send: i18n.t('ui.demande_envoyee_au_lead'), plan: i18n.t('ui.le_lead_ecrit_le_plan'), notify: i18n.t('ui.envoi_du_plan_au_producer') }[busy] || '');
   // Archive: closed meeting, desk server able to archive (meeting_archive in /api/state)
   const closed = d.state === 'concluded' || d.state === 'ended';
   mw.el.querySelector('[data-mt=archive]').hidden = !D?.meeting_archive || !closed || !!d.archived;
@@ -2291,7 +2320,7 @@ function renderMeetWin(id, quick) {
   mw.el.querySelector('.mt-note').textContent = running ? (d.state === 'concluding' ? i18n.t('ui.le_lead_ecrit_le_plan') : i18n.t('ui.le_lead_repond_2')) : open ? i18n.t('ui.lecture_seule_le_producer_nentend_pas') :
     d.archived ? (d.state === 'concluded' ? i18n.t('ui.archivee_le_plan_execute', d.archived.slice(0, 16)) : i18n.t('ui.archivee_le_0', d.archived.slice(0, 16))) :
     d.state === 'concluded' ? (d.notify?.sent ? i18n.t('ui.plan_remis_au_producer') : d.notify?.skipped ? i18n.t('ui.test_producer_non_prevenu') : d.notify?.error ? i18n.t('ui.producer_pas_encore_prevenu_nouvel_essai') : i18n.t('ui.le_producer_va_recevoir_le_plan')) : '';
-  const sig = JSON.stringify([d.state, d.archived, d.turn, d.messages, d.plan_text, d.notify, d.conclude_error, mw.pendingText]);
+  const sig = JSON.stringify([d.state, d.archived, d.turn, d.messages, d.plan_text, d.notify, d.conclude_error, mw.pendingText, mw.concludeErr]);
   if (sig === mw.sig) return;
   mw.sig = sig;
   const body = mw.el.querySelector('.mt-body');
@@ -2307,6 +2336,7 @@ function renderMeetWin(id, quick) {
   if (mw.pendingText) html += `<div class="b-user mt-user pending">${esc(mw.pendingText)}</div>`;
   html += '</div>';
   if (d.conclude_error) html += `<div class="mt-warn">${esc(d.conclude_error)}</div>`;
+  if (mw.concludeErr && d.state === 'open') html += `<div class="mt-warn mt-conc-err">${esc(mw.concludeErr)}</div>`;
   if (d.plan_text) html += `<span class="lbl">${i18n.t('ui.plan', esc(d.plan || ''))}</span><article class="win-md mt-plan">${mdDoc(d.plan_text)}</article>`;
   body.innerHTML = html;
   if (atBottom || quick) body.scrollTop = body.scrollHeight;

@@ -8,6 +8,10 @@ once releases start.
 
 ### Added
 
+- Desk, meeting window: concluding shows a spinner in the middle of the window ("Concluding…", then the step: request
+  sent, the lead writes the plan, sending the plan to the Producer) from the click until the Producer is told; "End
+  without a plan", "Conclude" and the composer go away meanwhile and come back if the conclusion fails (error shown in
+  the window). "Stop" stays and interrupts the conclusion. Kept across a reload (server state `concluding`).
 - Desk: « Mise à jour (n) » / "Update (n)" indicator when the branch the installation follows has new commits on
   GitHub; its window lists them, links the CHANGELOG and gives `maestro update` to copy; "Hide until the next
   version". The desk server checks `api.github.com` every `update_check_hours` (default 12, `0` = off) with the
