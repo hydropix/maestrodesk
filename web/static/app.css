@@ -1839,6 +1839,22 @@ html.phone .ad-foot{margin:14px -22px -18px}
 .gal-kind{color:var(--txt2);letter-spacing:.16em}
 .gal-sub{margin-top:10px;text-transform:none}
 .c-todo .led-s{background:var(--sig)}
+/* Update indicator ("Update (n)") and its window (docs/update-check.md) */
+.c-upd .led-t{box-shadow:none}
+.upd-body{display:flex;flex-direction:column;gap:12px;padding:14px 16px}
+.upd-top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.upd-ver{font:600 15px 'JetBrains Mono',monospace;color:var(--txt)}
+.upd-state{font-weight:600;color:var(--txt2)}
+.upd-state.on{color:var(--t3)}
+.upd-list{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+.upd-c{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:baseline;font-size:14px}
+.upd-c code{font:500 12px 'JetBrains Mono',monospace;color:var(--txt2)}
+.upd-c small{color:var(--txt2);white-space:nowrap}
+.upd-more{text-transform:none}
+.upd-link{align-self:flex-start;color:var(--t3)}
+.upd-h{margin-top:4px}
+.updwin .cb-copy{opacity:1}
+.upd-foot{display:flex;gap:8px;justify-content:flex-end;margin-top:auto}
 html:not(.phone) .galwin .gal-it,html:not(.phone) .galwin .gal-sub{color:var(--photo-sub)}
 html:not(.phone) .galwin .gal-kind{color:var(--photo-sub)}
 html:not(.phone) .galwin .gal-body{padding:2px 0 8px;overflow:auto}

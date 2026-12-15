@@ -18,6 +18,7 @@ the **engine** with Claude Code. The Producer's own role is `prompts/producer.md
 | [docs/events.md](docs/events.md) | `when` subscriptions and the `maestro-events` service |
 | [docs/registry.md](docs/registry.md) | Daily registry upkeep without tokens (`registry_upkeep.py`: archive of closed items, status `dormant`, `keep`, wake, `--dry-run`, `--week`), always-read memory (`memory_watch.py`: snapshots, B from the transcripts, `--families`), "Curve" tab of the Memory window, installing |
 | [docs/registry-desk.md](docs/registry-desk.md) | Registry on the desk: fields `chantier`, `kind: "action"` + `steps`, `options[].image`; answered marks (`answered.json`), ticked steps (`todo.json`), `/api/loop/image`; windows "To decide" (two panes, visuals of the task in the description, sandboxed HTML boards `&view=1`) and "To do", gallery of images |
+| [docs/update-check.md](docs/update-check.md) | Update indicator: `~/.dispatch/engine.json` (installed commit), check of GitHub by `web/update_check.py` (`GET /api/update`, setting `update_check_hours`), « Update (n) » button and window |
 | [docs/deploy.md](docs/deploy.md) | `deploy.sh`: groups, refusals, checks, backup, rollback |
 | [docs/contributing-a-feature.md](docs/contributing-a-feature.md) | Taking a feature from an installation into the engine |
 | [docs/pitfalls.md](docs/pitfalls.md) | Pitfalls met while building it, each with the method that works |

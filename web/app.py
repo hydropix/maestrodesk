@@ -54,6 +54,7 @@ import chats  # noqa: E402  (free discussions: disposable isolated sessions on t
 import modules  # noqa: E402  (optional modules: discovery, activation; dispatch/modules.py)
 import modhost  # noqa: E402  (desk side of the modules: routes, state keys, send notes; web/modhost.py)
 import auth  # noqa: E402  (desk authentication: none on loopback, token, cloudflare-access, tailscale)
+import update_check  # noqa: E402  (update indicator: newer engine on GitHub, docs/update-check.md)
 import os as _os  # noqa: E402
 import sys as _sys  # noqa: E402
 _DISPATCH = _os.environ.get("DISPATCH_CODE") or _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "dispatch")  # dispatch/i18n.py: texts of the engine (lot 10a-py)
@@ -135,6 +136,9 @@ ANSWERED = answered.Store.beside(LAYOUT.paths)
 # Steps of the things to do (registry `kind: "action"`) ticked by the Director, the same on PC and phone
 TODO = todo.Store.beside(LAYOUT.paths)
 BOXES = boxes.Store.beside(LAYOUT.paths, on_change=keep_sync, canon=DOCS.canon, fix=lambda d: fiches.fix_boxes(d, DOCS.canon))
+# Update indicator: engine.json written by `maestro engine --install`, GitHub answer cached in update.json next to layout.json
+UPDATE = update_check.Checker(dispatch.HOME / "engine.json", [p.with_name("update.json") for p in LAYOUT.paths],
+                              hours=lambda: dispatch.settings.get("update_check_hours"))
 
 
 def boxes_get():
@@ -2377,6 +2381,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, presence())
             if path == "/api/agenda":
                 return self._json(200, agenda_now())
+            if path == "/api/update":
+                q = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
+                return self._json(200, UPDATE.status(refresh=q.get("refresh", [""])[0] == "1"))
             if path == "/api/push/key":
                 return self._json(200, {"key": webpush.public_key()})
             if path == "/api/memory":
