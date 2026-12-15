@@ -8,6 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lang_fr  # noqa: E402,F401  (French texts checked: MAESTRO_LANG=fr)
 import re
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -67,13 +68,20 @@ class TestPlateau(unittest.TestCase):
         b.wait("typeof MaestroLayout === 'object' && !!MaestroLayout.boot && document.getElementById('o-console').style.left !== ''", 20)
         b.js(td.FAKE_SEND)
         b.wait("!!document.querySelector(\"[data-obj='ad'].ad-tray .ad-rim\")", 25)
-        b.js("refocus('ad')")
-        # point in the thick top of the tray (engraved name), outside the window box
-        x, y = b.js("(() => { const w = document.querySelector(\"[data-obj='ad']\").getBoundingClientRect(),"
-                    " r = document.querySelector(\"[data-obj='ad'] .ad-rim\").getBoundingClientRect();"
-                    " return [w.left + w.width / 2, (r.top + w.top) / 2]; })()")
-        self.assertLess(y, b.js("document.querySelector(\"[data-obj='ad']\").getBoundingClientRect().top"))
-        self.assertEqual(b.js(f"document.elementFromPoint({x}, {y})?.closest('[data-obj]')?.dataset.obj"), "ad")
+        # whole window and tray in the middle of the screen, view set at once (no animation)
+        b.js("fit({ x: pos.ad[0] - 80, y: pos.ad[1] - 120, w: objs.get('ad').offsetWidth + 160, h: objs.get('ad').offsetHeight + 200 }, 0.6, true)")
+        time.sleep(0.5)
+        hit = ("((x, y) => { const e = document.elementFromPoint(x, y);"
+               " return e ? (e.closest('[data-obj]')?.dataset.obj || e.tagName + '.' + e.className + '#' + e.id) : 'none'; })")
+        geo = b.js("(() => { const w = document.querySelector(\"[data-obj='ad']\").getBoundingClientRect(),"
+                   " r = document.querySelector(\"[data-obj='ad'] .ad-rim\").getBoundingClientRect();"
+                   " return { w: [w.left, w.top, w.right, w.bottom], r: [r.left, r.top, r.right, r.bottom], vw: innerWidth, vh: innerHeight }; })()")
+        w, r = geo["w"], geo["r"]
+        self.assertTrue(r[1] < w[1] - 5 and r[0] < w[0] - 3 and r[3] > w[3] + 3, geo)  # the rim sticks out of the window: tray area
+        x, y = (w[0] + w[2]) / 2, (r[1] + w[1]) / 2  # thick top of the tray (engraved name), outside the window box
+        self.assertTrue(0 < y < geo["vh"] and 0 < x < geo["vw"], geo)
+        self.assertEqual(b.js(f"{hit}({x}, {y})"), "ad", geo)
+        self.assertEqual(b.js(f"{hit}({(r[0] + w[0]) / 2}, {(w[1] + w[3]) / 2})"), "ad", geo)  # left rim
         # the band and the close button stay on top of the rim
         self.assertEqual(b.js("(() => { const r = document.querySelector(\"[data-obj='ad'] .win-x\").getBoundingClientRect();"
                               " return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2).closest('.win-x') !== null; })()"), True)
