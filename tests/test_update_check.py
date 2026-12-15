@@ -71,6 +71,7 @@ class FakeGitHub:
 
 def write_engine(path, **kw):
     rec = {"commit": C1, "describe": "v0.1.0-3-g1111111", "branch": "main", "repo": "owner/maestrodesk", "at": 1, **kw}
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
     Path(path).write_text(json.dumps({k: v for k, v in rec.items() if v is not None}), encoding="utf-8")
 
 
