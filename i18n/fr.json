@@ -1748,5 +1748,11 @@
  "ui.maj_commande": "À lancer sur l’hôte",
  "ui.maj_verifier": "Vérifier maintenant",
  "ui.maj_masquer": "Masquer jusqu’à la prochaine version",
- "ui.maj_masquee": "Masqué jusqu’à la prochaine version"
+ "ui.maj_masquee": "Masqué jusqu’à la prochaine version",
+ "evt.menu_ouvert": "un menu de Claude Code est ouvert sur l’écran du {assistant} ({0})",
+ "srv.menu_ouvert": "un menu de Claude Code est ouvert sur l’écran du {assistant} ({0}) : ton message y serait perdu. Ferme-le avec le bouton « Fermer le menu », puis renvoie.",
+ "ui.producer_bloque_dans_un_menu": "Le {assistant} est bloqué dans un menu de Claude Code",
+ "ui.menu_ouvert_detail": "Il ne reçoit rien tant que le menu est ouvert. Écran : « {0} »",
+ "ui.fermeture": "Fermeture…",
+ "ui.menu_toujours_ouvert": "Le menu est toujours ouvert : ferme-le dans tmux (Échap), puis détache avec Ctrl+b d."
 }

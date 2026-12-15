@@ -77,6 +77,24 @@ maestro-events (user service): `when` conditions of the registry → `[event]` m
 - A worker's last output line is the result: `dispatch` reads the last useful line (ignoring `ui_*` events) to
   know a task has ended.
 
+### Menu left open
+
+A Claude Code menu or dialog left open in the Producer's tmux session (`/mcp`, `/config`, `/model`, permission
+prompt; detaching with Ctrl+b d leaves it open) swallows every pasted message: the Producer looks interrupted.
+
+| Piece | Rule |
+|---|---|
+| Detection | `dispatch/tmuxscreen.menu_hint(screen)`: a footer `esc to go back` / `exit` / `close` / `cancel` among the last 4 non-empty lines, below the last rule of the input area (the same words in the conversation do not count; `esc to interrupt` is a turn in progress, not a menu) |
+| `/api/state` | `menu` = that footer line or `null` (`app.pane_menu`, `capture-pane` read again at most every `MENU_TTL` = 3 s) |
+| Desk | Banner at the bottom of the conversation ("The Producer is stuck in a Claude Code menu", footer quoted) with a **Close the menu** button → `POST /api/menu/close` |
+| `POST /api/menu/close` | `app.close_menu`: Escape, screen read again, at most 6 times (a page inside `/mcp` needs 2), under the tmux lock; answers `{ok, menu}` (`menu` = footer still shown) |
+| Sending | `/api/send` refused (`NotSent`, text back in the field) while a menu is open; `maestro-events` waits ([events](events.md#waking-the-producer)) |
+| Session clean-up | `/clear` is not typed while a menu is open: the clean-up stays in `handoff` until it is closed (`HANDOFF_TIMEOUT` still applies); `clear_maestro` checks again under the tmux lock |
+| Producer | Its prompt tells it to have the human leave menus with Esc before detaching |
+
+Closing a permission prompt with Escape refuses that tool call: the quoted footer (`Esc to cancel`) says which kind
+of screen it is.
+
 ## Services and timers
 
 | Unit | Kind | Role |
@@ -139,6 +157,7 @@ are relative to the service user's home.
 | `dispatch/health_check.py`, `metrics_probe.py`, `loops_reminder.py`, `open_loops.py`, `webpush.py` | Timers and helpers | `~/dispatch/` |
 | `dispatch/events.py` | Watcher of `when` subscriptions (service `maestro-events`) | `~/dispatch/` |
 | `dispatch/registry_upkeep.py`, `memory_watch.py` | Daily, no tokens: archive closed registry items, put forgotten decisions to sleep; watch the always-read memory ([registry](registry.md)) | `~/dispatch/` |
+| `dispatch/tmuxscreen.py` | Reads the Producer's tmux screen: Claude Code menu left open ([menu left open](#menu-left-open)) | `~/dispatch/` |
 | `dispatch/hygiene.py`, `hygiene_win.ps1` | Weekly purge and disk report, on the host and on PCs | `~/dispatch/` |
 | `dispatch/settings.py` | Typed settings: one table, precedence, `python3 settings.py` prints effective values | `~/dispatch/` |
 | `dispatch/modules.py` | Optional module loader (discovery, manifest, activation) | `~/dispatch/` |
@@ -161,6 +180,9 @@ are relative to the service user's home.
 
 ## Not verified
 
+- Menu left open (2026-12-15): footer read on a real screen for a tool page of `/mcp` only; other menus (`/config`,
+  `/model`, permission prompt) are untested. The desk banner has never run in a browser (`test_menu_ouvert.Bandeau`
+  needs Chromium; CI paused). The session clean-up waiting before `/clear` is tested with fakes only.
 - Large files (2026-12-12): a real copy of about 500 MB from a Windows PC through a reverse proxy (202, then the player
   resumes in a real browser), real `scp` throughput against `COPY_TIMEOUT`; large images and PDFs have no automatic retry.
 - Files opened in the installed app (2026-12-13): PDF window and viewer, discussion links, "Tab ↗" in the app on

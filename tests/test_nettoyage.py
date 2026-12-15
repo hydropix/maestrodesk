@@ -9,6 +9,7 @@ import datetime as dt
 import importlib.util
 import itertools
 import json
+import subprocess
 import os
 import sys
 import tempfile
@@ -58,10 +59,12 @@ class FakeTmux:
     """subprocess.run of the tmux commands: keeps the input; /clear + Enter = new transcript."""
 
     def __init__(self, t):
-        self.t, self.line, self.typed = t, "", []
+        self.t, self.line, self.typed, self.menu = t, "", [], False
 
     def run(self, cmd, **kw):
         args = cmd[3:] if cmd[:3] == ["tmux", "-L", "maestro"] else cmd
+        if args[:1] == ["capture-pane"]:  # footer of a Claude Code menu left open, or nothing (app.pane_menu, tests/test_menu_ouvert.py)
+            return subprocess.CompletedProcess(cmd, 0, b"  esc to go back" if self.menu else b"", b"")
         if args[:1] == ["send-keys"]:
             keys = args[3:]
             if keys[:1] == ["-l"]:
@@ -103,6 +106,7 @@ class Base(unittest.TestCase):
         a.RESET_QUIET = 0
         a.send_to_maestro = self.fake_send
         a.TYPING["at"] = None
+        a.MENU_CACHE.update(at=0.0, hint=None)
         for p in (self.tmp / "transcripts").glob("*.jsonl"):
             p.unlink()
         self.path = self.tmp / "transcripts" / "s0.jsonl"
@@ -175,6 +179,27 @@ class TestTaches(Base):
         self.tick()
         self.assertEqual(self.cleared(), 1)
         self.assertIsNone(self.reset.step)
+        self.assertTrue(self.reset.last["ok"], self.reset.last)
+
+
+class TestMenu(Base):
+    def test_clear_attend_la_fermeture_du_menu(self):
+        """A Claude Code menu left open would swallow /clear: the clean-up stays in `handoff` until it is closed."""
+        self.user_msg("salut", age=300)
+        self.maestro("bonjour", context=80_000, age=290)
+        self.reset.request("user")
+        self.tick()
+        self.assertEqual(self.reset.step, "handoff", self.reset.wait)
+        self.maestro_writes_note()
+        time.sleep(0.05)
+        self.tmux.menu = True
+        self.tick()
+        self.assertEqual(self.reset.step, "handoff")
+        self.assertEqual(self.cleared(), 0)
+        self.tmux.menu = False
+        self.app.MENU_CACHE.update(at=0.0)
+        self.tick()
+        self.assertEqual(self.cleared(), 1)
         self.assertTrue(self.reset.last["ok"], self.reset.last)
 
 

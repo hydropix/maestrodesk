@@ -32,6 +32,7 @@ import core  # noqa: E402  (read_meta, read_output, question_of ; DISPATCH_HOME)
 import modules  # noqa: E402  (optional modules: their `events` entry adds condition atoms)
 import open_loops  # noqa: E402
 import quota_guard  # noqa: E402
+import tmuxscreen  # noqa: E402  (Claude Code menu left open on the Producer's screen)
 import os as _os  # noqa: E402
 import sys as _sys  # noqa: E402
 _DISPATCH = _os.environ.get("DISPATCH_CODE") or _os.path.dirname(_os.path.abspath(__file__))  # dispatch/i18n.py: texts of the engine (lot 10a-py)
@@ -673,11 +674,12 @@ RULE = re.compile(r"^\s*─{10,}")
 
 
 def pane_state():
-    """{alive, working, input} from the tmux screen: `working` = "esc to interrupt" shown;
-    `input` = text typed in the input area (Claude Code's greyed suggestion does not count)."""
+    """{alive, working, input, menu} from the tmux screen: `working` = "esc to interrupt" shown;
+    `input` = text typed in the input area (Claude Code's greyed suggestion does not count);
+    `menu` = footer of a Claude Code menu left open (tmuxscreen.menu_hint), otherwise None."""
     r = tmux("capture-pane", "-e", "-p", "-t", TARGET)
     if r.returncode != 0:
-        return {"alive": False, "working": False, "input": ""}
+        return {"alive": False, "working": False, "input": "", "menu": None}
     lines = r.stdout.decode("utf-8", "replace").splitlines()
     plain = [ANSI.sub("", ln) for ln in lines]
     rules = [i for i, ln in enumerate(plain) if RULE.match(ln)]
@@ -687,7 +689,7 @@ def pane_state():
             typed += _undimmed(ln)
         typed = typed.replace("❯", "").replace("\xa0", " ").strip()
     working = any("esc to interrupt" in ln for ln in plain[-12:])
-    return {"alive": True, "working": working, "input": typed}
+    return {"alive": True, "working": working, "input": typed, "menu": tmuxscreen.menu_hint("\n".join(lines))}
 
 
 def _undimmed(line):
@@ -740,6 +742,8 @@ def maestro_free():
     pane = pane_state()
     if not pane["alive"]:
         return False, i18n.t("evt.maestro_ne_tourne_pas")
+    if pane["menu"]:
+        return False, i18n.t("evt.menu_ouvert", pane["menu"])
     if pane["working"]:
         return False, i18n.t("evt.maestro_travaille")
     if pane["input"]:

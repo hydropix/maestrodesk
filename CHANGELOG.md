@@ -8,6 +8,11 @@ once releases start.
 
 ### Added
 
+- Desk: a Claude Code menu or dialog left open in the Producer's tmux session (`/mcp`, `/config`, permission prompt…)
+  is detected (`dispatch/tmuxscreen.py`): banner at the bottom of the conversation with a **Close the menu** button
+  (`POST /api/menu/close`, Escape until it is gone, 6 at most), `menu` in `/api/state`; while it is open the desk
+  refuses to send, the session clean-up waits before `/clear` and `maestro-events` does not wake the Producer.
+
 - Quota: the hard limit (survival mode) of the Producer's account also watches its 7-day window: from 90 % no new
   task starts on the account (queued, even with a `quota_override`), direct messages and meetings are refused; from
   95 % running tasks are cut and requeued, resumed after the weekly reset. Messages and the Web Push name the window

@@ -1748,5 +1748,11 @@
  "ui.maj_commande": "Run on the host",
  "ui.maj_verifier": "Check now",
  "ui.maj_masquer": "Hide until the next version",
- "ui.maj_masquee": "Hidden until the next version"
+ "ui.maj_masquee": "Hidden until the next version",
+ "evt.menu_ouvert": "a Claude Code menu is open on the {assistant}'s screen ({0})",
+ "srv.menu_ouvert": "a Claude Code menu is open on the {assistant}'s screen ({0}): your message would be lost in it. Close it with the “Close the menu” button, then send again.",
+ "ui.producer_bloque_dans_un_menu": "The {assistant} is stuck in a Claude Code menu",
+ "ui.menu_ouvert_detail": "It receives nothing while the menu is open. Screen: “{0}”",
+ "ui.fermeture": "Closing…",
+ "ui.menu_toujours_ouvert": "The menu is still open: close it in tmux (Esc), then detach with Ctrl+b d."
 }

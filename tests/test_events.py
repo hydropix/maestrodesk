@@ -353,5 +353,20 @@ class NotUser(unittest.TestCase):
         self.assertAlmostEqual(last, time.time() - 3600, delta=5)
 
 
+
+class MenuOuvert(unittest.TestCase):
+    """Claude Code menu left open on the Producer's screen (2026-12-13): no `[event]` pasted, reason given."""
+
+    def test_maestro_free_refuse(self):
+        orig = events.pane_state
+        events.pane_state = lambda: {"alive": True, "working": False, "input": "", "menu": "esc to go back"}
+        try:
+            ok, why = events.maestro_free()
+        finally:
+            events.pane_state = orig
+        self.assertFalse(ok)
+        self.assertIn("menu", why)
+        self.assertIn("esc to go back", why)
+
 if __name__ == "__main__":
     unittest.main()

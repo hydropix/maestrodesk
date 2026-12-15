@@ -55,6 +55,7 @@ import modules  # noqa: E402  (optional modules: discovery, activation; dispatch
 import modhost  # noqa: E402  (desk side of the modules: routes, state keys, send notes; web/modhost.py)
 import auth  # noqa: E402  (desk authentication: none on loopback, token, cloudflare-access, tailscale)
 import update_check  # noqa: E402  (update indicator: newer engine on GitHub, docs/update-check.md)
+import tmuxscreen  # noqa: E402  (Claude Code menu left open on the Producer's screen)
 import os as _os  # noqa: E402
 import sys as _sys  # noqa: E402
 _DISPATCH = _os.environ.get("DISPATCH_CODE") or _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "dispatch")  # dispatch/i18n.py: texts of the engine (lot 10a-py)
@@ -1546,6 +1547,35 @@ def tmux_alive():
         return False
 
 
+MENU_TTL = 3  # s: screen read again at most every 3 s (every browser polls /api/state)
+MENU_CACHE = {"at": 0.0, "hint": None}
+
+
+def pane_menu(fresh=False):
+    """Footer of a Claude Code menu left open on the Producer's screen (/mcp, /config, permission dialog…), or None.
+    While it is open the Producer receives nothing: banner + "Close the menu" button on the desk."""
+    if fresh or time.time() - MENU_CACHE["at"] > MENU_TTL:
+        try:
+            r = subprocess.run([*TMUX, "capture-pane", "-p", "-t", TARGET], capture_output=True, timeout=5)
+            hint = tmuxscreen.menu_hint(r.stdout.decode("utf-8", "replace")) if r.returncode == 0 else None
+        except (OSError, subprocess.TimeoutExpired):  # tmux absent (local test) or stuck
+            hint = None
+        MENU_CACHE.update(at=time.time(), hint=hint)
+    return MENU_CACHE["hint"]
+
+
+def close_menu():
+    """Escape until the menu is gone (a submenu of /mcp needs several), 6 at most. Under the tmux lock:
+    no message pasted in between. Returns the footer still shown (None = closed)."""
+    with tmux_lock():
+        for _ in range(6):
+            if not pane_menu(fresh=True):
+                return None
+            subprocess.run([*TMUX, "send-keys", "-t", TARGET, "Escape"], check=True)
+            time.sleep(0.5)
+        return pane_menu(fresh=True)
+
+
 def state():
     dirs = task_dirs()
     tasks = doc_ids(list_tasks(dirs=dirs))
@@ -1558,7 +1588,8 @@ def state():
     session = {"context": chat["context"], "window": CONTEXT_WINDOW, "auto_context": thr[2], "auto_high": AUTO_HIGH,
                "auto_idle": AUTO_IDLE, "auto_context2": thr[3], "auto_idle2": AUTO_IDLE2,
                "base": thr[0], "growth": round(thr[1]), **RESET.public()}
-    return {"now": time.time(), "online": tmux_alive(), "busy": chat["busy"], "model": chat["model"], "rc_url": chat["rc_url"],
+    online = tmux_alive()
+    return {"now": time.time(), "online": online, "menu": pane_menu() if online else None, "busy": chat["busy"], "model": chat["model"], "rc_url": chat["rc_url"],
             "session": session,
             "ink_rev": INK.rev(), "boxes_rev": BOXES.rev(), "layout_at": LAYOUT.ats(),
             "public_url": dispatch.settings.get("public_url"), **MODULES.values("state"),
@@ -1730,6 +1761,8 @@ def send_to_maestro(text):
             raise NotSent(i18n.t("srv.bureau_en_redemarrage_reessaie_dans_quel"))
         if not tmux_alive():
             raise NotSent(i18n.t("srv.le_producer_ne_tourne_pas_service"))
+        if hint := pane_menu(fresh=True):  # the text would land in the menu (search field of /mcp…)
+            raise NotSent(i18n.t("srv.menu_ouvert", hint))
         path = latest_transcript()
         offset = path.stat().st_size if path else 0
         # Clear the input area (leftover of a failed send or of typing) so as not to mix everything up
@@ -1951,7 +1984,8 @@ class SessionReset:
             except OSError:
                 written = False
             ended = (iso_age(chat["turn_end"]) or 1e9) < now - self.sent
-            if written and ended and calm:
+            # a Claude Code menu left open would swallow /clear: wait in `handoff` until it is closed
+            if written and ended and calm and not pane_menu():
                 with self.lock:
                     if self.step != "handoff":
                         return
@@ -2000,6 +2034,8 @@ def clear_maestro(sent=None):
     with tmux_lock():
         if not tmux_alive():
             raise RuntimeError(i18n.t("srv.le_producer_ne_tourne_pas"))
+        if hint := pane_menu(fresh=True):  # /clear would be typed into the menu
+            raise RuntimeError(i18n.t("srv.menu_ouvert", hint))
         why = sent is not None and user_first(sent)
         if why:
             raise UserFirst(why)
@@ -2498,6 +2534,9 @@ class Handler(BaseHTTPRequestHandler):
                                                            float(data.get("age", 0)))})
             elif self.path == "/api/interrupt":
                 interrupt_maestro()
+            elif self.path == "/api/menu/close":
+                left = close_menu()
+                return self._json(200, {"ok": left is None, "menu": left})
             elif self.path == "/api/session/reset":
                 if data.get("action") == "cancel":
                     RESET.cancel()
