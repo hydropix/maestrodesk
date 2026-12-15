@@ -5918,6 +5918,7 @@ $('#c-ctx').addEventListener('click', async (e) => {
 // « [pièce jointe : …] » / « [attachment: …] » lines, in either language (i18n.markerRe)
 const PIECE_LINE = new RegExp('^' + i18n.markerRe('attachment') + '(\\S.*?)\\]$', 'gm');
 const withoutPieces = (t) => t.replace(PIECE_LINE, '').trim();
+let menuClosing = false; // "Close the menu" request in progress (menuHtml)
 function renderChat(force) {
   if (!D && !pending.length) return;
   const items = D ? D.chat : [];
@@ -5935,7 +5936,7 @@ function renderChat(force) {
   }
   const tasks = taskById(), typing = !!(D && D.online && D.busy);
   // Producer's turn (typing dots) outside the signature: toggled on its own below, the conversation is not rebuilt
-  const sig = [items.map((i) => i.id + (i.task_id || '') + (i.slip_st ? i.slip_st.state + (i.slip_st.read_at || '') : '') + (i.files ? i.files.length : '') + (i.uploads ? 'u' + i.uploads.length : '')), pending.map((p) => p.at + (p.ok ? 'ok' : '') + (p.unsure ? '?' : '') + (p.checking ? 'c' : '')), items.length || pending.length ? null : typing,
+  const sig = [items.map((i) => i.id + (i.task_id || '') + (i.slip_st ? i.slip_st.state + (i.slip_st.read_at || '') : '') + (i.files ? i.files.length : '') + (i.uploads ? 'u' + i.uploads.length : '')), pending.map((p) => p.at + (p.ok ? 'ok' : '') + (p.unsure ? '?' : '') + (p.checking ? 'c' : '')), items.length || pending.length ? null : typing, D && D.online && D.menu, menuClosing,
     items.filter((i) => i.task_id).map((i) => tasks[i.task_id] && stateKey(tasks[i.task_id]))];
   renderSugg();
   if (!changed('chat', sig) && !force) return chatTyping(typing);
@@ -5978,6 +5979,7 @@ function renderChat(force) {
     const text = withoutPieces(p.text), clips = names.map((n) => '📎 ' + esc(n)).join('<br>');
     html += `<div class="b-user${p.unsure ? '' : ' pending'}">${esc(text)}${clips ? `<div class="pj-names">${clips}</div>` : ''}<div class="ts">${p.unsure ? i18n.t('ui.envoye_non_confirme') : p.ok ? i18n.t('ui.en_file') : p.checking ? i18n.t('ui.verification_2') : i18n.t('ui.envoi_2')}</div></div>`;
   }
+  if (D && D.online && D.menu) html += menuHtml(); // before the typing dots: chatTyping() appends those at the end
   if (typing) html += TYPING_HTML();
   chatEl.innerHTML = html || ('<div class="empty">' + i18n.t('ui.la_conversation_apparaitra_ici') + '</div>');
   if (atBottom || force) chatEl.scrollTop = chatEl.scrollHeight;
@@ -6041,6 +6043,25 @@ phoneMQ.addEventListener?.('change', renderSugg);
 phoneMQ.addEventListener?.('change', () => { if (D) { sigs.questions = null; renderQuestions(); } }); // phone list: rendered on the phone layout only
 
 chatEl.addEventListener('click', (e) => { const c = e.target.closest('[data-task]'); if (c && c.dataset.task) openTaskWin(c.dataset.task); });
+// Claude Code menu left open on the Producer's screen (/mcp, /config…: `menu` of /api/state): it receives nothing
+// until it is closed. Banner at the bottom of the conversation, button = Escape until the menu is gone.
+function menuHtml() {
+  return `<div class="b-menu" role="alert"><span class="led led-r"></span><div><b>${i18n.t('ui.producer_bloque_dans_un_menu')}</b>`
+    + `<small>${i18n.t('ui.menu_ouvert_detail', esc(D.menu))}</small></div>`
+    + `<button type="button" class="ctx-btn" data-menu-close${menuClosing ? ' disabled' : ''}>${menuClosing ? i18n.t('ui.fermeture') : i18n.t('ui.fermer_le_menu')}</button></div>`;
+}
+chatEl.addEventListener('click', async (e) => {
+  if (!e.target.closest('[data-menu-close]') || menuClosing) return;
+  menuClosing = true;
+  renderChat();
+  try {
+    const r = await post('/api/menu/close');
+    D.menu = r.menu || null;
+    if (r.menu) toast(i18n.t('ui.menu_toujours_ouvert'));
+  } catch (err) { toast(err.message); }
+  menuClosing = false;
+  renderChat();
+});
 
 // ---------- TO DECIDE: choice cards ----------
 // One card per worker question not taken over by Maestro or per open registry item, one section

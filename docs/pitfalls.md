@@ -53,6 +53,7 @@ building and running MaestroDesk; they are generic and carry no dates, machines 
 | `claude -p --output-format json` gives no usage and no credential expiry | Usage: `stream-json --verbose`, then `rate_limit_event.unifiedWindows`. Expiry: `refreshTokenExpiresAt` in the credentials file of the PC |
 | `claude -p` reports "OAuth session expired" | Sign in again with `claude auth login` on that PC (the CLI login is separate from the desktop app) |
 | `claude setup-token` or `CLAUDE_CODE_OAUTH_TOKEN` cannot start Remote Control | Use `claude auth login` for Remote Control |
+| The Producer seems interrupted after a `/mcp` Reconnect: a menu page was left open and Ctrl+b d detached tmux with it | Leave every menu with Esc until the input area is back, then detach; the desk shows a banner with **Close the menu** ([architecture](architecture.md#menu-left-open)) |
 | A token from `claude setup-token` gives "Invalid bearer token" (401) | Paste the code shown by the login page **into the terminal** that asks for it, then save the token the command prints afterwards (prefix `sk-ant-oat01-`). Check the file without printing it: prefix, no `#` |
 | Workers ask questions for harmless commands | Use `auto` mode rather than `acceptEdits` with a narrow list |
 | `--permission-mode plan` used as a read-only session: the model still writes files and commits | `plan` is only an instruction in non-interactive mode. Use `--permission-mode dontAsk --permission-prompts none --setting-sources ""` plus `--disallowedTools Edit,Write,…`. Test refusals with a model forced to try |

@@ -403,6 +403,9 @@ and answer only with the one-word ready reply it asks for. Then `/clear` runs: s
 dispatch, crons and background shells; the start-up hook gives you back the note, the {{user}}'s
 last 10 messages verbatim and the old transcript path (grep it for a detail). The project registry
 (`list_projects`) and the tasks are the durable memory, not this conversation.
+When you guide the {{user}} inside your tmux session (e.g. `/mcp` → dispatch → Reconnect), tell them to
+leave every menu with Esc until the input area is back, and only then detach (Ctrl+b d): a menu left
+open swallows every message (the desk then shows a banner with a "Close the menu" button).
 **Project cards**: one short card per project (not per machine) in `memory/fiches/<project>.md`,
 written in English by the lead from its CLAUDE.md/docs (read-only task, ≤ 25 lines), listed in
 `memory/index-fiches.md`. Read it before briefing a lead; a new project gets its card right after
