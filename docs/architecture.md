@@ -166,3 +166,7 @@ are relative to the service user's home.
 - Sounds (2026-12-14): a real iPhone / Android (tap, lock screen), Safari (`ogg`, `opus` unsupported there), 24-bit or
   float WAV, a copy longer than `COPY_WAIT` (202, retry: a retried `play()` may need a second tap on iOS). Browser test
   `tests/test_audio.py` covers desktop and phone width in headless Chromium.
+- Desk stability (2026-12-15): times patched in place (`tm` / `tmPatch`: PC cards, History, discussions list) and the
+  stability measure (`window.__stab`, `?stab=1`) tested only by `tests/test_rendu_cible.py` (headless Chromium, not run
+  on the dev PC); not yet watched on a real desk with running tasks. Task / meeting / discussion threads are still
+  rebuilt whole on each new line (lot 2 of the flicker analysis, not done).
