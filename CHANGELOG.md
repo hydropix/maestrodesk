@@ -40,6 +40,12 @@ once releases start.
 
 ### Changed
 
+- Desk: the dictation review pop-up (`#dict-pop`) shows the text in an area editable in place (`#dp-in`); "Confirm"
+  becomes **Send** (Enter, Shift+Enter = new line; on a phone Enter is a new line and only the button sends) and
+  "Edit" becomes **To the input box**. Esc discards at once only an unedited text (edited: a 2nd Esc within 3 s).
+  On a PC the pop-up can be resized (corner grip, double-click = normal size) or enlarged (header button); the size
+  is kept in the browser (`localStorage` `maestro-dict-pop-size`). `[voice]` prefix and corrections note unchanged:
+  a correction edited away is no longer cited. Not verified on a real phone.
 - Docs: updating an installation (`git pull --ff-only`, `./install.sh`, restart of `maestro-web` and
   `maestro-events`, Producer prompt, MCP Reconnect) in `docs/install.md` §2.4; first start no longer says that
   re-running the installer is enough for running units; README states that releases are tagged.
