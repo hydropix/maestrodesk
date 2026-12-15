@@ -1882,3 +1882,5 @@ html:not(.phone) .galwin .gal-body{padding:2px 0 8px;overflow:auto}
 .dv-nof .dv-cover .att-name{display:block;font-size:11px}
 .dv-more{flex:none;white-space:nowrap}
 .lb-html{background:#fff}
+/* Stability measure counter (?stab=1, app.js stabHud): debug only, never takes a click */
+#stab-hud{position:fixed;left:8px;bottom:8px;z-index:90;pointer-events:none;padding:4px 8px;border-radius:8px;background:var(--hud-bg);color:var(--txt2);font:500 11px 'JetBrains Mono',monospace}

@@ -23,6 +23,27 @@ function setText(el, v) { v = String(v ?? ''); if (el && el.textContent !== v) e
 function setProp(el, k, v) { if (el && el[k] !== v) el[k] = v; }
 function setStyle(el, k, v) { if (el && el.dataset['s_' + k] !== v) { el.dataset['s_' + k] = v; el.style[k] = v; } }
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Time strings (durations in seconds, "il y a…", reset in…) change at every reading of /api/state while nothing
+// else does. Kept out of the render guards: text wrapped in tm() (`<span class="tm">`, escaped text, no tag inside),
+// time-dependent title / aria-label carried by an element marked `data-tm`. tmKey = the HTML without them (what
+// decides a rewrite); tmPatch = same structure → those texts / attributes updated in place (no node recreated).
+const tm = (s) => `<span class="tm">${s}</span>`;
+const tmKey = (html) => html.replace(/(<span class="tm">)[^<]*(<\/span>)/g, '$1$2')
+  .replace(/<[^>]*\sdata-tm[\s>][^>]*>/g, (tag) => tag.replace(/\s(?:title|aria-label)="[^"]*"/g, ''));
+const TM_SEL = '.tm,[data-tm]', TM_ATTRS = ['title', 'aria-label'];
+function tmPatch(root, html) {
+  const tpl = document.createElement('template'); tpl.innerHTML = html; // inert: no image loaded, no script
+  const nu = tpl.content.querySelectorAll(TM_SEL), old = root.querySelectorAll(TM_SEL);
+  if (nu.length !== old.length) return false;
+  const kind = (e) => e.tagName + (e.classList.contains('tm') ? '.tm' : '') + (e.hasAttribute('data-tm') ? '[tm]' : '');
+  for (let i = 0; i < nu.length; i++) if (kind(nu[i]) !== kind(old[i])) return false; // not the same structure: nothing written
+  for (let i = 0; i < nu.length; i++) {
+    const n = nu[i], o = old[i];
+    if (n.classList.contains('tm')) setText(o, n.textContent);
+    if (n.hasAttribute('data-tm')) for (const a of TM_ATTRS) { const v = n.getAttribute(a); if (v == null) o.removeAttribute(a); else if (o.getAttribute(a) !== v) o.setAttribute(a, v); }
+  }
+  return true;
+}
 const ZMIN = 0.15, ZMAX = 2;
 
 // ---------- expired Cloudflare Access session ----------
@@ -1987,7 +2008,7 @@ function meetRow(m) {
   const [label, color, led] = meetSt(m);
   const sub = [histStart({ age: meetAge(m) }), meetStateTxt(m), m.test ? 'test' : ''].filter(Boolean).join(' · ');
   return `<button type="button" class="rpile-it hist-it meet-it" data-open-meet="${esc(m.id)}" title="${i18n.t('ui.reunion_sur', esc(m.id), esc(m.project), esc(placeOf(m.machine)))}"><span class="led ${m.turn === 'running' && meetLive(m) ? 'mt-busy' : led}"></span>` +
-    `<span class="rpile-t"><b>${esc(m.subject)}</b><small><span class="mt-proj">${meetIco('proj', 12)}${esc(meetProjects(m))}</span> · ${esc(sub)}</small></span><span class="twin-st" style="color:${color}">${esc(label)}</span></button>`;
+    `<span class="rpile-t"><b>${esc(m.subject)}</b><small><span class="mt-proj">${meetIco('proj', 12)}${esc(meetProjects(m))}</span> · ${tm(esc(sub))}</small></span><span class="twin-st" style="color:${color}">${esc(label)}</span></button>`;
 }
 // "Meetings" section of the PC card: meetings in progress are absent (they have their tile among the running tasks, projRows;
 // Director 2026-12-09: no duplicate), concluded or finished ones collapsed, then "Archives"
@@ -2431,7 +2452,7 @@ function talkRowHtml(r) {
   return `<div class="dl-row${r.busy ? ' busy' : ''}" data-talk-row="${esc(r.id)}">` +
     `<div class="dl-open" role="button" tabindex="0" data-open-talk="${esc(r.id)}" title="${i18n.t('ui.ouvrir_la_discussion', esc(r.id))}">` +
     `<span class="dl-ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${WIN_ICO.talk}</svg>${r.busy ? ('<span class="led mt-busy" title="' + i18n.t('ui.claude_repond') + '"></span>') : ''}</span>` +
-    `<span class="dl-tx"><b class="dl-t" title="${i18n.t('ui.double_clic_renommer')}">${esc(r.title)}</b><small>${esc(sub)}</small></span></div>` +
+    `<span class="dl-tx"><b class="dl-t" title="${i18n.t('ui.double_clic_renommer')}">${esc(r.title)}</b><small>${tm(esc(sub))}</small></span></div>` +
     `<button type="button" class="dl-act" data-dl-arch="${esc(r.id)}" data-on="${r.archived ? '0' : '1'}" title="${r.archived ? i18n.t('ui.sortir_des_archives') : i18n.t('ui.archiver_gardee_rangee_dans_archives')}" aria-label="${r.archived ? i18n.t('ui.sortir_des_archives_0', esc(r.title)) : i18n.t('ui.archiver_0', esc(r.title))}">${talkIco(r.archived ? 'out' : 'arch')}</button>` +
     `<button type="button" class="dl-act dl-del" data-dl-del="${esc(r.id)}" title="${i18n.t('ui.supprimer_fil_fichiers_et_session_efface')}" aria-label="${i18n.t('ui.supprimer', esc(r.title))}">${talkIco('del')}</button></div>`;
 }
@@ -2445,12 +2466,13 @@ function renderTalkList() {
   const html = (ready.ok ? '' : `<div class="dl-band" role="status"><b>${i18n.t('ui.discussions_indisponibles')}</b><span>${esc(ready.why || i18n.t('ui.raison_inconnue'))}</span></div>`) +
     (live.length ? `<div class="dl-rows">${live.map(talkRowHtml).join('')}</div>` : `<div class="win-msg dl-empty">${i18n.t('ui.aucune_discussion_en_cours', ready.ok ? (' ' + i18n.t('ui.nouvelle_discussion_en_ouvre_une_claude')) : '')}</div>`) +
     (arch.length ? `<details class="mem-grp dl-arch"${wins[TALKS_ID]?.arch ? ' open' : ''}><summary>${i18n.t('ui.archives')} <span class="mem-n">${arch.length}</span></summary><div class="dl-rows">${arch.map(talkRowHtml).join('')}</div></details>` : '');
-  if (html === talkList.sig) return;
-  talkList.sig = html;
+  const sig = tmKey(html), body = el.querySelector('.dl-list');
+  if (sig === talkList.sig && tmPatch(body, html)) return;
+  talkList.sig = sig;
   const nb = el.querySelector('.dl-new'); // written with the list only (talkNew disables it during its request)
   nb.disabled = !ready.ok;
   nb.title = ready.ok ? i18n.t('ui.nouvelle_discussion_libre_avec_claude_op') : i18n.t('ui.indisponible_0', ready.why || i18n.t('ui.raison_inconnue'));
-  const body = el.querySelector('.dl-list'), top = body.scrollTop;
+  const top = body.scrollTop;
   body.innerHTML = html;
   body.scrollTop = top;
 }
@@ -3194,7 +3216,7 @@ function histRow(t, onPc) {
   const when = t.state === 'running' ? i18n.t('ui.depuis_duree_c1', dur(t.duration)) : t.ended_ago != null ? i18n.t('ui.finie_il_y_a_c1', dur(t.ended_ago)) : '';
   const sub = [(t.direct ? i18n.t('ui.direct_c1') + ' · ' : '') + (onPc ? i18n.t('ui.lead_projet_c1', t.project) : leadOf(t.project, t.machine)), histStart(t), when, quotaNote(t)].filter(Boolean).join(' · ');
   return `<button type="button" class="rpile-it hist-it" data-open-task="${esc(t.id)}" title="${esc(t.id)}"><span class="led ${led}"></span>` +
-    `<span class="rpile-t"><b>${esc(taskTitle(t))}</b><small>${esc(sub)}</small></span><span class="twin-st" style="color:${color}">${esc(label)}</span></button>`;
+    `<span class="rpile-t"><b>${esc(taskTitle(t))}</b><small>${tm(esc(sub))}</small></span><span class="twin-st" style="color:${color}">${esc(label)}</span></button>`;
 }
 function renderHist() {
   if (!hist.el || !D) return;
@@ -3205,10 +3227,11 @@ function renderHist() {
     `<div class="lbl hist-h">${i18n.t('ui.en_cours_et_a_lire')}</div>` + (live.map(histRow).join('') || ('<div class="act-none">' + i18n.t('ui.rien_en_cours_tout_est_dans') + '</div>')) +
     (arch.length ? `<details class="mem-grp hist-arch"${open ? ' open' : ''}><summary>${i18n.t('ui.archives')} <span class="mem-n">${arch.length}</span></summary><div class="hist-list">${arch.map(histRow).join('')}</div></details>` : '');
   const hs = hist.el.querySelector('.hist-sub'); if (hs.textContent !== sub) hs.textContent = sub;
-  const sig = html; // every time string is already in the HTML: no forced rewrite each minute
-  if (sig === hist.sig) return;
+  const sig = tmKey(html); // row times (tm) patched in place: rewritten only when a row changes
+  const body = hist.el.querySelector('.hist-body');
+  if (sig === hist.sig && tmPatch(body, html)) return;
   hist.sig = sig;
-  const body = hist.el.querySelector('.hist-body'), top = body.scrollTop;
+  const top = body.scrollTop;
   body.innerHTML = html;
   body.scrollTop = top;
 }
@@ -6394,14 +6417,14 @@ const phase = () => `--ph:-${Math.round((document.timeline?.currentTime ?? perfo
 const paceDot = (w, ring) => (w && w.pace != null ? `<i class="pace ${ring}${w.ahead ? ' ahead' : ''}" style="--a:${w.pace / 100}turn"></i>` : '');
 const kOf = (w) => (w && w.ahead ? w.pace : w ? w.pc : 0);
 function dialHtml(Q, busy, title, cls = '') {
-  return `<div class="dial ${cls}${busy ? ' busy' : ''}${Q.five ? '' : ' dim'}${Q.stale ? ' stale' : ''}${Q.crit ? ' crit' : ''}" role="img" aria-label="${esc([Q.aria, ...Q.tips].join('. '))}" title="${esc([title, ...Q.tips].join('\n'))}"
+  return `<div class="dial ${cls}${busy ? ' busy' : ''}${Q.five ? '' : ' dim'}${Q.stale ? ' stale' : ''}${Q.crit ? ' crit' : ''}" data-tm role="img" aria-label="${esc([Q.aria, ...Q.tips].join('. '))}" title="${esc([title, ...Q.tips].join('\n'))}"
     style="--c5:${Q.c5};--c7:${Q.c7};--p5:${Q.p5}%;--p7:${Q.p7}%;--k5:${kOf(Q.five)}%;--k7:${kOf(Q.week)}%;${phase()}${critPhase()}">
     <div class="dial-gap"><div class="dial-wk"><div class="dial-core"><b>${Q.five ? Q.p5 : '—'}</b>${Q.five ? '<small>%</small>' : ''}</div></div></div>
     ${paceDot(Q.five, 'p5')}${paceDot(Q.week, 'p7')}
   </div>`;
 }
 function chipsHtml(Q, none, short) { // short: console header, resume time in the tooltip only
-  const chip = (c, k, p, w) => `<span class="q-chip${w.ahead ? ' ahead' : ''}${p > CRIT ? ' crit' : ''}" title="${esc(w.tip)}"${p > CRIT ? ` style="${critPhase()}"` : ''}><i style="background:${c}"></i>${k} <b>${p} %</b>${w.ahead ? `<span class="q-ahead" aria-label="${i18n.t('ui.en_avance_de_points_sur_le', p - w.pace)}">+${p - w.pace}</span>` : ''}${short ? '' : `<span class="q-r">${w.fresh ? i18n.t('ui.repartie') : '↻ ' + resetAt(w.reset)}</span>`}</span>`;
+  const chip = (c, k, p, w) => `<span class="q-chip${w.ahead ? ' ahead' : ''}${p > CRIT ? ' crit' : ''}" data-tm title="${esc(w.tip)}"${p > CRIT ? ` style="${critPhase()}"` : ''}><i style="background:${c}"></i>${k} <b>${p} %</b>${w.ahead ? `<span class="q-ahead" aria-label="${i18n.t('ui.en_avance_de_points_sur_le', p - w.pace)}">+${p - w.pace}</span>` : ''}${short ? '' : `<span class="q-r">${w.fresh ? i18n.t('ui.repartie') : '↻ ' + resetAt(w.reset)}</span>`}</span>`;
   return Q.five ? chip(Q.c5, '5 h', Q.p5, Q.five) + (Q.week ? chip(Q.c7, i18n.t('ui.sem'), Q.p7, Q.week) : '') : `<span class="q-none">${none}</span>`;
 }
 // PC resources (metrics_probe.py, every minute): gauge color based on SEUILS (seuils.js)
@@ -6452,7 +6475,7 @@ function resHtml(R) {
     R.disk ? cell(i18n.t('ui.disque'), go(R.disk.free), meter(R.disk.pc, 0, R.disk.lvl), i18n.t('ui.libres_sur', esc(R.disk.id)), R.disk.lvl, i18n.t('ui.espace_libre_barre_place_occupee') + (R.disk.others.length ? ' · ' + i18n.t('ui.autres_0', R.disk.others.map((d) => i18n.t('ui.0_1_libres', d.id, go(d.free))).join(', ')) : '')) : '',
   ].filter(Boolean);
   const stale = R.offline || R.age > 180;
-  return `<div class="m-res${stale ? ' stale' : ''}" style="--n:${cells.length}">${cells.join('')}${stale ? `<div class="res-note">${i18n.t('ui.dernier_releve', ago(R.age))}</div>` : ''}</div>`;
+  return `<div class="m-res${stale ? ' stale' : ''}" style="--n:${cells.length}">${cells.join('')}${stale ? `<div class="res-note">${i18n.t('ui.dernier_releve', tm(esc(ago(R.age))))}</div>` : ''}</div>`;
 }
 // Projects of a PC card: active ones (waiting for the Director > working > meeting) on top, the first
 // in the card header; recent finishes (< 1 h) in a thin line; sleeping ones collapsed in a one-line drawer.
@@ -6480,7 +6503,7 @@ function projRows(m) {
     if (p.state === 'done' || p.state === 'failed' || p.state === 'interrupted') {
       const t = tasks.find((x) => x.project === p.name && x.state === p.state);
       const w = { done: i18n.t('ui.terminee_2'), failed: i18n.t('ui.echec_2'), interrupted: i18n.t('ui.interrompue') }[p.state];
-      recent.push({ k: p.state === 'done' ? 'done' : 'fail', n: p.name, t: [t ? ago(t.ended_ago ?? t.age) : '', oneLine(t ? taskTitle(t) : '', 80)].filter(Boolean).join(' · '), w, id: t?.id });
+      recent.push({ k: p.state === 'done' ? 'done' : 'fail', n: p.name, a: t ? ago(t.ended_ago ?? t.age) : '', t: oneLine(t ? taskTitle(t) : '', 80), w, id: t?.id });
     } else idle.push(p.name);
   }
   return { act, recent, idle, ask, blk };
@@ -6503,9 +6526,9 @@ function heroHtml(m, act, off, offTxt, lastTxt, ok) {
 // Meeting: its card icon (WIN_ICO.meet) in place of the round dot; the dot state becomes the color (`.mico`, `mt-busy` = the lead is answering: orange pulsing)
 const meetMark = (p) => `<span class="mico ${ledOf(p)}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${WIN_ICO.meet}</svg></span>`;
 // Blocked task (k: 'blk'): slate row on top, "YOUR TURN" + the requested action, on the right BLOCKED + block duration + "Done"
-const blkRowHtml = (p) => `<div class="prow blk" role="button" tabindex="0"${goAttr(p)}>${blkIco()}<div class="tx"><div class="pt">${esc(p.t)}</div><div class="bact"><b>${i18n.t('ui.a_toi')}</b>${esc(p.a)}</div><div class="sub">${i18n.t('ui.reprend_seule_des_que_cest_fait', esc(projShort(p.n)))}</div></div><div class="pr"><span class="pst">${i18n.t('ui.bloquee_2')}</span>${p.d ? `<span class="dur">${p.d}</span>` : ''}${blkDoneBtn(p.id, p.a)}</div></div>`;
-const rowHtml = (p) => p.k === 'blk' ? blkRowHtml(p) : `<div class="prow ${p.k}" role="button" tabindex="0"${goAttr(p)}>${p.k === 'meet' ? meetMark(p) : `<span class="led ${ledOf(p)}"></span>`}<div class="tx"><div class="pt">${esc(p.t)}</div><div class="sub">${p.k === 'meet' ? i18n.t('ui.reunion_avec_toi', esc(p.pj || projShort(p.n)), p.st ? ' · ' + esc(p.st) : '') : esc(projShort(p.n))}</div></div><div class="pr"><span class="pst">${p.k === 'meet' ? i18n.t('ui.reunion_4') : i18n.t('ui.en_cours_3')}</span>${p.d ? `<span class="dur">${p.d}</span>` : ''}</div></div>`;
-const recentHtml = (p) => `<div class="prow recent ${p.k}" role="button" tabindex="0"${goAttr(p)}><span class="led ${ledOf(p)}"></span><span class="nm">${esc(projShort(p.n))}</span><span class="s">${p.w}${p.t ? ' ' + esc(p.t) : ''}</span></div>`;
+const blkRowHtml = (p) => `<div class="prow blk" role="button" tabindex="0"${goAttr(p)}>${blkIco()}<div class="tx"><div class="pt">${esc(p.t)}</div><div class="bact"><b>${i18n.t('ui.a_toi')}</b>${esc(p.a)}</div><div class="sub">${i18n.t('ui.reprend_seule_des_que_cest_fait', esc(projShort(p.n)))}</div></div><div class="pr"><span class="pst">${i18n.t('ui.bloquee_2')}</span>${p.d ? `<span class="dur">${tm(p.d)}</span>` : ''}${blkDoneBtn(p.id, p.a)}</div></div>`;
+const rowHtml = (p) => p.k === 'blk' ? blkRowHtml(p) : `<div class="prow ${p.k}" role="button" tabindex="0"${goAttr(p)}>${p.k === 'meet' ? meetMark(p) : `<span class="led ${ledOf(p)}"></span>`}<div class="tx"><div class="pt">${esc(p.t)}</div><div class="sub">${p.k === 'meet' ? i18n.t('ui.reunion_avec_toi', esc(p.pj || projShort(p.n)), p.st ? ' · ' + esc(p.st) : '') : esc(projShort(p.n))}</div></div><div class="pr"><span class="pst">${p.k === 'meet' ? i18n.t('ui.reunion_4') : i18n.t('ui.en_cours_3')}</span>${p.d ? `<span class="dur">${tm(p.d)}</span>` : ''}</div></div>`;
+const recentHtml = (p) => `<div class="prow recent ${p.k}" role="button" tabindex="0"${goAttr(p)}><span class="led ${ledOf(p)}"></span><span class="nm">${esc(projShort(p.n))}</span><span class="s">${p.w}${p.a ? ' ' + tm(esc(p.a)) : ''}${p.t ? (p.a ? ' · ' : ' ') + esc(p.t) : ''}</span></div>`;
 function drawerHtml(m, idle) {
   if (!idle.length) return '';
   const key = 'veille:' + m.name, ph = isPhone();
@@ -6524,7 +6547,7 @@ function machineHtml(m) {
   const hFresh = (Date.now() - (Date.parse(D?.health_checked) || 0)) / 1000 < HEALTH_FRESH;
   const off = !m.running && (R ? !live : hFresh && h.state === 'offline');
   const l = m.last;
-  const lastTxt = l && l.state !== 'running' ? `${esc(l.title || l.project)} · ${LAST[l.state] || esc(l.state)} ${ago(l.ended_ago ?? l.age)}` : '';
+  const lastTxt = l && l.state !== 'running' ? `${esc(l.title || l.project)} · ${LAST[l.state] || esc(l.state)} ${tm(esc(ago(l.ended_ago ?? l.age)))}` : '';
   // Connection: only if it requires an action
   const days = h.expires ? (Date.parse(h.expires) - Date.now()) / 864e5 : null;
   let badge = '';
@@ -6540,7 +6563,7 @@ function machineHtml(m) {
       ${dialHtml(Q, m.running, Q.aria + Q.seen + (conn ? ' · ' + conn : ''))}
       <div class="m-id">
         ${heroHtml(m, P.act, off, offTxt, lastTxt, live || (hFresh && h.state === 'ok'))}${badges}
-        <div class="m-q" title="${esc((i18n.t('ui.compte') + ' ') + (m.account || m.name) + Q.seen)}">${chipsHtml(Q, i18n.t('ui.quota_releve_a_la_prochaine_tache'))}</div>
+        <div class="m-q" data-tm title="${esc((i18n.t('ui.compte') + ' ') + (m.account || m.name) + Q.seen)}">${chipsHtml(Q, i18n.t('ui.quota_releve_a_la_prochaine_tache'))}</div>
       </div>
     </div>
     ${resHtml(R)}
@@ -6571,9 +6594,9 @@ world.addEventListener('click', (e) => {
   inp.addEventListener('keydown', (k) => { if (k.key === 'Enter') finish(true); if (k.key === 'Escape') finish(false); });
   inp.addEventListener('blur', () => finish(true));
 });
-// Card HTML without the animation phases (--ph / --pc, read from the animation clock at each build): the key
-// that says whether a PC card must be rewritten
-const machKey = (html) => html.replace(/--p[hc]:-\d+ms/g, '');
+// Card HTML without the animation phases (--ph / --pc, read from the animation clock at each build) nor the
+// time strings (tm / data-tm, patched in place by tmPatch): the key that says whether a PC card must be rewritten
+const machKey = (html) => tmKey(html).replace(/--p[hc]:-\d+ms/g, '');
 function renderMachines() {
   if (!changed('machines', [D.machines, D.machines.map((m) => machineTasks(m.name).map((t) => [t.id, t.state, t.answered, tasksRead.has(t.id), t.title, t.blocked])), D.meetings, mhShown, Math.floor(Date.now() / 6e4)])) return;
   const fresh = [];
@@ -6592,8 +6615,9 @@ function renderMachines() {
     const html = `<div class="grip" title="${i18n.t('html.deplacer_double_clic_cadrer')}"><i></i></div><button type="button" class="eng eng-btn" data-rename="${esc(m.name)}" title="${i18n.t('ui.ecrire_au_producer_a_propos_de_2', esc(m.name))}">${esc(m.place || m.name)}</button>${machineHtml(m)}`;
     // Rewritten only if what is shown changed: the signature above moves at every reading (task ages in
     // seconds, metrics), and a rebuilt card is repainted whole (visible flicker on big desks, 2026-12-14)
+    // Same key: only durations / ages moved → patched in place (2026-12-15: a task's seconds rewrote the card every reading)
     const key = machKey(html);
-    if (el._mk === key) continue;
+    if (el._mk === key && tmPatch(el, html)) continue;
     el._mk = key; el.innerHTML = html; dirty = true;
   }
   const gone = [...objs.keys()].filter((id) => id.startsWith('m:') && !D.machines.some((m) => 'm:' + m.name === id));
@@ -6611,6 +6635,7 @@ function renderMachines() {
   });
   for (const id of gone) { objs.get(id).remove(); objs.delete(id); }
   restack(); drawMini();
+  if (tipFor) placeTip(); // anchor rebuilt with its card
 }
 world.addEventListener('click', (e) => {
   const bd = e.target.closest('[data-blk-done]');
@@ -6635,7 +6660,7 @@ function tipHtml(name) {
   const head = `<div class="lbl tip-h">${i18n.t('ui.en_cours_sur', esc(m?.place || name))}</div>`;
   if (!list.length) return head + ('<div class="tip-none">' + i18n.t('ui.plus_aucune_tache_en_cours') + '</div>');
   return head + list.map((t) => `<button type="button" class="tip-row" data-open-task="${esc(t.id)}" title="${i18n.t('ui.ouvrir_la_tache')}">
-    <span class="led on"></span><span class="tip-main"><span class="tip-top"><b>${esc(taskTitle(t))}</b><span class="tip-dur">${dur(t.duration)}</span></span>
+    <span class="led on"></span><span class="tip-main"><span class="tip-top"><b>${esc(taskTitle(t))}</b><span class="tip-dur">${tm(dur(t.duration))}</span></span>
     <span class="tip-p">${t.direct ? i18n.t('ui.message_direct') + ' · ' : t.parent ? i18n.t('ui.suite_2') + ' · ' : ''}${esc(t.project)} · <span class="tip-id">${esc(t.id)}</span></span></span></button>`).join('');
 }
 function placeTip() {
@@ -6665,8 +6690,8 @@ function hideTip() {
 function renderTip() {
   if (!tipFor) return;
   const tip = $('#tip'), html = tipHtml(tipFor);
-  if (changed('tip', [tipFor, html])) tip.innerHTML = html;
-  placeTip();
+  // Durations patched in place; rewritten (and placed again) only when the list changes
+  if (changed('tip', [tipFor, tmKey(html)]) || !tmPatch(tip, html)) { tip.innerHTML = html; placeTip(); }
 }
 const tipLater = () => { clearTimeout(tipTimer); if (!tipPinned) tipTimer = setTimeout(hideTip, 300); };
 world.addEventListener('pointerover', (e) => { const a = e.pointerType === 'mouse' && e.target.closest('[data-run]'); if (a) showTip(a.dataset.run); });
@@ -6740,6 +6765,7 @@ async function poll() {
     pollStep(autoMeetings);
     pollStep(deskTick);
     pollStep(cfRestoreFields);
+    pollStep(stabTick);
   } catch (e) {
     pollErr('poll', e);
   } finally {
@@ -7068,6 +7094,7 @@ function layRefresh() {
   layReloading = true;
   laySync()?.stop?.(); clearTimeout(saveTimer); saveTimer = 0; // nothing from this tab is sent anymore
   cfSaveDrafts('layout');
+  stabReload('layout');
   location.reload();
   return true;
 }
@@ -7087,6 +7114,70 @@ for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { laySeen = Date.now(); layCheck(); } });
 if (laySync()) laySync().onConflict = () => { if (!layReloading && layInUse()) laySync().force(); };
+
+// ---------- stability measure (docs/pitfalls.md: flicker) ----------
+// Always on, read-only, in memory: window.__stab.report() in the console (or ?stab=1 / localStorage
+// maestro.stab=1: small counter in the corner). Counts, per desk object (data-obj): rebuilds = DOM elements
+// removed inside it in one render pass (innerHTML rewrite; a duration patched in place by tmPatch does not count),
+// opens / closes of the object itself; moves = position, size or stacking changed without a Director gesture
+// in the last STAB_GEST ms (pointer, wheel, key); reloads = whole page reloaded by the layout sync (layRefresh).
+const STAB_GEST = 5000, STAB_KEEP = 600, STAB_SS = 'maestro.stab.reloads';
+const stab = { t0: Date.now(), objs: new Map(), moves: [], snap: null, gest: 0 };
+for (const ev of ['pointerdown', 'pointerup', 'keydown', 'wheel', 'touchstart']) document.addEventListener(ev, () => { stab.gest = Date.now(); }, { passive: true, capture: true });
+document.addEventListener('pointermove', (e) => { if (e.buttons) stab.gest = Date.now(); }, { passive: true, capture: true });
+const stabOf = (id) => { let o = stab.objs.get(id); if (!o) stab.objs.set(id, o = { rebuilds: [], opens: 0, closes: 0, moves: 0 }); return o; };
+function stabReload(why) {
+  try { const l = JSON.parse(sessionStorage.getItem(STAB_SS) || '[]'); l.push([Date.now(), why]); sessionStorage.setItem(STAB_SS, JSON.stringify(l.slice(-50))); } catch (e) { /* no sessionStorage */ }
+}
+new MutationObserver((recs) => {
+  const hit = new Set(), now = Date.now();
+  for (const r of recs) {
+    for (const n of r.removedNodes) {
+      if (n.nodeType !== 1) continue;
+      if (n.dataset?.obj && r.target === world) { stabOf(n.dataset.obj).closes++; continue; }
+      const id = r.target.closest?.('[data-obj]')?.dataset.obj; if (id) hit.add(id);
+    }
+    for (const n of r.addedNodes) if (n.nodeType === 1 && r.target === world && n.dataset?.obj) stabOf(n.dataset.obj).opens++;
+  }
+  for (const id of hit) { const b = stabOf(id).rebuilds; b.push(now); if (b.length > STAB_KEEP) b.shift(); }
+}).observe(world, { childList: true, subtree: true });
+// Opens: read when the observer runs (after the task), so data-obj set by register() just after appendChild is seen
+function stabTick() {
+  const now = Date.now(), snap = {};
+  order.forEach((id, i) => { if (objs.has(id) && pos[id]) snap[id] = [pos[id][0], pos[id][1], wins[id]?.w ?? 0, wins[id]?.h ?? 0, i === order.length - 1 ? 1 : 0]; });
+  if (stab.snap && now - stab.gest > STAB_GEST) {
+    for (const [id, v] of Object.entries(snap)) {
+      const was = stab.snap[id]; if (!was) continue;
+      const what = [v[0] !== was[0] || v[1] !== was[1] ? 'pos' : '', v[2] !== was[2] || v[3] !== was[3] ? 'size' : '', v[4] && !was[4] ? 'front' : ''].filter(Boolean);
+      if (!what.length) continue;
+      stabOf(id).moves++;
+      stab.moves.push({ at: new Date(now).toLocaleTimeString(), id, what: what.join('+'), from: was.slice(0, 4), to: v.slice(0, 4) });
+      if (stab.moves.length > 100) stab.moves.shift();
+    }
+  }
+  stab.snap = snap;
+  stabHud();
+}
+function stabReport(quiet) {
+  const now = Date.now(), min = Math.max(1 / 60, (now - stab.t0) / 6e4);
+  const rows = [...stab.objs].map(([id, o]) => ({ id, rebuilds: o.rebuilds.length, per_min: +(o.rebuilds.length / min).toFixed(1),
+    last_min: o.rebuilds.filter((t) => now - t < 6e4).length, opens: o.opens, closes: o.closes, moves_no_gesture: o.moves }))
+    .sort((a, b) => b.last_min - a.last_min || b.rebuilds - a.rebuilds);
+  let reloads = []; try { reloads = JSON.parse(sessionStorage.getItem(STAB_SS) || '[]').map(([t, w]) => ({ at: new Date(t).toLocaleString(), why: w })); } catch (e) { /* none */ }
+  const r = { since: new Date(stab.t0).toLocaleTimeString(), minutes: +min.toFixed(1), rebuilds_last_min: rows.reduce((a, x) => a + x.last_min, 0),
+    moves_no_gesture: stab.moves.length, objects: rows, moves: stab.moves.slice(-20), reloads };
+  if (!quiet) { console.table(rows); if (stab.moves.length) console.table(r.moves); if (reloads.length) console.table(reloads); }
+  return r;
+}
+let stabEl = null;
+function stabHud() {
+  let on = false; try { on = new URLSearchParams(location.search).has('stab') || localStorage.getItem('maestro.stab') === '1'; } catch (e) { /* private mode */ }
+  if (!on) { stabEl?.remove(); stabEl = null; return; }
+  if (!stabEl) { stabEl = document.createElement('div'); stabEl.id = 'stab-hud'; stabEl.setAttribute('aria-hidden', 'true'); document.body.appendChild(stabEl); }
+  const r = stabReport(true), top = r.objects.filter((x) => x.last_min).slice(0, 3).map((x) => `${x.id} ${x.last_min}`).join(' · ');
+  stabEl.textContent = `stab · /min ${r.rebuilds_last_min}${top ? ' (' + top + ')' : ''} · moves ${r.moves_no_gesture} · reloads ${r.reloads.length}`;
+}
+window.__stab = { report: () => stabReport(), reset: () => { stab.t0 = Date.now(); stab.objs.clear(); stab.moves = []; try { sessionStorage.removeItem(STAB_SS); } catch (e) { /* none */ } } };
 
 // ---------- Maestro.modules: what a module script can declare (docs/modules.md#desk-side) ----------
 // A module script (manifest `static`, served at /api/m/<id>/static/) runs after this file and calls

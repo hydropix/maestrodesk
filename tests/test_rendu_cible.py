@@ -1,6 +1,8 @@
 """Desk: targeted re-renders. A reading of /api/state that shows nothing new writes nothing: "To decide" (list and
 pane) only updates its ages, the conversation is not rebuilt for the Producer's typing dots, the console labels are
-written only when they change, the input placeholder is not measured again.
+written only when they change, the input placeholder is not measured again; a PC card, the History window and the
+discussions list only patch their durations (tm / tmPatch, no element recreated); the stability measure
+(window.__stab) counts rebuilds and moves made without a gesture.
 Headless Chromium driven by CDP (test_layout.py), test app.py of test_decisions.py; never the real ~/.dispatch.
 Run: python3 -m unittest tests.test_rendu_cible"""
 import os, sys  # noqa: E401
@@ -85,6 +87,83 @@ class TestRenduCible(unittest.TestCase):
         r = b.js("(() => { __labMo.disconnect(); return { lab: __lab, fit: __fit }; })()")
         self.assertEqual(r["lab"], 0, "libellés de la console réécrits sans changement")
         self.assertEqual(r["fit"], 0, "aide de la zone de saisie remesurée sans changement")
+
+    # A running task whose duration moves between two readings (5 s → 7 s): nothing else changes
+    FAKE = """(dur) => { const now = Date.now() / 1000;
+      D.machines = [{ name: 'pcx', place: 'PCX', projects: [{ name: 'appli-x', state: 'running' }], running: true, health: {}, quota: null, metrics: null,
+        last: { state: 'running', project: 'appli-x', title: 'T', age: dur, ended_ago: null } }];
+      D.tasks = [{ id: '1215-000001-0001', project: 'appli-x', machine: 'pcx', state: 'running', title: 'Tâche longue', age: dur, duration: dur, ended_ago: null }];
+      D.meetings = []; }"""
+
+    def frozen(self, body):
+        """Runs body with a fake D in one synchronous call (no reading in between), then puts D back."""
+        return self.b.js(f"""(() => {{ const was = D; D = JSON.parse(JSON.stringify(D)); const fake = {self.FAKE};
+          try {{ {body} }} finally {{ D = was; delete sigs.machines; renderMachines(); }} }})()""")
+
+    def test_fiche_pc_durees_seules(self):
+        r = self.frozen("""fake(5); delete sigs.machines; renderMachines();
+          const el = objs.get('m:pcx'), before = el.querySelector('.prow .dur').textContent, first = el.querySelector('.prow');
+          const mo = new MutationObserver(() => {}); mo.observe(el, { childList: true, subtree: true });
+          fake(7); renderMachines();
+          const recs = mo.takeRecords(); mo.disconnect();
+          const elems = recs.reduce((a, x) => a + [...x.removedNodes, ...x.addedNodes].filter((n) => n.nodeType === 1).length, 0);
+          return { before, after: el.querySelector('.prow .dur').textContent, same: el.querySelector('.prow') === first, elems };""")
+        self.assertEqual(r["elems"], 0, "fiche PC réécrite pour une durée")
+        self.assertTrue(r["same"], "ligne de tâche recréée")
+        self.assertNotEqual(r["before"], r["after"], "la durée suit quand même")
+        self.assertIn("7", r["after"])
+
+    def test_fiche_pc_reecrite_si_changement(self):
+        r = self.frozen("""fake(5); delete sigs.machines; renderMachines();
+          const el = objs.get('m:pcx'), first = el.querySelector('.prow');
+          fake(7); D.tasks[0].title = 'Autre titre'; renderMachines();
+          return { same: el.querySelector('.prow') === first, title: el.querySelector('.prow .pt').textContent };""")
+        self.assertFalse(r["same"], "un vrai changement réécrit la fiche")
+        self.assertEqual(r["title"], "Autre titre")
+
+    def test_historique_durees_seules(self):
+        r = self.frozen("""openHistWin(); fake(5); hist.sig = ''; renderHist();
+          const body = hist.el.querySelector('.hist-body'), row = body.querySelector('.hist-it'), before = row.querySelector('small').textContent;
+          const mo = new MutationObserver(() => {}); mo.observe(body, { childList: true, subtree: true });
+          fake(7); renderHist();
+          const recs = mo.takeRecords(); mo.disconnect();
+          const elems = recs.reduce((a, x) => a + [...x.removedNodes, ...x.addedNodes].filter((n) => n.nodeType === 1).length, 0);
+          return { elems, same: body.querySelector('.hist-it') === row, before, after: body.querySelector('.hist-it small').textContent };""")
+        self.assertEqual(r["elems"], 0, "historique réécrit pour une durée")
+        self.assertTrue(r["same"])
+        self.assertNotEqual(r["before"], r["after"])
+
+    def test_tm_cle_et_patch(self):
+        r = self.b.js("""(() => {
+          const a = `<p title="x">A ${tm('5 s')}</p><i data-tm title="reset dans 3 min" aria-label="q 3 min"></i>`;
+          const b = `<p title="x">A ${tm('7 s')}</p><i data-tm title="reset dans 2 min" aria-label="q 2 min"></i>`;
+          const c = `<p title="y">A ${tm('7 s')}</p><i data-tm title="reset dans 2 min"></i>`;
+          const el = document.createElement('div'); el.innerHTML = a; const p = el.firstChild;
+          const ok = tmPatch(el, b);
+          return { same: tmKey(a) === tmKey(b), diff: tmKey(a) !== tmKey(c), ok, kept: el.firstChild === p, txt: el.textContent,
+            title: el.querySelector('i').title, aria: el.querySelector('i').getAttribute('aria-label'),
+            bad: tmPatch(el, `<p>${tm('1')}${tm('2')}</p>`) }; })()""")
+        self.assertTrue(r["same"], "durées et attributs data-tm hors de la clé")
+        self.assertTrue(r["diff"], "un autre attribut reste dans la clé")
+        self.assertTrue(r["ok"] and r["kept"])
+        self.assertEqual(r["txt"], "A 7 s")
+        self.assertEqual([r["title"], r["aria"]], ["reset dans 2 min", "q 2 min"])
+        self.assertFalse(r["bad"], "structure différente : pas de patch")
+
+    def test_mesure_de_stabilite(self):
+        b = self.b
+        b.js("""(() => { __stab.reset(); const was = D; D = JSON.parse(JSON.stringify(D));
+          D.machines = [{ name: 'pcy', place: 'PCY', projects: [], running: false, health: {}, quota: null, metrics: null, last: null }];
+          delete sigs.machines; renderMachines(); const el = objs.get('m:pcy'); el._mk = null; delete sigs.machines; renderMachines(); D = was; })()""")
+        b.wait("__stab.report().objects.some((o) => o.id === 'm:pcy' && o.rebuilds >= 1 && o.opens >= 1)")
+        r = b.js("""(() => { stab.gest = 0; stabTick(); __stab.reset(); const id = 'console', p0 = pos[id].slice();
+          pos[id] = [p0[0] + 40, p0[1]]; stabTick(); const after = __stab.report(); pos[id] = p0; placeObj(id);
+          stab.gest = Date.now(); pos[id] = [p0[0] + 80, p0[1]]; stabTick(); const g = __stab.report().moves_no_gesture; pos[id] = p0; placeObj(id);
+          return { moves: after.moves_no_gesture, last: after.moves.at(-1), withGesture: g }; })()""")
+        self.assertEqual(r["moves"], 1, "déplacement sans geste compté")
+        self.assertEqual(r["last"]["id"], "console")
+        self.assertEqual(r["last"]["what"], "pos")
+        self.assertEqual(r["withGesture"], 1, "déplacement avec geste non compté")
 
 
 if __name__ == "__main__":
