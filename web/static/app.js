@@ -4849,7 +4849,7 @@ async function todoDrop(l, form) {
   b.disabled = true;
   const msg = i18n.t('ui.af_abandon_msg', l.id, proj, todoTitle(l)) + (v ? i18n.t('ui.af_abandon_pourquoi', v) : '');
   if (!await send(dp.prefix + msg, false, dp.prefix ? dp.fixes : [])) { b.disabled = false; return; }
-  dictClear(inp);
+  dictClear(inp); inp.blur(); // a focused field freezes the pane (renderTodo): the next item must show
   const key = 'l:' + l.id;
   dec.sent[key] = Date.now(); save();
   decMark(key, l.dsig);
@@ -4875,7 +4875,7 @@ async function onTodoSubmit(e) {
   const l = todoItems().find((x) => x.id === e.target.closest('[data-af]')?.dataset.af);
   if (l && e.target.matches('.af-drop')) return todoDrop(l, e.target); // the why is optional
   if (!v || !l) return;
-  if (await send(dp.prefix + i18n.t('ui.af_question_msg', l.id, l.project ? ' (' + l.project + ')' : '', v), false, dp.prefix ? dp.fixes : [])) { dictClear(inp); af.ask = false; af.sig = ''; renderTodo(); }
+  if (await send(dp.prefix + i18n.t('ui.af_question_msg', l.id, l.project ? ' (' + l.project + ')' : '', v), false, dp.prefix ? dp.fixes : [])) { dictClear(inp); inp.blur(); af.ask = false; af.sig = ''; renderTodo(); }
 }
 world.addEventListener('click', (e) => { if (e.target.closest('.afwin')) onTodoClick(e); });
 world.addEventListener('submit', (e) => { if (e.target.closest('.afwin')) onTodoSubmit(e); });
