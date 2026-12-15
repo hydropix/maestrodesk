@@ -46,6 +46,8 @@ once releases start.
 
 ### Fixed
 
+- "To decide": the window can be moved by its slate tray again (the thick top with the engraved name, the sides):
+  the tray was only drawn with `box-shadow`, which takes no click, so a press there fell on the floor.
 - "To decide": an answer (Enter, option, « Autre… », chantier batch) leaves the right pane at once, before the
   message reaches the Producer; it no longer waits for the registry, and comes back with a message if the send fails.
 - Desk: a message injected into a running task (`follow_up` while the task runs) shows in the conversation as its
