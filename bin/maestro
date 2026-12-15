@@ -421,8 +421,15 @@ def engine_record() -> dict:
 
 def write_engine_record(data: Path) -> None:
     p = data / "engine.json"
+    rec = engine_record()
+    try:  # same version installed again: file left as is (install.sh stays idempotent)
+        old = json.loads(p.read_text(encoding="utf-8"))
+        if {k: v for k, v in old.items() if k != "at"} == {k: v for k, v in rec.items() if k != "at"}:
+            return
+    except (OSError, ValueError, AttributeError):
+        pass
     tmp = p.with_name(p.name + ".tmp")
-    tmp.write_text(json.dumps(engine_record(), indent=2) + "\n", encoding="utf-8")
+    tmp.write_text(json.dumps(rec, indent=2) + "\n", encoding="utf-8")
     tmp.chmod(0o600)
     tmp.replace(p)
 
