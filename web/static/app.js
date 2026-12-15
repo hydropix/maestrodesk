@@ -35,6 +35,8 @@ function tmPatch(root, html) {
   const tpl = document.createElement('template'); tpl.innerHTML = html; // inert: no image loaded, no script
   const nu = tpl.content.querySelectorAll(TM_SEL), old = root.querySelectorAll(TM_SEL);
   if (nu.length !== old.length) return false;
+  const kind = (e) => e.tagName + (e.classList.contains('tm') ? '.tm' : '') + (e.hasAttribute('data-tm') ? '[tm]' : '');
+  for (let i = 0; i < nu.length; i++) if (kind(nu[i]) !== kind(old[i])) return false; // not the same structure: nothing written
   for (let i = 0; i < nu.length; i++) {
     const n = nu[i], o = old[i];
     if (n.classList.contains('tm')) setText(o, n.textContent);
