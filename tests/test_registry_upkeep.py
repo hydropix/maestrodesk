@@ -92,6 +92,13 @@ class Upkeep(unittest.TestCase):
         self.assertEqual(sorted(items()), ["d", "z"])
         self.assertEqual(sorted(a["id"] for a in self.archive()), ["a", "b", "c", "w"])
 
+    def test_cited_by_done_or_dropped_kept(self):
+        """`loop <id> done|dropped` protect the cited item like `closed` (archived = missing = condition unknown)."""
+        reg(it("c", "done"), it("d", "dropped"), it("e", "done"),
+            it("w", "todo", when="loop c done"), it("x", "open", when={"not": "loop d dropped"}))
+        run()
+        self.assertEqual(sorted(items()), ["c", "d", "w", "x"])
+
     def test_existing_archive_extended(self):
         R.ARCHIVE_DIR.mkdir(parents=True, exist_ok=True)
         R.archive_path(TODAY).write_text(json.dumps([{"id": "old", "status": "done"}]), encoding="utf-8")

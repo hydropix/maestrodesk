@@ -1836,9 +1836,9 @@ html.phone .adwin.ad-tray>.ad-rim{display:none}
 .af-step input{flex:none;width:18px;height:18px;margin:2px 0 0;accent-color:var(--sig)}
 .af-step.on span{color:var(--txt3);text-decoration:line-through}
 .af-task{margin:4px 0}
-.af-ask{display:flex;gap:8px;margin-top:12px}
-.af-ask[hidden]{display:none}
-.af-ask .dict-s{flex:1}
+.af-ask,.af-drop{display:flex;gap:8px;margin-top:12px}
+.af-ask[hidden],.af-drop[hidden]{display:none}
+.af-ask .dict-s,.af-drop .dict-s{flex:1}
 .af-back{display:none}
 html.phone .adwin .ad-body{display:block;overflow:auto}
 html.phone .afwin .af-pane{display:none}

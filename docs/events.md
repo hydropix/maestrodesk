@@ -4,7 +4,7 @@ Parent: [architecture](architecture.md). Related: [modules](modules.md) · [quot
 Code: `dispatch/events.py`, `units/maestro-events.service.in`. Tests: `tests/test_events.py`.
 
 An item of the registry `~/maestro/open-loops.json` (`todo` or `open`) can carry a `when` condition (an item that
-carries one is never put to sleep; a closed item cited by `loop <id> closed` is not archived: [registry](registry.md)). The service
+carries one is never put to sleep; a closed item cited by a `loop <id> …` atom is not archived: [registry](registry.md)). The service
 evaluates every condition every 15 s, **without tokens** (it reads files already written by dispatch and the
 probes), and notifies when a condition **becomes** true: the Producer by a message pasted into its session, or
 the owner by Web Push. `wait-any.sh` remains the wake-up for task ends.
@@ -34,7 +34,8 @@ Changing `when`, `until`, `notify` or `repeat` rearms the subscription. An unrea
 | `quota '<account>' 5h\|7d <\|<=\|>\|>= N%` | Usage of the window; the account is an exact name or a unique fragment. |
 | `reset '<account>' 5h\|7d` | The window was reset in the last 30 min. |
 | `at YYYY-MM-DD [HH:MM]`, `hours A-B`, `days mon,tue,...` | Local clock conditions (`hours 22-6` crosses midnight). |
-| `loop <id> closed` | Item `<id>` is `done` or `dropped` (chains promises). |
+| `loop <id> closed` | Item `<id>` is `done` or `dropped` (chains promises; unchanged). The explanation names the real status ("fait" / "abandonné"). |
+| `loop <id> done` / `loop <id> dropped` | Item `<id>` has exactly that status. `done` never fires on an abandon; `dropped` is for a follow-up planned for the abandon. |
 | `session start` | At the next start, resume, compaction or clear of the Producer's session. Always false for the watcher: the `SessionStart` hook lists such items at the top until they are done. |
 | `absent <duration>` | The owner has sent no message for that long (automatic messages do not count; unknown if the desk is unreachable). |
 | `director at <place>` / `director on <device>` | Provided by the optional `presence` module; false while the module is disabled. |
@@ -58,6 +59,7 @@ Three-valued logic: stale (`metrics.json` over 180 s, quota over 45 min) or miss
 
 | Safeguard | Rule |
 |---|---|
+| Abandoned dependency | A `loop <id> closed` or `loop <id> done` atom of the condition cites an item now `dropped`: one event `dropped` per abandoned id (`dropped_sent` in the subscription), head "action attendue abandonnée", and a line telling the Producer not to run the follow-up as if it were done. Always wakes the Producer (`notify: push` → `both`). If the condition is true at that moment (`closed`), the subscription is consumed (no "condition met" afterwards); if not (`done`, never true now), it stays armed. Not raised for `loop <id> dropped` (the abandon is expected) |
 | Re-read before sending | Just before the message, the registry is read again; an item that is `done`, `dropped`, missing or whose `when` changed is dropped. |
 | Grouping | One message for all events, 30 s after the first. |
 | Cap | 6 wake-ups per sliding hour (except `urgent`); the rest wait. |

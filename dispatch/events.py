@@ -230,7 +230,7 @@ ATOMS = [
     (re.compile(r"at\s+(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}):(\d{2}))?", re.I), "at"),
     (re.compile(r"hours\s+(\d{1,2})\s*-\s*(\d{1,2})", re.I), "hours"),
     (re.compile(r"days\s+([a-z]{3}(?:\s*,\s*[a-z]{3})*)", re.I), "days"),
-    (re.compile(r"loop\s+(\S+)\s+closed", re.I), "loop"),
+    (re.compile(r"loop\s+(\S+)\s+(closed|done|dropped)", re.I), "loop"),
     (re.compile(r"session\s+start", re.I), "session"),
     (re.compile(r"absent\s+(\d+(?:\.\d+)?\s*(?:s|m|min|h|d|j))", re.I), "absent"),
 ]
@@ -379,12 +379,37 @@ def ev_days(a, w):
     return w.local.weekday() in days, i18n.t("evt.jour", i18n.t('evt.autorise') if w.local.weekday() in days else i18n.t('evt.exclu'))
 
 
+LOOP_TRUE = {"closed": ("done", "dropped"), "done": ("done",), "dropped": ("dropped",)}
+
+
 def ev_loop(a, w):
+    """`loop <id> closed` = done or dropped (unchanged); `done` / `dropped` = that status only. The explanation
+    always names the real status: an abandon is never presented as a closing like the others."""
     it = next((i for i in w.loops if i.get("id") == a[0]), None)
     if it is None:
         return None, i18n.t("evt.element_absent_du_registre", a[0])
-    v = it.get("status") in ("done", "dropped")
-    return v, (i18n.t("evt.clos", a[0]) if v else i18n.t("evt.ouvert", a[0]))
+    st = it.get("status")
+    v = st in LOOP_TRUE[a[1].lower()]
+    why = i18n.t("evt.loop_fait", a[0]) if st == "done" else i18n.t("evt.loop_abandonne", a[0]) if st == "dropped" else i18n.t("evt.ouvert", a[0])
+    return v, why
+
+
+def dropped_deps(node, w):
+    """Ids cited by the `loop … closed|done` atoms of a parsed condition whose item is `dropped` (in order, without
+    repeats). `loop x dropped` expects the abandon: it fires as usual."""
+    out = []
+
+    def walk(n):
+        kind, args, _ = n
+        if kind in ("all", "any"):
+            for x in args:
+                walk(x)
+        elif kind == "not":
+            walk(args)
+        elif kind == "loop" and args[1].lower() != "dropped" and args[0] not in out and any(i.get("id") == args[0] and i.get("status") == "dropped" for i in w.loops):
+            out.append(args[0])
+    walk(node)
+    return out
 
 
 def ev_session(a, w):
@@ -550,7 +575,16 @@ def check(state, items, w: World, log=True):
                 sub["rearmed"] = True  # back to false: a `repeat` may trigger again
         held = v is True and w.now - sub["since"] >= hold
         can = not sub.get("fired_at") or (repeat and sub.get("rearmed") and w.now - sub["fired_at"] >= repeat)
-        if held and can:
+        # An action this condition waits on was abandoned: the Producer is woken once (whatever `notify` says)
+        # instead of the follow-up running as if it had been done (`loop x closed`) or waiting forever (`loop x done`).
+        drop = [d for d in dropped_deps(node, w) if d not in sub.get("dropped_sent", [])]
+        if drop:
+            sub["dropped_sent"] = sub.get("dropped_sent", []) + drop
+            if v is True and can:  # consumed: the Producer decides, no second "condition met" after `for`
+                sub["fired_at"], sub["rearmed"] = w.now, False
+                sub["count"] = sub.get("count", 0) + 1
+            event = {"kind": "dropped", "why": i18n.t("evt.dependance_abandonnee", ", ".join(drop), why)}
+        elif held and can:
             sub["fired_at"], sub["rearmed"] = w.now, False
             sub["count"] = sub.get("count", 0) + 1
             event = {"kind": "fired", "why": why + (" (" + i18n.t("evt.depuis_min", hold // 60) + ")" if hold >= 60 else "")}
@@ -783,8 +817,11 @@ def send_to_maestro(text):
 def maestro_message(events):
     lines = [i18n.t("evt.message_automatique_de_l_observateur_mae", i18n.marker("event"), len(events), str(LOOPS).replace(str(Path.home()), '~', 1))]
     for e in events:
-        head = {"fired": i18n.t("evt.condition_remplie"), "expired": i18n.t("evt.echeance_depassee"), "error": i18n.t("evt.condition_illisible_2")}[e["kind"]]
+        head = {"fired": i18n.t("evt.condition_remplie"), "expired": i18n.t("evt.echeance_depassee"), "error": i18n.t("evt.condition_illisible_2"),
+                "dropped": i18n.t("evt.action_abandonnee")}[e["kind"]]
         lines.append(i18n.t("evt.ligne_d_evenement", e['id'], head, e['why'], short(e['question'], 160)))
+    if any(e["kind"] == "dropped" for e in events):
+        lines.append(i18n.t("evt.abandon_consigne"))
     lines.append(i18n.t("evt.fais_l_action_ou_pose_la"))
     return "\n".join(lines)
 
@@ -838,6 +875,8 @@ def tick(state, now=None, send=None, push=None):
         notify = str(it.get("notify") or ("maestro" if it.get("status") == "todo" else "push")).lower()
         if ev["kind"] == "error":
             notify = "maestro"
+        elif ev["kind"] == "dropped":
+            notify = "both" if notify in ("push", "both") else "maestro"  # an abandon always wakes the Producer
         e = {**ev, "id": it["id"], "when_key": when_key(it), "project": it.get("project"), "question": it.get("question") or "",
              "notify": notify, "urgent": bool(it.get("urgent")), "queued": now}
         new.append(e)

@@ -137,7 +137,7 @@ attente (n) » (`#c-todo`, hidden at 0), phone menu entry (list, then detail wit
 | Band | kicker `À FAIRE · n`, « Pour toi » |
 | Left list | by chantier (--sig mono header), then « SANS CHANTIER »; row = title (`label`, else question), project · age, ticked `k/n` |
 | Right pane | meta (project, age, `due`), the question text, « CONSIGNES » checklist (ticks shared by every browser: `POST /api/todo/step`, optimistic), --sig box « n décisions du chantier » with « Ouvrir › » (opens "To decide" at that chantier) |
-| Actions | « Une question… » → `Question sur <id> (<projet>) : …`; « ✓ Marquer fait » → `Fait : <id> (<projet>) — <titre>` + answered mark (leaves the list everywhere until the Producer closes it) |
+| Actions | « Une question… » → `Question sur <id> (<projet>) : …`; « ✓ Marquer fait » → `Fait : <id> (<projet>) — <titre>`; « Abandonner… » opens an optional « Pourquoi » field with « Annuler » / « Confirmer l'abandon » (nothing sent before) → `Abandon : <id> (<projet>) — <titre>` + ` · Pourquoi : <why>` if given (en: `Abandoned: …`, ` · Why: …`). Both put the answered mark (the item leaves the list everywhere until the Producer closes it). The desk never writes the registry: the Producer sets `done` / `dropped` (an abandon wakes it again through `maestro-events` if a promise waited on the action: [events](events.md#waking-the-producer)) |
 
 ## Gallery of images
 
@@ -183,6 +183,9 @@ picture). The full-screen viewer already had its bar at the top.
   (`test_a_decider_chantier`: 6 picture cards), `test_fiches_utiles` updated for the gallery of its 2 `FICHIER:`
   images (4 `doc` keys, gallery card in the box). Full suite with Chromium green in CI on 2026-12-14 (after the
   « En attente » change: button opens the window directly, counter refreshed after a chantier batch); host run to redo.
+- « Abandonner… » of a thing to do (2026-12-15): static wiring and message text tested (`test_chantiers.test_abandon_branche`);
+  browser step in `test_chantiers_ui.test_a_faire` (drop with a why, count to 0) green in CI with Chromium. Not seen
+  on a real desk: the phone layout of the three buttons and the form, dictation into the « Pourquoi » field.
 - Not handled: `registry_upkeep.py` may put an open thing to do to sleep (`dormant`) after 10 days like a decision;
   the Journal counts things to do as decisions; a gallery filed in a user box is not copied by `Keep` (images
   removed with the files cache); `thumb=1` of `/api/loop/image` serves the full picture.

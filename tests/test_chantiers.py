@@ -289,6 +289,23 @@ class DeskWiringTest(unittest.TestCase):
         html = (HERE.parent / "web" / "static" / "index.html").read_text(encoding="utf-8")
         self.assertIn('id="c-todo"', html)
 
+    def test_abandon_branche(self):
+        """"Drop…" of a thing to do: optional why, confirmation, same answered mark as "Mark done" (registry never written)."""
+        i = self.APP.index("async function todoDrop(")
+        body = self.APP[i:self.APP.index("\n}", i)]
+        self.assertIn("ui.af_abandon_msg", body)
+        self.assertIn("(v ? i18n.t('ui.af_abandon_pourquoi', v) : '')", body, "pourquoi facultatif")
+        self.assertIn("decMark(key, l.dsig)", body)
+        self.assertIn("data-af-drop>", self.APP)
+        self.assertIn("e.target.matches('.af-drop')) return todoDrop(", self.APP, "envoyé même sans pourquoi")
+        import i18n as I
+        self.assertEqual(I.t("ui.af_abandon_msg", "pont", " (jeu)", "Tester le pont") + I.t("ui.af_abandon_pourquoi", "trop cher"),
+                         "Abandon : pont (jeu) — Tester le pont · Pourquoi : trop cher")
+        for lg in ("fr", "en"):
+            keys = json.loads((HERE.parent / "i18n" / f"{lg}.json").read_text(encoding="utf-8"))
+            for k in ("ui.af_abandonner", "ui.af_pourquoi", "ui.af_confirmer_abandon", "ui.af_abandon_msg", "ui.af_abandon_pourquoi", "ui.af_marque_abandon"):
+                self.assertIn(k, keys, (lg, k))
+
     def test_galerie_fichier_seul(self):
         """2 images or more in one Producer message, OUVRIR: or FICHIER: only: a gallery; one image alone: none."""
         i = self.APP.index("function galOf(")

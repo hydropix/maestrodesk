@@ -8,6 +8,13 @@ once releases start.
 
 ### Added
 
+- Desk, "To do" window: « Abandonner… » / "Abandon…" button on each action, optional "why", then « Confirmer
+  l'abandon ». Sends `Abandon : <id> (<projet>) — <titre> · Pourquoi : …` to the Producer and takes the item off the
+  list everywhere (same answered mark as "Done"); the Producer sets `dropped` and draws the consequences.
+- Events: atoms `loop <id> done` and `loop <id> dropped` (exact status) next to `loop <id> closed` (unchanged: done or
+  dropped). When a `loop … closed|done` condition cites an abandoned item, the Producer is woken once with "awaited
+  action abandoned" (even with `notify: push`) instead of the follow-up passing as done; the registry upkeep keeps
+  items cited by the new atoms.
 - Desk, meeting window: concluding shows a spinner in the middle of the window ("Concluding…", then the step: request
   sent, the lead writes the plan, sending the plan to the Producer) from the click until the Producer is told; "End
   without a plan", "Conclude" and the composer go away meanwhile and come back if the conclusion fails (error shown in

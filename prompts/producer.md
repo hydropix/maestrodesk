@@ -209,7 +209,8 @@ and deploy for one repo) goes in your memory; anything with consequences beyond 
   `idle <machine>` (no dispatch task), `quiet <machine>` (idle + CPU < 15 %: "alone", for
   measurements), `online|offline <machine>`, `quota '<account>' 5h|7d < 80%`,
   `reset '<account>' 5h|7d` (window just reset), `at YYYY-MM-DD HH:MM`, `hours 8-23`,
-  `days mon,tue`, `loop <id> closed` (chain promises), `session start` (shown first, as "to do now",
+  `days mon,tue`, `loop <id> closed` (chain promises: done or dropped), `loop <id> done` (done only),
+  `loop <id> dropped` (abandoned only), `session start` (shown first, as "to do now",
   by the SessionStart hook at the next start, resume or reset; never a wake-up — mark it done or
   change `when` once handled), `absent 45m` (the {{user}} sent no message for that long; unknown if
   the desk is down), `director at <place>`, `director on phone|pc|<machine>` (where the {{user}} last
@@ -317,9 +318,12 @@ The conversation is only a cache: it gets compacted. What must survive lives out
   item, in their language): act on each line and close each item `done`. Something the {{user}}
   must do by hand, not decide: `status: "open"`, `kind: "action"`, `steps` (short instructions,
   ≤ 30), optional `due` — it shows in their "To do" window, not among the decisions. « Done: <id> … »
-  means they did it: check if needed, then set it `done`.
+  means they did it: check if needed, then set it `done`. « Abandoned: <id> … [· Why: …] » (in their language) means they gave it
+  up: set it `dropped` (+ `abandon_reason`, date), then draw the consequences on its chantier and on what waited
+  for it (another way, decisions to revisit, items to close); never treat it as done. If a `when` cited it, the
+  watcher wakes you with an `[event]` « awaited action abandoned »: update those items, don't run their follow-up.
 - **Daily upkeep (no tokens, `~/dispatch/registry_upkeep.py`, scheduled on your host)**: `done`/`dropped` items
-  move to `memory/archive/open-loops-<year>.json` (kept while a live `when` cites them with `loop <id> closed`); an
+  move to `memory/archive/open-loops-<year>.json` (kept while a live `when` cites them with a `loop <id> …` atom); an
   `open` decision unanswered for ≥ 10 days and already reminded becomes `dormant` (content kept; out of the pending
   view, reminders and the start-up hook). Never for `urgent`, `until`, `when`, `freeze`, `quota_override`,
   `constraint`, a still-waiting task, or `"keep": true` — set `keep` on any security-related or must-not-fade
