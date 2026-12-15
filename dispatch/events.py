@@ -1044,7 +1044,7 @@ def quota_alerts(state, now, push=None, w=None):
 
 def survival_pass(state, now, push=None):
     """Hard limit of the Producer's account (survival mode): cuts and requeues its running tasks, stops the meeting
-    turns on its machines (core.survival_sweep), then a one-line Web Push to the Director per 5 h window
+    turns on its machines (core.survival_sweep), then a one-line Web Push to the Director per blocking window (5 h or 7 d)
     (quiet hours: pushed back). Never wakes the Producer. Returns the result of the sweep (or None)."""
     if now - state.get("survival_at", 0) < SURVIVAL_EVERY:
         return None
@@ -1075,7 +1075,7 @@ def survival_pass(state, now, push=None):
     if c["meetings"]:
         what.append(i18n.t("evt.tour_de_reunion_arrete", c['meetings'], 's' if c['meetings'] > 1 else '', 's' if c['meetings'] > 1 else ''))
     msg = {"title": i18n.t("evt.producer_limite_dure_quota", surv.get('account')), "tag": f"survie-{surv.get('account')}",
-           "url": "/", "body": f"5h {round(surv['used'])} % ≥ {round(surv['threshold'])} % : "
+           "url": "/", "body": f"{surv.get('win', '5h')} {round(surv['used'])} % ≥ {round(surv['threshold'])} % : "
            + (", ".join(what) + " ; " if what else "") + i18n.t("evt.plus_rien_ne_part_avant_le", quota_guard.hm(surv['resets']))}
     if push is None:
         import webpush

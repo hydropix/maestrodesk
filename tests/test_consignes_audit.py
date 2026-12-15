@@ -30,8 +30,9 @@ class FakeQG:
         return f"{st['account']} : prudence — 5h 71 %, reset 19:10"
 
     @staticmethod
-    def survival_threshold(cfg):
-        return cfg.get("quota_survival", 95)
+    def survival_threshold(cfg, win="5h"):
+        v = cfg.get("quota_survival", 95)
+        return v if win == "5h" else cfg.get("quota_survival_7d", v)
 
     @staticmethod
     def _pct(x):
@@ -52,7 +53,7 @@ class QuotaRule(unittest.TestCase):
     def test_compte_du_producer(self):
         r = core.quota_rule(self.CFG, "homelab")
         self.assertIn("compte prioritaire du Director (Personal : prudence — 5h 71 %, reset 19:10, au lancement)", r)
-        self.assertIn("atteint 95 %, dispatch coupe la tâche et la relance d'elle-même après le reset", r)
+        self.assertIn("atteint 95 % ou sa fenêtre de 7 jours 95 %, dispatch coupe la tâche et la relance d'elle-même après le reset", r)
 
     def test_autre_compte_ou_survie_desactivee(self):
         self.assertEqual(core.quota_rule(self.CFG, "studio"), "")

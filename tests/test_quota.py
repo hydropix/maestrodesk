@@ -657,8 +657,100 @@ class Survie(Dispatch):
         self.assertIn("1 tâche coupée", pushed[0]["body"])
 
 
+class SurvieHebdo(Survie):
+    """Hard limit on the 7 d window of the Producer's account too (lot 2 of the budget plan, 2026-12-15): same
+    mechanics as the 5 h (queue even with an override, cut + requeue, refusal outside the queue, push), message
+    naming the window; settings quota_survival_7d / quota_survival_start_7d."""
+
+    def test_hebdo_90_bloque_sans_couper(self):
+        self.override()
+        write_quota({"Personal": (0.0, 0.90, 60), "Work": (0.1, 0.2, 60)})   # 5 h empty, weekly 90 %
+        sv = qg.survival(CFG, "Personal")
+        self.assertEqual((sv["blocked"], sv["active"], sv["win"]), (True, False, "7d"))
+        self.assertIn("Personal : 7d 90 % ≥ 90 % : plus aucun départ", sv["why"])
+        self.assertEqual(sv["resets"], NOW + 3 * 86400)
+        res = core.run_task("beta", "x")                                     # queued, even with override
+        self.assertIn("EN ATTENTE DE QUOTA", res)
+        self.assertIn("7d 90 %", res)
+        self.assertEqual(self.launched, [])
+        self.assertIn("lancée sur studio", core.run_task("beta-studio", "x"))  # other account: free
+        tid = self.task("1215-170000-run7", "maison", running=True)
+        self.assertEqual(core.survival_sweep()["cut"], [])                    # not cut before 95 %
+        with self.assertRaises(ValueError) as e:
+            self.orig_resume(self.task("1215-170000-fin7", "maison"), "direct", extra={"direct": True})
+        self.assertIn("REFUSÉ — limite dure", str(e.exception))
+        self.assertIn("7d", str(e.exception))
+        with self.assertRaises(ValueError):
+            core.meeting_open("beta", "sujet")
+        self.assertEqual(core.dequeue(start=lambda i: None), [])
+        write_quota({"Personal": (0.0, 0.02, 60)})                             # after the weekly reset
+        self.assertFalse(qg.survival(CFG, "Personal")["blocked"])
+        self.assertEqual(len(core.dequeue(start=lambda i: None)), 1)
+        self.assertEqual(core.state_of(core.task_dir(tid)), "running")
+
+    def test_hebdo_95_coupe_et_remet_en_file(self):
+        write_quota({"Personal": (0.1, 0.96, 60), "Work": (0.1, 0.2, 60)})
+        cut = self.task("1215-170000-cut7", "maison", running=True)
+        other = self.task("1215-170000-stu7", "studio", running=True)
+        res = core.survival_sweep()
+        self.assertEqual([c["task"] for c in res["cut"]], [cut])
+        self.assertEqual(res["surv"]["win"], "7d")
+        self.assertIn("7d 96 % ≥ limite dure 95 %", res["surv"]["why"])
+        meta = core.read_meta(core.task_dir(cut))
+        new = meta["survival_cut"]["requeued"]
+        self.assertEqual(meta["survival_cut"]["resets"], NOW + 3 * 86400)
+        self.assertEqual(core.state_of(core.task_dir(other)), "running")
+        self.assertEqual(core.dequeue(start=lambda i: None), [])
+        write_quota({"Personal": (0.1, 0.01, 60)})                            # weekly reset
+        started = []
+        self.assertEqual(core.dequeue(start=started.append), [new])
+
+    def test_deux_fenetres_la_coupe_puis_la_plus_longue(self):
+        write_quota({"Personal": (0.96, 0.92, 60)})                          # cut (5 h) wins over block (7 d)
+        sv = qg.survival(CFG, "Personal")
+        self.assertEqual((sv["active"], sv["win"], sv["threshold"]), (True, "5h", 95))
+        write_quota({"Personal": (0.92, 0.92, 60)})                          # both blocked: latest reset
+        sv = qg.survival(CFG, "Personal")
+        self.assertEqual((sv["blocked"], sv["active"], sv["win"]), (True, False, "7d"))
+        write_quota({"Personal": (0.5, 0.6, 60)})                            # nothing: 5 h fields, both named
+        sv = qg.survival(CFG, "Personal")
+        self.assertEqual((sv["blocked"], sv["win"], sv["used"]), (False, "5h", 50))
+        self.assertIn("5h 50 % < 90 %", sv["why"])
+        self.assertIn("7d 60 % < 90 %", sv["why"])
+
+    def test_reglages_hebdo(self):
+        write_quota({"Personal": (0.1, 0.96, 60)})
+        self.assertFalse(qg.survival({**CFG, "quota_survival_7d": 0, "quota_survival_start_7d": 0}, "Personal")["blocked"])
+        sv = qg.survival({**CFG, "quota_survival_7d": 99}, "Personal")      # 7 d cut moved, start stays 90
+        self.assertEqual((sv["blocked"], sv["active"]), (True, False))
+        off5 = {"quota_survival": 0, "quota_survival_start": 0}                 # 7 d follows the 5 h settings...
+        self.assertFalse(qg.survival({**CFG, **off5}, "Personal")["blocked"])
+        sv = qg.survival({**CFG, **off5, "quota_survival_7d": 95, "quota_survival_start_7d": 90}, "Personal")
+        self.assertEqual((sv["active"], sv["win"]), (True, "7d"))              # ...unless set on its own
+        self.assertFalse(qg.survival({**CFG, "quota_survival": 0, "quota_survival_start": 0, "quota_survival_7d": 0,
+                                      "quota_survival_start_7d": 0}, "Personal")["blocked"])
+        write_quota({"Personal": (0.1, 0.92, 60)})
+        self.assertFalse(qg.survival({**CFG, "quota_survival_start_7d": 93}, "Personal")["blocked"])
+        write_quota({"Personal": (0.1, 0.99, 30 * 60)})                     # stale reading: nothing
+        self.assertFalse(qg.survival(CFG, "Personal")["blocked"])
+
+    def test_events_push_nomme_la_fenetre(self):
+        write_quota({"Personal": (0.1, 0.96, 60)})
+        self.task("1215-170000-cut8", "maison", running=True)
+        pushed = []
+        orig = events.quiet_hour
+        events.quiet_hour = lambda h, spec=None: False
+        try:
+            events.survival_pass({}, time.time(), lambda m: pushed.append(m) or (1, []))
+        finally:
+            events.quiet_hour = orig
+        self.assertIn("7d 96 % ≥ 95 % : 1 tâche coupée et remise en file", pushed[0]["body"])
+
+
 for _n in [n for n in vars(Dispatch) if n.startswith("test_")]:
     setattr(Survie, _n, None)  # Survival inherits the Dispatch tools, not its tests
+for _n in [n for n in vars(Survie) if n.startswith("test_")]:
+    setattr(SurvieHebdo, _n, None)  # the 7 d class keeps only its own tests
 
 if __name__ == "__main__":
     unittest.main()
