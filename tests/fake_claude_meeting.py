@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fake `claude -p` for the meeting tests (tests/test_reunions.py): reads the prompt on stdin, records
 its arguments in $T/args.json, writes a realistic stream-json flow (init, partial stream, message, result).
-Prompt containing LENT: reply spread over ~4 s; ÉCHEC: error output without result;
+Prompt containing LENT: reply spread over ~4 s (TRESLENT: ~15 s); ÉCHEC: error output without result;
 "le Director conclut": returns a Markdown plan."""
 import json
 import os
@@ -29,7 +29,7 @@ if "Le Director conclut" in prompt:
 else:
     first = prompt.strip().splitlines()[-1][:60] if prompt.strip() else ""
     reply = f"Bien reçu : « {first} ». Une question : on garde la version actuelle ?"
-slow = "LENT" in prompt
+slow = 3 if "TRESLENT" in prompt else 1 if "LENT" in prompt else 0
 emit(type="stream_event", event={"type": "message_start", "message": {"role": "assistant"}}, session_id=sid, parent_tool_use_id=None)
 emit(type="assistant", message={"content": [{"type": "tool_use", "id": "t1", "name": "Read", "input": {"file_path": "CLAUDE.md"}}]}, session_id=sid, parent_tool_use_id=None)
 emit(type="user", message={"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "ok"}]}, session_id=sid, parent_tool_use_id=None)
@@ -39,6 +39,6 @@ for i in range(0, len(reply), step):
     emit(type="stream_event", event={"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": reply[i:i + step]}},
          session_id=sid, parent_tool_use_id=None)
     if slow:
-        time.sleep(1)
+        time.sleep(slow)
 emit(type="assistant", message={"content": [{"type": "text", "text": reply}]}, session_id=sid, parent_tool_use_id=None)
 emit(type="result", subtype="success", is_error=False, duration_api_ms=1200, num_turns=2, result=reply, session_id=sid)

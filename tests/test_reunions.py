@@ -561,6 +561,54 @@ class Navigateur(unittest.TestCase):
         self.shot("reunion-4-conclue.png")
         self.assertEqual(b.js("window.__errs"), [])
 
+    def test_conclusion_spinner(self):
+        """Conclude: spinner in the middle of the window and "End without a plan" removed from the click on (request
+        still on its way), kept across a reload (server state concluding); Stop stays and reopens the meeting
+        (spinner gone, End back, error shown). A refused request: End back and its error in the window."""
+        b, w = self.b, self.w
+        mid = w.call("/api/meeting/open", {"project": "proj", "subject": "Conclusion TRESLENT"})[1]["meeting"]["id"]
+        wait_for(lambda: w.turn_done(mid), 60)
+        self.load()
+        b.js(f"document.querySelector('.machine [data-meet=\"{mid}\"]').click()")
+        q = lambda sel: f"document.querySelector('.mwin {sel}')"
+        b.wait(f"!!{q('[data-mt=conclude]')} && !{q('[data-mt=conclude]')}.hidden", 15)
+        self.assertTrue(b.js(f"{q('.mt-wait')}.hidden"))
+        self.assertFalse(b.js(f"{q('[data-mt=end]')}.hidden"))
+        # Refused request: error in the window, End and Conclude back, no spinner
+        b.js("window.__f = window.fetch; window.fetch = (u, o) => u === '/api/meeting/conclude' ? Promise.resolve(new Response("
+             "JSON.stringify({error: 'refus simulé'}), {status: 409, headers: {'Content-Type': 'application/json'}})) : window.__f(u, o)")
+        b.js(f"{q('[data-mt=conclude]')}.click()")
+        b.wait(f"!!{q('.mt-conc-err')} && {q('.mt-conc-err')}.textContent.includes('refus simulé')", 10)
+        self.assertTrue(b.js(f"{q('.mt-wait')}.hidden"))
+        self.assertFalse(b.js(f"{q('[data-mt=end]')}.hidden"))
+        self.assertFalse(b.js(f"{q('[data-mt=conclude]')}.hidden"))
+        # Request held: spinner from the click on, End / Conclude / composer gone
+        b.js("window.__hold = new Promise((r) => { window.__go = r; }); window.fetch = (u, o) => u === '/api/meeting/conclude' ? window.__hold.then(() => window.__f(u, o)) : window.__f(u, o)")
+        b.js(f"{q('[data-mt=conclude]')}.click()")
+        b.wait(f"!{q('.mt-wait')}.hidden", 5)
+        self.assertEqual(b.js(f"{q('.mt-wait-t')}.textContent"), "Conclusion en cours…")
+        self.assertEqual(b.js(f"[{q('[data-mt=end]')}.hidden, {q('[data-mt=conclude]')}.hidden, {q('.mt-comp')}.hidden]"), [True, True, True])
+        self.assertFalse(b.js(f"!!{q('.mt-conc-err')}"))
+        # Centered in the window
+        self.assertTrue(b.js("(() => { const w = document.querySelector('.mwin').getBoundingClientRect(), s = document.querySelector('.mwin .mt-wait').getBoundingClientRect();"
+                             " return Math.abs((s.left + s.right) / 2 - (w.left + w.right) / 2) < 4 && Math.abs((s.top + s.bottom) / 2 - (w.top + w.bottom) / 2) < 4; })()"))
+        self.shot("reunion-conclusion-spinner.png")
+        b.js("window.__go()")
+        b.wait(f"{q('.mt-wait-s')}.textContent === 'le lead écrit le plan…'", 10)
+        self.assertTrue(b.js(f"{q('[data-mt=end]')}.hidden"))
+        # Reload during the conclusion: spinner back, End still gone, Stop available
+        b.page("Page.reload")
+        time.sleep(0.3)
+        b.wait("typeof MaestroLayout === 'object' && !!document.querySelector('.mwin')", 15)
+        b.wait(f"!{q('.mt-wait')}.hidden && !{q('[data-mt=stop]')}.hidden", 10)
+        self.assertTrue(b.js(f"{q('[data-mt=end]')}.hidden"))
+        # Stop: the meeting reopens, spinner gone, End back, error shown
+        b.js("window.confirm = () => true")
+        b.js(f"{q('[data-mt=stop]')}.click()")
+        b.wait(f"{q('.mt-wait')}.hidden && !{q('[data-mt=end]')}.hidden && !{q('[data-mt=conclude]')}.hidden", 15)
+        self.assertIn("conclusion arrêtée", b.js(f"{q('.mt-body')}.innerText"))
+        self.assertEqual(b.js("window.__errs || []"), [])
+
     def test_archives(self):
         b, w = self.b, self.w
         mid = w.call("/api/meeting/open", {"project": "proj", "subject": "Plan exécuté"})[1]["meeting"]["id"]
