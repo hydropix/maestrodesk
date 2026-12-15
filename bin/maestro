@@ -8,6 +8,8 @@
                                                       render units/*.in with install.conf
   maestro conf [--set KEY=VALUE]...                   read / update $MAESTRO_INSTANCE/install.conf
   maestro engine --install                            copy the engine files of this clone into the home folder
+  maestro update [--check] [--regen-prompt] [--no-restart] [-- INSTALL_ARGS]
+                                                      git pull --ff-only, install.sh, restart desk and events
 
 Layout of an installation (same as deploy.sh): ~/dispatch, ~/web, ~/voice, ~/maestro (the Producer's
 working folder), ~/.dispatch (data), $MAESTRO_INSTANCE (default ~/maestro-instance: settings, env files,
@@ -607,6 +609,161 @@ def cmd_doctor(a) -> int:
     return 1 if r.failed() else 0
 
 
+# ---------- update ----------
+
+RESTART_UNITS = ("maestro-web", "maestro-events")  # never "maestro": restarting it cuts the Producer's conversation
+PROMPT_DIFF_MAX = 200  # lines of the Producer prompt diff printed
+
+
+def git(*args: str, timeout: float = 60) -> subprocess.CompletedProcess:
+    return run(["git", "-C", str(ENGINE), *args], timeout=timeout)
+
+
+def ask(question: str) -> bool:
+    if not sys.stdin.isatty():
+        return False
+    try:
+        return input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
+    except EOFError:
+        return False
+
+
+def changelog_lines(old: str, new: str) -> list[str]:
+    """Non-empty CHANGELOG lines added between two commits."""
+    d = git("diff", "-U0", old, new, "--", "CHANGELOG.md")
+    return [ln[1:] for ln in d.stdout.splitlines() if ln.startswith("+") and not ln.startswith("+++") and ln[1:].strip()]
+
+
+def print_changelog(lines: list[str]) -> None:
+    if lines:
+        print("\nNew in the CHANGELOG since your version:")
+        for ln in lines:
+            print(f"  {ln}")
+
+
+def update_notes(old: str, new: str, conf: dict) -> list[str]:
+    """Hand steps required by the files changed between two commits."""
+    notes = []
+    files = set(git("diff", "--name-only", old, new).stdout.split())
+    if "dispatch/server.py" in files:
+        notes.append("dispatch/server.py changed: Reconnect the MCP server (/mcp in the Producer's session).")
+    if "maestro/.claude/settings.json" in files:
+        notes.append("maestro/.claude/settings.json changed: merge it into ~/maestro/.claude/settings.json by hand "
+                     "(never overwritten).")
+    if "units/maestro.service.in" in files:
+        notes.append("the Producer's unit changed: restart it when the Producer is idle "
+                     "(systemctl --user restart maestro; it interrupts the conversation).")
+    if any(f.startswith("voice/") for f in files) and conf.get("VOICE") == "on":
+        notes.append("voice/ changed: if voice/requirements.txt changed, rerun: cd ~/voice && sh install.sh")
+    return notes
+
+
+def check_prompt(h: Path, inst: Path, regen: bool) -> None:
+    """Compare ~/maestro/CLAUDE.md with the prompt the engine would generate; rewrite it only with consent."""
+    claude_md = h / "maestro" / "CLAUDE.md"
+    gen = h / "dispatch" / "prompts.py"
+    if not gen.exists():
+        return
+    r = run([sys.executable, str(gen), "producer"], env={**os.environ, "MAESTRO_INSTANCE": str(inst)})
+    if r.returncode:
+        print(f"Producer prompt: not rendered ({(r.stderr or r.stdout).strip()[:200]})")
+        return
+    current = claude_md.read_text(encoding="utf-8") if claude_md.exists() else ""
+    if current == r.stdout:
+        print("Producer prompt: up to date")
+        return
+    import difflib
+    diff = list(difflib.unified_diff(current.splitlines(), r.stdout.splitlines(), str(claude_md),
+                                     "generated (prompts/producer.md + <instance>/producer.md)", lineterm=""))
+    print(f"\nProducer prompt: {claude_md} differs from the generated one:")
+    for ln in diff[:PROMPT_DIFF_MAX]:
+        print(f"  {ln}")
+    if len(diff) > PROMPT_DIFF_MAX:
+        print(f"  … {len(diff) - PROMPT_DIFF_MAX} more line(s)")
+    if not (regen or ask(f"Replace {claude_md} with the generated prompt (a backup is kept)?")):
+        print(f"kept {claude_md}; to regenerate later: maestro update --regen-prompt")
+        return
+    if claude_md.exists():
+        backup = claude_md.with_name(f"CLAUDE.md.bak-{time.strftime('%Y%m%d-%H%M%S')}")
+        shutil.copy2(claude_md, backup)
+        print(f"backup {backup}")
+    claude_md.write_text(r.stdout, encoding="utf-8", newline="\n")
+    print(f"regenerated {claude_md}: read at the Producer's next session start (/clear or restart when idle)")
+
+
+def cmd_update(a) -> int:
+    inst = instance_dir(a.instance)
+    conf = read_conf(inst)
+    h = home()
+    if a.after:  # second phase, run by the updated bin/maestro
+        old = a.after
+    else:
+        if not (ENGINE / ".git").exists():
+            raise SystemExit(f"maestro update: {ENGINE} is not a git clone")
+        if git("status", "--porcelain", "--untracked-files=no").stdout.strip():
+            raise SystemExit(f"maestro update: local changes in {ENGINE} (git status): commit or discard them first")
+        if not git("rev-parse", "--abbrev-ref", "@{upstream}").stdout.strip():
+            raise SystemExit(f"maestro update: the branch of {ENGINE} has no upstream (git branch -u origin/main)")
+        old = git("rev-parse", "HEAD").stdout.strip()
+        print(f"installed: {git('describe', '--tags', '--always').stdout.strip()} ({ENGINE})")
+        f = git("fetch", "--tags", "--quiet", timeout=120)
+        if f.returncode:
+            raise SystemExit(f"maestro update: git fetch failed: {(f.stderr or f.stdout).strip()}")
+        behind = git("rev-list", "--count", "HEAD..@{upstream}").stdout.strip() or "0"
+        if a.check:
+            print(f"available: {behind} new commit(s)")
+            if behind != "0":
+                print_changelog(changelog_lines(old, "@{upstream}"))
+                for n in update_notes(old, "@{upstream}", conf):
+                    print(f"  - {n}")
+                print("update with: maestro update")
+            return 0
+        if behind == "0":
+            print("already up to date")
+            check_prompt(h, inst, a.regen_prompt)
+            return 0
+        p = git("pull", "--ff-only", "--quiet", timeout=120)
+        if p.returncode:
+            raise SystemExit(f"maestro update: git pull --ff-only failed: {(p.stderr or p.stdout).strip()}")
+        # The rest runs with the new code (install steps or checks may have changed)
+        args = [sys.executable, str(ENGINE / "bin" / "maestro"), *(["--instance", a.instance] if a.instance else []),
+                "update", "--after", old, *(["--regen-prompt"] if a.regen_prompt else []),
+                *(["--no-restart"] if a.no_restart else []), "--", *a.install_args]
+        sys.stdout.flush()
+        os.execv(sys.executable, args)
+    new = git("rev-parse", "HEAD").stdout.strip()
+    print(f"updated: {old[:12]} -> {git('describe', '--tags', '--always').stdout.strip()}")
+    news, notes = changelog_lines(old, new), update_notes(old, new, conf)
+    if conf.get("MODE") == "system":
+        svc = conf.get("SERVICE_USER") or "maestro"
+        print("\nSystem mode: finish as root:\n"
+              f"  cd {ENGINE} && sudo ./install.sh --system\n"
+              f"  sudo systemctl try-restart maestro-web && sudo systemctl --user -M {svc}@ try-restart maestro-events\n"
+              f"then compare the Producer prompt as {svc}: python3 ~/dispatch/prompts.py producer | diff ~/maestro/CLAUDE.md -")
+    else:
+        print("\n== install.sh")
+        sys.stdout.flush()
+        r = subprocess.run(["bash", str(ENGINE / "install.sh"), *a.install_args], env={**os.environ, "MAESTRO_INSTANCE": str(inst)})
+        if r.returncode:
+            print(f"maestro update: install.sh failed (exit {r.returncode}); services not restarted", file=sys.stderr)
+            return 1
+        units = [*RESTART_UNITS, *(["maestro-voice"] if conf.get("VOICE") == "on" else [])]
+        if a.no_restart:
+            print(f"not restarted (--no-restart): systemctl --user restart {' '.join(units)}")
+        else:
+            s = run(["systemctl", "--user", "try-restart", *units], timeout=120)
+            print(f"restarted (if running): {' '.join(units)}" if s.returncode == 0
+                  else f"restart failed: {(s.stderr or s.stdout).strip()}")
+        check_prompt(h, inst, a.regen_prompt)
+    print_changelog(news)
+    if notes:
+        print("\nTo do by hand:")
+        for n in notes:
+            print(f"  - {n}")
+    print("\nThe Producer itself (maestro unit) was not restarted.")
+    return 0
+
+
 # ---------- status ----------
 
 def cmd_status(a) -> int:
@@ -653,9 +810,16 @@ def main(argv=None) -> int:
     s.add_argument("--set", action="append", metavar="KEY=VALUE")
     s = sub.add_parser("engine", help="copy the engine files into the home folder")
     s.add_argument("--install", action="store_true", required=True)
+    s = sub.add_parser("update", help="update this clone and the installation (never restarts the Producer)")
+    s.add_argument("--check", action="store_true", help="fetch and list what is new, change nothing")
+    s.add_argument("--regen-prompt", action="store_true",
+                   help="replace ~/maestro/CLAUDE.md with the generated prompt if it differs (backup kept)")
+    s.add_argument("--no-restart", action="store_true", help="do not restart maestro-web and maestro-events")
+    s.add_argument("--after", metavar="COMMIT", help=argparse.SUPPRESS)  # second phase, run by the updated code
+    s.add_argument("install_args", nargs="*", metavar="INSTALL_ARGS", help="extra install.sh options, after --")
     a = p.parse_args(argv)
     return {"init": cmd_init, "doctor": cmd_doctor, "status": cmd_status, "units": cmd_units,
-            "conf": cmd_conf, "engine": cmd_engine}[a.cmd](a)
+            "conf": cmd_conf, "engine": cmd_engine, "update": cmd_update}[a.cmd](a)
 
 
 if __name__ == "__main__":

@@ -8,6 +8,9 @@ once releases start.
 
 ### Added
 
+- `maestro update`: `git pull --ff-only`, `install.sh`, restart of `maestro-web` and `maestro-events` (never the
+  Producer), diff of the Producer prompt with a regeneration only on consent (`--regen-prompt`, backup kept),
+  CHANGELOG lines since the installed commit and hand steps (MCP Reconnect); `--check` changes nothing.
 - Desk: sounds (`.wav`, `.mp3`, `.ogg`, `.flac`, `.m4a`…) cited by `FILE:` / `OPEN:` play in the desk: a chip with
   play / pause, time and seek bar in the thread and the task window (playback survives refreshes), a window with
   the native player when the name is clicked, phone included. Served inline as `audio/*` with byte ranges.
