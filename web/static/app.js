@@ -2208,7 +2208,8 @@ async function meetAction(id, act, btn) {
   const mw = act === 'conclude' ? meetWins.get(id) : null;
   if (mw) { mw.concluding = true; mw.concludeErr = ''; renderMeetWin(id, true); }
   try { await post('/api/meeting/' + (act === 'unarchive' ? 'archive' : act), { id, ...(act === 'unarchive' ? { archived: false } : {}) });
-    if (mw && mw.data?.state === 'open') mw.data = { ...mw.data, state: 'concluding' };
+    // A read started before the click may still answer "open": dropped (seq), the window shows "concluding" at once
+    if (mw) { mw.seq = (mw.seq || 0) + 1; if (mw.data?.state === 'open') { mw.data = { ...mw.data, state: 'concluding' }; renderMeetWin(id, true); } }
     poll();
     // Archive succeeded: the card closes immediately (Leave archives keeps it open)
     if (act === 'archive') { closeWin('mt:' + id); return; }
@@ -2239,10 +2240,12 @@ async function refreshMeetWin(id, force) {
     if (!moved && Date.now() - mw.at < (live ? MEET_LIVE : MEET_IDLE)) return;
   }
   mw.busy = true;
+  const seq = mw.seq;
   try {
     const r = await fetch('/api/meeting/' + encodeURIComponent(id), { cache: 'no-store' });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(data.error || i18n.t('ui.erreur_0', r.status));
+    if (seq !== mw.seq) return;
     mw.data = data;
     if (wins['mt:' + id] && wins['mt:' + id].name !== data.subject) { wins['mt:' + id].name = data.subject; save(); }
     renderMeetWin(id);

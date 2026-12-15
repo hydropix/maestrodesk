@@ -564,11 +564,12 @@ class Navigateur(unittest.TestCase):
     def test_conclusion_spinner(self):
         """Conclude: spinner in the middle of the window and "End without a plan" removed from the click on (request
         still on its way), kept across a reload (server state concluding); Stop stays and reopens the meeting
-        (spinner gone, End back, error shown). A refused request: End back and its error in the window."""
+        (spinner gone, End back, "Réponse arrêtée."). A refused request: End back and its error in the window."""
         b, w = self.b, self.w
         mid = w.call("/api/meeting/open", {"project": "proj", "subject": "Conclusion TRESLENT"})[1]["meeting"]["id"]
         wait_for(lambda: w.turn_done(mid), 60)
         self.load()
+        b.wait(f"!!document.querySelector('.machine [data-meet=\"{mid}\"]')", 15)
         b.js(f"document.querySelector('.machine [data-meet=\"{mid}\"]').click()")
         q = lambda sel: f"document.querySelector('.mwin {sel}')"
         b.wait(f"!!{q('[data-mt=conclude]')} && !{q('[data-mt=conclude]')}.hidden", 15)
@@ -602,11 +603,11 @@ class Navigateur(unittest.TestCase):
         b.wait("typeof MaestroLayout === 'object' && !!document.querySelector('.mwin')", 15)
         b.wait(f"!{q('.mt-wait')}.hidden && !{q('[data-mt=stop]')}.hidden", 10)
         self.assertTrue(b.js(f"{q('[data-mt=end]')}.hidden"))
-        # Stop: the meeting reopens, spinner gone, End back, error shown
+        # Stop: the meeting reopens, spinner gone, End back, the stopped turn noted
         b.js("window.confirm = () => true")
         b.js(f"{q('[data-mt=stop]')}.click()")
         b.wait(f"{q('.mt-wait')}.hidden && !{q('[data-mt=end]')}.hidden && !{q('[data-mt=conclude]')}.hidden", 15)
-        self.assertIn("conclusion arrêtée", b.js(f"{q('.mt-body')}.innerText"))
+        b.wait(f"{q('.mt-body')}.innerText.includes('Réponse arrêtée.')", 10)
         self.assertEqual(b.js("window.__errs || []"), [])
 
     def test_archives(self):
