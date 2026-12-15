@@ -8,6 +8,11 @@ once releases start.
 
 ### Added
 
+- Quota: the hard limit (survival mode) of the Producer's account also watches its 7-day window: from 90 % no new
+  task starts on the account (queued, even with a `quota_override`), direct messages and meetings are refused; from
+  95 % running tasks are cut and requeued, resumed after the weekly reset. Messages and the Web Push name the window
+  (`5h` / `7d`). New settings `quota_survival_7d` / `quota_survival_start_7d` (default: the 5 h values).
+
 - Desk, "To do" window: « Abandonner… » / "Abandon…" button on each action, optional "why", then « Confirmer
   l'abandon ». Sends `Abandon : <id> (<projet>) — <titre> · Pourquoi : …` to the Producer and takes the item off the
   list everywhere (same answered mark as "Done"); the Producer sets `dropped` and draws the consequences.

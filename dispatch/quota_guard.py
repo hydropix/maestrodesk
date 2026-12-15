@@ -36,9 +36,9 @@ SLACK = 15 * 60          # resetsAt rounded by the API: same window within 15 mi
 LIVE_AGE = 45 * 60       # task stream read if it moved less than that ago
 TAIL = 512 * 1024        # bytes read at the end of a file (history, stream)
 CAP_PRUDENCE = 2         # tasks running at most on an account in caution
-# Hard limit (survival mode, Director 2026-12-08): 5 h window of the Producer's account ≥ this threshold → nothing starts
-# on that account (even with an override), running tasks cut and put back in the queue. config.json "quota_survival"
-# (number, %; 0 = disabled) replaces it.
+# Hard limit (survival mode, Director 2026-12-08; 7 d window added 2026-12-15): 5 h or 7 d window of the Producer's
+# account ≥ this threshold → nothing starts on that account (even with an override), running tasks cut and put back
+# in the queue. config.json "quota_survival" (number, %; 0 = disabled) replaces it; "quota_survival_7d" for the 7 d.
 SURVIVAL_DEFAULT = 95
 SURVIVAL_START_DEFAULT = 90  # "no more starts" threshold (config.json "quota_survival_start", 0 = disabled)
 SURVIVAL_FRESH = 20 * 60  # s: only readings newer than that count (never cut on stale data)
@@ -224,30 +224,39 @@ def states(cfg: dict, producer: str, now: float | None = None, home: Path | None
     return res
 
 
-def survival_threshold(cfg: dict) -> float:
-    v = cfg.get("quota_survival", SURVIVAL_DEFAULT)
-    return float(v) if _num(v) is not None else float(SURVIVAL_DEFAULT)
+def _setting(cfg: dict, key: str, default: float) -> float:
+    v = cfg.get(key, default)
+    return float(v) if _num(v) is not None else float(default)
 
 
-def survival_start_threshold(cfg: dict) -> float:
-    """Threshold at which starts are blocked (≤ cut threshold)."""
-    v = cfg.get("quota_survival_start", SURVIVAL_START_DEFAULT)
-    v = float(v) if _num(v) is not None else float(SURVIVAL_START_DEFAULT)
-    return min(v, survival_threshold(cfg)) if survival_threshold(cfg) > 0 else v
+def survival_threshold(cfg: dict, win: str = "5h") -> float:
+    """Cut threshold of a window (%, 0 = disabled). 7 d: config.json "quota_survival_7d", else that of the 5 h."""
+    thr5 = _setting(cfg, "quota_survival", SURVIVAL_DEFAULT)
+    return thr5 if win == "5h" else _setting(cfg, "quota_survival_7d", thr5)
+
+
+def survival_start_threshold(cfg: dict, win: str = "5h") -> float:
+    """Threshold at which starts are blocked (≤ cut threshold). 7 d: "quota_survival_start_7d", else that of the 5 h."""
+    v = _setting(cfg, "quota_survival_start", SURVIVAL_START_DEFAULT)
+    if win != "5h":
+        v = _setting(cfg, "quota_survival_start_7d", v)
+    thr = survival_threshold(cfg, win)
+    return min(v, thr) if thr > 0 else v
 
 
 def survival(cfg: dict, producer: str, now: float | None = None, home: Path | None = None) -> dict:
-    """Hard limit of the Producer's account, 5 h window: {blocked (≥ 90%: no more starts), active (≥ 95%: in
-    addition, running tasks are cut), used (%), resets, at, threshold, start, why}.
-    Active only on a reading less than 20 min old (quota.json, history or stream of a task of the account) whose
-    window is not over; several readings: the highest (within a window, usage only goes up).
+    """Hard limit of the Producer's account, on its 5 h AND 7 d windows: {blocked (≥ 90%: no more starts), active
+    (≥ 95%: in addition, running tasks are cut), win (window that blocks: "5h" | "7d"), used (%), resets, at,
+    threshold, start, why}. Several windows over a threshold: the cut wins over the block, then the latest reset
+    (the one that lasts). Nothing blocked: fields of the 5 h window.
+    A window counts only on a reading less than 20 min old (quota.json, history or stream of a task of the account)
+    whose window is not over; several readings: the highest (within a window, usage only goes up).
     quota.json missing, unreadable or stale → inactive."""
     now = time.time() if now is None else now
-    thr = survival_threshold(cfg)
-    start = survival_start_threshold(cfg)
-    res = {"active": False, "blocked": False, "used": None, "resets": None, "at": None, "threshold": thr,
-           "start": start, "account": producer, "why": ""}
-    if thr <= 0 and start <= 0:
+    res = {"active": False, "blocked": False, "win": "5h", "used": None, "resets": None, "at": None,
+           "threshold": survival_threshold(cfg), "start": survival_start_threshold(cfg), "account": producer, "why": ""}
+    wins = [w for w in WINDOWS if survival_threshold(cfg, w) > 0 or survival_start_threshold(cfg, w) > 0]
+    if not wins:
         res["why"] = i18n.t("quota.limite_dure_desactivee")
         return res
     machines = cfg.get("machines") or {}
@@ -260,20 +269,31 @@ def survival(cfg: dict, producer: str, now: float | None = None, home: Path | No
     cur = current_points(home).get(producer)
     if cur:
         pts.append(cur)
-    fresh = [(p["five_hour"][0] * 100, p["five_hour"][1], p["at"]) for p in pts
-             if "five_hour" in p and now - p["at"] <= SURVIVAL_FRESH and p["five_hour"][1] > now + SURVIVAL_RESET_MARGIN]
-    if not fresh:
-        res["why"] = i18n.t("quota.aucun_releve_recent_20_min_de")
-        return res
-    used, resets, at = max(fresh)
-    res.update(used=used, resets=resets, at=at)
-    if thr > 0 and used >= thr:
-        res.update(active=True, blocked=True,
-                   why=i18n.t("quota.5h_limite_dure_reset", producer, _pct(used), _pct(thr), hm(resets)))
-    elif start > 0 and used >= start:
-        res.update(blocked=True, why=i18n.t("quota.5h_plus_aucun_depart_reset", producer, _pct(used), _pct(start), hm(resets)))
+    found, calm = [], []
+    for w in wins:
+        key = WINDOWS[w][0]
+        thr, start = survival_threshold(cfg, w), survival_start_threshold(cfg, w)
+        fresh = [(p[key][0] * 100, p[key][1], p["at"]) for p in pts
+                 if key in p and now - p["at"] <= SURVIVAL_FRESH and p[key][1] > now + SURVIVAL_RESET_MARGIN]
+        if not fresh:
+            continue
+        used, resets, at = max(fresh)
+        st = {"win": w, "used": used, "resets": resets, "at": at, "threshold": thr, "start": start}
+        if thr > 0 and used >= thr:
+            found.append((2, resets, {**st, "active": True, "blocked": True, "why": i18n.t(
+                "quota.limite_dure_reset", producer, w, _pct(used), _pct(thr), hm(resets))}))
+        elif start > 0 and used >= start:
+            found.append((1, resets, {**st, "blocked": True, "why": i18n.t(
+                "quota.plus_aucun_depart_reset", producer, w, _pct(used), _pct(start), hm(resets))}))
+        else:
+            calm.append((st, f"{w} {_pct(used)} < {_pct(start if start > 0 else thr)}"))
+    if found:
+        res.update(max(found, key=lambda x: x[:2])[2])
+    elif calm:
+        res.update({k: v for k, v in calm[0][0].items()})
+        res["why"] = i18n.t("quota.separateur").join(t for _, t in calm)
     else:
-        res["why"] = f"5h {_pct(used)} < {_pct(start if start > 0 else thr)}"
+        res["why"] = i18n.t("quota.aucun_releve_recent_20_min_de")
     return res
 
 

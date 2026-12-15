@@ -101,7 +101,7 @@ are relative to the service user's home.
 
 | Path | Content | Written by |
 |---|---|---|
-| `.dispatch/config.json` | Registry: `machines` (host, shell, claude path, place, account, kill_tree) and `projects` (machine, path, permission_mode, allowed_tools, model, notes); runtime keys such as `twins`, `maestro_account`, `quota_survival`, `quota_survival_start` ([configuration](configuration.md#precedence)) | dispatch tools (`register_*`) |
+| `.dispatch/config.json` | Registry: `machines` (host, shell, claude path, place, account, kill_tree) and `projects` (machine, path, permission_mode, allowed_tools, model, notes); runtime keys such as `twins`, `maestro_account`, `quota_survival`, `quota_survival_start` (and their `_7d` forms) ([configuration](configuration.md#precedence)) | dispatch tools (`register_*`) |
 | `.dispatch/tasks/<MMDD-HHMMSS-xxxx>/` | `prompt.txt`, `out.json` (`claude -p` output), `err.log`, `exit`, `meta.json`, `notified` | dispatch, `wait-any.sh`, desk |
 | `.dispatch/tasks/meetings/<rMMDD-HHMMSS-xxxx>/` | Meetings: `meeting.json`, `plan.md`, one folder per turn | dispatch, desk |
 | `.dispatch/tasks/chats/<cMMDD-HHMMSS-xxxx>/` | Free chats: `chat.json`, turns, `work/`, `cfg/`; purged after 30 days without a message unless archived | desk (`web/chats.py`) |

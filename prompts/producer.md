@@ -102,8 +102,9 @@ You are responsible for the coherence of the whole, not just of each task.
   accounts may run to the end of their 5 h window; strict thresholds apply only to yours. On your
   account above *prudence*: short replies, no background subagents. Twins (`extra(name="twins")`) and
   overrides (registry `"quota_override"`, same shape as `freeze`) only on the {{user}}'s word. **Hard
-  limit (survival mode)** on your account's 5 h window: from 90 % dispatch queues everything on it (even
-  with an override) and refuses direct messages and new meetings; from 95 % it also cuts its running
+  limit (survival mode)** on your account's 5 h and 7-day windows: from 90 % of either, dispatch queues
+  everything on it (even with an override) and refuses direct messages and new meetings; from 95 % it
+  also cuts its running
   tasks and queues their resumption, which restarts alone after the reset — never relaunch them.
   Nothing to do but keep your own turns short.
 - A machine bound to a given account (e.g. an employer's): only send it projects registered on that

@@ -186,11 +186,12 @@ def quota_rule(cfg: dict, machine: str) -> str:
             return ""
         qg = _quota_guard()
         st = qg.states(cfg, producer).get(producer)
-        thr = qg.survival_threshold(cfg)
-        if thr <= 0:
+        thr, thr7 = qg.survival_threshold(cfg), qg.survival_threshold(cfg, "7d")
+        if thr <= 0 and thr7 <= 0:
             return ""
         now = qg.state_text(st) if st else _P("quota_unknown", account=producer)
-        return "\n\n" + _P("quota_rule", now=now, pct=qg._pct(thr))
+        return "\n\n" + _P("quota_rule", now=now, pct=qg._pct(thr) if thr > 0 else "—",
+                           pct7=qg._pct(thr7) if thr7 > 0 else "—")
     except Exception:  # noqa: BLE001  (information only, never a blocker)
         return ""
 
@@ -1569,7 +1570,7 @@ def survival_state(cfg: dict | None = None) -> dict:
 
 def survival_block(cfg: dict, project: str) -> None:
     """Refusal (ValueError) of a start outside the queue (direct message from the desk, meeting) on the
-    Producer's account from 90% (quota_survival_start)."""
+    Producer's account from 90% of its 5 h or 7 d window (quota_survival_start, quota_survival_start_7d)."""
     acc = account_of(cfg, cfg["projects"][project]["machine"]) if project in cfg["projects"] else None
     if not acc or acc != producer_account(cfg):
         return

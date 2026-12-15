@@ -47,7 +47,9 @@ Notes:
 | `update_check_hours` | `MAESTRO_UPDATE_CHECK_HOURS` | `12` | Hours between two checks of the desk for a newer engine on GitHub: one request to `api.github.com` with the installed commit, the repository and the branch. `0` = off, no request. See [update-check](update-check.md) |
 
 Keys read from `~/.dispatch/config.json` by the quota rule, not in the table: `quota_survival` (default `95`, %:
-cut running tasks) and `quota_survival_start` (default `90`, %: no new task; `0` disables it). Items `freeze` (account
+cut running tasks) and `quota_survival_start` (default `90`, %: no new task; `0` disables it), for the 5 h window
+of the Producer's account; `quota_survival_7d` and `quota_survival_start_7d` for its 7-day window (default: the
+value of the 5 h key). See [quota](quota.md#alerts-and-hard-limit). Items `freeze` (account
 frozen until a reset) and `quota_override` live in `open-loops.json`. See [architecture](architecture.md#data-on-the-host).
 
 ## Other environment variables

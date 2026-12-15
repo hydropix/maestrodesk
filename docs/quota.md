@@ -76,7 +76,20 @@ works on queued tasks.
 ## Alerts and hard limit
 
 `maestro-events` sends a Web Push to the owner when an account becomes tight or reaches the ceiling, without
-waking the Producer. On the 5-hour window of the **Producer's account** a survival mode applies (settings
-`quota_survival_start`, default 90, and `quota_survival`, default 95; 0 disables): from 90 % new tasks are queued
-even with a pass-through, and direct messages and meetings are refused; from 95 % running tasks are cut and
-requeued, then resumed under 90 % or at the reset. Only a probe younger than 20 min is trusted.
+waking the Producer. On the 5-hour **and** 7-day windows of the **Producer's account** a survival mode applies
+(`quota_guard.survival`, checked every 30 s by `maestro-events`):
+
+| Window | Block threshold (no new start) | Cut threshold | Settings (`~/.dispatch/config.json`) |
+|---|---|---|---|
+| 5 h | 90 % | 95 % | `quota_survival_start`, `quota_survival` |
+| 7 d | same as 5 h | same as 5 h | `quota_survival_start_7d`, `quota_survival_7d` (absent = value of the 5 h key) |
+
+`0` disables a threshold; the block threshold is never above the cut one. From the block threshold of either window,
+new tasks of the account are queued even with a pass-through, and direct messages and meetings are refused; from the
+cut threshold, running tasks are cut and requeued (resumption first), then resumed once no window blocks any more
+(under the threshold, or after that window's reset). Several windows over a threshold: the cut wins over the block,
+then the latest reset. Messages, the refusal and the Web Push name the window (`5h` / `7d`), its usage and its reset;
+one push per blocking window. Only a probe younger than 20 min is trusted, per window.
+
+Not verified: the 7-day hard limit on the host with real probes (tested with the fakes of `tests/test_quota.py`,
+class `SurvieHebdo`).

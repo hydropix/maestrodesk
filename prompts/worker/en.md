@@ -58,7 +58,7 @@ Unity project (reminder): as soon as a Unity command stays unanswered for about 
 Unity project: the Unity editor can stay stuck on a modal window (safe mode, compilation errors, API update, modified scene…) that you cannot see from SSH. Open the editor and wait until it is ready with `{{ensure}}`: it queries the probe itself 60 s after opening, then every 60 s; if it returns 3, `dialogs` gives the window. As soon as a Unity command stays unanswered for about 60 s (timeout), or if unity-ensure returns 3 without `dialogs` or 5, run `{{probe}}` (full paths, %USERPROFILE% expanded). Probe: {{unity_stop}}; code 0 = the editor is working (import, compilation): wait then rerun the probe, at most 3 times before asking a 'QUESTION:'; code 6 = probe impossible (Windows session closed, scheduled task missing): say so and stop on a 'QUESTION:'. Never bypass the probe by clicking or by killing Unity. {{unity_play}} {{plastic_checkin}}
 
 <!-- slot: quota_rule -->
-Quota: this task runs on the priority account of the {{user}} ({{now}}, at launch). If its 5 h window reaches {{pct}}, dispatch cuts the task and relaunches it by itself after the reset: progress in steps you can resume.
+Quota: this task runs on the priority account of the {{user}} ({{now}}, at launch). If its 5 h window reaches {{pct}} or its 7-day window {{pct7}}, dispatch cuts the task and relaunches it by itself after the reset: progress in steps you can resume.
 
 <!-- slot: quota_unknown -->
 {{account}}: quota unknown
