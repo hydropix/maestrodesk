@@ -1,0 +1,134 @@
+"""maestro update: pull, install.sh, restart of the desk and events, Producer prompt, CHANGELOG lines.
+
+A copy of the engine is committed in a temporary "upstream" repository, cloned, installed in a temporary HOME
+(stubs for systemctl, loginctl and claude first on PATH, as in test_install), then upstream moves on and
+`maestro update` runs from the clone. Nothing touches the real user or the network.
+Run: python3 -m unittest tests.test_update
+"""
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from tests.test_install import STUB
+
+SRC = Path(__file__).resolve().parent.parent
+LINUX = sys.platform.startswith("linux") and shutil.which("bash") is not None and shutil.which("git") is not None
+NEW_PROMPT_LINE = "Update test: a new paragraph of the Producer prompt."
+NEW_CHANGELOG_LINE = "- Update test: a new user-visible change."
+
+
+@unittest.skipUnless(LINUX, "Linux + bash + git required")
+class Update(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="test-update-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.home = self.tmp / "home"
+        self.home.mkdir()
+        stubs = self.tmp / "stubs"
+        stubs.mkdir()
+        self.log = self.tmp / "calls.log"
+        for name in ("systemctl", "loginctl", "claude"):
+            p = stubs / name
+            p.write_text(STUB)
+            p.chmod(0o755)
+        venv = self.home / "dispatch/.venv/bin"
+        venv.mkdir(parents=True)
+        (venv / "python").symlink_to(sys.executable)
+        self.env = {**os.environ, "HOME": str(self.home), "PATH": f"{stubs}:{os.environ['PATH']}",
+                    "STUB_LOG": str(self.log), "STUB_DIR": str(stubs), "MAESTRO_UNIT_ETC": str(self.tmp / "etc"),
+                    "GIT_AUTHOR_NAME": "test", "GIT_AUTHOR_EMAIL": "test@example.invalid",
+                    "GIT_COMMITTER_NAME": "test", "GIT_COMMITTER_EMAIL": "test@example.invalid",
+                    "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
+        self.env.pop("MAESTRO_INSTANCE", None)
+        self.up = self.tmp / "upstream"
+        shutil.copytree(SRC, self.up, ignore=shutil.ignore_patterns(".git", "__pycache__", "tests"))
+        self.git(self.up, "init", "-q", "-b", "main")
+        self.git(self.up, "add", "-A")
+        self.git(self.up, "commit", "-q", "-m", "v1")
+        self.git(self.up, "tag", "v0.0.1")
+        self.clone = self.tmp / "clone"
+        self.git(self.tmp, "clone", "-q", str(self.up), str(self.clone))
+        self.sh(["bash", str(self.clone / "install.sh"), "--no-venv", "--sandbox", "off"])
+        self.claude_md = self.home / "maestro" / "CLAUDE.md"
+        self.prompt_before = self.claude_md.read_text(encoding="utf-8")
+
+    def git(self, cwd, *args):
+        r = subprocess.run(["git", *args], cwd=cwd, env=self.env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        return r.stdout
+
+    def sh(self, cmd, code=0):
+        r = subprocess.run(cmd, env=self.env, capture_output=True, text=True, timeout=180, stdin=subprocess.DEVNULL)
+        out = r.stdout + r.stderr
+        self.assertEqual(r.returncode, code, out)
+        return out
+
+    def update(self, *args, code=0):
+        return self.sh([sys.executable, str(self.clone / "bin" / "maestro"), "update", *args, "--", "--no-venv"],
+                       code=code)
+
+    def upstream_change(self):
+        with open(self.up / "prompts" / "producer.md", "a", encoding="utf-8") as f:
+            f.write(f"\n{NEW_PROMPT_LINE}\n")
+        with open(self.up / "dispatch" / "server.py", "a", encoding="utf-8") as f:
+            f.write("\n# update test\n")
+        cl = self.up / "CHANGELOG.md"
+        t = cl.read_text(encoding="utf-8")
+        cl.write_text(t.replace("## [Unreleased]\n", f"## [Unreleased]\n\n{NEW_CHANGELOG_LINE}\n", 1), encoding="utf-8")
+        self.git(self.up, "commit", "-q", "-am", "v2")
+
+    def systemctl_calls(self):
+        lines = self.log.read_text().splitlines() if self.log.exists() else []
+        return [ln for ln in lines if ln.startswith("systemctl ")]
+
+    def test_update_flow(self):
+        out = self.update("--check")
+        self.assertIn("0 new commit(s)", out)
+        self.upstream_change()
+        out = self.update("--check")
+        self.assertIn("1 new commit(s)", out)
+        self.assertIn(NEW_CHANGELOG_LINE, out)
+        self.assertNotIn(NEW_PROMPT_LINE, (self.home / "dispatch/prompts/producer.md").read_text(encoding="utf-8"))
+
+        self.log.write_text("")
+        out = self.update()
+        self.assertIn(NEW_CHANGELOG_LINE, out)
+        self.assertIn("Reconnect the MCP server", out)
+        self.assertIn("differs from the generated one", out)
+        self.assertIn(f"+{NEW_PROMPT_LINE}", out)
+        # install.sh ran with the new code; the Producer's prompt is left alone without consent
+        self.assertIn(NEW_PROMPT_LINE, (self.home / "dispatch/prompts/producer.md").read_text(encoding="utf-8"))
+        self.assertEqual(self.claude_md.read_text(encoding="utf-8"), self.prompt_before)
+        calls = self.systemctl_calls()
+        self.assertIn("systemctl --user try-restart maestro-web maestro-events", calls)
+        for c in calls:  # never a restart / stop of the Producer's own unit
+            words = c.split()
+            if any(w in words for w in ("restart", "try-restart", "stop", "reload-or-restart")):
+                self.assertFalse({"maestro", "maestro.service"} & set(words), c)
+        self.assertEqual(self.git(self.clone, "rev-parse", "HEAD"), self.git(self.up, "rev-parse", "HEAD"))
+
+        out = self.update("--regen-prompt")
+        self.assertIn("already up to date", out)
+        self.assertIn(NEW_PROMPT_LINE, self.claude_md.read_text(encoding="utf-8"))
+        backups = list(self.claude_md.parent.glob("CLAUDE.md.bak-*"))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(backups[0].read_text(encoding="utf-8"), self.prompt_before)
+        self.assertIn("Producer prompt: up to date", self.update())
+
+    def test_no_restart_and_refusals(self):
+        self.upstream_change()
+        self.log.write_text("")
+        out = self.update("--no-restart")
+        self.assertIn("not restarted (--no-restart)", out)
+        self.assertFalse([c for c in self.systemctl_calls() if any("restart" in w for w in c.split())])
+        with open(self.clone / "README.md", "a", encoding="utf-8") as f:
+            f.write("local edit\n")
+        self.assertIn("local changes", self.update(code=1))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -74,18 +74,23 @@ The installer never writes sudoers rules.
 ### 2.4 Updating
 
 The installation follows the default branch of the clone. Releases are tagged (`v0.1.0`, …) and listed in
-[CHANGELOG.md](../CHANGELOG.md); read its `Unreleased` section and the versions above yours before updating.
-As the owner of the clone, user mode:
+[CHANGELOG.md](../CHANGELOG.md). As the owner of the installation, user mode:
 
 ```sh
-cd ~/src/maestrodesk
-git pull --ff-only
-./install.sh
-systemctl --user restart maestro-web maestro-events     # add maestro-voice if dictation is on
+maestro update --check     # fetch only: new commits, CHANGELOG lines, hand steps; changes nothing
+maestro update             # git pull --ff-only, ./install.sh, restart maestro-web and maestro-events
 ```
 
-System mode: `sudo ./install.sh --system`, then `sudo systemctl restart maestro-web` and
-`sudo systemctl --user -M maestro@ restart maestro-events` (`maestro` = the service user).
+`maestro update` refuses a clone with local changes to tracked files or a branch without upstream. After the pull it
+continues with the new code: `./install.sh` (saved choices; extra options after `--`, e.g.
+`maestro update -- --no-venv`), `systemctl --user try-restart maestro-web maestro-events` (+ `maestro-voice` with
+dictation; `--no-restart` skips it), then the Producer prompt check below, the CHANGELOG lines added since the
+installed commit and the hand steps (table). It never restarts the `maestro` unit. Same steps by hand:
+`git pull --ff-only`, `./install.sh`, `systemctl --user restart maestro-web maestro-events`.
+
+System mode: `maestro update` pulls and prints the rest, to run as root: `sudo ./install.sh --system`, then
+`sudo systemctl try-restart maestro-web` and `sudo systemctl --user -M maestro@ try-restart maestro-events`
+(`maestro` = the service user).
 
 The installer does not restart a unit that is already running: without the restart, the desk and the events watcher
 keep the old code in memory until the next reboot. `dispatch/core.py` needs no restart (reloaded on the next tool
@@ -94,7 +99,7 @@ conversation, so do it only when it is idle and only if a change needs it.
 
 | Changed upstream | Action |
 |---|---|
-| `prompts/producer.md` | `~/maestro/CLAUDE.md` is yours and never rewritten. Compare: `python3 ~/dispatch/prompts.py producer \| diff ~/maestro/CLAUDE.md -`. Regenerate (replaces any edit made in that file; keep yours in `<instance>/producer.md`): `python3 ~/dispatch/prompts.py producer -o ~/maestro/CLAUDE.md`. Read at the Producer's next session start. |
+| `prompts/producer.md` | `~/maestro/CLAUDE.md` is yours and never rewritten without consent. `maestro update` prints the diff with the generated prompt and asks (terminal only); `maestro update --regen-prompt` replaces it, backup `CLAUDE.md.bak-<date>`. By hand, compare: `python3 ~/dispatch/prompts.py producer \| diff ~/maestro/CLAUDE.md -`. Regenerate (replaces any edit made in that file; keep yours in `<instance>/producer.md`): `python3 ~/dispatch/prompts.py producer -o ~/maestro/CLAUDE.md`. Read at the Producer's next session start. |
 | `dispatch/server.py` | Reconnect the MCP server: `/mcp` in the Producer's session. |
 | `maestro/.claude/settings.json` | Copied only if missing: merge the new permissions into `~/maestro/.claude/settings.json` by hand. |
 | `units/*.in`, `install.conf` choices | Done by `./install.sh` (rendered, `daemon-reload`), then the restart above. |
@@ -195,6 +200,7 @@ hand if wanted.
 | `maestro units [--out DIR \| --install \| --uninstall \| --list] [--mode user\|system] [--home DIR] [--etc DIR] [--sandbox auto\|on\|off] [--set KEY=VALUE]...` | Render `units/*.in` (`--home`: service user's home, rendering only; `--etc`: system unit folder; `--set`: override an `install.conf` value). |
 | `maestro conf [--set KEY=VALUE]...` | Read or update `install.conf`. |
 | `maestro engine --install` | Copy the engine files of the clone into the home folder. |
+| `maestro update [--check] [--regen-prompt] [--no-restart] [-- INSTALL_ARGS]` | Update the clone and the installation (§2.4). |
 
 Global option: `--instance DIR`. Environment: `MAESTRO_INSTANCE`.
 
@@ -217,3 +223,4 @@ Global option: `--instance DIR`. Environment: `MAESTRO_INSTANCE`.
 - Host distributions other than WSL Ubuntu 24.04 (systemd 255).
 - `--voice` on a real host (the speech service still lives in `voice/`).
 - Worker registration step of §6.
+- `maestro update` in system mode and on a real host (tested with the fakes of `tests/test_update.py`).
