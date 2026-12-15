@@ -33,6 +33,9 @@ once releases start.
 
 ### Changed
 
+- Docs: updating an installation (`git pull --ff-only`, `./install.sh`, restart of `maestro-web` and
+  `maestro-events`, Producer prompt, MCP Reconnect) in `docs/install.md` §2.4; first start no longer says that
+  re-running the installer is enough for running units; README states that releases are tagged.
 - "To decide" window: slate tray around it, like the PC cards' tray, with « À DÉCIDER » engraved on top.
 - Desk: the PC card tray (`.mat`) gradient is flipped, dark at the top next to the PC name, light at the bottom (both themes, colors unchanged).
 - Desk: PC card name now opaque white (black in light theme) for legibility.
