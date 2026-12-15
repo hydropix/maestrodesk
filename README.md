@@ -86,7 +86,8 @@ The step-by-step guide, options, uninstall and troubleshooting are in [docs/inst
   it as failed; the task can be resumed.
 - Quota rules are based on the usage Claude Code reports. When an account is tight they warn, reroute a task
   to a twin project, or queue it; a freeze of an account refuses new tasks until its reset.
-- There are no tagged releases yet. Only the latest commit of the default branch is supported.
+- Releases are tagged (first: `v0.1.0`, 2026-12-13); between two releases the latest commit of the default branch
+  is supported. Updating an installation: [docs/install.md](docs/install.md#24-updating).
 
 ## Documentation
 

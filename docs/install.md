@@ -71,6 +71,40 @@ The installer never writes sudoers rules.
    only if `claude mcp get dispatch` fails.
 7. **Check**: `maestro doctor --offline`.
 
+### 2.4 Updating
+
+The installation follows the default branch of the clone. Releases are tagged (`v0.1.0`, …) and listed in
+[CHANGELOG.md](../CHANGELOG.md); read its `Unreleased` section and the versions above yours before updating.
+As the owner of the clone, user mode:
+
+```sh
+cd ~/src/maestrodesk
+git pull --ff-only
+./install.sh
+systemctl --user restart maestro-web maestro-events     # add maestro-voice if dictation is on
+```
+
+System mode: `sudo ./install.sh --system`, then `sudo systemctl restart maestro-web` and
+`sudo systemctl --user -M maestro@ restart maestro-events` (`maestro` = the service user).
+
+The installer does not restart a unit that is already running: without the restart, the desk and the events watcher
+keep the old code in memory until the next reboot. `dispatch/core.py` needs no restart (reloaded on the next tool
+call). The `maestro` unit (the Producer) is never restarted by the update: restarting it interrupts the Producer's
+conversation, so do it only when it is idle and only if a change needs it.
+
+| Changed upstream | Action |
+|---|---|
+| `prompts/producer.md` | `~/maestro/CLAUDE.md` is yours and never rewritten. Compare: `python3 ~/dispatch/prompts.py producer \| diff ~/maestro/CLAUDE.md -`. Regenerate (replaces any edit made in that file; keep yours in `<instance>/producer.md`): `python3 ~/dispatch/prompts.py producer -o ~/maestro/CLAUDE.md`. Read at the Producer's next session start. |
+| `dispatch/server.py` | Reconnect the MCP server: `/mcp` in the Producer's session. |
+| `maestro/.claude/settings.json` | Copied only if missing: merge the new permissions into `~/maestro/.claude/settings.json` by hand. |
+| `units/*.in`, `install.conf` choices | Done by `./install.sh` (rendered, `daemon-reload`), then the restart above. |
+| Desk state files (`~/.dispatch/web/*.json`) | Nothing: each store converts an older format when it loads it. |
+
+Kept: the instance folder, `~/.dispatch` (data), `~/maestro/CLAUDE.md`, `~/maestro/.claude/settings.json`. Replaced
+file by file, without backup: the engine files under `~/web`, `~/dispatch`, `~/voice`, `~/modules` and
+`~/maestro/.claude/hooks` (a local edit there is lost). Not done: files removed upstream stay installed; the venv
+check covers only `mcp<2` and `cryptography`.
+
 ## 3. The instance folder
 
 The instance holds everything that belongs to one installation. The engine stays generic and reads the instance
@@ -97,7 +131,9 @@ Create the instance by hand if needed: `maestro init [--instance DIR] [--set key
    cd ~/maestro && claude     # /login, trust the folder, then /exit
    ```
 2. Edit the instance: `$MAESTRO_INSTANCE/config.json` and `env/*.env` (desk address in `env/web.env`).
-3. Re-run `./install.sh` so the units pick the changes up.
+3. Re-run `./install.sh` (units rendered again), then restart the running units so they read the new values:
+   `systemctl --user restart maestro-web maestro-events` (system mode: §2.4). The installer alone does not restart
+   a unit that is already running.
 4. Check: `maestro doctor` (full check, includes the API, the desk and the worker PCs; exit code 1 if a check fails)
    and `maestro status` (units, Producer session, desk address).
 

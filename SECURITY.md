@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-MaestroDesk has no tagged releases yet. Only the latest commit of the default branch receives security fixes.
+Security fixes land on the latest commit of the default branch; update as described in [docs/install.md](docs/install.md#24-updating). Tagged releases (from `v0.1.0`) are not patched separately.
 
 ## Reporting a vulnerability
 

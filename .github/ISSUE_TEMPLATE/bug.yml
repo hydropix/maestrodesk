@@ -11,7 +11,7 @@ body:
     id: version
     attributes:
       label: Version or commit
-      description: Output of `git rev-parse --short HEAD` in your clone (there are no tagged releases yet).
+      description: Output of `git rev-parse --short HEAD` in your clone and the release tag if you run one (`git describe --tags`).
     validations:
       required: true
   - type: input
