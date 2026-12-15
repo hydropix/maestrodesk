@@ -100,7 +100,9 @@ dark groove around the window. Drawn with stacked `box-shadow` rings (`--ad-ring
 itself, `--ad-drop`): the window size is unchanged, the tray overflows it by `AD_RIM` = 14 px (sides, bottom) and
 42 px (top); `overflow:visible`, band and body clipped to the radius; the orange arrival / unseen rims are recoloured
 `--sig`. Automatic placement counts the tray (`adPlace` = `winPlace` on the enlarged box): it keeps the 20 px margins
-off input fields and screen edges.
+off input fields and screen edges. Box-shadows take no pointer: a transparent `.ad-rim` block (absolute, same insets as
+the tray, `z-index:-1` under the content, hidden on the phone) makes the tray a handle, so a press on the engraved
+name or the rim moves the window like its band (`tests/test_a_decider_plateau.py`).
 
 ## Picture choice (`options[].image`)
 
@@ -153,7 +155,8 @@ picture). The full-screen viewer already had its bar at the top.
 
 - Immediate answer (`decLeave` / `decBack`, 2026-12-14): browser tests `test_decisions.test_reponse_immediate` and the adapted
   `test_pc` / `test_a_decider_chantier` run only in the GitHub CI; never tried against a real slow `/api/send` (Producer busy).
-- Slate tray `ad-tray` (2026-12-14): seen only on the comparison sheet, not in the live desk; `memoPlace` (window
+- Slate tray `ad-tray` (2026-12-14): until 2026-12-15 the tray could not be grabbed (window "stuck" when pressed on
+  the engraved name); `.ad-rim` browser test written (`TestPlateau`), not run on the dev PC (no Chromium); `memoPlace` (window
   brought back after a screen-size change) and other windows placed next to it still use the bare window box (the tray
   may touch them by up to 22 px on top).
 - Visuals of a decision (2026-12-14): server tested (`tests/test_decision_visuels.py`: `view=1` headers, refusals,

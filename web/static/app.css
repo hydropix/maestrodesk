@@ -1733,6 +1733,11 @@ html.phone .ph-body .dl-note{display:none} /* phone: buttons on one line */
 .adwin.ad-tray.unseen::after{display:none} /* overflow visible: its rim would sit inside the tray; the halo is --ad-hi */
 .ad-eng{display:none}
 .adwin.ad-tray .ad-eng{display:block;position:absolute;left:8px;top:calc(-1 * var(--ad-top) + 11px);font-size:13px;color:var(--sig-t);pointer-events:none} /* in .ad-band (kept when folded); .win-bar not positioned: anchored to the window */
+/* .ad-rim: the tray is only box-shadow rings, which take no pointer: a transparent block over the same area (AD_RIM),
+   under the window content (z-index -1 in the object's stacking context), lets the Director grab the tray to move it */
+.ad-rim{display:none}
+.adwin.ad-tray>.ad-rim{display:block;position:absolute;z-index:-1;top:calc(-1 * var(--ad-top) - 1.5px);left:calc(-1 * var(--ad-t) - 1.5px);right:calc(-1 * var(--ad-t) - 1.5px);bottom:calc(-1 * var(--ad-t) - 1.5px);border-radius:36px;background:transparent;cursor:grab}
+html.phone .adwin.ad-tray>.ad-rim{display:none}
 .adwin.ad-tray .ad-band{border-radius:22px 22px 0 0}
 .adwin.ad-tray.min .ad-band{border-radius:22px}
 .adwin.ad-tray .ad-body{overflow:hidden;border-radius:0 0 22px 22px}
