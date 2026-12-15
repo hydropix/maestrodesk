@@ -5,6 +5,7 @@ A copy of the engine is committed in a temporary "upstream" repository, cloned, 
 `maestro update` runs from the clone. Nothing touches the real user or the network.
 Run: python3 -m unittest tests.test_update
 """
+import json
 import os
 import shutil
 import subprocess
@@ -84,6 +85,36 @@ class Update(unittest.TestCase):
     def systemctl_calls(self):
         lines = self.log.read_text().splitlines() if self.log.exists() else []
         return [ln for ln in lines if ln.startswith("systemctl ")]
+
+    def engine_record(self):
+        p = self.home / ".dispatch" / "engine.json"
+        self.assertEqual(p.stat().st_mode & 0o777, 0o600)
+        return json.loads(p.read_text(encoding="utf-8"))
+
+    def test_engine_record(self):
+        """maestro engine --install records the installed version for the desk's update indicator (docs/update-check.md)."""
+        rec = self.engine_record()
+        self.assertEqual(rec["commit"], self.git(self.clone, "rev-parse", "HEAD").strip())
+        self.assertEqual(rec["describe"], "v0.0.1")
+        self.assertEqual(rec["branch"], "main")
+        self.assertNotIn("repo", rec)  # upstream is a local path, not github.com: the desk makes no request
+        self.upstream_change()
+        self.update()
+        self.assertEqual(self.engine_record()["commit"], self.git(self.up, "rev-parse", "HEAD").strip())
+        # remote on github.com: owner/name recorded (no network: only the URL is read)
+        self.git(self.clone, "remote", "set-url", "origin", "git@github.com:owner/maestrodesk.git")
+        self.sh([sys.executable, str(self.clone / "bin" / "maestro"), "engine", "--install"])
+        self.assertEqual(self.engine_record()["repo"], "owner/maestrodesk")
+        # system mode: the service user reads a clone owned by another account (git "dubious ownership")
+        other = {**self.env, "GIT_TEST_ASSUME_DIFFERENT_OWNER": "1"}
+        plain = subprocess.run(["git", "-C", str(self.clone), "status", "--short"], env=other, capture_output=True, text=True)
+        if plain.returncode == 0:
+            return  # git without the GIT_TEST_ASSUME_DIFFERENT_OWNER hook: nothing to simulate
+        (self.home / ".dispatch" / "engine.json").unlink()
+        r = subprocess.run([sys.executable, str(self.clone / "bin" / "maestro"), "engine", "--install"], env=other,
+                           capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.engine_record()["commit"], self.git(self.up, "rev-parse", "HEAD").strip())
 
     def test_update_flow(self):
         out = self.update("--check")

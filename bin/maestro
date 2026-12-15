@@ -386,6 +386,54 @@ def engine_files() -> list[tuple[Path, str, int, bool]]:
     return out
 
 
+GITHUB_URL = re.compile(r"^(?:https://(?:[^@/]+@)?github\.com/|(?:ssh://)?git@github\.com[:/])"
+                        r"([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+?)(?:\.git)?/?$")
+
+
+def github_repo(url: str) -> str:
+    """'<owner>/<name>' of a github.com remote URL (https or ssh form), '' otherwise."""
+    m = GITHUB_URL.match((url or "").strip())
+    return f"{m.group(1)}/{m.group(2)}" if m else ""
+
+
+def engine_record() -> dict:
+    """Installed engine version, read from the clone: {commit, describe, branch, repo, at}, only what git tells.
+    The desk compares `commit` with `branch` of `repo` on GitHub (web/update_check.py, docs/update-check.md)."""
+    def g(*args: str) -> str:  # read-only; safe.directory: the clone may belong to another user (system mode)
+        r = run(["git", "-c", f"safe.directory={ENGINE}", "-C", str(ENGINE), *args], timeout=20)
+        return r.stdout.strip() if r.returncode == 0 else ""
+    rec: dict = {"at": int(time.time())}
+    commit = g("rev-parse", "HEAD") if (ENGINE / ".git").exists() else ""
+    if not re.fullmatch(r"[0-9a-f]{40,64}", commit):
+        return rec
+    rec["commit"] = commit
+    rec["describe"] = g("describe", "--tags", "--always") or commit[:12]
+    cur = g("symbolic-ref", "--quiet", "--short", "HEAD")
+    merge = g("config", "--get", f"branch.{cur}.merge") if cur else ""
+    if merge.startswith("refs/heads/"):
+        rec["branch"] = merge[len("refs/heads/"):]
+        remote = g("config", "--get", f"branch.{cur}.remote")
+        repo = github_repo(g("remote", "get-url", remote)) if remote else ""
+        if repo:
+            rec["repo"] = repo
+    return rec
+
+
+def write_engine_record(data: Path) -> None:
+    p = data / "engine.json"
+    rec = engine_record()
+    try:  # same version installed again: file left as is (install.sh stays idempotent)
+        old = json.loads(p.read_text(encoding="utf-8"))
+        if {k: v for k, v in old.items() if k != "at"} == {k: v for k, v in rec.items() if k != "at"}:
+            return
+    except (OSError, ValueError, AttributeError):
+        pass
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_text(json.dumps(rec, indent=2) + "\n", encoding="utf-8")
+    tmp.chmod(0o600)
+    tmp.replace(p)
+
+
 def cmd_engine(a) -> int:
     h = home()
     copied = same = kept = 0
@@ -415,6 +463,7 @@ def cmd_engine(a) -> int:
     if not reg.exists():
         reg.write_text(json.dumps({"machines": {}, "projects": {}}, indent=2) + "\n", encoding="utf-8")
         reg.chmod(0o600)
+    write_engine_record(data)  # installed version, read by the desk's update indicator (docs/update-check.md)
     claude_md = h / "maestro" / "CLAUDE.md"  # Producer prompt: generated once, then yours (like settings.json)
     if claude_md.exists():
         print(f"kept (yours) {claude_md}")

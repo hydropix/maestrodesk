@@ -143,10 +143,12 @@ const wins = saved.wins || {}; // open file windows: id -> {task, n, name, …, 
 // Tool windows (Memory, History, module tools): position and size at close, to reopen in the same place
 //: {id: {x, y, w, h, s: [screen width, height]}}
 const memo = saved.memo && typeof saved.memo === 'object' ? saved.memo : {};
-const MEMO_IDS = ['mem', 'hist', 'ad', 'af']; // + tool windows declared by modules (Maestro.modules); ad / af: To decide, To do
+const MEMO_IDS = ['mem', 'hist', 'ad', 'af', 'upd']; // + tool windows declared by modules (Maestro.modules); ad / af: To decide, To do; upd: Update
 // Windows "To decide" (AD_ID) and "To do" (AF_ID), gallery keys g:<message> (GAL_PFX): declared early, read by closeWin / boxWin
 const AD_ID = 'ad', AF_ID = 'af', GAL_PFX = 'g:';
 const ad = { el: null, sig: '', lsig: '', done: null, empty: 0 }, af = { el: null, sig: '', lsig: '', ask: false };
+// Update window (UPD_ID, wins type 'update'): last answer of GET /api/update (data), time of that answer (at)
+const UPD_ID = 'upd', upd = { el: null, sig: '', data: null, at: 0 };
 // ---------- optional modules, page side (docs/modules.md#desk-side) ----------
 // layout.js prefetched /api/modules (MaestroLayout.modules) and linked the modules' CSS; their scripts run once this
 // file is done (modLoad, at the end), then call Maestro.modules.define. MOD holds what they declared.
@@ -2000,6 +2002,7 @@ const WIN_ICO = {
   hist: '<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
   mem: '<path d="M12 5.5a3 3 0 0 0-5.4-1.8A3 3 0 0 0 3.8 7.6a3.4 3.4 0 0 0 .4 6A3.4 3.4 0 0 0 7.6 19a2.8 2.8 0 0 0 4.4.9z"/><path d="M12 5.5a3 3 0 0 1 5.4-1.8 3 3 0 0 1 2.8 3.9 3.4 3.4 0 0 1-.4 6 3.4 3.4 0 0 1-3.4 5.4 2.8 2.8 0 0 1-4.4.9"/><path d="M12 5.5v14.4"/>',
   note: '<path d="M5 4h14v10l-6 6H5z"/><path d="M13 20v-6h6"/>',
+  upd: '<circle cx="12" cy="12" r="9"/><path d="M12 16.5v-9M8.5 11 12 7.5l3.5 3.5"/>',
 };
 const winTile = (k, led) => `<span class="wtile" data-ico="${k}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${WIN_ICO[k]}</svg>${led ? '<span class="led"></span>' : ''}</span>`;
 const meetIco = (k, s = 14) => `<svg class="mt-ico" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MEET_ICO[k]}</svg>`;
@@ -3562,6 +3565,7 @@ function closeWin(id, quiet) { // quiet: no saving (the caller takes care of it)
   if (id.startsWith('r:')) { repWins.delete(id.slice(2)); markRead(id.slice(2), true); }
   if (id === AD_ID) { clearTimeout(ad.done?.timer); ad.el = null; ad.sig = ''; ad.lsig = ''; ad.done = null; ad.empty = 0; }
   if (id === AF_ID) { af.el = null; af.sig = ''; af.lsig = ''; af.ask = false; }
+  if (id === UPD_ID) { upd.el = null; upd.sig = ''; }
   if (MEMO_IDS.includes(id) && pos[id] && wins[id]) memo[id] = { x: pos[id][0], y: pos[id][1], w: wins[id].w, h: wins[id].h, s: [vp.clientWidth, vp.clientHeight] };
   objs.get(id)?.remove(); objs.delete(id);
   delete pos[id]; delete wins[id];
@@ -4825,6 +4829,83 @@ async function onTodoSubmit(e) {
 }
 world.addEventListener('click', (e) => { if (e.target.closest('.afwin')) onTodoClick(e); });
 world.addEventListener('submit', (e) => { if (e.target.closest('.afwin')) onTodoSubmit(e); });
+// ---------- UPDATE: a newer engine is published on GitHub (GET /api/update; docs/update-check.md) ----------
+// "Update (n)" in the console header (PC) and a phone menu entry, only when the installed commit is behind its branch
+// and the newest upstream commit is not hidden on this browser ("Hide until the next version": its sha in localStorage).
+// Asked at load, then every hour (apart from /api/state); the window UPD_ID opens only on a click, never by itself.
+const UPD_POLL = 3600e3, UPD_HIDE = 'maestro.updHide';
+const updBtn = $('#c-upd');
+function updHidden() { try { return localStorage.getItem(UPD_HIDE); } catch (e) { return null; } }
+const updShown = () => !!upd.data?.available && !!upd.data.latest && upd.data.latest !== updHidden();
+const updCount = (n) => (i18n.many(n) ? i18n.t('ui.maj_n_nouveaux', n) : i18n.t('ui.maj_un_nouveau', n));
+async function updPoll(refresh) {
+  try {
+    const r = await fetch('/api/update' + (refresh ? '?refresh=1' : ''), { cache: 'no-store', signal: AbortSignal.timeout(25000) }); // the server may ask GitHub (10 s)
+    if (r.ok) { const d = await r.json(); if (d && typeof d === 'object') { upd.data = d; upd.at = Date.now(); } }
+  } catch (e) { /* desk unreachable, or a desk from before /api/update: no indicator */ }
+  pollStep(renderUpd);
+}
+function updDate(s) {
+  const d = new Date(s);
+  return isNaN(d) ? '' : d.toLocaleDateString(i18n.locale, { day: 'numeric', month: 'short', year: 'numeric' });
+}
+function updHtml(d) {
+  if (!d) return `<div class="win-msg">${i18n.t('ui.maj_inconnue')}</div>`;
+  const cs = Array.isArray(d.commits) ? d.commits : [], behind = d.behind || 0;
+  const rows = cs.map((c) => `<li class="upd-c"><code>${esc(c.sha)}</code><span>${esc(c.title)}</span><small>${esc(updDate(c.date))}</small></li>`).join('') +
+    (behind > cs.length && cs.length ? `<li class="upd-more lbl">${i18n.t('ui.maj_et_autres', behind - cs.length)}</li>` : '');
+  const state = d.available ? updCount(behind) : d.error ? i18n.t('ui.maj_erreur', d.error) : d.enabled === false ? i18n.t('ui.maj_desactivee') : i18n.t('ui.maj_a_jour');
+  const link = /^https:\/\/github\.com\//.test(d.changelog_url || '') ? `<a class="upd-link" href="${esc(d.changelog_url)}" target="_blank" rel="noopener noreferrer">${i18n.t('ui.maj_changelog')} ↗</a>` : '';
+  return `<div class="upd-top"><div><div class="lbl">${i18n.t('ui.maj_installee')}</div><code class="upd-ver">${esc(d.installed || '?')}</code></div>` +
+    `<div class="upd-state${d.available ? ' on' : ''}">${esc(state)}</div></div>` +
+    (rows ? `<ol class="upd-list">${rows}</ol>` : '') + link +
+    `<div class="lbl upd-h">${i18n.t('ui.maj_commande')}</div>${codeBlock(`<pre>${esc(d.command || 'maestro update')}</pre>`)}` +
+    `<div class="upd-foot"><button type="button" class="key" data-upd-check>${i18n.t('ui.maj_verifier')}</button>` +
+    (d.available ? `<button type="button" class="key" data-upd-hide>${i18n.t('ui.maj_masquer')}</button>` : '') + '</div>';
+}
+function renderUpd() {
+  const on = updShown(), n = upd.data?.behind || 0;
+  setProp(updBtn, 'hidden', !on && !objs.has(UPD_ID));
+  if (updBtn) { setText(updBtn.lastElementChild, i18n.t('ui.maj_n', n)); updBtn.classList.toggle('none', !on); }
+  if (!upd.el) return;
+  const h = updHtml(upd.data);
+  if (h === upd.sig) return;
+  upd.sig = h; upd.el.querySelector('.upd-body').innerHTML = h;
+}
+function openUpdWin(restore) {
+  if (objs.has(UPD_ID)) { if (isPhone()) return phOpen(UPD_ID); winMin(UPD_ID, false); toFront(UPD_ID); if (!isVisible(UPD_ID)) centerOn(UPD_ID); return; }
+  const old = wins[UPD_ID], w = memoSize(UPD_ID, 'w', 560), h = memoSize(UPD_ID, 'h', 600);
+  wins[UPD_ID] = { type: 'update', w, h, min: old?.min || undefined };
+  const el = document.createElement('section');
+  el.className = 'dev obj win updwin wtool';
+  el.setAttribute('aria-label', i18n.t('ui.maj_titre'));
+  el.style.width = w + 'px'; el.style.height = h + 'px';
+  el.innerHTML = `<div class="win-bar">${winTile('upd')}
+    <div class="win-t"><div class="win-name">${i18n.t('ui.maj_titre')}</div><div class="lbl">${i18n.t('ui.maj_sous_titre')}</div></div>
+    ${MIN_BTN}<button type="button" class="key win-btn win-x" aria-label="${i18n.t('ui.fermer_c1')}" title="${i18n.t('ui.fermer_c1')}">×</button></div>
+    <div class="win-body upd-body" data-scroll></div><div class="win-rs" title="${i18n.t('ui.redimensionner')}" aria-hidden="true"></div>`;
+  world.appendChild(el);
+  register(UPD_ID, el, () => (restore ? null : memoPlace(UPD_ID, w, h)) || winPlace(w, h));
+  winEnter(UPD_ID, restore, false); // opened by the Director
+  upd.el = el; upd.sig = '';
+  if (!restore) phOpen(UPD_ID);
+  queueMicrotask(() => pollStep(renderUpd));
+}
+updBtn?.addEventListener('click', (e) => { e.stopPropagation(); openUpdWin(); });
+world.addEventListener('click', (e) => {
+  if (!e.target.closest('.updwin')) return;
+  const chk = e.target.closest('[data-upd-check]');
+  if (chk) { chk.disabled = true; updPoll(true).finally(() => { chk.disabled = false; }); return; }
+  if (e.target.closest('[data-upd-hide]') && upd.data?.latest) {
+    try { localStorage.setItem(UPD_HIDE, upd.data.latest); } catch (err) { /* private mode: hidden for this page only */ upd.data.available = false; }
+    if (isPhone() && phStack.at(-1) === UPD_ID) { closeWin(UPD_ID); phBack(); } else closeWin(UPD_ID); // phone: like ✕ of the panel
+    renderUpd();
+    toast(i18n.t('ui.maj_masquee'));
+  }
+});
+setInterval(() => { if (!document.hidden) updPoll(); }, UPD_POLL);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - upd.at > UPD_POLL) updPoll(); });
+updPoll();
 // ---------- Gallery: several images of one Producer message (docs/registry-desk.md#gallery) ----------
 // A message whose OUVRIR: / FICHIER: lines cite 2 images or more, one of them at least to open (OUVRIR:): one window
 // g:<message id> (wins type 'gal': grid of thumbnails, caption = file name), instead of one window per image. Click =
@@ -4896,7 +4977,7 @@ function minSync(id) {
 world.addEventListener('click', (e) => { const b = e.target.closest('.win-min'); if (b) { const id = b.closest('[data-obj]').dataset.obj; winMin(id, !wins[id]?.min); } });
 // Windows open before the reload (the file comes from the homelab cache, otherwise re-copied)
 // Restoration: an invalid entry of the layout (shared between PCs) is forgotten instead of stopping the script
-const CORE_TYPES = new Set(['aside', 'task', 'mem', 'hist', 'jr', 'report', 'box', 'pile', 'mbox', 'meeting', 'talks', 'talk', 'decision', 'decide', 'todo', 'gal']);
+const CORE_TYPES = new Set(['aside', 'task', 'mem', 'hist', 'jr', 'report', 'box', 'pile', 'mbox', 'meeting', 'talks', 'talk', 'decision', 'decide', 'todo', 'gal', 'update']);
 function restoreWin(id, w) {
   if (w.type && !CORE_TYPES.has(w.type)) { MOD.parked.push(id); return; } // module window: reopened once its script ran (modLoad)
   if (w.type === 'aside') { delete wins[id]; delete pos[id]; } else if (w.type === 'task') openTaskWin(w.task, true); else if (w.type === 'mem') openMemWin(true); else if (w.type === 'hist') openHistWin(true); else if (w.type === 'jr') openJrWin(true);
@@ -4908,6 +4989,7 @@ function restoreWin(id, w) {
   else if (w.type === 'decision') { delete wins[id]; delete pos[id]; order = order.filter((o) => o !== id); layMigrated = true; } // window of one decision (before the "To decide" window): removed, never shown
   else if (w.type === 'decide') { if (isPhone()) { delete wins[id]; delete pos[id]; } else openDecWin(null, true); } // rebuilt now, emptied / closed at the 1st poll if nothing is pending
   else if (w.type === 'todo') openTodoWin(true);
+  else if (w.type === 'update') openUpdWin(true);
   else if (w.type === 'gal') openGalWin({ id: w.msg, files: w.files }, true);
   else openWin(w, true);
 }
@@ -6747,7 +6829,7 @@ async function poll() {
   }
   // Renders: each isolated (an error no longer skips the following ones nor passes for a network failure), reported in the console
   try {
-    pollStep(renderMachines); pollStep(renderHead); pollStep(renderChat); pollStep(renderHist); pollStep(renderQuestions); pollStep(renderAd); pollStep(renderTodo);
+    pollStep(renderMachines); pollStep(renderHead); pollStep(renderChat); pollStep(renderHist); pollStep(renderQuestions); pollStep(renderAd); pollStep(renderTodo); pollStep(renderUpd);
     pollStep(() => { $('#jr-btn').hidden = !D.journal; }); // Journal button: only if the desk serves /api/journal
     pollStep(() => { $('#dl-btn').hidden = !Array.isArray(D.talks); }); // Discussions button: desk restarted with web/chats.py
     pollStep(renderTalkList);
@@ -6780,7 +6862,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { si
 // the history: the phone's back returns to the previous panel, then to the conversation.
 const phSheet = $('#ph-sheet'), phBody = $('#ph-body'), phMenu = $('#ph-menu'), phMenuIn = $('#ph-menu-in'), phNote = $('#ph-note'), phQ = $('#ph-q');
 const phStack = []; // 'questions', 'pc', MEM_ID, HIST_ID, or a window id (f:…, u:…, t:…)
-const PH_TITLES = { questions: i18n.t('ui.en_attente_4'), pc: 'PC', [MEM_ID]: i18n.t('ui.memoire_2'), [HIST_ID]: i18n.t('ui.historique'), [JR_ID]: i18n.t('html.journal'), [TALKS_ID]: i18n.t('ui.discussions'), [AF_ID]: i18n.t('ui.af_a_faire') }; // + tool windows of modules
+const PH_TITLES = { questions: i18n.t('ui.en_attente_4'), pc: 'PC', [MEM_ID]: i18n.t('ui.memoire_2'), [HIST_ID]: i18n.t('ui.historique'), [JR_ID]: i18n.t('html.journal'), [TALKS_ID]: i18n.t('ui.discussions'), [AF_ID]: i18n.t('ui.af_a_faire'), [UPD_ID]: i18n.t('ui.maj_titre') }; // + tool windows of modules
 let phMenuSig = '';
 // Short title for the panel bar (the window already shows its name); long: full name
 function phTitle(id, long) {
@@ -6867,6 +6949,7 @@ const PH_ICON = {
   mem: '<path d="M12 5.5a3 3 0 0 0-5.4-1.8A3 3 0 0 0 3.8 7.6a3.4 3.4 0 0 0 .4 6A3.4 3.4 0 0 0 7.6 19a2.8 2.8 0 0 0 4.4.9z"/><path d="M12 5.5a3 3 0 0 1 5.4-1.8 3 3 0 0 1 2.8 3.9 3.4 3.4 0 0 1-.4 6 3.4 3.4 0 0 1-3.4 5.4 2.8 2.8 0 0 1-4.4.9"/><path d="M12 5.5v14.4M7.2 8.4c1.3.1 2.2 1 2.3 2.3M6.3 13.6c1.2.2 2.3-.3 2.9-1.3M16.8 8.4c-1.3.1-2.2 1-2.3 2.3M17.7 13.6c-1.2.2-2.3-.3-2.9-1.3"/>',
   jr: '<rect x="5" y="3" width="15" height="18" rx="2"/><path d="M9 3v18M12.5 8H17M12.5 12H17M12.5 16h3"/>',
   todo: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.8h6V4M9 13l2 2 4-4"/>',
+  upd: WIN_ICO.upd,
   talk: WIN_ICO.talk,
   theme: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17z" fill="currentColor"/>',
   push: '<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9M10 20a2 2 0 0 0 4 0"/>',
@@ -6890,9 +6973,10 @@ function phMenuHtml() {
     item(MEM_ID, phSvg('mem'), i18n.t('html.memoire_du_producer'), i18n.t('ui.registre_notes_instructions')) +
     MOD.menu.filter((m) => modShown(m, D)).map((m) => item('mod:' + m.id, phSvg(m.icon), m.label, m.sub || '')).join('') + // modules
     (D?.journal ? item(JR_ID, phSvg('jr'), i18n.t('html.journal'), i18n.t('ui.qui_a_fait_quoi_jour_par')) : '') + // desk from before the journal: absent
-    (Array.isArray(D?.talks) ? item(TALKS_ID, phSvg('talk'), i18n.t('ui.discussions'), i18n.t('ui.conversations_libres_sans_les_projets'), D.talks.filter((t) => t.busy).length) : ''); // desk from before the discussions: absent
+    (Array.isArray(D?.talks) ? item(TALKS_ID, phSvg('talk'), i18n.t('ui.discussions'), i18n.t('ui.conversations_libres_sans_les_projets'), D.talks.filter((t) => t.busy).length) : '') + // desk from before the discussions: absent
+    (updShown() ? item(UPD_ID, phSvg('upd'), i18n.t('ui.maj_titre'), updCount(upd.data.behind), upd.data.behind, 'v') : ''); // only when a newer version is published
   html += ('<div class="lbl ph-sep">' + i18n.t('ui.boites_2') + '</div>') + phBoxesHtml(item) + item('box-new', BOX_NEW_ICO, i18n.t('html.nouvelle_boite'), '', 0, '', ' ph-new');
-  const open = Object.entries(wins).filter(([id, w]) => id !== MEM_ID && id !== HIST_ID && !MOD.tools.has(id) && id !== JR_ID && id !== TALKS_ID && id !== AF_ID && w.type !== 'decision' && w.type !== 'decide' && w.type !== 'mbox' && w.type !== 'box' && objs.has(id));
+  const open = Object.entries(wins).filter(([id, w]) => id !== MEM_ID && id !== HIST_ID && !MOD.tools.has(id) && id !== JR_ID && id !== TALKS_ID && id !== AF_ID && id !== UPD_ID && w.type !== 'decision' && w.type !== 'decide' && w.type !== 'mbox' && w.type !== 'box' && objs.has(id));
   if (open.length) {
     html += ('<div class="lbl ph-sep">' + i18n.t('ui.ouverts') + '</div>') + open.map(([id, w]) => item(id,
       `<span class="att-ico">${w.type === 'task' ? i18n.t('ui.tache_6') : w.type === 'meeting' ? i18n.t('ui.reun') : w.type === 'talk' ? i18n.t('ui.disc') : w.type === 'aside' ? i18n.t('ui.apar') : w.type === 'report' ? i18n.t('ui.fin') : w.type === 'box' ? i18n.t('ui.boite_4') : w.type === 'gal' ? 'IMG' : esc((w.ext || '?').slice(0, 4).toUpperCase())}</span>`,
@@ -6960,6 +7044,7 @@ phMenu.addEventListener('click', (e) => {
   if (a === MEM_ID) { phMenuClose(); openMemWin(); return; }
   if (a === HIST_ID) { phMenuClose(); openHistWin(); return; }
   if (a === AF_ID) { phMenuClose(); openTodoWin(); return; }
+  if (a === UPD_ID) { phMenuClose(); openUpdWin(); return; }
   if (a.startsWith('mod:')) { const m = MOD.menu.find((x) => 'mod:' + x.id === a); phMenuClose(); m?.click(); return; }
   if (a === JR_ID) { phMenuClose(); openJrWin(); return; }
   if (a === TALKS_ID) { phMenuClose(); openTalksWin(); return; }

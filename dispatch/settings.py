@@ -87,6 +87,9 @@ SETTINGS: tuple[Setting, ...] = (
             "Other words for the user, accepted in event conditions (`<alias> at|on ...`, next to `director` and "
             "user_title) and recognised in task titles (\"Request from <alias>: ...\"), e.g. a first name used in "
             "older registry items. Env form is comma-separated."),
+    Setting("update_check_hours", int, 12, ("MAESTRO_UPDATE_CHECK_HOURS",),
+            "Hours between two checks of the desk for a newer engine on GitHub (web/update_check.py): one request to "
+            "api.github.com carrying the installed commit, the repository and the branch. 0 = off, no request."),
 )
 BY_KEY = {s.key: s for s in SETTINGS}
 CSV_LISTS = {"modules", "user_aliases"}  # list settings also accepted as a comma-separated string

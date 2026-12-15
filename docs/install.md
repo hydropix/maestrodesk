@@ -88,6 +88,9 @@ dictation; `--no-restart` skips it), then the Producer prompt check below, the C
 installed commit and the hand steps (table). It never restarts the `maestro` unit. Same steps by hand:
 `git pull --ff-only`, `./install.sh`, `systemctl --user restart maestro-web maestro-events`.
 
+The desk shows « Update (n) » when the followed branch on GitHub has commits that are not installed (installed
+version in `~/.dispatch/engine.json`, check every `update_check_hours`): [update-check](update-check.md).
+
 System mode: `maestro update` pulls and prints the rest, to run as root: `sudo ./install.sh --system`, then
 `sudo systemctl try-restart maestro-web` and `sudo systemctl --user -M maestro@ try-restart maestro-events`
 (`maestro` = the service user).

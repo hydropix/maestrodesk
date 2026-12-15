@@ -8,6 +8,10 @@ once releases start.
 
 ### Added
 
+- Desk: « Mise à jour (n) » / "Update (n)" indicator when the branch the installation follows has new commits on
+  GitHub; its window lists them, links the CHANGELOG and gives `maestro update` to copy; "Hide until the next
+  version". The desk server checks `api.github.com` every `update_check_hours` (default 12, `0` = off) with the
+  installed commit recorded by `maestro engine --install` in `~/.dispatch/engine.json`.
 - `maestro update`: `git pull --ff-only`, `install.sh`, restart of `maestro-web` and `maestro-events` (never the
   Producer), diff of the Producer prompt with a regeneration only on consent (`--regen-prompt`, backup kept),
   CHANGELOG lines since the installed commit and hand steps (MCP Reconnect); `--check` changes nothing.

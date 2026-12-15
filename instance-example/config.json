@@ -16,5 +16,6 @@
   "user_title": "Director",
   "assistant_title": "Producer",
   "user_aliases": [],
-  "desk_url": ""
+  "desk_url": "",
+  "update_check_hours": 12
 }

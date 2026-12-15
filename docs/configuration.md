@@ -44,6 +44,7 @@ Notes:
 | `assistant_title` | `MAESTRO_ASSISTANT_TITLE` | `Producer` | Persona: how prompts, engine messages and the desk name the dispatching Claude session (`{assistant}`; the desk's console title is it in capitals) |
 | `desk_url` | `MAESTRO_DESK_URL` | empty | Base URL of the desk's local API for the Producer's desk tools, e.g. `http://127.0.0.1:8740`. Empty = loopback on `MAESTRO_WEB_PORT` (default 8740); set it when the desk listens only on another address (`MAESTRO_WEB_BIND`). See [desk-tools](desk-tools.md#reaching-the-desk-setting-desk_url) |
 | `user_aliases` | `MAESTRO_USER_ALIASES` | `[]` | Other words for the user, accepted in event conditions (`<alias> at …`, next to `director` and `user_title`) and recognised in task titles (`Request from <alias>: …`). Environment form: comma-separated |
+| `update_check_hours` | `MAESTRO_UPDATE_CHECK_HOURS` | `12` | Hours between two checks of the desk for a newer engine on GitHub: one request to `api.github.com` with the installed commit, the repository and the branch. `0` = off, no request. See [update-check](update-check.md) |
 
 Keys read from `~/.dispatch/config.json` by the quota rule, not in the table: `quota_survival` (default `95`, %:
 cut running tasks) and `quota_survival_start` (default `90`, %: no new task; `0` disables it). Items `freeze` (account
@@ -69,6 +70,7 @@ These are read directly, not through the table. Most are set by the unit files; 
 | `MAESTRO_ENGINE` | the clone | Engine folder used by `bin/maestro` and the tests |
 | `MAESTRO_CLAUDE` | `claude` in `PATH`, else `~/.local/bin/claude` | Path of the Claude Code binary used by the desk |
 | `MAESTRO_LIEUX_FILE` | `$MAESTRO_INSTANCE/lieux.json` | Place table of the `presence` module |
+| `MAESTRO_UPDATE_API` | `https://api.github.com` | Base URL of the update check ([update-check](update-check.md)); tests point it to a fake server |
 
 ## Instance folder
 
