@@ -184,8 +184,8 @@ picture). The full-screen viewer already had its bar at the top.
   images (4 `doc` keys, gallery card in the box). Full suite with Chromium green in CI on 2026-12-14 (after the
   « En attente » change: button opens the window directly, counter refreshed after a chantier batch); host run to redo.
 - « Abandonner… » of a thing to do (2026-12-15): static wiring and message text tested (`test_chantiers.test_abandon_branche`);
-  browser step written in `test_chantiers_ui.test_a_faire` (drop with a why, count to 0), not run on the dev PC (no
-  Chromium). Not seen: the phone layout of the three buttons and the form, dictation into the « Pourquoi » field.
+  browser step in `test_chantiers_ui.test_a_faire` (drop with a why, count to 0) green in CI with Chromium. Not seen
+  on a real desk: the phone layout of the three buttons and the form, dictation into the « Pourquoi » field.
 - Not handled: `registry_upkeep.py` may put an open thing to do to sleep (`dormant`) after 10 days like a decision;
   the Journal counts things to do as decisions; a gallery filed in a user box is not copied by `Keep` (images
   removed with the files cache); `thumb=1` of `/api/loop/image` serves the full picture.
