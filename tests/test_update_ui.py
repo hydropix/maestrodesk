@@ -128,7 +128,7 @@ class TestUpdateUi(unittest.TestCase):
         b.js(f"{BTN}.click()")
         b.wait("!!document.querySelector(\"[data-obj='upd'] .upd-list\")", 10)
         for _ in range(30):  # the layout reaches the server a moment after the window opens
-            if "upd" in td.Server.layout_of(self.s)["wins"]:
+            if "upd" in (td.Server.layout_of(self.s) or {}).get("wins", {}):  # None = nothing saved yet
                 break
             time.sleep(0.3)
         self.load()
