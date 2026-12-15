@@ -120,14 +120,15 @@
   <div class="ph-only ph-menu" id="ph-menu" role="dialog" aria-label="{{html.menu}}" hidden><div class="ph-menu-in" id="ph-menu-in"></div></div>
 </div>
 <div class="dict-back" id="dict-pop" hidden>
-  <div class="dict-pop" role="dialog" aria-modal="true" aria-labelledby="dp-title">
-    <header class="dp-head"><span class="led" id="dp-led"></span><h2 class="lbl" id="dp-title">{{html.dictee}}</h2><span class="dp-keys lbl" aria-hidden="true">{{html.entree_echap}}</span></header>
-    <div class="scr dp-text" id="dp-text" aria-live="polite"></div>
+  <div class="dict-pop" id="dp-box" role="dialog" aria-modal="true" aria-labelledby="dp-title">
+    <header class="dp-head"><span class="led" id="dp-led"></span><h2 class="lbl" id="dp-title">{{html.dictee}}</h2><span class="dp-keys lbl" id="dp-keys" aria-hidden="true">{{html.dp_touches}}</span><button type="button" class="dp-big" id="dp-big" title="{{html.agrandir_la_fenetre}}" aria-label="{{html.agrandir_la_fenetre}}" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5 9 7M2.5 13.5 7 9"/></svg></button></header>
+    <div class="scr dp-text" id="dp-text" aria-live="polite"><div class="dp-typed" id="dp-typed" hidden></div><span class="dp-wait" id="dp-wait"></span><textarea class="dp-in" id="dp-in" rows="3" hidden aria-label="{{html.texte_dicte_modifiable}}" spellcheck="true"></textarea></div>
     <div class="dp-btns">
       <button type="button" class="key" id="dp-reject" title="{{html.jeter_le_texte_echap}}">{{html.rejeter}}</button>
-      <button type="button" class="key" id="dp-edit" title="{{html.mettre_le_texte_dans_la_zone}}">{{html.editer}}</button>
-      <button type="button" class="key hot" id="dp-ok" title="{{html.envoyer_au_producer_entree}}">{{html.valider}}</button>
+      <button type="button" class="key" id="dp-edit" title="{{html.dans_la_zone_titre}}">{{html.dans_la_zone}}</button>
+      <button type="button" class="key hot" id="dp-ok" title="{{html.envoyer_au_producer_entree}}">{{html.envoyer}}</button>
     </div>
+    <span class="dp-grip" id="dp-grip" title="{{html.poignee_dictee}}" aria-hidden="true"></span>
   </div>
 </div>
 <!-- Image viewer: full screen, outside the map; ‹ › / ← → / swipe between the images of one message -->
