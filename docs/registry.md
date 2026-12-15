@@ -12,7 +12,7 @@ the registry stops growing, and the size of what the Producer reads at every sta
 
 | Step | Rule |
 |---|---|
-| Archive | `done` / `dropped` → `<memory>/archive/open-loops-<year>.json` (JSON list, extended, field `archived` = date; exact duplicate ignored); **except** when a `when` condition of a remaining item (`open`, `todo`, `dormant`) contains `loop <id> closed` (a missing id makes the condition unknown in `events.py`): archived at the run after the citing item closes |
+| Archive | `done` / `dropped` → `<memory>/archive/open-loops-<year>.json` (JSON list, extended, field `archived` = date; exact duplicate ignored); **except** when a `when` condition of a remaining item (`open`, `todo`, `dormant`) contains `loop <id> closed`, `done` or `dropped` (a missing id makes the condition unknown in `events.py`): archived at the run after the citing item closes |
 | Sleep | `open` → `dormant` + `dormant_at` when ≥ 10 days (`MAESTRO_DORMANT_DAYS`) since the latest of `asked_at`, `date`, `woken_at`, **and** already reminded by the Producer (`last_reminded` readable; Web Push reminders of `loops_reminder.py` do not count). Content kept as is |
 | Never put to sleep | `keep: true` (security or must-not-fade decision, set by the Producer), `urgent`, `until`, `when` (subscription: `events.subscriptions` reads only `open` / `todo`), `freeze`, `quota_override`, `constraint`; a `task_id` whose task still waits (`core.state_of` = `running` — blocked included —, `queued`, `needs_input` not dismissed; unreadable state = waits); `todo` (promised actions: never) |
 | Wake | The Producer (or the user through it) sets `status: "open"` back; at the next run, `dormant_at` still present → removed, `woken_at` = today: the 10-day delay starts again |

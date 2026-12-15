@@ -6,7 +6,7 @@
   registry_upkeep.py --week       report: items put to sleep in the last 7 days (one line each), write nothing
 
 1. Archive: `done` / `dropped` -> `<memory>/archive/open-loops-<year>.json` (JSON list, extended, field `archived`),
-   except items cited by a `when` condition of a remaining item (`loop <id> closed`: a missing id makes the condition
+   except items cited by a `when` condition of a remaining item (`loop <id> closed|done|dropped`: a missing id makes the condition
    unknown in events.py).
 2. Sleep: `open` -> `dormant` (+ `dormant_at`) when asked >= DORMANT_DAYS days ago (latest of `asked_at`, `date`,
    `woken_at`) and already reminded (`last_reminded`), except `keep`, `urgent`, `until`, `when`, `freeze`,
@@ -37,7 +37,7 @@ STATUS = ("open", "todo", "done", "dropped", "dormant")
 CLOSED = ("done", "dropped")
 # Any of these fields (non-empty) forbids sleep: security / deadline / condition / freeze / prohibition
 NEVER = ("keep", "urgent", "until", "when", "freeze", "quota_override", "constraint")
-LOOP_ATOM = re.compile(r"\s*loop\s+(\S+)\s+closed\s*", re.I)  # same atom as events.ATOMS
+LOOP_ATOM = re.compile(r"\s*loop\s+(\S+)\s+(?:closed|done|dropped)\s*", re.I)  # same atom as events.ATOMS
 WAITING = ("running", "queued", "needs_input")
 
 
@@ -83,7 +83,7 @@ def atoms(c):
 
 
 def cited(items):
-    """Ids cited by `loop <id> closed` in the conditions of the given items."""
+    """Ids cited by `loop <id> closed|done|dropped` in the conditions of the given items."""
     out = set()
     for it in items:
         for a in atoms(it.get("when")):
@@ -142,7 +142,7 @@ def plan(data, today, waiting=task_waiting):
         st = it.get("status")
         if st in CLOSED:
             if it["id"] in keep_ids:
-                actions.append(("kept", it, "cited by a loop … closed condition"))
+                actions.append(("kept", it, "cited by a loop … condition"))
                 remain.append(it)
             else:
                 archive.append({**it, "archived": today.isoformat()})

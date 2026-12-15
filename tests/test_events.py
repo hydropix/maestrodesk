@@ -135,6 +135,57 @@ class Stale(Base):
         self.assertEqual(state["push_pending"], [])
 
 
+class LoopAtoms(Base):
+    """`loop <id> closed|done|dropped`: an abandoned action never passes silently for a done one (2026-12-15)."""
+
+    def w(self, *items):
+        w = events.World({}, time.time())
+        w.loops = list(items)
+        return w
+
+    def test_truth_table(self):
+        cases = {"open": (False, False, False), "done": (True, True, False), "dropped": (True, False, True)}
+        for st, want in cases.items():
+            w = self.w({"id": "a", "status": st})
+            got = tuple(events.evaluate(events.parse(f"loop a {verb}"), w)[0] for verb in ("closed", "done", "dropped"))
+            self.assertEqual(got, want, st)
+        self.assertIsNone(events.evaluate(events.parse("loop a done"), self.w())[0], "absent = inconnu")
+        self.assertIn("abandonné", events.evaluate(events.parse("loop a closed"), self.w({"id": "a", "status": "dropped"}))[1])
+        self.assertIn("a fait", events.evaluate(events.parse("loop a closed"), self.w({"id": "a", "status": "done"}))[1])
+        with self.assertRaises(ValueError):
+            events.parse("loop a finished")
+
+    def test_done_fires_normally(self):
+        registry(item("a", status="done", when=None), item("b", when="loop a closed", notify="push"))
+        new = events.tick({}, now=time.time(), send=self.send)
+        self.assertEqual([(e["kind"], e["notify"]) for e in new], [("fired", "push")])
+
+    def test_closed_dropped_wakes_the_producer(self):
+        registry(item("a", status="dropped", when=None), item("b", status="open", when="loop a closed", notify="push"))
+        state, t0 = {}, time.time()
+        new = events.tick(state, now=t0, send=self.send, push=lambda m: (1, []))
+        self.assertEqual([(e["kind"], e["notify"]) for e in new], [("dropped", "both")], "réveil forcé malgré notify: push")
+        self.assertTrue(state["subs"]["b"]["fired_at"], "consommée : pas de « condition remplie » ensuite")
+        self.assertEqual(events.tick(state, now=t0 + 20, send=self.send), [])
+        events.tick(state, now=t0 + events.GATHER + 1, send=self.send)
+        self.assertEqual(len(self.sent), 1)
+        self.assertIn("[b] action attendue abandonnée", self.sent[0])
+        self.assertIn("ne lance pas la suite", self.sent[0])
+
+    def test_done_never_met_still_wakes_once(self):
+        registry(item("a", status="dropped", when=None), item("b", when={"all": ["loop a done", "hours 0-24"]}))
+        state, t0 = {}, time.time()
+        new = events.tick(state, now=t0, send=self.send)
+        self.assertEqual([(e["kind"], e["notify"]) for e in new], [("dropped", "maestro")])
+        self.assertIsNone(state["subs"]["b"]["fired_at"])
+        self.assertEqual(events.tick(state, now=t0 + 15, send=self.send), [], "une seule fois")
+
+    def test_dropped_atom_is_expected(self):
+        registry(item("a", status="dropped", when=None), item("b", when="loop a dropped"))
+        new = events.tick({}, now=time.time(), send=self.send)
+        self.assertEqual([e["kind"] for e in new], ["fired"], "l'abandon attendu déclenche normalement")
+
+
 class SessionStart(Base):
     """Point 2: `session start` never wakes via the observer; the hook presents it first."""
 

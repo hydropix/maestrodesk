@@ -229,6 +229,17 @@ class TestChantiers(unittest.TestCase):
         self.assertEqual(b.js("window.__sent[1]"), "Fait : test-pont (jeu) — Tester le pont")
         b.wait("document.getElementById('c-todo').textContent.trim() === 'À faire (1)'", 5)
         self.assertTrue(self.state()["test-pont"]["answered_at"])
+        # drop the other one: "Drop…" reveals the why, nothing sent before "Confirm the drop"
+        b.wait("!!document.querySelector('.afwin [data-af-drop]')", 5)
+        b.js("document.querySelector('.afwin [data-af-drop]').click()")
+        b.wait("!document.querySelector('.afwin .af-drop').hidden", 5)
+        self.assertEqual(b.js("window.__sent.length"), 2)
+        b.js("document.querySelector('.afwin .af-drop input').value = 'Plus de disque'")
+        b.js("document.querySelector('.afwin .af-drop').requestSubmit()")
+        b.wait("window.__sent.length === 3", 5)
+        self.assertEqual(b.js("window.__sent[2]"), "Abandon : sauvegarde (maison) — Brancher le disque de sauvegarde · Pourquoi : Plus de disque")
+        self.assertTrue(self.state()["sauvegarde"]["answered_at"])
+        b.wait("document.getElementById('c-todo').textContent.trim() === 'À faire (0)'", 5)
         # fold: stays open, bar only
         b.js("document.querySelector(\"[data-obj='af'] .win-min\").click()")
         b.wait("wins.af.min === true")

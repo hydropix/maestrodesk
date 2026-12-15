@@ -146,7 +146,7 @@ const memo = saved.memo && typeof saved.memo === 'object' ? saved.memo : {};
 const MEMO_IDS = ['mem', 'hist', 'ad', 'af', 'upd']; // + tool windows declared by modules (Maestro.modules); ad / af: To decide, To do; upd: Update
 // Windows "To decide" (AD_ID) and "To do" (AF_ID), gallery keys g:<message> (GAL_PFX): declared early, read by closeWin / boxWin
 const AD_ID = 'ad', AF_ID = 'af', GAL_PFX = 'g:';
-const ad = { el: null, sig: '', lsig: '', done: null, empty: 0 }, af = { el: null, sig: '', lsig: '', ask: false };
+const ad = { el: null, sig: '', lsig: '', done: null, empty: 0 }, af = { el: null, sig: '', lsig: '', ask: false, drop: false };
 // Update window (UPD_ID, wins type 'update'): last answer of GET /api/update (data), time of that answer (at)
 const UPD_ID = 'upd', upd = { el: null, sig: '', data: null, at: 0 };
 // ---------- optional modules, page side (docs/modules.md#desk-side) ----------
@@ -4728,7 +4728,8 @@ world.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.mat
 // Singleton AF_ID (wins type 'todo'), opened only by the Director ("To do (n)" button of the console header, phone
 // menu); never by itself; can stay open, folded. Left: grouped by chantier, then "without chantier"; right: steps
 // (ticked = shared by every browser, POST /api/todo/step), linked decisions of the chantier, "A question…", "Mark done"
-// (message to the Producer + the answered mark of the item: it leaves every desk until the Producer closes it).
+// and "Drop…" (optional why, then "Confirm the drop"): message to the Producer + the answered mark of the item, it
+// leaves every desk until the Producer closes it (`done` / `dropped`: the desk never writes the registry).
 const AF_W = 980, AF_H = 640;
 const todoItems = () => (D?.open_loops || []).filter((l) => l.kind && !decSent('l:' + l.id));
 const todoTitle = (l) => l.label || String(l.question || '').split('\n')[0].trim() || l.id;
@@ -4736,7 +4737,7 @@ const todoDone = (l) => (l.steps_done || []).length;
 function openTodoWin(restore, id, ch) {
   const pick = id || (ch && todoItems().find((l) => l.chantier === ch)?.id);
   if (objs.has(AF_ID)) {
-    if (pick) { wins[AF_ID].sel = pick; wins[AF_ID].detail = true; af.sig = ''; af.ask = false; save(); }
+    if (pick) { wins[AF_ID].sel = pick; wins[AF_ID].detail = true; af.sig = ''; af.ask = false; af.drop = false; save(); }
     if (isPhone()) { phOpen(AF_ID); renderTodo(); return; }
     refocus(AF_ID); renderTodo(); return;
   }
@@ -4752,7 +4753,7 @@ function openTodoWin(restore, id, ch) {
     <div class="ad-body"><nav class="ad-list" data-scroll aria-label="${i18n.t('ui.af_a_faire')}"></nav><div class="ad-pane af-pane" data-scroll></div></div>
     <div class="win-rs" title="${i18n.t('ui.redimensionner')}" aria-hidden="true"></div>`;
   world.appendChild(el);
-  af.el = el; af.sig = ''; af.lsig = ''; af.ask = false;
+  af.el = el; af.sig = ''; af.lsig = ''; af.ask = false; af.drop = false;
   register(AF_ID, el, () => (restore ? null : memoPlace(AF_ID, w, h)) || winPlace(w, h));
   winEnter(AF_ID, restore, false); // opened by the Director
   if (!restore) phOpen(AF_ID);
@@ -4790,8 +4791,9 @@ function todoPaneHtml(l) {
       `<li><label class="af-step${done.has(i) ? ' on' : ''}"><input type="checkbox" data-step="${i}" ${done.has(i) ? 'checked' : ''}><span>${inline(s)}</span></label></li>`).join('')}</ol>` : ''}
     ${decs.length ? `<button type="button" class="af-link" data-ad-ch="${esc(l.chantier)}"><span class="lbl">${i18n.t('ui.af_chantier', esc(chT))}</span><span>${esc(nDec(decs.length))} ${i18n.t('ui.af_en_attente')}</span><b>${i18n.t('ui.af_ouvrir')} ›</b></button>` : ''}
     ${l.task_id ? `<div class="af-task">${taskLink(l.task_id)}</div>` : ''}
+    <form class="af-drop"${af.drop ? '' : ' hidden'}><label class="sr" for="af-w-${esc(l.id)}">${i18n.t('ui.af_pourquoi')}</label>${dictField('reply', `<input id="af-w-${esc(l.id)}" autocomplete="off" placeholder="${i18n.t('ui.af_pourquoi')}">`)}<button type="button" class="key" data-af-drop-no>${i18n.t('ui.annuler')}</button><button class="key hot">${i18n.t('ui.af_confirmer_abandon')}</button></form>
     <form class="af-ask"${af.ask ? '' : ' hidden'}><label class="sr" for="af-q-${esc(l.id)}">${i18n.t('ui.af_une_question')}</label>${dictField('reply', `<input id="af-q-${esc(l.id)}" autocomplete="off" placeholder="${i18n.t('ui.af_ta_question')}">`)}<button class="key hot">${i18n.t('ui.envoyer_ze')}</button></form>
-    <div class="ad-foot"><button type="button" class="key" data-af-ask>${i18n.t('ui.af_une_question')}</button><button type="button" class="key hot" data-af-done>${i18n.t('ui.af_marquer_fait')}</button></div></div>`;
+    <div class="ad-foot"><button type="button" class="key" data-af-ask>${i18n.t('ui.af_une_question')}</button><button type="button" class="key" data-af-drop>${i18n.t('ui.af_abandonner')}</button><button type="button" class="key hot" data-af-done>${i18n.t('ui.af_marquer_fait')}</button></div></div>`;
 }
 function renderTodo() {
   renderTodoBtn();
@@ -4839,21 +4841,39 @@ async function todoMarkDone(l, b) {
   toast(i18n.t('ui.af_marque_fait', todoTitle(l)));
   af.sig = ''; renderTodo(); renderPend();
 }
+// "Drop…" then "Confirm the drop": `Abandon : <id> (<projet>) — <titre>[ · Pourquoi : <why>]`, same answered mark as
+// "Mark done". The Producer sets `dropped` and draws the consequences (a `loop … closed` promise is not run: events.md).
+async function todoDrop(l, form) {
+  const inp = form.querySelector('input'), v = inp.value.trim(), dp = dictPrefixOf(inp), b = form.querySelector('button.hot');
+  const proj = l.project ? ' (' + l.project + ')' : '';
+  b.disabled = true;
+  const msg = i18n.t('ui.af_abandon_msg', l.id, proj, todoTitle(l)) + (v ? i18n.t('ui.af_abandon_pourquoi', v) : '');
+  if (!await send(dp.prefix + msg, false, dp.prefix ? dp.fixes : [])) { b.disabled = false; return; }
+  dictClear(inp);
+  const key = 'l:' + l.id;
+  dec.sent[key] = Date.now(); save();
+  decMark(key, l.dsig);
+  toast(i18n.t('ui.af_marque_abandon', todoTitle(l)));
+  af.drop = false; af.sig = ''; renderTodo(); renderPend();
+}
 function onTodoClick(e) {
   const row = e.target.closest('[data-af-sel]');
-  if (row && wins[AF_ID]) { wins[AF_ID].sel = row.dataset.afSel; wins[AF_ID].detail = true; af.ask = false; af.sig = ''; save(); renderTodo(); return; }
+  if (row && wins[AF_ID]) { wins[AF_ID].sel = row.dataset.afSel; wins[AF_ID].detail = true; af.ask = false; af.drop = false; af.sig = ''; save(); renderTodo(); return; }
   const back = e.target.closest('[data-af-back]'); if (back && wins[AF_ID]) { delete wins[AF_ID].detail; save(); renderTodo(); return; }
   const chB = e.target.closest('[data-ad-ch]'); if (chB) { const c = adItems().find((x) => x.ch === chB.dataset.adCh); if (c) openDecWin(c.key); return; }
   const one = e.target.closest('[data-af]'); if (!one) return;
   const l = todoItems().find((x) => x.id === one.dataset.af); if (!l) return;
   const st = e.target.closest('[data-step]'); if (st) return todoStep(l, +st.dataset.step, st.checked);
-  if (e.target.closest('[data-af-ask]')) { af.ask = !af.ask; af.sig = ''; renderTodo(); if (af.ask) af.el?.querySelector('.af-ask input')?.focus({ preventScroll: true }); return; }
+  if (e.target.closest('[data-af-ask]')) { af.ask = !af.ask; af.drop = false; af.sig = ''; renderTodo(); if (af.ask) af.el?.querySelector('.af-ask input')?.focus({ preventScroll: true }); return; }
+  if (e.target.closest('[data-af-drop]')) { af.drop = !af.drop; af.ask = false; af.sig = ''; renderTodo(); if (af.drop) af.el?.querySelector('.af-drop input')?.focus({ preventScroll: true }); return; }
+  if (e.target.closest('[data-af-drop-no]')) { af.drop = false; af.sig = ''; renderTodo(); return; }
   const d = e.target.closest('[data-af-done]'); if (d) return todoMarkDone(l, d);
 }
 async function onTodoSubmit(e) {
   e.preventDefault();
   const inp = e.target.querySelector('input'), v = inp.value.trim(), dp = dictPrefixOf(inp);
   const l = todoItems().find((x) => x.id === e.target.closest('[data-af]')?.dataset.af);
+  if (l && e.target.matches('.af-drop')) return todoDrop(l, e.target); // the why is optional
   if (!v || !l) return;
   if (await send(dp.prefix + i18n.t('ui.af_question_msg', l.id, l.project ? ' (' + l.project + ')' : '', v), false, dp.prefix ? dp.fixes : [])) { dictClear(inp); af.ask = false; af.sig = ''; renderTodo(); }
 }
