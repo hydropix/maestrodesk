@@ -147,6 +147,7 @@ class Relecture(Base):
         b.wait(CLOSED)
         b.goto(self.w.base + "/")
         b.wait("typeof MaestroLayout === 'object' && document.getElementById('net-led').className !== 'led'", 20)
+        b.js("window.__errs = []; addEventListener('error', (e) => window.__errs.push(String(e.message)))")
         b.js("dpOpen(); dpFill('après rechargement', '[voice] ', [])")
         w2, h2 = self.rect()
         self.assertAlmostEqual(w2, w1, delta=2)
