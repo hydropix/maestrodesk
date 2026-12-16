@@ -166,7 +166,7 @@ are relative to the service user's home.
 | `dispatch/i18n.py`, `i18n/{fr,en}.json` | Texts the engine writes (`i18n.t(key, ...)`), language from `lang`, titles from `user_title` / `assistant_title`; protocol markers (`FILE:` / `FICHIER:`, `QUESTION:`...) written in `lang`, read in both languages ([i18n](i18n.md)) | `~/dispatch/`, `~/dispatch/i18n/` |
 | `maestro/.claude/settings.json`, `maestro/.claude/hooks/*.sh` | Producer's permissions; `SessionStart` (summary of constraints, open items and next steps, output under 8 KB), `PreToolUse` on Bash (`bash-guard.sh`: refuses `wait-any.sh` started with a shell `&`, exit 2) and `PostToolUse` (`check-loops.sh`: checks the registry after each Edit/Write, and after a Bash command that names `open-loops.json`) | `~/maestro/.claude/` |
 | `web/app.py`, `web/modhost.py`, `web/auth.py`, `web/*.py`, `web/static/*` | Desk server, module host, authentication, files, layout, boxes, post-its (`postits.py`), journal, agenda | `~/web/` |
-| `modules/<id>/` (`presence`, `voice`, `aside`) | Optional modules, see [modules](modules.md) | `~/modules/` |
+| `modules/<id>/` (`presence`, `voice`, `aside`, `run`) | Optional modules, see [modules](modules.md) | `~/modules/` |
 | `voice/` | Dictation service (`stt.py`, corrections, install script) | `~/voice/` (venv) |
 | `units/*.in` | systemd unit templates, rendered by `bin/maestro units` | `~/.config/systemd/user/` or `/etc/systemd/system/` |
 | `bin/maestro` | Command of the installation: `init`, `doctor`, `status`, `units`, `conf`, `engine`, … | `~/.local/bin/maestro` |

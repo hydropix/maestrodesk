@@ -1,0 +1,10 @@
+{
+  "id": "run",
+  "version": "1.0.0",
+  "name": "Run on a PC",
+  "description": "Run button on the command blocks marked run:<machine> in the Producer's messages: the Director confirms, the command runs over SSH on that PC (60 s at most, no input), the output and exit code are shown and logged. Remote execution from the web page: off by default.",
+  "requires_engine": ">=0.1",
+  "default_enabled": false,
+  "web": "web.py",
+  "docs": "README.md"
+}
