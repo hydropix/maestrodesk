@@ -272,7 +272,7 @@ class Wiring(unittest.TestCase):
         for needle in ("'/api/postits'", "D.postits_rev", "'note'", "data-fm=\"note\"", "PI_PFX", ".pi-body", "postit"):
             self.assertIn(needle, js)
         css = (ROOT / "web" / "static" / "app.css").read_text(encoding="utf-8")
-        for needle in ("--pi:#2e2d29", "--pi:#fbf7ec", ".pi-body"):
+        for needle in ("--tape:rgba(210,210,215,.2)", "--tape:rgba(150,138,118,.18)", ".pi-tape", ".pi-body"):
             self.assertIn(needle, css)
 
 

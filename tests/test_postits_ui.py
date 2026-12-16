@@ -159,10 +159,10 @@ class TestPostits(unittest.TestCase):
         n = self.notes()[0]
         http(self.s.base, "/api/postits", [{"op": "edit", "id": nid, "body": "Par le Producer\n\n```\nls\n```", "mt": n["mt"], "by": "producer"}])
         b.wait(f"document.querySelector(\"[data-obj='{wid}'] .pi-body\").textContent.includes('Par le Producer')", 8)
-        # 7. Fold: 168 px square with the title and « 1 commande »; click = unfold
+        # 7. Fold: 200 × 150 card with the title and « 1 commande »; click = unfold
         b.js(f"document.querySelector(\"[data-obj='{wid}'] .win-min\").click()")
         b.wait(f"wins['{wid}'].min === true", 3)
-        self.assertEqual(b.js(f"objs.get('{wid}').offsetWidth"), 168)
+        self.assertEqual(b.js(f"objs.get('{wid}').offsetWidth"), 200)
         self.assertEqual(b.js(f"document.querySelector(\"[data-obj='{wid}'] .pi-face small\").textContent"), "1 commande")
         self.shot("postit-plie.png", f"[data-obj='{wid}']")
         b.js(f"toFront('{wid}'); fit(rectOf('{wid}'), 1, true)")

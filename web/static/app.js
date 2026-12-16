@@ -5086,7 +5086,7 @@ function piEl(id) {
     <form class="pi-form" hidden></form>
     <div class="pi-foot"></div>
     <div class="pi-face" role="button" tabindex="0" title="${i18n.t('ui.deplier')}"><b></b><small></small></div>
-    <span class="pi-ear" aria-hidden="true"></span></div>`;
+    <span class="pi-tape" aria-hidden="true"></span></div>`;
   world.appendChild(el);
   return el;
 }
@@ -5231,7 +5231,7 @@ function renderPiList() {
   const el = pi.list.el; if (!el) return;
   const rows = piLive();
   const html = !pi.loaded ? `<div class="win-msg">${i18n.t('ui.chargement')}</div>` : rows.length ? rows.map((n) =>
-    `<button type="button" class="pis-row" data-pi-open="${esc(n.id)}"><span class="pis-ear" aria-hidden="true"></span><span class="pis-t"><b>${esc(piTitle(n))}</b>` +
+    `<button type="button" class="pis-row" data-pi-open="${esc(n.id)}"><span class="pis-ico" aria-hidden="true"></span><span class="pis-t"><b>${esc(piTitle(n))}</b>` +
     `<small>${esc(piWho(n.by) + ' · ' + piDate(n.mt))}</small></span><span class="lbl pis-n">${esc(piCount(n))}</span></button>`).join('')
     : `<div class="win-msg">${i18n.t('ui.pi_aucun')}</div>`;
   setText(el.querySelector('.pis-sub'), rows.length ? (i18n.many(rows.length) ? i18n.t('ui.pi_n_notes', rows.length) : i18n.t('ui.pi_n_note', rows.length)) : '');
