@@ -98,6 +98,7 @@ once releases start.
 
 ### Fixed
 
+- File cache (`web/files.py`): a failed copy no longer deletes the shared task folder (which made concurrent images 502); each copy writes its own temporary file renamed atomically, at most 3 `scp` at once per machine, one retry on failure.
 - Worker preamble: a `QUESTION:` about choices shown on a labelled board or in screenshots keeps the board's letters
   and order; the recommendation is said in words, never by moving it to A.
 - « À décider »: when only some options have a picture, the others are text cards of the same height (label,
