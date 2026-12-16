@@ -31,7 +31,18 @@ sessions). The Director deletes wrong entries in the « Dictée » tab; a delete
 | Writing | lock `dictee-corrections.json.lock` (`flock`) shared by the desk and the command; list: `.bak` then atomic write (`.tmp` + rename), permissions kept (new file: 0644), one entry per line, JSON re-checked. The voice service only reads, and reloads on change |
 | Producer | `maestro/.claude/settings.json`: `Bash(python3 ~/voice/corrections.py:*)` allowed; `Edit` of the refusals and candidates denied |
 
-Not verified: on the real host (the command, the desk deletion writing the refusals, the system word lists).
+**Backfill** from past sessions (`voice/backfill.py`, no tokens):
+`python3 ~/voice/backfill.py --sessions <folder of Claude Code *.jsonl> [--dry-run] [--file <list>]`.
+
+| Step | Detail |
+|---|---|
+| Read | every `*.jsonl` of the folder: user messages starting with `[voice] ` (`[dictated] `, `[dictée] `), hidden `[corrections : …]` note and place mention removed, and the Producer's text reply up to the next real user message (tool results, thinking, sidechains skipped; 12,000 characters at most). A dictation repeated by a resumed session counts once, with its longest reply |
+| Pair | a group of 1–3 words of the dictation that the reply does not contain, close to a group of the reply that the dictation does not contain: same first letter, folded texts (no accents, case, separators) of similar length with `difflib` ratio ≥ 0.8, or the same letters when the reply joins the words into one name (`home lab` → `homelab`). The reply side is a name: one word that is not common, or several words each with a capital or a digit (`Claude Code`). Not: plural or feminine endings, hyphenated words split by the dictation; the shortest heard group wins (`Pixar` rather than `Pixar est`), the closest reply group per heard group |
+| Keep | seen in `SEUIL` (2) distinct dictations, one target per heard text (the most frequent; others reported as ambiguous), and `corrections.check` (common word alone, refusals, length) |
+| Write | `--dry-run`: printed, nothing written. Otherwise each dictation goes through `corrections.propose` (same lock, `.bak`, atomic write): printed `added`, `known` (a second run adds nothing), `conflict` or `refused`; last line `added: N` |
+
+Not verified: on the real host (the command, the desk deletion writing the refusals, the system word lists, the
+backfill on the real sessions).
 
 ## Settings
 
