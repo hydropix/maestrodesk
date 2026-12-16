@@ -12,7 +12,8 @@ Operations (POST /api/postits {ops: [...]}):
 - undel {id}.
 
 File: postits.json next to layout.json (= {"version": 1, "rev", "at", "notes": [...], "dead": [...]}), atomic write
-into the first writable folder; read: the file with the highest "rev". Note: {id, title, body, by, at, mt, mby, gone?}
+into the first writable folder; read: the file with the highest "rev" (an invalid one is copied to
+<name>.illisible-<date> first, like boxes.json). Note: {id, title, body, by, at, mt, mby, gone?}
 (`at`, `mt`, `gone`: epoch milliseconds; `mt` strictly increases at each change of the note; `by` / `mby`: who created
 it / changed it last, "director" or "producer"). Each change increments `rev`, published in /api/state (`postits_rev`)."""
 import json
@@ -68,6 +69,7 @@ class Store:
         self.lock = threading.Lock()
         self.clock = clock  # epoch ms
         self.data = None
+        self.doubt = None  # an existing file was invalid at load: set aside (<name>.illisible-<date>)
 
     @classmethod
     def beside(cls, layout_paths, **kw):
@@ -79,10 +81,15 @@ class Store:
         best = None
         for path in self.paths:
             try:
-                d = json.loads(path.read_text(encoding="utf-8"))
+                raw = path.read_text(encoding="utf-8")
             except (OSError, ValueError):
-                continue  # absent or unreadable: the other copy, else empty (never set aside: rewritten whole at the next change)
+                continue  # absent or unreadable: the other copy, else empty
+            try:
+                d = json.loads(raw)
+            except ValueError:
+                d = None
             if not (isinstance(d, dict) and isinstance(d.get("notes"), list)):
+                self.doubt = i18n.t("srv.invalide_copie_gardee", path, self._aside(path, raw))  # before the next write replaces it
                 continue
             if best is None or int(d.get("rev") or 0) > best["rev"]:
                 best = {"rev": int(d.get("rev") or 0), "at": d.get("at"),
@@ -90,6 +97,16 @@ class Store:
                         "dead": [x for x in d.get("dead") or [] if isinstance(x, str)]}
         self.data = best or {"rev": 0, "at": None, "notes": [], "dead": []}
         return self.data
+
+    @staticmethod
+    def _aside(path, raw):
+        """Invalid file set aside before being rewritten (manual recovery) -> path or failure reason."""
+        dest = path.with_name(f"{path.name}.illisible-{time.strftime('%Y%m%d-%H%M%S')}")
+        try:
+            dest.write_text(raw, encoding="utf-8")
+            return str(dest)
+        except OSError as e:
+            return i18n.t("srv.impossible", e.strerror or e)
 
     def _write(self):
         body = json.dumps({"version": 1, **self.data}, ensure_ascii=False, separators=(",", ":"))

@@ -3981,7 +3981,7 @@ function boxUnder(cx, cy, skip) {
 // Window dragged over a box: dotted outline on the box (Director box: line at the target slot), window
 // faded; → {box, idx} if it is filed on release, otherwise null
 function boxOver(id, cx, cy) {
-  const el = id && objs.get(id), on = el && boxStorable(id) ? boxUnder(cx, cy) : null;
+  const el = id && objs.get(id), on = el && boxStorable(id) && !piEditing(id) ? boxUnder(cx, cy) : null; // post-it being edited: never filed
   for (const [k, b] of objs) if (k === BOX_ID || k.startsWith(MB_PFX)) b.classList.toggle('drop', k === on);
   el?.classList.toggle('to-box', !!on);
   const idx = on && on !== BOX_ID ? mbLine(on, cy) : mbLine(null);
@@ -4436,11 +4436,14 @@ const floorMenu = document.createElement('div');
 floorMenu.className = 'hud floor-menu'; floorMenu.hidden = true; floorMenu.setAttribute('role', 'menu');
 floorMenu.innerHTML = `<button type="button" role="menuitem" data-fm="box">${BOX_NEW_ICO}<span>${i18n.t('ui.nouvelle_boite_ici')}<small>${i18n.t('ui.nommee_tout_de_suite')}</small></span></button>` +
   `<button type="button" role="menuitem" data-fm="note"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${WIN_ICO.note}</svg><span>${i18n.t('ui.pi_nouveau_menu')}<small>${i18n.t('ui.pi_nouveau_menu_aide')}</small></span></button>` +
+  `<button type="button" role="menuitem" data-fm="pis"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${WIN_ICO.note}</svg><span>${i18n.t('ui.pi_liste')}<small></small></span></button>` +
   ('<button type="button" role="menuitem" data-fm="fit"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>' + i18n.t('html.tout_voir') + '<small>' + i18n.t('ui.double_clic_sur_le_sol') + '</small></span></button>');
 vp.appendChild(floorMenu);
 function floorMenuOpen(cx, cy) {
   const vr = vp.getBoundingClientRect(), k = uiK();
   floorMenu.dataset.at = JSON.stringify(worldAt(cx - vr.left, cy - vr.top));
+  const np = piLive().length; // post-its list: count of live notes
+  setText(floorMenu.querySelector('[data-fm=pis] small'), np ? (i18n.many(np) ? i18n.t('ui.pi_n_notes', np) : i18n.t('ui.pi_n_note', np)) : i18n.t('ui.pi_aucun'));
   floorMenu.hidden = false;
   const w = floorMenu.offsetWidth * k, h = floorMenu.offsetHeight * k;
   floorMenu.style.left = clamp(cx - vr.left + 6, 8, vr.width - w - 8) / k + 'px';
@@ -4452,7 +4455,7 @@ floorMenu.addEventListener('click', (e) => {
   const a = e.target.closest('[data-fm]')?.dataset.fm; if (!a) return;
   const [x, y] = JSON.parse(floorMenu.dataset.at || '[0,0]');
   floorMenuClose();
-  if (a === 'box') mbNew(x, y); else if (a === 'note') piNew(x, y); else fit(bounds(), 1);
+  if (a === 'box') mbNew(x, y); else if (a === 'note') piNew(x, y); else if (a === 'pis') openPisWin(); else fit(bounds(), 1);
 });
 for (const ev of ['pointerdown', 'wheel']) document.addEventListener(ev, (e) => { if (!floorMenu.hidden && !e.target.closest?.('.floor-menu')) floorMenuClose(); }, { capture: true, passive: true });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !floorMenu.hidden) { floorMenuClose(); e.stopPropagation(); } }, true);
@@ -5241,8 +5244,7 @@ world.addEventListener('click', (e) => {
   const row = e.target.closest('.pislist [data-pi-open]'); if (row) { openNoteWin(row.dataset.piOpen); return; }
   if (e.target.closest('.pislist .pis-new')) { piNewAtView(); return; }
   const el = e.target.closest('.piwin'); if (!el) return;
-  const id = el.dataset.obj, face = e.target.closest('.pi-face');
-  if (face) { const sel = getSelection(); if (sel.isCollapsed || !face.contains(sel.anchorNode)) winMin(id, false); return; } // folded square: unfolds (a drag, a text selection in it: no)
+  const id = el.dataset.obj;
   const b = e.target.closest('button'); if (!b || !el.contains(b)) return;
   const menu = el.querySelector('.pi-menu');
   if (b.classList.contains('pi-edit')) piEdit(id);
@@ -5258,12 +5260,17 @@ world.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.isComposing && e.target.matches('.pi-in-t')) { e.preventDefault(); el.querySelector('.pi-in-b').focus(); return; } // title: Enter goes to the text, never saves
   if (e.key === 'Escape' && !el.querySelector('.pi-menu').hidden) { e.stopPropagation(); el.querySelector('.pi-menu').hidden = true; }
 });
-// Folded square dragged by mouse: the click that ends the drag does not unfold it
+// Folded square: a click unfolds it, a drag moves it. The mouse drag captures the pointer on #vp (setPointerCapture), so
+// the click is targeted at #vp: the face is found under the pointer, like the dblclick handler does
 world.addEventListener('pointerdown', (e) => { const f = e.target.closest?.('.pi-face'); if (f) f._at = [e.clientX, e.clientY]; }, true);
-world.addEventListener('click', (e) => {
-  const f = e.target.closest?.('.pi-face'); if (!f?._at) return;
-  if (Math.hypot(e.clientX - f._at[0], e.clientY - f._at[1]) > 4) e.stopImmediatePropagation();
-}, true);
+vp.addEventListener('click', (e) => {
+  const f = e.target.closest?.('.pi-face') || (e.target === vp ? document.elementFromPoint(e.clientX, e.clientY)?.closest('.pi-face') : null);
+  if (!f) return;
+  const at = f._at; f._at = null;
+  if (at && Math.hypot(e.clientX - at[0], e.clientY - at[1]) > 4) return; // end of a drag
+  const sel = getSelection(); if (!sel.isCollapsed && f.contains(sel.anchorNode)) return; // end of a text selection
+  winMin(f.closest('.piwin').dataset.obj, false);
+});
 document.addEventListener('pointerdown', (e) => {
   for (const m of world.querySelectorAll('.pi-menu:not([hidden])')) if (!m.parentNode.contains(e.target) || !e.target.closest('.pi-menu,.pi-more')) { m.hidden = true; m.parentNode.querySelector('.pi-more')?.setAttribute('aria-expanded', 'false'); }
 }, { capture: true, passive: true });

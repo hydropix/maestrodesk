@@ -2,7 +2,8 @@
 app.py on a free port, data in a temporary folder. PC: created from the floor menu (draft in edit mode, created on the
 server at « Enregistrer »), Markdown code block with its copy button always visible, text selection in the body neither
 moves nor closes the note while a drag of its band moves it, edit + save, stale edit (409: text kept, second save
-overwrites), live update from the server, fold / unfold, delete + Undo. Phone: menu « Pense-bêtes » → list → full-screen
+overwrites), live update from the server, fold / unfold (real mouse click and drag), delete + Undo, closed note found
+again from the floor menu list. Phone: menu « Pense-bêtes » → list → full-screen
 note → Back. Screenshots: MAESTRO_SHOTS=<folder> records postit-*.png (open note with a code block, dark and light; phone).
 Run: ~/dispatch/.venv/bin/python -m unittest tests.test_postits_ui"""
 import os, sys  # noqa: E401
@@ -164,7 +165,15 @@ class TestPostits(unittest.TestCase):
         self.assertEqual(b.js(f"objs.get('{wid}').offsetWidth"), 168)
         self.assertEqual(b.js(f"document.querySelector(\"[data-obj='{wid}'] .pi-face small\").textContent"), "1 commande")
         self.shot("postit-plie.png", f"[data-obj='{wid}']")
-        b.js(f"document.querySelector(\"[data-obj='{wid}'] .pi-face\").click()")
+        b.js(f"toFront('{wid}'); fit(rectOf('{wid}'), 1, true)")
+        time.sleep(0.4)
+        p1 = b.js(f"[...pos['{wid}']]")
+        r = rect(b, f"[data-obj='{wid}'] .pi-face")
+        mouse(b, r[0] + 30, r[1] + 30, r[0] + 150, r[1] + 90, steps=8)  # real drag: moves it, stays folded
+        self.assertNotEqual(b.js(f"[...pos['{wid}']]"), p1)
+        self.assertTrue(b.js(f"wins['{wid}'].min === true"), "un glisser ne déplie pas")
+        r = rect(b, f"[data-obj='{wid}'] .pi-face")
+        mouse(b, r[0] + 30, r[1] + 30, r[0] + 30, r[1] + 30, steps=1)  # real click (pointer captured by #vp)
         b.wait(f"!wins['{wid}'].min", 3)
         # 8. Delete from the ⋯ menu, then Undo
         b.js(f"document.querySelector(\"[data-obj='{wid}'] .pi-more\").click()")
@@ -176,6 +185,18 @@ class TestPostits(unittest.TestCase):
         b.js("document.querySelector('#toast button').click()")
         b.wait(f"objs.has('{wid}')", 5)
         self.assertEqual([x["id"] for x in self.notes()], [nid])
+        # 9. Closed with ×: found again from the floor menu « Pense-bêtes » (list)
+        b.js(f"document.querySelector(\"[data-obj='{wid}'] .win-x\").click()")
+        b.wait(f"!objs.has('{wid}')", 3)
+        self.assertEqual([x["id"] for x in self.notes()], [nid], "× ferme, ne supprime pas")
+        free = b.js("(() => { for (let y = 160; y < 900; y += 40) for (let x = 120; x < 1400; x += 40) { const e = document.elementFromPoint(x, y); if (e && !e.closest('[data-obj],.hud,.toast,#mini')) return [x, y]; } return null; })()")
+        mouse(b, free[0], free[1], free[0] + 2, free[1] + 1, steps=2, button="right")
+        b.wait("!floorMenu.hidden", 3)
+        self.assertEqual(b.js("floorMenu.querySelector('[data-fm=pis] small').textContent"), "1 pense-bête")
+        b.js("floorMenu.querySelector('[data-fm=pis]').click()")
+        b.wait(f"!!document.querySelector(\".pislist [data-pi-open='{nid}']\")", 5)
+        b.js(f"document.querySelector(\".pislist [data-pi-open='{nid}']\").click()")
+        b.wait(f"objs.has('{wid}')", 5)
         self.assertEqual(b.js("window.__errs"), [])
         self.assertEqual(b.js("window.__pollErrs"), [])
 

@@ -134,6 +134,15 @@ class StoreTests(unittest.TestCase):
         self.assertIn(nid, json.loads(self.path.read_text(encoding="utf-8"))["dead"])
         self.assertEqual(self.s.change([{"op": "undel", "id": nid}])["notes"], [])  # removed for good
 
+    def test_invalid_file_set_aside(self):
+        self.path.parent.mkdir(parents=True)
+        self.path.write_text("{pas du json", encoding="utf-8")
+        s = postits.Store([self.path], clock=self.clock)
+        s.change([{"op": "new", "title": "t"}])
+        kept = list(self.path.parent.glob("postits.json.illisible-*"))
+        self.assertEqual([k.read_text(encoding="utf-8") for k in kept], ["{pas du json"])
+        self.assertTrue(s.doubt)
+
     def test_fallback_path(self):
         ro = Path(self.tmp.name) / "ro"
         ro.write_text("fichier, pas dossier")
