@@ -87,6 +87,16 @@ the registry.
 Tests only: `MAESTRO_RUN_TIMEOUT` (seconds, 1 to 600) and `MAESTRO_RUN_TEST_LOCAL=1` (accepts loopback and mode
 `none`). Do not set them on an installation.
 
+## Desk side
+
+| Part | Detail |
+|---|---|
+| Marking (core, `web/static/app.js`) | `md()` keeps the info string of each fence; a block whose whole info string matches `RUN_MARK` (`/^run:([\w.-]{1,40})$/`, same rule as `modules/run/web.py`) gets `data-run="<machine>"` and `data-n` (index among the `run:` blocks of the text). A Producer bubble carries `data-item="<chat item id>"`. Without the module these attributes do nothing |
+| Button (`modules/run/static/run.js`) | Under each `.b-mae[data-item] .cb[data-run]` only (Producer bubbles of the chat): "▶ Run on <machine>", then "Run again on <machine>". Disabled while the block runs. Re-applied at each `/api/state` refresh (`onState`) |
+| Confirmation | Modal: machine (and its place), warning, the exact command in large monospace with `& \| ; < > ^` (and `&&`, `\|\|`) highlighted, limits (60 s, no input, GUI programs). Focus on Cancel; Run is disabled for 1.5 s; Enter never presses Run; Escape or a click outside cancels. Sends `{item, n, machine, command}` (what was shown) |
+| Result | Under the block: state line (running, exit code with 0 = success, 255 = often SSH, stopped after 60 s with the stop result, could not start, interrupted), who and when, output (64 KiB, scrollable). Polled every second through `status`; after a reload, `list` then `status` re-attach the runs kept by the server |
+| Texts | In `run.js` (fr, en), as allowed for modules ([modules](modules.md#desk-side)) |
+
 ## GUI programs, long and interactive commands
 
 | Command | What happens |
@@ -116,3 +126,14 @@ The threat model is in [SECURITY](../SECURITY.md#threat-model). What this module
   (tested with a fake `ssh` and `sh` only).
 - Identity behind Cloudflare Access and Tailscale on the real desk (tests use mode `none` with
   `MAESTRO_RUN_TEST_LOCAL`).
+- Desk side in a browser: no browser test yet (the module was written on a PC without Chromium; `md()` marking was
+  checked with Node on an extract of `app.js`). To write and run with Chromium (`tests/run.sh`):
+  1. module on, Producer message with a `run:` block, a `text` block and a `run:` block in a Director message:
+     one button, on the Producer's `run:` block only; none in a report window, a post-it, a to-do step;
+  2. module off: no button, Copy still works;
+  3. click: modal with machine and exact command, operators highlighted; Run disabled for 1.5 s; Enter and
+     Escape do not run; a click outside closes;
+  4. confirmed run (fake `ssh`): state line, exit code, output under the block; still there after a reload;
+  5. timeout (`MAESTRO_RUN_TIMEOUT=1`, `sleep`): "stopped after" with the stop result;
+  6. a refusal (409, 429) shows a toast and runs nothing; the button is back;
+  7. phone layout: button, modal and output readable, no tap-through on Run.

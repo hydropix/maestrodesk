@@ -40,6 +40,17 @@ class Pure(unittest.TestCase):
         self.assertEqual(run.blocks("texte ```run:pc\nx"), [("pc", "x")])  # unclosed fence: same split as md()
         self.assertEqual(run.blocks(None), [])
 
+    def test_same_rule_as_the_page(self):
+        # md() in app.js marks the blocks the server accepts: same marker, same split
+        js = (ROOT / "web" / "static" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("const RUN_MARK = /^" + run.MARK.pattern + "$/;", js)
+        self.assertIn("String(src).split(/" + run.FENCE.pattern + "/)", js)
+        self.assertIn("i % 4 === 2", js)
+        manifest = json.loads((ROOT / "modules" / "run" / "module.json").read_text(encoding="utf-8"))
+        self.assertFalse(manifest["default_enabled"])
+        for name in manifest["static"]:
+            self.assertTrue((ROOT / "modules" / "run" / "static" / name).is_file(), name)
+
     def test_check_command(self):
         run.check_command("schtasks /run /tn Pixart-Open")
         for bad in ("", "a\nb", "a\rb", "x" * (run.CMD_MAX + 1)):
@@ -153,6 +164,9 @@ class Server(unittest.TestCase):
         self.assertNotIn("out", runs["runs"][0])
         self.assertEqual(runs["timeout"], 2)
         self.assertEqual(self.w.call("/api/m/run/status?id=nope")[0], 404)
+        mods = self.w.call("/api/modules")[1]["modules"]
+        row = next(m for m in mods if m["id"] == "run")
+        self.assertEqual((row["css"], row["js"]), (["/api/m/run/static/run.css"], ["/api/m/run/static/run.js"]))
 
     def test_provenance(self):
         self.serve()

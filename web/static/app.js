@@ -741,11 +741,20 @@ function inline(s) {
 // Code block (```…```): wrapper with a "copy" button (click handled by copyClick, further down)
 const CP_ICON = '<svg class="cp-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"/></svg>' +
   '<svg class="cp-ok" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-const codeBlock = (pre) => `<div class="cb">${pre}<button type="button" class="cb-copy" title="${i18n.t('ui.copier')}" aria-label="${i18n.t('ui.copier_le_bloc')}">${CP_ICON}</button></div>`;
+// A fence whose whole info string is `run:<machine>` is marked data-run / data-n (n = index among the run blocks of
+// the text): the `run` module adds its button there (docs/run.md). Same rule as modules/run/web.py (blocks).
+const RUN_MARK = /^run:([\w.-]{1,40})$/;
+const codeBlock = (pre, run) => `<div class="cb"${run ? ` data-run="${esc(run[0])}" data-n="${run[1]}"` : ''}>${pre}<button type="button" class="cb-copy" title="${i18n.t('ui.copier')}" aria-label="${i18n.t('ui.copier_le_bloc')}">${CP_ICON}</button></div>`;
 function md(src) {
-  let html = '';
-  String(src).split(/```[^\n]*\n?/).forEach((part, i) => {
-    if (i % 2) { html += codeBlock(`<pre>${esc(part.replace(/\n$/, ''))}</pre>`); return; }
+  let html = '', info = '', runs = 0;
+  // Split with the info string captured: text, info, code, info (closing fence), text, info, code…
+  String(src).split(/```([^\n]*)\n?/).forEach((part, i) => {
+    if (i % 2) { info = part; return; }
+    if (i % 4 === 2) {
+      const m = RUN_MARK.exec(info.trim());
+      html += codeBlock(`<pre>${esc(part.replace(/\n$/, ''))}</pre>`, m && [m[1], runs++]);
+      return;
+    }
     for (const para of part.split(/\n{2,}/)) {
       if (!para.trim()) continue;
       const lines = para.split('\n');
@@ -6044,7 +6053,7 @@ function renderChat(force) {
     else if (it.k === 'handoff') html += `<div class="b-compact">${i18n.t('ui.note_de_passation_demandee', hhmm(it.ts))}</div>`;
     else if (it.k === 'interrupt') html += `<div class="b-compact">${i18n.t('ui.producer_interrompu_ze', hhmm(it.ts))}</div>`;
     else if (it.k === 'auto') html += `<div class="b-compact" title="${esc(it.text)}">${i18n.t('ui.message_automatique_ze', hhmm(it.ts))}</div>`;
-    else if (it.k === 'maestro') html += `<div class="b-mae">${md(it.text)}<div class="ts">${hhmm(it.ts)}</div></div>` + (it.files ? attHtml('', it.files) : '');
+    else if (it.k === 'maestro') html += `<div class="b-mae" data-item="${esc(it.id)}">${md(it.text)}<div class="ts">${hhmm(it.ts)}</div></div>` + (it.files ? attHtml('', it.files) : '');
     else if (it.k === 'task' && it.slip) { // follow_up injected into a running task: the message, then its state in small
       const t = tasks[it.slip], st = it.slip_st;
       html += `<button type="button" class="card slip ${esc(st ? st.state : '')}" data-task="${esc(it.slip)}" title="${esc(it.msg)}">
