@@ -8,7 +8,6 @@ import lang_fr  # noqa: E402,F401  (French texts checked: MAESTRO_LANG=fr, tests
 import importlib
 import json
 import shutil
-import signal
 import subprocess
 import tempfile
 import time
@@ -159,7 +158,9 @@ class Unreachable(unittest.TestCase):
             tid, d = self.task(pid=wrapper.pid)
             metrics(now, pc={"at": now - 15 * MIN, "offline": True})
             self.assertEqual(self.run_pass({}, now), [tid])
-            self.assertEqual(wrapper.wait(timeout=5), -signal.SIGTERM)
+            with self.assertRaises(ProcessLookupError):  # stopped and reaped by the pass
+                os.kill(wrapper.pid, 0)
+            self.assertFalse((HOME / "never").exists())
             self.assertEqual((d / "exit").read_text(), "255")
         finally:
             if wrapper.poll() is None:
@@ -173,8 +174,7 @@ class Unreachable(unittest.TestCase):
             tid, d = self.task(inbox=True, pid=wrapper.pid, out_age=15 * MIN)
             with (d / "out.json").open("a", encoding="utf-8") as f:
                 f.write(json.dumps({"type": "result", "subtype": "success", "is_error": False, "duration_api_ms": 1,
-                                    "num_turns": 3, "result": "Bake terminé."}) + "
-")
+                                    "num_turns": 3, "result": "Bake terminé."}) + "\n")
             os.utime(d / "out.json", (now - 15 * MIN,) * 2)
             self.assertEqual(core.state_of(d), "running", "wrapper vivant : settle attend")
             metrics(now, pc={"at": now - 15 * MIN, "offline": True})

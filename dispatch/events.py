@@ -977,6 +977,11 @@ def unreachable_pass(state, now, w=None):
             continue
         if core.stop_worker(meta):  # wrapper + ssh (hung or not): nothing can come back through them
             time.sleep(0.3)
+            try:  # wrapper started by this process (queue fallback): reap it, or settle sees it alive
+                if int(meta.get("pid") or 0) > 0:
+                    os.waitpid(int(meta["pid"]), os.WNOHANG)
+            except (ChildProcessError, ValueError, OSError):
+                pass
         if core.state_of(d) != "running":  # final result already in out.json: settle closes it (wrapper dead)
             log({"unreachable_settled": tid, "machine": machine})
             continue
