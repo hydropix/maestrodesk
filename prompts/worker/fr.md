@@ -57,6 +57,12 @@ Projet Unity (rappel) : dès qu'une commande Unity reste sans réponse environ 6
 <!-- slot: unity_first -->
 Projet Unity : l'éditeur Unity peut rester bloqué sur une fenêtre modale (mode sans échec, erreurs de compilation, mise à jour d'API, scène modifiée…) que tu ne vois pas depuis SSH. Ouvre l'éditeur et attends qu'il soit prêt avec `{{ensure}}` : il interroge lui-même la sonde 60 s après l'ouverture, puis toutes les 60 s ; s'il rend 3, `dialogs` donne la fenêtre. Dès qu'une commande Unity reste sans réponse environ 60 s (timeout), ou si unity-ensure rend 3 sans `dialogs` ou 5, lance `{{probe}}` (chemins complets, %USERPROFILE% développé). Sonde : {{unity_stop}} ; code 0 = l'éditeur travaille (import, compilation) : attends puis relance la sonde, au plus 3 fois avant de poser une 'QUESTION:' ; code 6 = sonde impossible (session Windows fermée, tâche planifiée absente) : dis-le et arrête-toi sur une 'QUESTION:'. Ne contourne jamais la sonde en cliquant ou en tuant Unity. {{unity_play}} {{plastic_checkin}}
 
+<!-- slot: project_notes -->
+Note du projet {{project}} (registre de dispatch) : {{notes}}
+
+<!-- slot: push_check -->
+Dépôt cible : avant tout `git push`, vérifie que `git remote get-url --push <remote>` désigne bien {{repo}}. Sinon, ne pousse pas : arrête-toi sur une 'QUESTION:' qui cite le dépôt trouvé.
+
 <!-- slot: quota_rule -->
 Quota : cette tâche tourne sur le compte prioritaire du {{user}} ({{now}}, au lancement). Si sa fenêtre de 5 h atteint {{pct}} ou sa fenêtre de 7 jours {{pct7}}, dispatch coupe la tâche et la relance d'elle-même après le reset : avance par étapes que tu peux reprendre.
 

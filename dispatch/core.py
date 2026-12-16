@@ -23,6 +23,7 @@ import signal
 import subprocess
 import sys
 import time
+import unicodedata
 import uuid
 from pathlib import Path
 
@@ -175,6 +176,19 @@ WORKER_BRIEF = _P("worker_brief") + prompts.fragments() + "\n\n" + TASK_LABEL + 
 # Continuation of a session: the instruction is already there, a reminder is enough ("Tâche :" separates for display)
 FOLLOW_UP_BRIEF = (_P("follow_up_brief", foreground_rule_lc=FOREGROUND_RULE[:1].lower() + FOREGROUND_RULE[1:])
                    + "\n\n" + TASK_LABEL + "\n")
+
+
+def project_rule(project: str, proj: dict) -> str:
+    """New session: the project's registry note, and the push-target check when `repo` is set
+    (docs/tasks.md#project-note-and-push-target). The texts are values: never re-substituted."""
+    text = ""
+    notes = str(proj.get("notes") or "").strip()
+    if notes:
+        text += "\n\n" + _P("project_notes", project=project, notes=notes)
+    repo = str(proj.get("repo") or "").strip()
+    if repo:
+        text += "\n\n" + _P("push_check", repo=repo)
+    return text
 
 
 def quota_rule(cfg: dict, machine: str) -> str:
@@ -1349,11 +1363,31 @@ QUEUE_RETRY = 180  # s: start requested but task still in the queue → requeste
 REROUTE_RULE = _P("reroute_rule") + "\n\n"
 
 
+def obsolete_of(proj: dict) -> str | None:
+    """Why a project is obsolete, else None (docs/tasks.md#obsolete-projects): field `obsolete` (text = reason or
+    successor; true = no reason), or notes starting with "OBSOLÈTE" / "OBSOLETE" (any case, accents ignored)."""
+    mark = proj.get("obsolete")
+    if mark:
+        return mark.strip() if isinstance(mark, str) else ""
+    notes = str(proj.get("notes") or "").strip()
+    head = unicodedata.normalize("NFKD", notes[:12]).encode("ascii", "ignore").decode().lower()
+    return notes if head.startswith("obsolete") else None
+
+
+def obsolete_check(cfg: dict, project: str) -> None:
+    """Refuses (ValueError) a task or a meeting on a project marked obsolete: nothing is launched."""
+    why = obsolete_of(cfg["projects"].get(project) or {})
+    if why is not None:
+        raise ValueError(i18n.t("core.projet_obsolete_refus", project, why or "—"))
+
+
 def twins_of(cfg: dict, project: str) -> list[str]:
+    """Twins of a project (setting `twins`), registered and not obsolete."""
     groups = settings.get("twins", cfg)
     for g in groups if isinstance(groups, list) else []:
         if isinstance(g, list) and project in g:
-            return [p for p in g if p != project and p in cfg["projects"]]
+            return [p for p in g if p != project and p in cfg["projects"]
+                    and obsolete_of(cfg["projects"][p]) is None]
     return []
 
 
@@ -1755,6 +1789,7 @@ def launch(project: str, prompt: str, resume_session: str | None = None, parent:
     cfg = load_config()
     if project not in cfg["projects"]:
         raise ValueError(i18n.t("core.projet_inconnu_projets", project, ', '.join(cfg['projects']) or i18n.t("core.aucun")))
+    obsolete_check(cfg, project)  # before any effect (ssh, task folder): docs/tasks.md#obsolete-projects
     proj = cfg["projects"][project]
     machine = cfg["machines"][proj["machine"]]
     reach_check(cfg, project)  # machine off: immediate refusal (incident of 2026-12-08)
@@ -1797,6 +1832,8 @@ def launch(project: str, prompt: str, resume_session: str | None = None, parent:
         head += local_files_rule(task_id)
     if proj.get("unity") and not local:  # Unity project: modal-window probe (docs/tasks.md#unity-projects)
         head += unity_rule(proj["path"], task_id, bool(resume_session))
+    if not resume_session:
+        head += project_rule(project, proj)
     head += quota_rule(cfg, proj["machine"])
     brief = head + hygiene_rule(task_id, local) + recovery + sep + tail
     (d / "prompt.txt").write_text(brief + prompt, encoding="utf-8")
@@ -2070,8 +2107,12 @@ def list_projects() -> str:
                      + (" · " + i18n.t("core.compte_court", acc) if acc else " · " + i18n.t("core.sans_compte_court")))
     lines.append(i18n.t("core.projets"))
     for name, p in cfg["projects"].items():
+        why = obsolete_of(p)
         lines.append(f"- {name} → {p['machine']} : {p['path']}" + (" · Unity" if p.get("unity") else "")
-                     + (f" — {p['notes']}" if p.get("notes") else ""))
+                     + (" · " + i18n.t("core.projet_obsolete_court") if why is not None else "")
+                     + (" · " + i18n.t("core.projet_depot", p["repo"]) if p.get("repo") else "")
+                     + (f" — {p['notes']}" if p.get("notes") else "")
+                     + (f" ({p['obsolete']})" if isinstance(p.get("obsolete"), str) and p["obsolete"].strip() else ""))
     return "\n".join(lines)
 
 
@@ -2142,11 +2183,14 @@ def set_machine_account(name: str, account: str) -> str:
 
 def register_project(name: str, machine: str, path: str, notes: str = "",
                      permission_mode: str | None = None, allowed_tools: list[str] | None = None,
-                     model: str | None = None) -> str:
+                     model: str | None = None, obsolete: str | None = None, repo: str | None = None) -> str:
     """Registers or updates a project: on which machine, in which folder.
     The folder is checked on the machine and created (parents included) if it does not exist.
     allowed_tools = Claude Code permission rules granted to the worker without asking,
-    e.g. ["Bash(cargo build:*)", "Bash(git status:*)"]."""
+    e.g. ["Bash(cargo build:*)", "Bash(git status:*)"].
+    notes = given to the worker at the start of each new task. obsolete = text (reason, successor): no task nor
+    meeting is launched on the project any more; "" = active again; None = unchanged. repo = expected push remote
+    (e.g. "owner/name"): the worker checks it before any git push; "" = none; None = unchanged."""
     cfg = load_config()
     if machine not in cfg["machines"]:
         raise ValueError(i18n.t("core.machine_inconnue", machine))
@@ -2157,6 +2201,10 @@ def register_project(name: str, machine: str, path: str, notes: str = "",
                              "allowed_tools": allowed_tools or [], "model": model,
                              # set by hand in config.json, kept on update (docs/tasks.md#unity-projects)
                              **({"unity": True} if old.get("unity") else {})}
+    for key, val in (("obsolete", obsolete), ("repo", repo)):  # None = keep (docs/tasks.md#obsolete-projects)
+        val = old.get(key) if val is None else (val.strip() or None)
+        if val:
+            cfg["projects"][name][key] = val
     save_config(cfg)
     state, detail = check_dir(cfg["machines"][machine], path, create=True)
     folder = {
@@ -2204,6 +2252,8 @@ def run_task(project: str, prompt: str, machine: str | None = None, model: str |
     The prompt must stand on its own: the worker does not see this conversation."""
     cfg = load_config()
     machine_check(cfg, project, machine)
+    if project in cfg["projects"]:
+        obsolete_check(cfg, project)  # before the quota queue: never queued, never rerouted
     model, effort = check_model(model), check_effort(effort)
     rule_effort(model or cfg["projects"].get(project, {}).get("model"), effort, allow_high)
     warn = freeze_check(cfg, project) if project in cfg["projects"] else ""  # unknown project: launch says so
@@ -2258,6 +2308,8 @@ def _follow(task_id: str, message: str, model: str | None = None, effort: str | 
     """Body of follow_up when the session is not running: (text of the answer, id of the new task).
     guard: apply cost_guard (the Producer's follow_up only, never dispatch's own relaunches)."""
     cfg, prev = load_config(), read_meta(task_dir(task_id))
+    if prev.get("project") in cfg["projects"]:
+        obsolete_check(cfg, prev["project"])  # before the quota queue
     model, effort = check_model(model), check_effort(effort)
     _rule_follow(cfg, prev, model, effort, allow_high)
     refused = cost_guard(task_dir(task_id), prev, model) if guard else ""
@@ -2576,6 +2628,7 @@ def check_extra(cfg: dict, main: str, names: list[str], have: list[str] = ()) ->
         p = cfg["projects"].get(name)
         if not p:
             raise ValueError(i18n.t("core.projet_inconnu", name))
+        obsolete_check(cfg, name)
         if p["machine"] != machine_name:
             raise ValueError(i18n.t("core.est_sur_pas_sur_seuls_les", name, p['machine'], machine_name))
         state, detail = check_dir(machine, p["path"])
@@ -2641,6 +2694,7 @@ def meeting_open(project: str, subject: str, context: str = "", by: str = "maest
     cfg = load_config()
     if project not in cfg["projects"]:
         raise ValueError(i18n.t("core.projet_inconnu_projets", project, ', '.join(cfg['projects']) or i18n.t("core.aucun")))
+    obsolete_check(cfg, project)
     proj = cfg["projects"][project]
     machine = cfg["machines"][proj["machine"]]
     reach_check(cfg, project)

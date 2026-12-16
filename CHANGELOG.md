@@ -8,6 +8,15 @@ once releases start.
 
 ### Added
 
+- Obsolete projects: registry field `obsolete` (`register_project(obsolete="replaced by …")`, or notes starting with
+  `OBSOLÈTE` / `OBSOLETE`): every task, follow-up, queued start and meeting on the project is refused, and it is never
+  a quota twin. The project's notes now reach the worker at the start of each new task; optional field `repo` makes
+  the worker check its push remote before any `git push` ([tasks](docs/tasks.md#obsolete-projects)).
+- `deploy.sh`: files of a previous installation (unknown to the clone, older than the repository) are "legacy", not
+  "OFF MAIN": replaced without `--ecraser` and listed apart; `--ecarter` moves the unused ones into the backup. A
+  file the clone does not know at all is reported "NOT RECOGNISED" with its last recorded deployment. Reference
+  branch = the remote's default branch or `DEPLOY_BRANCH`, not only `main` ([deploy](docs/deploy.md#origin-of-an-installed-file)).
+
 - Dictation: the Director's retouches of a dictated message before sending (review pop-up, console) feed the learnt
   corrections (same threshold and rules as `--propose`); undoing a correction of the list counts it as wrong
   (`faux`). « Dictée » tab: `vu` shows the real uses, « auto » badge on entries added automatically

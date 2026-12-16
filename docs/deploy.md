@@ -6,7 +6,8 @@ Parent: [architecture](architecture.md). Related: [install](install.md) · [modu
 The repository is the source of truth for everything that runs. `deploy.sh` (repository root) copies files from a
 clone to the installation, file by file (`install -D -m <mode>`), never a whole folder: the installation holds files
 that are not in the repository (registry, local Claude Code settings). Run it as the service user, from a clone
-on the default branch that is up to date (`git pull --ff-only`), without `sudo`.
+on the reference branch that is up to date (`git pull --ff-only`), without `sudo`. Reference branch: `DEPLOY_BRANCH`,
+else the remote's default branch (`origin/HEAD`), else `main`; "main" below means that branch.
 
 This is the contributors' tool (one group at a time, backups, rollback). A user updates a whole installation with
 `maestro update` ([install](install.md#24-updating)).
@@ -15,9 +16,24 @@ This is the contributors' tool (one group at a time, backups, rollback). A user 
 
 | Command | Effect |
 |---|---|
-| `./deploy.sh` (same as `status`) | Read-only (plus `git fetch`). Per group: files identical to the remote branch, different, or missing. A different file is either an older version of the branch or **not on the branch** (unmerged branch, local edit); the search covers the last 200 commits of the file, merge commits included (`git log -m`: a version born in a merge, two branches on the same file, is an older version, not "not on the branch"). Also lists installed files unknown to the branch, and the last deployment per group. |
-| `./deploy.sh <group>… [--dry-run] [--root DIR] [--restart] [--accord] [--ecraser] [--force-branch] [--sans-dispatch]` | Refusals, then checks, then backup, then copy of the files that differ, then the state file and `~/.dispatch/engine.json`, then the follow-up steps printed. Nothing to copy: "Already up to date", `engine.json` written, and `--restart` still restarts the desk. |
+| `./deploy.sh` (same as `status`) | Read-only (plus `git fetch`). Per group: files identical to the remote branch, different, or missing. A different file is classified as in [Origin of an installed file](#origin-of-an-installed-file). Also lists the installed files unknown to the branch, split into **legacy** and **not recognised**, and the last deployment per group. Deletes nothing. |
+| `./deploy.sh <group>… [--dry-run] [--root DIR] [--restart] [--accord] [--ecraser] [--ecarter] [--force-branch] [--sans-dispatch]` | Refusals, then checks, then backup, then copy of the files that differ, then the state file and `~/.dispatch/engine.json`, then the follow-up steps printed. Nothing to copy: "Already up to date", `engine.json` written, and `--restart` still restarts the desk. |
 | `./deploy.sh rollback <YYYYMMDD-HHMMSS> [--accord] [--restart] [--dry-run]` | Reinstalls a backup (group modes, syntax checks), removes the files that deployment created, and first backs up the state it replaces, so a rollback can itself be undone. |
+
+## Origin of an installed file
+
+| Origin | How it is found | `deploy` |
+|---|---|---|
+| same as main | blob = the branch's | not copied |
+| old version of main | blob in the last 200 commits of the file on the branch, merge commits included (`git log -m`: a version born in a merge is an old version) | replaced |
+| OFF MAIN | blob known to the clone, from a commit that shares history with the branch (unmerged work?) | refused without `--ecraser` |
+| legacy | previous installation: blob known to the clone only from commits with no common history with the branch (`git log --all --find-object`, `git merge-base`: an old repository's branch), or blob unknown to the clone and file older than the cutoff. Cutoff: `DEPLOY_LEGACY_BEFORE` (any `date -d` value), else the first commit of the branch: nothing this repository deployed can be older, `install -D` stamps the copy time | replaced (backed up), listed apart |
+| NOT RECOGNISED | blob unknown to the clone, file newer than the cutoff: local edit, or deployed from a commit this clone does not have. The last deployment of the file in `~/.dispatch/deploys.jsonl` (commit, branch, date) is shown | refused without `--ecraser` |
+
+Installed files the branch does not know (`web/*.py`, `web/static/*`, `dispatch/*.py`, `dispatch/*.sh`, `voice/*.py`,
+`modules/*/*`) follow the same cutoff: legacy or not recognised. `--ecarter` moves the legacy ones of the chosen groups
+into the deployment's backup (`DEPLOY-INFO.json` and `deploys.jsonl` field `ecartes`); a rollback of that backup puts
+them back. Backups and rollbacks keep the files' dates (`install -p`), so a restored legacy file stays legacy. Not recognised files are never moved.
 
 ## Groups
 
@@ -38,7 +54,7 @@ This is the contributors' tool (one group at a time, backups, rollback). A user 
 | Refusal | How to lift |
 |---|---|
 | Clone not on the default branch, uncommitted tracked changes, or `HEAD` differs from the remote branch after `git fetch` | `--force-branch` (the installation becomes "not on main") |
-| An installed file to replace is not on the branch (work from another task?) | `--ecraser`, after `status` |
+| An installed file to replace is OFF MAIN or NOT RECOGNISED ([origin](#origin-of-an-installed-file); work from another task?) | `--ecraser`, after `status`; files of an old installation deployed after the cutoff: `DEPLOY_LEGACY_BEFORE=<date of the switch>` |
 | `HEAD` does not include the remote branch (stale branch would reinstall old versions) | `git rebase`, or `--ecraser` |
 | `dispatch` or `hook` without `--accord` | add `--accord` |
 | `web` without `dispatch`, with `web/` files to copy, while the installed `dispatch/*.py` or text catalogues (`~/dispatch/i18n/*.json`) differ from the clone or miss a file: the desk imports them (`settings.py`…) and a desk newer than its dispatch can break (e.g. a setting it reads is unknown). Nothing in `web/` to copy (restart, modules only): a warning only. Not checked when no dispatch file is installed at all (trial `--root`) | deploy them together: `./deploy.sh web dispatch --accord [--restart]`; or `--sans-dispatch` (web group without dispatch only) when the desk does not need them |
@@ -90,7 +106,7 @@ Restarting `maestro-web` does not interrupt the Producer's conversation; restart
 | History | `~/.dispatch/deploys.jsonl`: one line per deployment or rollback, never rewritten. |
 | Installed version | `~/.dispatch/engine.json` ([update-check](update-check.md#installed-version-dispatchenginejson)), after each deployment (not `--dry-run`, not `rollback`), from the clone: `bin/maestro engine --record`. It names the clone's `HEAD`, even when only some groups were deployed. |
 | Desk in `token` mode | The state check reads the desk with `Authorization: Bearer <secret>` taken from `DEPLOY_TOKEN`, `MAESTRO_WEB_TOKEN` or the instance's `web-token` file, in clear text (a hash cannot be used). The header is passed through `curl -K`, never on the command line. |
-| Variables | `DEPLOY_ROOT`, `DEPLOY_INSTANCE`, `DEPLOY_UNITS_HOME`, `DEPLOY_TOKEN`, `DEPLOY_REPO`, `DEPLOY_ETC`, `DEPLOY_BACKUPS`, `DEPLOY_PYTHON`, `DEPLOY_STATE_URL`, `DEPLOY_RESTART_WEB`, `DEPLOY_USER_SYSTEMCTL`, `DEPLOY_NO_FETCH`, `DEPLOY_WAIT` (used mostly by `tests/test_deploy.py`). |
+| Variables | `DEPLOY_BRANCH`, `DEPLOY_LEGACY_BEFORE`, `DEPLOY_ROOT`, `DEPLOY_INSTANCE`, `DEPLOY_UNITS_HOME`, `DEPLOY_TOKEN`, `DEPLOY_REPO`, `DEPLOY_ETC`, `DEPLOY_BACKUPS`, `DEPLOY_PYTHON`, `DEPLOY_STATE_URL`, `DEPLOY_RESTART_WEB`, `DEPLOY_USER_SYSTEMCTL`, `DEPLOY_NO_FETCH`, `DEPLOY_WAIT` (used mostly by `tests/test_deploy.py`). |
 
 Without the script: `install -D -m 644 <f> ~/<f>` file by file (`-m 755` for `wait-any.sh` and the hook), after
 backing up the installed file; a rollback is the reverse.
@@ -101,6 +117,8 @@ units and do survive. Check `/api/state` for running tasks before restarting `ma
 
 ## Not verified
 
+- Legacy detection against the real previous installation (tested with dated fake files and a fake
+  `deploys.jsonl`, 2026-12-16).
 - `--restart` against a real `maestro-web` (tested with a fake state endpoint and a fake command); a real
   `daemon-reload` for the `units` group.
 - The desk address taken from `desk_url` or `env/web.env` on a real host (tested with fake desks on loopback

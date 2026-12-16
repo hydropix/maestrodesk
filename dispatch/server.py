@@ -127,14 +127,21 @@ def set_machine_account(name: str, account: str) -> str:
 @mcp.tool()
 def register_project(name: str, machine: str, path: str, notes: str = "",
                      permission_mode: str | None = None, allowed_tools: list[str] | None = None,
-                     model: str | None = None) -> str:
+                     model: str | None = None, obsolete: str | None = None, repo: str | None = None) -> str:
     """Registers or updates a project: on which machine, in which folder.
     The folder is checked on the machine and created (parents included) if it does not exist.
     allowed_tools = Claude Code permission rules granted to the worker without asking,
-    e.g. ["Bash(cargo build:*)", "Bash(git status:*)"]."""
+    e.g. ["Bash(cargo build:*)", "Bash(git status:*)"].
+    notes = given to the worker at the start of each new task (keep them short and true).
+    obsolete = reason or successor (e.g. "replaced by alpha"): every task, follow-up and meeting on the project is
+    then refused; "" = active again; omitted = unchanged. Notes starting with "OBSOLÈTE" / "OBSOLETE" count too.
+    repo = expected push remote of the project (e.g. "owner/name"): the worker checks it before any git push and
+    stops with a QUESTION if it differs; "" = none; omitted = unchanged.
+    Caution: notes, permission_mode, allowed_tools and model are rewritten on every call (omitted = default, not
+    kept): pass their current values when you change only one field."""
     return _call("register_project", dict(name=name, machine=machine, path=path, notes=notes,
                                           permission_mode=permission_mode,
-                                          allowed_tools=allowed_tools, model=model))
+                                          allowed_tools=allowed_tools, model=model, obsolete=obsolete, repo=repo))
 
 
 @mcp.tool()
@@ -151,7 +158,7 @@ def run_task(project: str, prompt: str, machine: str | None = None, model: str |
     machine = the machine the user named for this task, if any (registered name or ssh host, as listed by
     list_projects): refused, nothing launched, when it is unknown or is not the project's machine — then ask the
     user, never guess a mangled or dictated name.
-    Immediate refusal (text "REFUSED — …" or an error): machine unreachable or folder missing, account frozen by the
+    Immediate refusal (text "REFUSED — …" or an error): project marked obsolete, machine unreachable or folder missing, account frozen by the
     registry (`freeze`), model or effort outside the rule. Quota: never a refusal, the answer says what happened —
     started (with a "⚠ quota …" line if the account is in caution), started on a twin project of another account
     ("… INSTEAD OF …"), or accepted "WAITING FOR QUOTA" (id given at once, state `queued`, automatic start in order
