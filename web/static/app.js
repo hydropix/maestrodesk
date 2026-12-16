@@ -4803,7 +4803,7 @@ function todoPaneHtml(l) {
   return `<div class="af-one" data-af="${esc(l.id)}"><button type="button" class="q-more af-back" data-af-back>‹ ${i18n.t('ui.af_a_faire')}</button><div class="ad-ch-t">${esc(todoTitle(l))}</div><div class="lbl ad-ch-m">${esc(meta)}</div>
     ${l.label && l.question ? `<div class="q-text b-mae af-q">${qMd(l.question)}</div>` : ''}
     ${steps.length ? `<div class="lbl af-h">${i18n.t('ui.af_consignes')} <span class="af-prog">${done.size}/${steps.length}</span></div><ol class="af-steps">${steps.map((s, i) =>
-      `<li><label class="af-step${done.has(i) ? ' on' : ''}"><input type="checkbox" data-step="${i}" ${done.has(i) ? 'checked' : ''}><span>${inline(s)}</span></label></li>`).join('')}</ol>` : ''}
+      `<li><div class="af-step${done.has(i) ? ' on' : ''}"><input type="checkbox" data-step="${i}" aria-labelledby="af-s-${esc(l.id)}-${i}" ${done.has(i) ? 'checked' : ''}><div class="af-st" id="af-s-${esc(l.id)}-${i}">${md(s)}</div></div></li>`).join('')}</ol>` : ''}
     ${decs.length ? `<button type="button" class="af-link" data-ad-ch="${esc(l.chantier)}"><span class="lbl">${i18n.t('ui.af_chantier', esc(chT))}</span><span>${esc(nDec(decs.length))} ${i18n.t('ui.af_en_attente')}</span><b>${i18n.t('ui.af_ouvrir')} ›</b></button>` : ''}
     ${l.task_id ? `<div class="af-task">${taskLink(l.task_id)}</div>` : ''}
     <form class="af-drop"${af.drop ? '' : ' hidden'}><label class="sr" for="af-w-${esc(l.id)}">${i18n.t('ui.af_pourquoi')}</label>${dictField('reply', `<input id="af-w-${esc(l.id)}" autocomplete="off" placeholder="${i18n.t('ui.af_pourquoi')}">`)}<button type="button" class="key" data-af-drop-no>${i18n.t('ui.annuler')}</button><button class="key hot">${i18n.t('ui.af_confirmer_abandon')}</button></form>
@@ -5099,7 +5099,7 @@ function toast(text) { const el = $('#toast'); el.onmouseenter = el.onmouseleave
 // ---------- copy: code block button, click on short inline code ----------
 // Clipboard API (https); otherwise (http://homelab:8740) execCommand on a selection, and failing that
 // the text stays selected with "Ctrl+C to copy".
-const MD_ROOT = '.b-mae,.win-md,.q-text,.twin-md,.mem-md';
+const MD_ROOT = '.b-mae,.win-md,.q-text,.twin-md,.mem-md,.af-st';
 let cpTip = null, cpTipTimer = 0;
 function cpBubble(el, text) {
   if (!cpTip) { cpTip = document.createElement('div'); cpTip.className = 'cp-tip'; cpTip.setAttribute('role', 'status'); document.body.append(cpTip); }

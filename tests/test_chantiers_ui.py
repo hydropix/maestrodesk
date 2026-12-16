@@ -270,6 +270,74 @@ class TestChantiers(unittest.TestCase):
         b.wait("wins.af.min === true")
         self.assertEqual(b.js("window.__errs"), [])
 
+    def mouse(self, x0, y0, x1, y1, steps=8):
+        """Real mouse (CDP): press at (x0, y0), move to (x1, y1), release (a click when both are equal)."""
+        b = self.b
+        b.page("Input.dispatchMouseEvent", type="mouseMoved", x=x0, y=y0)
+        b.page("Input.dispatchMouseEvent", type="mousePressed", x=x0, y=y0, button="left", clickCount=1, buttons=1)
+        for k in range(1, steps + 1):
+            b.page("Input.dispatchMouseEvent", type="mouseMoved", x=x0 + (x1 - x0) * k / steps, y=y0 + (y1 - y0) * k / steps,
+                   button="left", buttons=1)
+        b.page("Input.dispatchMouseEvent", type="mouseReleased", x=x1, y=y1, button="left", clickCount=1, buttons=0)
+        time.sleep(0.4)
+
+    def center(self, sel):
+        r = self.b.js(f"(() => {{ const r = document.querySelector({json.dumps(sel)}).getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }})()")
+        return r[0] + r[2] / 2, r[1] + r[3] / 2
+
+    def click_at(self, sel):
+        x, y = self.center(sel)
+        self.mouse(x, y, x, y)
+
+    def test_a_faire_texte(self):
+        # steps: text selectable, only the box ticks the step, commands copiable (inline code, block + copy button, line breaks)
+        b = self.b
+        self.s.set_loops([td.loop("serveur", "Lancer le serveur", kind="action", project="jeu", steps=[
+            "Ouvrir un terminal\npuis aller dans `~/jeu`", "Lancer :\n```\n./serveur --port 8080\n./client\n```"])])
+        self.load()
+        b.wait("!document.getElementById('c-todo').hidden", 20)
+        b.js("document.getElementById('c-todo').click()")
+        b.wait("document.querySelectorAll('.afwin .af-st').length === 2")
+        b.js("fit(rectOf('af'), 1, true)")
+        time.sleep(0.6)
+        st = ".afwin .af-st"
+        self.assertEqual(b.js(f"document.querySelector('{st}').innerText"), "Ouvrir un terminal\npuis aller dans ~/jeu", "retour à la ligne gardé")
+        self.assertEqual(b.js(f"document.querySelector('{st} code').textContent"), "~/jeu")
+        self.assertEqual(b.js(f"document.querySelector('{st} .cb pre').textContent"), "./serveur --port 8080\n./client")
+        self.assertEqual(b.js(f"getComputedStyle(document.querySelector('{st}')).userSelect"), "text")
+        ticked = "[...document.querySelectorAll('.afwin [data-step]')].map((c) => c.checked)"
+        # a click on the text ticks nothing
+        r = b.js(f"(() => {{ const r = document.querySelector('{st} p').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }})()")
+        x, y, w, h = r
+        self.mouse(x + 20, y + 8, x + 20, y + 8)
+        self.assertEqual(b.js(ticked), [False, False])
+        # a drag selects the text (the window does not move) and ticks nothing
+        self.mouse(x + 2, y + 8, x + w - 2, y + h - 4)
+        self.assertIn("terminal", b.js("getSelection().toString()"))
+        self.assertEqual(b.js(ticked), [False, False])
+        self.assertEqual(b.js("document.querySelectorAll('.afwin .af-step.on').length"), 0)
+        # copy: inline code by a click, the block by its button (clipboard stubbed); the selection above covers the
+        # code, and a click inside a selection is left alone (copyClick): start from no selection
+        b.js("getSelection().removeAllRanges()")
+        b.js("Object.defineProperty(navigator, 'clipboard', {value: {writeText: (t) => { window.__cp = t; return Promise.resolve(); }}, configurable: true})")
+        self.click_at(f"{st} code")
+        b.wait("window.__cp === '~/jeu'", 5)
+        x, y = self.center(f"{st} .cb")
+        b.page("Input.dispatchMouseEvent", type="mouseMoved", x=x, y=y)
+        self.click_at(f"{st} .cb-copy")
+        b.wait("window.__cp === './serveur --port 8080\\n./client'", 5)
+        self.assertEqual(b.js(ticked), [False, False])
+        # only the box ticks the step (shared, server)
+        self.click_at(".afwin [data-step='0']")
+        b.wait("document.querySelector(\"[data-af-sel='serveur'] .ad-row-n\").textContent === '1/2'", 5)
+        for _ in range(30):
+            if self.state()["serveur"].get("steps_done") == [0]:
+                break
+            time.sleep(0.2)
+        self.assertEqual(self.state()["serveur"]["steps_done"], [0])
+        self.shot("chantiers-a-faire-texte.png", "[data-obj='af']")
+        self.assertEqual(b.js("window.__errs"), [])
+
     def test_galerie(self):
         b = self.b
         self.load()

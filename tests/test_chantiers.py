@@ -47,7 +47,8 @@ class FieldsTest(unittest.TestCase):
             {"id": "a", "chantier": "pont-v2", "chantier_titre": "Pont v2", "label": "Couleur du pont",
              "options": [{"label": "Rouge", "image": "C:\\captures\\rouge.png"}, {"label": "Bleu", "image": "h:pont/bleu.png"},
                          {"label": "Vert", "image": 3}, {"label": "Jaune", "image": "x" * 1001}]},
-            {"id": "b", "kind": "Action", "steps": ["Ouvrir la scène", "", "  Lancer   le  test ", 7, None, {"x": 1}], "due": "2026-12-20"},
+            {"id": "b", "kind": "Action", "steps": ["Ouvrir la scène", "", "  Lancer   le  test ", 7, None, {"x": 1},
+                                                 "Lancer :  \r\n```\n  ./serveur  --port 1\n```\n"], "due": "2026-12-20"},
             {"id": "c", "steps": ["ignoré sans kind"]},
             {"id": "d", "kind": "action"})
         a, b, c, d = got["a"], got["b"], got["c"], got["d"]
@@ -55,7 +56,7 @@ class FieldsTest(unittest.TestCase):
         self.assertEqual([o.get("has_image") for o in a["options"]], [True, True, None, None])
         self.assertNotIn("rouge.png", json.dumps(got))  # the path never leaves the server
         self.assertNotIn("bleu.png", json.dumps(got))
-        self.assertEqual((b["kind"], b["steps"], b["due"], b["chantier"]), ("action", ["Ouvrir la scène", "Lancer le test", "7"], "2026-12-20", None))
+        self.assertEqual((b["kind"], b["steps"], b["due"], b["chantier"]), ("action", ["Ouvrir la scène", "Lancer le test", "7", "Lancer :\n```\n  ./serveur  --port 1\n```"], "2026-12-20", None))  # several lines (command, code block): kept, for the copy
         self.assertEqual((c["kind"], c["steps"]), (None, None))
         self.assertEqual((d["kind"], d["steps"]), ("action", None))
 

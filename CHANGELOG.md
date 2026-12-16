@@ -109,6 +109,9 @@ once releases start.
 - « À faire » on a phone: the « Pourquoi » field of the abandon form takes a full line (the mic no longer covers it).
 - Worker preamble: a `QUESTION:` about choices shown on a labelled board or in screenshots keeps the board's letters
   and order; the recommendation is said in words, never by moving it to A.
+- « À faire »: only the box ticks a step (a click or a selection on its text no longer does); step text is
+  selectable and rendered like the conversation (`code` copied by a click, ``` blocks with the copy button); a
+  multi-line step keeps its line breaks in the registry (one-line steps still have their spaces folded).
 - « À décider »: when only some options have a picture, the others are text cards of the same height (label,
   description, « recommandé » inside) instead of an empty grey frame; option descriptions now show under pictures.
 - `deploy.sh`: the desk check before and after `--restart` targets the address the desk listens on (setting
