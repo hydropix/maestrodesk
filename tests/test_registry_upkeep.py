@@ -153,12 +153,50 @@ class Upkeep(unittest.TestCase):
         self.assertEqual(quiet(R.main, [])[0], 1)
         self.assertFalse(R.archive_path(TODAY).exists())
 
+    def test_duplicate_exact_merged(self):
+        """An exact copy (registry written by python, out of the check-loops.sh hook) is merged with an alert,
+        and the registry is rewritten even when nothing else changes."""
+        reg(it("dup", asked=RECENT), it("dup", asked=RECENT), it("b", asked=RECENT))
+        _, out = run()
+        self.assertIn("ALERT: duplicate id 'dup'", out)
+        data = json.loads(LOOPS.read_text(encoding="utf-8"))["items"]
+        self.assertEqual([i["id"] for i in data], ["dup", "b"])
+        _, out = run()  # second run: nothing left to say
+        self.assertNotIn("duplicate", out)
+
+    def test_duplicate_different_week_dry_not_blocked(self):
+        reg(it("dup", "dormant", dormant_at="2026-12-10"), it("dup", "open"))
+        rows, out = quiet(R.week, TODAY)
+        self.assertEqual([r["id"] for r in rows], ["dup"])
+        self.assertIn("WARNING: duplicate id 'dup'", out)
+        before = LOOPS.read_bytes()
+        self.assertEqual(quiet(R.main, ["--dry-run"])[0], 0)
+        self.assertEqual(quiet(R.main, ["--week"])[0], 0)
+        with redirect_stdout(io.StringIO()), self.assertRaises(R.Refused) as e:
+            R.run(TODAY, waiting=lambda tid: False)
+        self.assertIn("different contents", str(e.exception))
+        self.assertEqual(LOOPS.read_bytes(), before)
+
+    def test_check_loops_after_bash(self):
+        """The hook also runs after a Bash command that names the registry (python json.dump): duplicate refused."""
+        hook = ROOT / "maestro/.claude/hooks/check-loops.sh"
+        reg(it("dup"), it("dup"))
+        bash = {"tool_name": "Bash", "tool_input": {"command": "python3 - <<'PY'
+# ~/maestro/open-loops.json
+PY"}}
+        r = subprocess.run(["sh", str(hook)], input=json.dumps(bash), capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn('id "dup" duplicated', r.stderr)
+        other = {"tool_name": "Bash", "tool_input": {"command": "ls"}}
+        r = subprocess.run(["sh", str(hook)], input=json.dumps(other), capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
     def test_concurrent_write(self):
         reg(it("a", "done"), it("b"))
         real, calls = R.read_registry, []
 
-        def racy():
-            res = real()
+        def racy(*a, **kw):
+            res = real(*a, **kw)
             if not calls:  # the Producer writes just after our read
                 d = json.loads(LOOPS.read_text(encoding="utf-8"))
                 d["items"].append(it("new", asked=RECENT))

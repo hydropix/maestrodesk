@@ -3593,7 +3593,7 @@ function closeWin(id, quiet) { // quiet: no saving (the caller takes care of it)
   dictLeave(objs.get(id));
   if (id.startsWith('a:')) asides.delete(id);
   if (id.startsWith('r:')) { repWins.delete(id.slice(2)); markRead(id.slice(2), true); }
-  if (id === AD_ID) { clearTimeout(ad.done?.timer); ad.el = null; ad.sig = ''; ad.lsig = ''; ad.done = null; ad.empty = 0; }
+  if (id === AD_ID) { clearTimeout(ad.done?.timer); ad.el = null; ad.sig = ''; ad.lsig = ''; ad.done = null; ad.empty = 0; ad.emptyAt = 0; }
   if (id === AF_ID) { af.el = null; af.sig = ''; af.lsig = ''; af.ask = false; }
   if (id === UPD_ID) { upd.el = null; upd.sig = ''; }
   if (MEMO_IDS.includes(id) && pos[id] && wins[id]) memo[id] = { x: pos[id][0], y: pos[id][1], w: wins[id].w, h: wins[id].h, s: [vp.clientWidth, vp.clientHeight] };
@@ -4464,7 +4464,7 @@ for (const ev of ['pointerdown', 'wheel']) {
 // and bottom, then on top (engraved name); counted in the automatic placement (adPlace) so it stays off fields and screen edges
 const AD_RIM = [14, 42];
 const adPlace = (w, h) => { const [x, y] = winPlace(w + 2 * AD_RIM[0], h + AD_RIM[0] + AD_RIM[1]); return [x + AD_RIM[0], y + AD_RIM[1]]; };
-const AD_W = 1060, AD_H = 700, DEC_DONE_MS = 1600, DEC_SENT_TTL = 2 * 3600e3;
+const AD_W = 1060, AD_H = 700, DEC_DONE_MS = 1600, DEC_EMPTY_MS = 8000, DEC_SENT_TTL = 2 * 3600e3;
 const decId = (key) => 'd:' + key; // key of a decision's box card (no window of its own any more)
 const adPick = new Map();  // decision key → answer chosen in a chantier block (default: the recommendation)
 const adSkip = new Set();  // decision keys unticked in a chantier block (left pending)
@@ -4628,15 +4628,21 @@ function adPaneHtml(g, sel) {
   if (x) return adChHtml(x);
   const c = g.singles.find((y) => y.key === sel);
   if (c) return `<div class="ad-one"><div class="ad-ch-t">${esc(c.title)}</div><div class="lbl ad-ch-m">${esc(c.meta)}</div>${cardHtml(c, true)}</div>`;
-  // nothing left: "all answered" while answers wait for the Producer to close them, otherwise "nothing to decide"
-  return decItems().length ? `<div class="dwin-ok ad-all" role="status"><span aria-hidden="true">✓</span><b>${i18n.t('ui.ad_tout_repondu')}</b><small>${i18n.t('ui.reponses_envoyees_au_producer')}</small></div>` : `<div class="win-msg">${i18n.t('ui.rien_a_decider')}</div>`;
+  // nothing left: "nothing left to decide" until the window goes (renderAd), "answers sent" while the Producer has
+  // not closed them yet, and a way to the things to do
+  const todo = todoItems().length;
+  return `<div class="dwin-ok ad-all" role="status"><span aria-hidden="true">✓</span><b>${i18n.t('ui.ad_plus_rien')}</b>${decItems().length ? `<small>${i18n.t('ui.reponses_envoyees_au_producer')}</small>` : ''}${todo ? `<button type="button" class="ad-todo-link" data-af-ch="">${i18n.t('ui.ad_a_faire_n', todo)} ›</button>` : ''}</div>`;
 }
 function renderAd() {
   if (!ad.el || !D) return;
   const g = adGroups(), sel = adSel(g), n = g.chantiers.reduce((a, x) => a + x.items.length, 0) + g.singles.length;
-  // Nothing left to decide: empty pane, the window goes after DEC_GONE reads (a registry read during its write
-  // closes nothing); it comes back with the next decision
-  if (!n && !ad.done) { if (ad.emptyOf !== D) { ad.emptyOf = D; ad.empty++; } if (ad.empty >= DEC_GONE) { closeWin(AD_ID); return; } } else ad.empty = 0; // counted once per read
+  // Nothing left to decide: "nothing left to decide" in the pane, the window goes after DEC_GONE reads (a registry
+  // read during its write closes nothing) and at least DEC_EMPTY_MS (time to read it); it comes back with the next decision
+  if (!n && !ad.done) {
+    if (ad.emptyOf !== D) { ad.emptyOf = D; ad.empty++; } // counted once per read
+    ad.emptyAt ||= Date.now();
+    if (ad.empty >= DEC_GONE && Date.now() - ad.emptyAt >= DEC_EMPTY_MS) { closeWin(AD_ID); return; }
+  } else { ad.empty = 0; ad.emptyAt = 0; }
   if (wins[AD_ID] && sel && wins[AD_ID].sel !== sel) { wins[AD_ID].sel = sel; save(); }
   setText(ad.el.querySelector('.ad-kind'), `${i18n.t('html.a_decider')} · ${n}`);
   const list = ad.el.querySelector('.ad-list'), pane = ad.el.querySelector('.ad-pane');

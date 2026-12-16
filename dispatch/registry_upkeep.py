@@ -13,6 +13,9 @@
    `quota_override`, `constraint`, or a linked task still waiting (running, queued, blocked, unfiled question).
 3. Wake: an `open` item that still carries `dormant_at` (set back to `open` by the Producer) -> `woken_at` = today,
    `dormant_at` removed: the delay starts again from there.
+Duplicate id (a write that bypassed the check-loops.sh hook, e.g. Bash/python): exact copies are merged (first kept,
+alert printed, registry rewritten); differing copies refuse the writing run (exit 1, both named); `--week` and
+`--dry-run` only warn.
 Writes: archive first (no duplicates), then registry; temporary file + os.replace, `.bak` = previous version,
 permissions kept, JSON validated again (rules of check-loops.sh); registry changed between read and write (the
 Producer writes it without a lock) -> everything is redone, up to 3 times.
@@ -52,8 +55,9 @@ def parse_date(s):
         return None
 
 
-def validate(data, what="registry"):
-    """Same rules as maestro/.claude/hooks/check-loops.sh."""
+def validate(data, what="registry", dups=None):
+    """Same rules as maestro/.claude/hooks/check-loops.sh. dups: list -> a duplicate id is appended there
+    (its index) instead of refused."""
     if not isinstance(data, dict) or not isinstance(data.get("items"), list):
         raise Refused(f"{what}: an object with an 'items' list is required")
     seen = set()
@@ -64,6 +68,9 @@ def validate(data, what="registry"):
         if not isinstance(iid, str) or not iid.strip():
             raise Refused(f"{what}: item #{n + 1} has no 'id'")
         if iid in seen:
+            if dups is not None:
+                dups.append(n)
+                continue
             raise Refused(f"{what}: duplicate id '{iid}'")
         seen.add(iid)
         if it.get("status") not in STATUS:
@@ -209,15 +216,46 @@ def merge_archive(path: Path, new: list[dict]):
     return dump(old + add), len(add), raw
 
 
-def read_registry():
+def same(a, b):
+    return json.dumps(a, sort_keys=True, ensure_ascii=False) == json.dumps(b, sort_keys=True, ensure_ascii=False)
+
+
+def dedupe(data, strict=True, out=print):
+    """Duplicate ids -> (data without the exact copies, number removed). An exact copy is dropped with an alert;
+    differing copies: Refused if strict, otherwise a warning and the first one kept (read-only reports)."""
+    dups = []
+    validate(data, dups=dups)
+    if not dups:
+        return data, 0
+    items, first, drop = data["items"], {}, set()
+    for n, it in enumerate(items):
+        first.setdefault(it["id"], n)
+    for n in dups:
+        it, ref = items[n], items[first[items[n]["id"]]]
+        if same(it, ref):
+            drop.add(n)
+            out(f"ALERT: duplicate id '{it['id']}' (exact copy): merged. The registry was written outside the "
+                "Edit/Write check (Bash/python?).")
+        elif strict:
+            raise Refused(f"registry: duplicate id '{it['id']}' with different contents (items #{first[it['id']] + 1} "
+                          f"and #{n + 1}): keep one, then run again")
+        else:
+            drop.add(n)
+            out(f"WARNING: duplicate id '{it['id']}' with different contents (items #{first[it['id']] + 1} and "
+                f"#{n + 1}): the first one is read here; the daily upkeep refuses to write until one is removed.")
+    return {**data, "items": [it for n, it in enumerate(items) if n not in drop]}, len(drop)
+
+
+def read_registry(strict=True, out=print):
+    """-> (data, raw bytes, signature, mode, exact duplicates merged)."""
     raw = LOOPS.read_bytes()
     st = LOOPS.stat()
     try:
         data = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, ValueError) as e:
         raise Refused(f"registry {LOOPS} unreadable ({e})") from None
-    validate(data)
-    return data, raw, (st.st_mtime_ns, st.st_size), st.st_mode & 0o777
+    data, merged = dedupe(data, strict, out)
+    return data, raw, (st.st_mtime_ns, st.st_size), st.st_mode & 0o777, merged
 
 
 def line(kind, it, why=""):
@@ -229,14 +267,14 @@ def line(kind, it, why=""):
 def run(today=None, dry=False, waiting=task_waiting, out=print):
     today = today or dt.date.today()
     for attempt in range(3):
-        data, raw, sig, mode = read_registry()
+        data, raw, sig, mode, merged = read_registry(strict=not dry, out=out)
         new, to_archive, actions = plan(data, today, waiting)
         n = {k: sum(1 for a in actions if a[0] == k) for k in ("archived", "kept", "asleep", "woken")}
         if dry:
             if to_archive:  # the real run would refuse an unreadable archive: say it now
                 merge_archive(archive_path(today), to_archive)
             break
-        if not (to_archive or n["asleep"] or n["woken"]):
+        if not (to_archive or n["asleep"] or n["woken"] or merged):
             break
         text = dump(new)
         validate(json.loads(text))
@@ -268,7 +306,7 @@ def run(today=None, dry=False, waiting=task_waiting, out=print):
 def week(today=None, days=7, out=print):
     """Report for the weekly consolidation: items put to sleep in the last `days` days."""
     today = today or dt.date.today()
-    data = read_registry()[0]
+    data = read_registry(strict=False, out=out)[0]
     rows = [i for i in data["items"] if i.get("status") == "dormant" and (d := parse_date(i.get("dormant_at")))
             and (today - d).days < days]
     rows.sort(key=lambda i: i.get("dormant_at"))
