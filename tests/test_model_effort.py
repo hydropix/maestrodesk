@@ -225,6 +225,19 @@ class Launch(unittest.TestCase):
         self.assertIn("a expiré", msg)
         self.assertIn("le modèle change", msg)
 
+    def test_garde_cout_ancien_module_settings(self):
+        """MCP server: core.py recompiled after a deploy, settings module still the old one (keys unknown)."""
+        first = core.run_task("p", "x").split()[1]
+        self.finish_big(first, ctx=300_000)
+        self.age(first, 3700)
+        keys = {k: core.settings.BY_KEY[k] for k in ("follow_cost_guard", "prompt_cache_ttl")}
+        try:
+            for k in keys:
+                del core.settings.BY_KEY[k]
+            self.assertIn("a expiré", self.refused(first))  # defaults: 150k, 1 h
+        finally:
+            core.settings.BY_KEY.update(keys)
+
     def test_garde_cout_confirm_cost(self):
         first = core.run_task("p", "x").split()[1]
         self.finish_big(first, ctx=300_000)

@@ -349,9 +349,18 @@ CACHE_TAIL = 4 * 1024 * 1024  # end of out.json read to find the last call
 INPUT_PRICE = {"opus": 4.0, "sonnet": 2.0, "haiku": 0.1, "fable": 8.0}  # $/M input tokens (2026-11)
 
 
+def _setting(key: str, default):
+    """settings.get, or `default` when the loaded settings module does not know the key yet: the MCP server
+    recompiles core.py on change but keeps the settings module it imported first (until a Reconnect)."""
+    try:
+        return settings.get(key)
+    except KeyError:
+        return default
+
+
 def cache_ttl() -> int:
     """Lifetime (s) of the workers' prompt cache: setting prompt_cache_ttl (default 3600, Claude Code's 1 h cache)."""
-    return int(settings.get("prompt_cache_ttl") or 3600)
+    return int(_setting("prompt_cache_ttl", 3600) or 3600)
 
 
 def model_family(model: str | None) -> str:
@@ -459,7 +468,7 @@ def cost_guard(d: Path, prev: dict, model: str | None, now: float | None = None)
     """Refusal text (empty otherwise) for a follow_up asked by the Producer on a context ≥ setting follow_cost_guard
     that would lose the prompt cache: last call older than the cache lifetime, or another model. Same estimate as
     the warnings above. Not applied to dispatch's own relaunches (slip_flush, quota queue) nor to the desk."""
-    limit = int(settings.get("follow_cost_guard") or 0)
+    limit = int(_setting("follow_cost_guard", 150_000) or 0)
     ctx = last_context(d)
     if limit <= 0 or ctx < limit:
         return ""
