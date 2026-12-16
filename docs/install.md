@@ -203,6 +203,7 @@ hand if wanted.
 | `maestro units [--out DIR \| --install \| --uninstall \| --list] [--mode user\|system] [--home DIR] [--etc DIR] [--sandbox auto\|on\|off] [--set KEY=VALUE]...` | Render `units/*.in` (`--home`: service user's home, rendering only; `--etc`: system unit folder; `--set`: override an `install.conf` value). |
 | `maestro conf [--set KEY=VALUE]...` | Read or update `install.conf`. |
 | `maestro engine --install` | Copy the engine files of the clone into the home folder. |
+| `maestro engine --record` | Only write `~/.dispatch/engine.json` (installed version, [update-check](update-check.md)); run by `deploy.sh`. |
 | `maestro update [--check] [--regen-prompt] [--no-restart] [-- INSTALL_ARGS]` | Update the clone and the installation (§2.4). |
 
 Global option: `--instance DIR`. Environment: `MAESTRO_INSTANCE`.

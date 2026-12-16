@@ -8,6 +8,10 @@ once releases start.
 
 ### Added
 
+- `deploy.sh`: writes `~/.dispatch/engine.json` after each deployment (new `maestro engine --record`), so the desk's
+  « Mise à jour » / "Update" button works on an installation updated with the script.
+- `deploy.sh web` refuses when the installed `dispatch` differs from the clone (the desk imports it): deploy
+  `web dispatch --accord` together, or `--sans-dispatch`.
 - Dispatch: cost guard on `follow_up`. On a context ≥ `follow_cost_guard` tokens (default 150000, `0` = off) that
   would lose the prompt cache (last call older than `prompt_cache_ttl`, default 3600 s, or another model), the
   Producer's `follow_up` is refused with the context, the reason, the estimated cold cost and how to pass:
@@ -89,6 +93,10 @@ once releases start.
 
 ### Fixed
 
+- `deploy.sh`: the desk check before and after `--restart` targets the address the desk listens on (setting
+  `desk_url`, else `MAESTRO_WEB_BIND` / `MAESTRO_WEB_PORT` of the instance's `env/web.env`), no longer always
+  `127.0.0.1:8740`; `--restart` restarts even when there is nothing to copy; an installed version born in a merge
+  commit is an "old version of main", no longer "OFF MAIN" (which asked for `--ecraser`).
 - "To decide": the window can be moved by its slate tray again (the thick top with the engraved name, the sides):
   the tray was only drawn with `box-shadow`, which takes no click, so a press there fell on the floor.
 - "To decide": an answer (Enter, option, « Autre… », chantier batch) leaves the right pane at once, before the

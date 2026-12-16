@@ -454,6 +454,132 @@ class Deploy(unittest.TestCase):
         self.commit("lieux")
         out = self.ok("web", "--restart", DEPLOY_STATE_URL=url)  # DEPLOY_RESTART_WEB=false: sudo refused
         self.assertIn("Restart refused", out)
+        # nothing to copy: --restart still restarts
+        calls.clear()
+        out = self.ok("web", "--restart", DEPLOY_STATE_URL=url, DEPLOY_RESTART_WEB="true")
+        self.assertIn("Already up to date", out)
+        self.assertIn("maestro-web answers", out)
+        self.assertTrue(calls)
+
+    def fake_desk(self, host="127.0.0.1"):
+        """Fake /api/state on host:<free port>; returns (port, list of the paths asked)."""
+        calls = []
+
+        class State(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                calls.append(self.path)
+                body = b'{"session": {"step": null, "mode": "off"}}'
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *a):
+                pass
+
+        srv = http.server.ThreadingHTTPServer((host, 0), State)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        return srv.server_address[1], calls
+
+    def test_adresse_du_bureau(self):
+        """Without DEPLOY_STATE_URL, the desk is reached where it listens: first MAESTRO_WEB_BIND address and
+        MAESTRO_WEB_PORT of the instance's env/web.env, or the setting desk_url (which wins)."""
+        port, calls = self.fake_desk("127.0.0.2")  # not 127.0.0.1: an address of the host other than the default
+        env = self.root / "maestro-instance" / "env"
+        env.mkdir(parents=True)
+        (env / "web.env").write_text(f"# desk\nMAESTRO_WEB_BIND=127.0.0.2,192.0.2.1\nMAESTRO_WEB_PORT={port}\n",
+                                     encoding="utf-8")
+        out = self.ok("web", "--restart", DEPLOY_STATE_URL="", DEPLOY_RESTART_WEB="true")
+        self.assertIn("maestro-web answers", out)
+        self.assertTrue(calls)
+        # wildcard bind: loopback; desk_url of the instance wins over web.env
+        port2, calls2 = self.fake_desk()
+        (env / "web.env").write_text(f'MAESTRO_WEB_BIND="0.0.0.0"\nMAESTRO_WEB_PORT={port2}\n', encoding="utf-8")
+        calls.clear()
+        self.ok("web", "--restart", DEPLOY_STATE_URL="", DEPLOY_RESTART_WEB="true")
+        self.assertTrue(calls2)
+        self.assertFalse(calls)
+        (self.root / "maestro-instance" / "config.json").write_text(
+            json.dumps({"desk_url": f"http://127.0.0.2:{port}/"}), encoding="utf-8")
+        calls2.clear()
+        self.ok("web", "--restart", DEPLOY_STATE_URL="", DEPLOY_RESTART_WEB="true")
+        self.assertTrue(calls)
+        self.assertFalse(calls2)
+
+    def test_origine_nee_d_un_merge(self):
+        """A version that exists only in a merge commit (two branches changed the same file) is an old version of
+        main, not "off main"."""
+        f = "web/merge.json"
+        self.edit(f, '{\n "a": 1,\n "b": 2,\n "c": 3\n}\n')
+        self.commit("base")
+        self.git("checkout", "-q", "-b", "cote")
+        self.edit(f, '{\n "a": 10,\n "b": 2,\n "c": 3\n}\n')
+        self.commit("cote", push=False)
+        self.git("checkout", "-q", "main")
+        self.edit(f, '{\n "a": 1,\n "b": 2,\n "c": 30\n}\n')
+        self.commit("main", push=False)
+        self.git("merge", "-q", "--no-edit", "cote")
+        self.git("push", "-q", "origin", "main")
+        merged = (self.repo / f).read_text(encoding="utf-8")
+        self.assertEqual(merged, '{\n "a": 10,\n "b": 2,\n "c": 30\n}\n')  # blob born in the merge
+        self.ok("web")
+        self.edit(f, '{\n "a": 10,\n "b": 20,\n "c": 30\n}\n')
+        self.commit("suite")
+        out = self.ok("status")
+        self.assertIn(f"different: {f}: old version of main", out)
+        self.assertNotIn("OFF MAIN", out)
+        self.assertIn("Copied 1 file(s)", self.ok("web"))  # no --ecraser needed
+
+    def test_web_avec_son_dispatch(self):
+        """web needs the dispatch of the same commit (web/app.py reads settings.py…): refused if the installed
+        dispatch differs, unless deployed together or --sans-dispatch."""
+        self.ok("web", "dispatch", "--accord")
+        self.edit("dispatch/settings.py", (self.repo / "dispatch/settings.py").read_text(encoding="utf-8") + "\n# new\n")
+        self.edit(SAMPLE, (self.repo / SAMPLE).read_text() + "\n")
+        self.commit("settings + web")
+        out = self.refused("web")
+        self.assertIn("dispatch/settings.py", out)
+        self.assertIn("./deploy.sh web dispatch --accord", out)
+        self.assertIn("--restart", self.refused("web", "--restart", "--dry-run"))
+        self.assertNotEqual((self.root / SAMPLE).read_bytes(), (self.repo / SAMPLE).read_bytes())
+        self.assertIn("only applies", self.refused("dispatch", "--accord", "--sans-dispatch"))
+        out = self.ok("web", "--sans-dispatch")
+        self.assertIn("web deployed alone (--sans-dispatch)", out)
+        self.assertEqual((self.root / SAMPLE).read_bytes(), (self.repo / SAMPLE).read_bytes())
+        self.ok("web", "dispatch", "--accord")
+        self.assertIn("Already up to date", self.ok("web"))
+        # nothing of web/ to copy: a warning, the restart still runs
+        self.edit("dispatch/settings.py", (self.repo / "dispatch/settings.py").read_text(encoding="utf-8") + "# again\n")
+        self.commit("settings")
+        port, calls = self.fake_desk()
+        out = self.ok("web", "--restart", DEPLOY_STATE_URL=f"http://127.0.0.1:{port}/api/state", DEPLOY_RESTART_WEB="true")
+        self.assertIn("Warning: installed dispatch differs", out)
+        self.assertIn("maestro-web answers", out)
+        # what the desk does not load (instruction templates) does not block web
+        self.ok("dispatch", "--accord")
+        prompt = sorted(f for f in tracked() if f.startswith("prompts/") and f.endswith(".md"))[0]
+        self.edit(prompt, (self.repo / prompt).read_text(encoding="utf-8") + "\n")
+        self.edit(SAMPLE, (self.repo / SAMPLE).read_text() + "\n")
+        self.commit("prompt + web")
+        self.assertNotIn("Warning: installed dispatch", self.ok("web"))
+
+    def test_engine_json(self):
+        """deploy.sh writes ~/.dispatch/engine.json (installed version, Update button of the desk)."""
+        self.git("branch", "-q", "-u", "origin/main")
+        p = self.root / ".dispatch" / "engine.json"
+        self.ok("web", "--dry-run")
+        self.assertFalse(p.exists())
+        self.ok("web")
+        rec = json.loads(p.read_text(encoding="utf-8"))
+        self.assertEqual((rec["commit"], rec["branch"]), (self.git("rev-parse", "HEAD"), "main"))
+        self.assertNotIn("repo", rec)  # local origin, not GitHub
+        self.assertEqual(oct(p.stat().st_mode & 0o777), "0o600")
+        # already up to date: written too (installation deployed before this version of the script)
+        p.unlink()
+        self.assertIn("Already up to date", self.ok("web"))
+        self.assertTrue(p.exists())
 
 
 if __name__ == "__main__":

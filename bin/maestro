@@ -8,6 +8,7 @@
                                                       render units/*.in with install.conf
   maestro conf [--set KEY=VALUE]...                   read / update $MAESTRO_INSTANCE/install.conf
   maestro engine --install                            copy the engine files of this clone into the home folder
+  maestro engine --record                             only write ~/.dispatch/engine.json (installed version; deploy.sh)
   maestro update [--check] [--regen-prompt] [--no-restart] [-- INSTALL_ARGS]
                                                       git pull --ff-only, install.sh, restart desk and events
 
@@ -436,6 +437,12 @@ def write_engine_record(data: Path) -> None:
 
 def cmd_engine(a) -> int:
     h = home()
+    if a.record:  # only the installed version (deploy.sh, which copies the files itself)
+        data = h / ".dispatch"
+        data.mkdir(parents=True, exist_ok=True)
+        write_engine_record(data)
+        print(f"installed version: {data / 'engine.json'}")
+        return 0
     copied = same = kept = 0
     for src, rel, mode, keep in engine_files():
         dst = h / rel
@@ -858,7 +865,9 @@ def main(argv=None) -> int:
     s = sub.add_parser("conf", help="read or update install.conf")
     s.add_argument("--set", action="append", metavar="KEY=VALUE")
     s = sub.add_parser("engine", help="copy the engine files into the home folder")
-    s.add_argument("--install", action="store_true", required=True)
+    g = s.add_mutually_exclusive_group(required=True)
+    g.add_argument("--install", action="store_true")
+    g.add_argument("--record", action="store_true", help="only write ~/.dispatch/engine.json (used by deploy.sh)")
     s = sub.add_parser("update", help="update this clone and the installation (never restarts the Producer)")
     s.add_argument("--check", action="store_true", help="fetch and list what is new, change nothing")
     s.add_argument("--regen-prompt", action="store_true",

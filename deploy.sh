@@ -10,10 +10,11 @@
 #       --accord        required for dispatch and hook (the Director's approval)
 #       --ecraser       allow overwriting an installed file that is "off main"
 #       --force-branch  allow a clone that is not a clean main = origin/main
+#       --sans-dispatch (web group) deploy web although the installed dispatch differs from the clone
 #   ./deploy.sh rollback <backup> [--accord] [--dry-run] [--restart]
 #
 # Variables (tests): DEPLOY_ROOT (installation root, default $HOME), DEPLOY_REPO (clone),
-# DEPLOY_ETC (system units), DEPLOY_BACKUPS, DEPLOY_PYTHON, DEPLOY_STATE_URL, DEPLOY_RESTART_WEB,
+# DEPLOY_ETC (system units), DEPLOY_BACKUPS, DEPLOY_PYTHON, DEPLOY_STATE_URL (default: desk_state_url), DEPLOY_RESTART_WEB,
 # DEPLOY_USER_SYSTEMCTL, DEPLOY_NO_FETCH=1 (no git fetch), DEPLOY_WAIT (s, wait for the desk),
 # DEPLOY_INSTANCE (instance folder: install.conf, web-token; default $MAESTRO_INSTANCE or $ROOT/maestro-instance),
 # DEPLOY_UNITS_HOME (HOME written into the rendered units, default $ROOT), DEPLOY_TOKEN (desk secret in token mode).
@@ -41,7 +42,6 @@ ETC=${DEPLOY_ETC:-/etc/systemd/system}
 BACKUPS=${DEPLOY_BACKUPS:-$ROOT/deploy-backup}
 STATE_FILE=$ROOT/.deployed.json
 PY=${DEPLOY_PYTHON:-$HOME/dispatch/.venv/bin/python}
-STATE_URL=${DEPLOY_STATE_URL:-http://127.0.0.1:8740/api/state}
 INSTANCE=${DEPLOY_INSTANCE:-${MAESTRO_INSTANCE:-$ROOT/maestro-instance}}
 UNITS_HOME=${DEPLOY_UNITS_HOME:-$ROOT}
 RESTART_WEB=${DEPLOY_RESTART_WEB:-sudo -n /usr/bin/systemctl restart maestro-web.service}
@@ -66,6 +66,51 @@ load_token() {
   TOKEN=$t
 }
 load_token
+
+# /api/state of the desk, where the desk really listens: DEPLOY_STATE_URL, else the setting desk_url (registry
+# $ROOT/.dispatch/config.json, MAESTRO_DESK_URL, instance config.json), else the first address of MAESTRO_WEB_BIND
+# and MAESTRO_WEB_PORT (environment, then $INSTANCE/env/web.env, the unit's EnvironmentFile), else 127.0.0.1:8740.
+# A wildcard bind (0.0.0.0, ::) is reached on loopback.
+desk_state_url() {
+  if [[ -n ${DEPLOY_STATE_URL:-} ]]; then printf '%s' "$DEPLOY_STATE_URL"; return; fi
+  MAESTRO_INSTANCE=$INSTANCE python3 - "$REPO/dispatch/settings.py" "$ROOT/.dispatch/config.json" "$INSTANCE/env/web.env" <<'EOF' 2>/dev/null || printf 'http://127.0.0.1:8740/api/state'
+import importlib.util, json, os, shlex, sys
+url = ""
+try:
+    spec = importlib.util.spec_from_file_location("maestro_settings", sys.argv[1])
+    st = importlib.util.module_from_spec(spec); spec.loader.exec_module(st)
+    try:
+        cfg = json.load(open(sys.argv[2], encoding="utf-8"))
+    except (OSError, ValueError):
+        cfg = {}
+    url = str(st.get("desk_url", cfg if isinstance(cfg, dict) else {}) or "").strip().rstrip("/")
+except Exception:
+    pass
+if not url:
+    env = {}
+    try:
+        for line in open(sys.argv[3], encoding="utf-8"):
+            line = line.strip()
+            if line.startswith("export "):
+                line = line[7:].strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, v = line.split("=", 1)
+                v = shlex.split(v)[0] if v.strip() else ""
+                env[k.strip()] = v
+    except (OSError, ValueError):
+        pass
+    get = lambda k, d: os.environ.get(k) or env.get(k) or d
+    binds = [b.strip() for b in get("MAESTRO_WEB_BIND", "127.0.0.1").split(",") if b.strip()] or ["127.0.0.1"]
+    host = binds[0]
+    if host in ("0.0.0.0", "::", "[::]", "*"):
+        host = "127.0.0.1"
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    url = f"http://{host}:{get('MAESTRO_WEB_PORT', '8740')}"
+print(url + "/api/state", end="")
+EOF
+}
+STATE_URL=$(desk_state_url)
 
 # curl to the desk; the Authorization header goes through an anonymous config file (not visible in `ps`)
 curl_desk() {
@@ -163,12 +208,14 @@ origin_of() {
   tip=$(g rev-parse -q --verify "$REF:$f" 2>/dev/null || true)
   if [[ $h == "$tip" ]]; then ORIGIN=main; return; fi
   while IFS= read -r line; do
-    if [[ $line =~ ^[0-9a-f]{40}$ ]]; then c=${line:0:7}; n=$((n + 1))
+    # -m: a merge is listed once per parent, with its diff against each (a version born in the merge itself:
+    # two branches that changed the same file, a conflict resolution); counted once
+    if [[ $line =~ ^[0-9a-f]{40}$ ]]; then [[ ${line:0:7} == "$c" ]] || n=$((n + 1)); c=${line:0:7}
     elif [[ $line == :* ]]; then
       read -r _ _ _ blob _ <<<"$line"
       if [[ $blob == "$h" ]]; then ORIGIN="ancienne : $c $((n - 1))"; return; fi
     fi
-  done < <(g log -n 200 --format=%H --raw --no-abbrev "$REF" -- "$f")
+  done < <(g log -n 200 -m --format=%H --raw --no-abbrev "$REF" -- "$f")
   ORIGIN=hors
 }
 
@@ -489,14 +536,24 @@ daemon_reload() {
   $USER_SYSTEMCTL daemon-reload || say "daemon-reload failed: systemctl --user daemon-reload"
 }
 
+# Installed version for the desk's « Update » indicator (docs/update-check.md): $ROOT/.dispatch/engine.json, the same
+# record as `maestro engine --install`, written by the clone's `bin/maestro engine --record`
+write_engine() {
+  local out
+  if ! out=$(HOME=$ROOT MAESTRO_ENGINE=$REPO python3 "$REPO/bin/maestro" engine --record 2>&1); then
+    say "Warning: $(short "$ROOT/.dispatch/engine.json") not written (the Update button stays hidden): $out"
+  fi
+  return 0
+}
+
 # ---------- deploy ----------
 
 deploy() {
-  local groups=() dry=0 restart=0 accord=0 ecraser=0 force=0 a
+  local groups=() dry=0 restart=0 accord=0 ecraser=0 force=0 alone=0 a
   for a in "$@"; do
     case $a in
       --dry-run) dry=1 ;; --restart) restart=1 ;; --accord) accord=1 ;;
-      --ecraser) ecraser=1 ;; --force-branch) force=1 ;;
+      --ecraser) ecraser=1 ;; --force-branch) force=1 ;; --sans-dispatch) alone=1 ;;
       -*) die "unknown option: $a" ;;
       *) [[ " $GROUPS_ALL " == *" $a "* ]] || die "unknown group: $a (groups: $GROUPS_ALL)"
          [[ " ${groups[*]} " == *" $a "* ]] || groups+=("$a") ;;
@@ -505,6 +562,7 @@ deploy() {
   ((${#groups[@]})) || die "no group (groups: $GROUPS_ALL)"
   local sel=" ${groups[*]} "
   if ((restart)) && [[ $sel != *" web "* ]]; then die "--restart only applies to the web group"; fi
+  if ((alone)) && [[ $sel != *" web "* || $sel == *" dispatch "* ]]; then die "--sans-dispatch only applies to the web group without dispatch"; fi
   if ((!accord)) && [[ $sel == *" dispatch "* ]]; then
     die "dispatch touches the MCP in service (Producer, desk, maestro-events): Director's agreement required (--accord)"
   fi
@@ -530,10 +588,16 @@ deploy() {
   fi
 
   [[ $sel == *" units "* ]] && render_units
-  local f todo=() hors=() all_files=()
+  local f todo=() hors=() all_files=() dis_diff=() dis_inst=0
   mapfile -t all_files < <(g ls-files; printf '%s\n' ${RENDERED[@]+"${RENDERED[@]}"})
   for f in "${all_files[@]}"; do
-    classify "$f"; [[ " ${groups[*]} " == *" $G "* ]] || continue
+    classify "$f"
+    # what the desk loads from dispatch (modules, text catalogues): web of this commit needs them from the same commit
+    if [[ $G == dispatch && ($f == dispatch/*.py || $f == i18n/*.json) && $sel == *" web "* && $sel != *" dispatch "* ]]; then
+      if [[ -e $DEST ]]; then dis_inst=1; cmp -s "$REPO/$f" "$DEST" || dis_diff+=("$f"); else dis_diff+=("$f"); fi
+      continue
+    fi
+    [[ " ${groups[*]} " == *" $G "* ]] || continue
     [[ -f $(srcfile "$f") ]] || continue
     if [[ -e $DEST ]] && cmp -s "$(srcfile "$f")" "$DEST"; then continue; fi
     if [[ -e $DEST ]]; then
@@ -546,7 +610,24 @@ deploy() {
     say "Installed \"off main\" (unmerged branch or local change): ${hors[*]}"
     die "risk of overwriting the work of another task: check (./deploy.sh status), then --ecraser"
   fi
-  if ((${#todo[@]} == 0 && !dry)); then say "Already up to date (${groups[*]}): nothing to copy."; return 0; fi
+  # web imports dispatch (settings, core, i18n catalogues…): a desk of this commit over another dispatch can break
+  # (e.g. a new setting read by web/app.py). Checked only when web/ files are to be copied (nothing copied: the
+  # mismatch is already there, a restart is still allowed). No dispatch installed at all (trial root): not checked.
+  if ((dis_inst && ${#dis_diff[@]})); then
+    local list="${dis_diff[*]:0:5}" web_todo=0; ((${#dis_diff[@]} > 5)) && list+=" … (${#dis_diff[@]} files)"
+    for f in ${todo[@]+"${todo[@]}"}; do [[ $f == web/* ]] && web_todo=1; done
+    if ((alone || !web_todo)); then
+      say "Warning: installed dispatch differs from this clone ($list)$( ((alone)) && printf ': web deployed alone (--sans-dispatch)')."
+    else
+      die "web goes with the dispatch of the same commit, and the installed dispatch differs ($list). Deploy them together: ./deploy.sh web dispatch --accord$( ((restart)) && printf ' --restart'), or --sans-dispatch if the desk does not need them."
+    fi
+  fi
+  if ((${#todo[@]} == 0 && !dry)); then
+    say "Already up to date (${groups[*]}): nothing to copy."
+    write_engine
+    if ((restart)); then restart_web || true; fi
+    return 0
+  fi
 
   local tocheck=()
   for f in "${all_files[@]}"; do classify "$f"; [[ " ${groups[*]} " == *" $G "* && -f $(srcfile "$f") ]] && tocheck+=("$f"); done
@@ -568,6 +649,7 @@ deploy() {
   fi
   install_files "$label" "${todo[@]}"
   record "$label" "$branch" "${COPIED[@]}"
+  write_engine
   say "Copied ${#COPIED[@]} file(s) from $label ($branch); backup: $(short "$BACKUP")"
   for f in "${COPIED[@]}"; do say "  $f"; done
   [[ $sel == *" units "* ]] && printf '%s\n' "${COPIED[@]}" | grep -q '^rendered/user/' && daemon_reload
@@ -656,6 +738,6 @@ cmd=${1:-status}
 case $cmd in
   status) [[ $# -le 1 ]] || die "status takes no argument"; status ;;
   rollback) shift; lock; rollback "$@" ;;
-  -h|--help|help) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//' ;;
+  -h|--help|help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//' ;;
   *) lock; deploy "$@" ;;
 esac

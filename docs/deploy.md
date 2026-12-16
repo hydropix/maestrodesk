@@ -15,15 +15,15 @@ This is the contributors' tool (one group at a time, backups, rollback). A user 
 
 | Command | Effect |
 |---|---|
-| `./deploy.sh` (same as `status`) | Read-only (plus `git fetch`). Per group: files identical to the remote branch, different, or missing. A different file is either an older version of the branch or **not on the branch** (unmerged branch, local edit). Also lists installed files unknown to the branch, and the last deployment per group. |
-| `./deploy.sh <group>… [--dry-run] [--root DIR] [--restart] [--accord] [--ecraser] [--force-branch]` | Refusals, then checks, then backup, then copy of the files that differ, then the state file, then the follow-up steps printed. |
+| `./deploy.sh` (same as `status`) | Read-only (plus `git fetch`). Per group: files identical to the remote branch, different, or missing. A different file is either an older version of the branch or **not on the branch** (unmerged branch, local edit); the search covers the last 200 commits of the file, merge commits included (`git log -m`: a version born in a merge, two branches on the same file, is an older version, not "not on the branch"). Also lists installed files unknown to the branch, and the last deployment per group. |
+| `./deploy.sh <group>… [--dry-run] [--root DIR] [--restart] [--accord] [--ecraser] [--force-branch] [--sans-dispatch]` | Refusals, then checks, then backup, then copy of the files that differ, then the state file and `~/.dispatch/engine.json`, then the follow-up steps printed. Nothing to copy: "Already up to date", `engine.json` written, and `--restart` still restarts the desk. |
 | `./deploy.sh rollback <YYYYMMDD-HHMMSS> [--accord] [--restart] [--dry-run]` | Reinstalls a backup (group modes, syntax checks), removes the files that deployment created, and first backs up the state it replaces, so a rollback can itself be undone. |
 
 ## Groups
 
 | Group | Repository files | Installed to (mode) | Afterwards |
 |---|---|---|---|
-| `web` | `web/*.py`, `web/*.json`, `web/static/*` | `~/web/` (644) | restart `maestro-web` (does not interrupt the Producer; `--restart`). A new `ReadWritePaths` entry needs its folder created first. |
+| `web` | `web/*.py`, `web/*.json`, `web/static/*` | `~/web/` (644) | restart `maestro-web` (does not interrupt the Producer; `--restart`). A new `ReadWritePaths` entry needs its folder created first. Goes with the `dispatch` of the same commit (see [Refusals](#refusals)). |
 | `voice` | `voice/*` | `~/voice/` (644) | restart `maestro-voice`; `install.sh` or `requirements.txt` changed: rerun the voice install script. |
 | `dispatch` (needs `--accord`) | `dispatch/*` except `config.example.json` | `~/dispatch/` (`wait-any.sh` 755, others 644) | `core.py` is reloaded on the next tool call (check for the "new version in error" warning). `core.py`, `server.py`, `open_loops.py`, `webpush.py`: restart `maestro-web`. `core.py`, `events.py`, `open_loops.py`: restart `maestro-events` and run `events.py --check`. `server.py` (tools, signatures): **Reconnect** the MCP server (`/mcp` in the Producer's session). |
 | `hook` (needs `--accord`) | `maestro/.claude/hooks/*` | `~/maestro/.claude/hooks/` (755) | nothing: read on every `SessionStart`. |
@@ -41,6 +41,7 @@ This is the contributors' tool (one group at a time, backups, rollback). A user 
 | An installed file to replace is not on the branch (work from another task?) | `--ecraser`, after `status` |
 | `HEAD` does not include the remote branch (stale branch would reinstall old versions) | `git rebase`, or `--ecraser` |
 | `dispatch` or `hook` without `--accord` | add `--accord` |
+| `web` without `dispatch`, with `web/` files to copy, while the installed `dispatch/*.py` or text catalogues (`~/dispatch/i18n/*.json`) differ from the clone or miss a file: the desk imports them (`settings.py`…) and a desk newer than its dispatch can break (e.g. a setting it reads is unknown). Nothing in `web/` to copy (restart, modules only): a warning only. Not checked when no dispatch file is installed at all (trial `--root`) | deploy them together: `./deploy.sh web dispatch --accord [--restart]`; or `--sans-dispatch` (web group without dispatch only) when the desk does not need them |
 | A check fails | none: **nothing is copied** |
 | Another deployment is running | `flock` on `~/deploy-backup/.lock` |
 
@@ -60,7 +61,16 @@ Run on a temporary tree equal to what will run after the copy:
 Run `deploy.sh` itself without `sudo`. Its only privileged step is the restart of `maestro-web`, which it runs as
 `sudo -n /usr/bin/systemctl restart maestro-web.service` (`DEPLOY_RESTART_WEB` replaces the command). A worker that
 must restart the desk therefore calls `./deploy.sh web --restart`, never `systemctl` or `sudo` by hand: the script
-checks the desk before and after and reports a lost cleanup request.
+checks the desk before and after and reports a lost cleanup request. `--restart` restarts even when there is nothing to copy.
+
+The desk is checked at `<base>/api/state`, `<base>` being the first that is set:
+
+| Source | Example |
+|---|---|
+| `DEPLOY_STATE_URL` (full URL, tests) | `http://127.0.0.1:9/api/state` |
+| setting `desk_url` (registry `~/.dispatch/config.json`, `MAESTRO_DESK_URL`, instance `config.json`; [configuration](configuration.md#settings)) | `http://<address>:8740` |
+| first address of `MAESTRO_WEB_BIND` and `MAESTRO_WEB_PORT`, from the environment, then `<instance>/env/web.env` (the unit's `EnvironmentFile`); `0.0.0.0` / `::` = loopback | `MAESTRO_WEB_BIND=<address>,<address 2>` |
+| default | `http://127.0.0.1:8740` |
 
 | Situation | What it means |
 |---|---|
@@ -78,6 +88,7 @@ Restarting `maestro-web` does not interrupt the Producer's conversation; restart
 | Backup | `~/deploy-backup/<YYYYMMDD-HHMMSS>/`: replaced files at their path relative to `~`, plus `DEPLOY-INFO.json` (`source`, `nouveaux`); the latest 10 are kept. |
 | State | `~/.deployed.json`: per group `{commit, branch, at, files, backup}`. |
 | History | `~/.dispatch/deploys.jsonl`: one line per deployment or rollback, never rewritten. |
+| Installed version | `~/.dispatch/engine.json` ([update-check](update-check.md#installed-version-dispatchenginejson)), after each deployment (not `--dry-run`, not `rollback`), from the clone: `bin/maestro engine --record`. It names the clone's `HEAD`, even when only some groups were deployed. |
 | Desk in `token` mode | The state check reads the desk with `Authorization: Bearer <secret>` taken from `DEPLOY_TOKEN`, `MAESTRO_WEB_TOKEN` or the instance's `web-token` file, in clear text (a hash cannot be used). The header is passed through `curl -K`, never on the command line. |
 | Variables | `DEPLOY_ROOT`, `DEPLOY_INSTANCE`, `DEPLOY_UNITS_HOME`, `DEPLOY_TOKEN`, `DEPLOY_REPO`, `DEPLOY_ETC`, `DEPLOY_BACKUPS`, `DEPLOY_PYTHON`, `DEPLOY_STATE_URL`, `DEPLOY_RESTART_WEB`, `DEPLOY_USER_SYSTEMCTL`, `DEPLOY_NO_FETCH`, `DEPLOY_WAIT` (used mostly by `tests/test_deploy.py`). |
 
@@ -92,3 +103,5 @@ units and do survive. Check `/api/state` for running tasks before restarting `ma
 
 - `--restart` against a real `maestro-web` (tested with a fake state endpoint and a fake command); a real
   `daemon-reload` for the `units` group.
+- The desk address taken from `desk_url` or `env/web.env` on a real host (tested with fake desks on loopback
+  addresses, 2026-12-16); `engine.json` written by `deploy.sh` then read by a real desk and checked on GitHub.

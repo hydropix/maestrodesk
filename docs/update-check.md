@@ -9,7 +9,8 @@ installed. It never updates anything: the update itself is `maestro update` on t
 ## Installed version (`~/.dispatch/engine.json`)
 
 Written by `maestro engine --install` (`bin/maestro` `write_engine_record`, so by `install.sh` and `maestro update`),
-atomic, mode 600:
+and by `maestro engine --record` (only this file), which `deploy.sh` runs after each deployment
+([deploy](deploy.md#files-the-script-keeps)); atomic, mode 600:
 
 | Field | Source | Absent when |
 |---|---|---|
@@ -20,7 +21,7 @@ atomic, mode 600:
 | `at` | time of the install (epoch) | never |
 
 Git runs with `-c safe.directory=<clone>`: in system mode the service user reads a clone owned by another account.
-Without `commit`, `branch` or `repo` the desk makes no request and shows nothing. `deploy.sh` does not write the file.
+Without `commit`, `branch` or `repo` the desk makes no request and shows nothing.
 
 ## Server check (`web/update_check.py`, `GET /api/update`)
 
@@ -52,7 +53,8 @@ error. `changelog_url` = `https://github.com/<repo>/blob/<branch>/CHANGELOG.md`.
 
 `tests/test_update_check.py`: `engine.json` parsing, fake GitHub server (available, up to date, 404, setting 0 = no
 request, cache honoured and keyed on the installed commit, forced refresh rate limit), `/api/update` on a test desk.
-`tests/test_update.py`: `engine.json` written with the clone's commit and branch. `tests/test_update_ui.py`: indicator,
+`tests/test_update.py`: `engine.json` written with the clone's commit and branch. `tests/test_deploy.py`: written by
+`deploy.sh`. `tests/test_update_ui.py`: indicator,
 window, hide, phone menu (headless Chromium).
 
 ## Not verified
