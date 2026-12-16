@@ -15,7 +15,7 @@ read-only for the desk. All optional; an item without them shows as before.
 | `label` | text, 120 characters | title of a thing to do (otherwise the first line of `question`) |
 | `chantier` + `chantier_titre` | text, 80 / 120 characters | groups decisions and things to do (label = `chantier_titre`, otherwise the key) |
 | `kind: "action"` (case ignored) | `kind` = `"action"`, otherwise `null` | an `open` item that is a thing TO DO by the Director, not a decision: out of "To decide", "Pending (n)", Web Push reminders (`loops_reminder.py`); window "To do" |
-| `steps` (with `kind: "action"`) | list of non-empty strings (30 max, 600 characters each, spaces folded); ignored without `kind` | checklist "Steps" of the "To do" window |
+| `steps` (with `kind: "action"`) | list of non-empty strings (30 max, 600 characters each; one line: spaces folded; several lines: lines and indentation kept, line ends trimmed); ignored without `kind` | checklist "Steps" of the "To do" window, Markdown like the conversation (`code`, ``` block with copy button) |
 | `due` | text, 40 characters | shown in the meta line of a thing to do |
 | `options[i].image` | string ≤ 1000 characters → `has_image: true`; **the path never reaches the browser** | picture of the option ([image choice](#picture-of-an-option)) |
 
@@ -139,7 +139,7 @@ attente (n) » (`#c-todo`, hidden at 0), phone menu entry (list, then detail wit
 |---|---|
 | Band | kicker `À FAIRE · n`, « Pour toi » |
 | Left list | by chantier (--sig mono header), then « SANS CHANTIER »; row = title (`label`, else question), project · age, ticked `k/n` |
-| Right pane | meta (project, age, `due`), the question text, « CONSIGNES » checklist (ticks shared by every browser: `POST /api/todo/step`, optimistic), --sig box « n décisions du chantier » with « Ouvrir › » (opens "To decide" at that chantier) |
+| Right pane | meta (project, age, `due`), the question text, « CONSIGNES » checklist (only the box ticks; the text is selectable, inline `code` copied by a click, ``` blocks with the copy button; ticks shared by every browser: `POST /api/todo/step`, optimistic), --sig box « n décisions du chantier » with « Ouvrir › » (opens "To decide" at that chantier) |
 | Actions | « Une question… » → `Question sur <id> (<projet>) : …`; « ✓ Marquer fait » → `Fait : <id> (<projet>) — <titre>`; « Abandonner… » opens an optional « Pourquoi » field with « Annuler » / « Confirmer l'abandon » (nothing sent before) → `Abandon : <id> (<projet>) — <titre>` + ` · Pourquoi : <why>` if given (en: `Abandoned: …`, ` · Why: …`). Both put the answered mark (the item leaves the list everywhere until the Producer closes it). The desk never writes the registry: the Producer sets `done` / `dropped` (an abandon wakes it again through `maestro-events` if a promise waited on the action: [events](events.md#waking-the-producer)) |
 
 ## Gallery of images
