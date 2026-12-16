@@ -136,7 +136,9 @@ def register_project(name: str, machine: str, path: str, notes: str = "",
     obsolete = reason or successor (e.g. "replaced by alpha"): every task, follow-up and meeting on the project is
     then refused; "" = active again; omitted = unchanged. Notes starting with "OBSOLÈTE" / "OBSOLETE" count too.
     repo = expected push remote of the project (e.g. "owner/name"): the worker checks it before any git push and
-    stops with a QUESTION if it differs; "" = none; omitted = unchanged."""
+    stops with a QUESTION if it differs; "" = none; omitted = unchanged.
+    Caution: notes, permission_mode, allowed_tools and model are rewritten on every call (omitted = default, not
+    kept): pass their current values when you change only one field."""
     return _call("register_project", dict(name=name, machine=machine, path=path, notes=notes,
                                           permission_mode=permission_mode,
                                           allowed_tools=allowed_tools, model=model, obsolete=obsolete, repo=repo))

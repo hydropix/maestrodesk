@@ -2308,6 +2308,8 @@ def _follow(task_id: str, message: str, model: str | None = None, effort: str | 
     """Body of follow_up when the session is not running: (text of the answer, id of the new task).
     guard: apply cost_guard (the Producer's follow_up only, never dispatch's own relaunches)."""
     cfg, prev = load_config(), read_meta(task_dir(task_id))
+    if prev.get("project") in cfg["projects"]:
+        obsolete_check(cfg, prev["project"])  # before the quota queue
     model, effort = check_model(model), check_effort(effort)
     _rule_follow(cfg, prev, model, effort, allow_high)
     refused = cost_guard(task_dir(task_id), prev, model) if guard else ""

@@ -216,8 +216,44 @@ class Deploy(unittest.TestCase):
         self.assertEqual(json.loads((backup / "DEPLOY-INFO.json").read_text(encoding="utf-8"))["ecartes"],
                          ["web/vieux_module.py"])
         self.assertEqual(json.loads(log.read_text(encoding="utf-8").splitlines()[-1])["ecartes"], ["web/vieux_module.py"])
-        self.ok("rollback", backup.name)  # a rollback puts it back
+        self.ok("rollback", backup.name)  # a rollback puts it back, with its date: still legacy
         self.assertEqual((self.root / "web/vieux_module.py").read_text(encoding="utf-8"), "X = 1\n")
+        legacy = self.ok("status").split("legacy (older than", 1)[1].split("NOT RECOGNISED (unmerged", 1)[0]
+        self.assertIn("web/vieux_module.py", legacy)
+
+    def test_heritage_historique_separe(self):
+        """A version known to the clone only from a branch with no common history with main (old repository
+        fetched into the clone): legacy, replaced without --ecraser, even when recent."""
+        self.ok("web")
+        self.git("checkout", "-q", "--orphan", "ancien")
+        self.git("rm", "-rq", "--cached", ".")
+        (self.repo / "web/answered.py").write_text("# version de l'ancien dépôt\n", encoding="utf-8")
+        self.git("add", "web/answered.py")
+        self.git("commit", "-q", "-m", "ancien dépôt")
+        self.git("checkout", "-q", "-f", "main")
+        self.git("clean", "-qfd")
+        (self.root / "web/answered.py").write_text("# version de l'ancien dépôt\n", encoding="utf-8")
+        out = self.ok("status")
+        self.assertIn("different: web/answered.py: legacy (previous installation; separate history, commit", out)
+        self.edit("web/answered.py", (self.repo / "web/answered.py").read_text(encoding="utf-8") + "# suite\n")
+        self.commit("answered")
+        self.assertIn("Legacy files of the previous installation, replaced", self.ok("web"))
+
+    def test_refus_version_d_une_branche(self):
+        """A version from a branch of this repository not merged into main: still refused without --ecraser."""
+        self.ok("web")
+        self.git("checkout", "-q", "-b", "travail")
+        self.edit("web/answered.py", (self.repo / "web/answered.py").read_text(encoding="utf-8") + "# branche\n")
+        self.commit("travail", push=False)
+        shutil.copyfile(self.repo / "web/answered.py", self.root / "web/answered.py")
+        self.git("checkout", "-q", "main")
+        self.assertIn("different: web/answered.py: OFF MAIN (version of another branch", self.ok("status"))
+        self.edit("web/answered.py", (self.repo / "web/answered.py").read_text(encoding="utf-8") + "# main\n")
+        self.commit("main")
+        out = self.refused("web")
+        self.assertIn("web/answered.py: OFF MAIN", out)
+        self.assertIn("risk of overwriting the work of another task", out)
+        self.ok("web", "--ecraser")
 
     def test_heritage_date_reglable(self):
         """DEPLOY_LEGACY_BEFORE moves the cutoff (old repository still deployed after the switch)."""

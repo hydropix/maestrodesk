@@ -26,14 +26,14 @@ This is the contributors' tool (one group at a time, backups, rollback). A user 
 |---|---|---|
 | same as main | blob = the branch's | not copied |
 | old version of main | blob in the last 200 commits of the file on the branch, merge commits included (`git log -m`: a version born in a merge is an old version) | replaced |
-| OFF MAIN | blob known to the clone (another branch: unmerged work?) | refused without `--ecraser` |
-| legacy | blob unknown to the clone and file older than the cutoff: previous installation (other repository, separate history). Cutoff: `DEPLOY_LEGACY_BEFORE` (any `date -d` value), else the first commit of the branch: nothing this repository deployed can be older, `install -D` stamps the copy time | replaced (backed up), listed apart |
+| OFF MAIN | blob known to the clone, from a commit that shares history with the branch (unmerged work?) | refused without `--ecraser` |
+| legacy | previous installation: blob known to the clone only from commits with no common history with the branch (`git log --all --find-object`, `git merge-base`: an old repository's branch), or blob unknown to the clone and file older than the cutoff. Cutoff: `DEPLOY_LEGACY_BEFORE` (any `date -d` value), else the first commit of the branch: nothing this repository deployed can be older, `install -D` stamps the copy time | replaced (backed up), listed apart |
 | NOT RECOGNISED | blob unknown to the clone, file newer than the cutoff: local edit, or deployed from a commit this clone does not have. The last deployment of the file in `~/.dispatch/deploys.jsonl` (commit, branch, date) is shown | refused without `--ecraser` |
 
 Installed files the branch does not know (`web/*.py`, `web/static/*`, `dispatch/*.py`, `dispatch/*.sh`, `voice/*.py`,
 `modules/*/*`) follow the same cutoff: legacy or not recognised. `--ecarter` moves the legacy ones of the chosen groups
 into the deployment's backup (`DEPLOY-INFO.json` and `deploys.jsonl` field `ecartes`); a rollback of that backup puts
-them back. Not recognised files are never moved.
+them back. Backups and rollbacks keep the files' dates (`install -p`), so a restored legacy file stays legacy. Not recognised files are never moved.
 
 ## Groups
 

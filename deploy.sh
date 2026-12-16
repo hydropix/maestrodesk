@@ -254,7 +254,8 @@ legacy_of() {
 
 # Installed file $2 (repository path $1) against the history of $REF:
 # ORIGIN = "main" (identical), "ancienne : <h> <n>" (version of a commit of main), "hors" (a version this clone knows,
-# not on main: unmerged branch), "herite" (unknown to the clone, older than the cutoff: previous installation),
+# not on main: unmerged branch), "herite" (previous installation: a version from a history separate from main, or
+# unknown to the clone and older than the cutoff),
 # "inconnu" (unknown to the clone: local edit, or deployed from a commit this clone does not have)
 origin_of() {
   local f=$1 dest=$2 h line c='' n=0 tip
@@ -274,7 +275,15 @@ origin_of() {
       if [[ $blob == "$h" ]]; then ORIGIN="ancienne : $c $((n - 1))"; return; fi
     fi
   done < <(g log -n 200 -m --format=%H --raw --no-abbrev "$REF" -- "$f")
-  if g cat-file -e "$h" 2>/dev/null; then ORIGIN=hors; return; fi
+  if g cat-file -e "$h" 2>/dev/null; then  # known to the clone: from a branch that shares history with $REF?
+    local c2 first='' shared=0
+    while IFS= read -r c2; do
+      [[ -n $first ]] || first=$c2
+      if g merge-base "$c2" "$REF" >/dev/null 2>&1; then shared=1; break; fi
+    done < <(g log --all --format=%H --find-object="$h" 2>/dev/null)
+    if ((shared)); then ORIGIN=hors; return; fi
+    if [[ -n $first ]]; then ORIGIN=herite ORIGIN_INFO="separate history, commit ${first:0:7}"; return; fi
+  fi
   legacy_of "$f" "$dest"
 }
 
@@ -283,7 +292,7 @@ origin_text() {
     main) printf 'same as main' ;;
     ancienne*) set -- $ORIGIN; printf 'old version of main (%s, %s newer commit(s) on this file)' "$3" "$4" ;;
     hors) printf 'OFF MAIN (version of another branch of this clone: unmerged work?)' ;;
-    herite) printf 'legacy (previous installation, unknown to this repository; %s): replaced without --ecraser' "$ORIGIN_INFO" ;;
+    herite) printf 'legacy (previous installation; %s): replaced without --ecraser' "$ORIGIN_INFO" ;;
     inconnu) printf 'NOT RECOGNISED (unknown to this clone: local edit, or deployed from elsewhere; %s)' "$ORIGIN_INFO" ;;
     rendu) printf 'differs from the rendered templates (unit edited by hand, or template / install.conf changed)' ;;
   esac
@@ -502,10 +511,10 @@ install_files() {
   local label=$1; shift
   local f rel new=() old
   BACKUP=$(new_backup)
-  for f in ${ASIDE[@]+"${ASIDE[@]}"}; do install -D -m "$(stat -c %a "$ROOT/$f")" "$ROOT/$f" "$BACKUP/$f"; done
+  for f in ${ASIDE[@]+"${ASIDE[@]}"}; do install -D -p -m "$(stat -c %a "$ROOT/$f")" "$ROOT/$f" "$BACKUP/$f"; done
   for f in "$@"; do
     classify "$f"; rel=${DEST#"$ROOT"/}
-    if [[ -e $DEST ]]; then old=$(stat -c %a "$DEST"); install -D -m "$old" "$DEST" "$BACKUP/$rel"
+    if [[ -e $DEST ]]; then old=$(stat -c %a "$DEST"); install -D -p -m "$old" "$DEST" "$BACKUP/$rel"
     else new+=("$rel"); fi
   done
   ASIDE_LIST=$(printf '%s\n' ${ASIDE[@]+"${ASIDE[@]}"}) python3 - "$BACKUP/DEPLOY-INFO.json" "$label" ${new[@]+"${new[@]}"} <<'EOF'
@@ -794,7 +803,7 @@ rollback() {
   mkdir -p "$STAGE/tree" "$STAGE/home" "$STAGE/pyc" "$STAGE/src"
   for f in "${files[@]}"; do
     classify "$f"; rel=${DEST#"$ROOT"/}
-    install -D -m 644 "$dir/$rel" "$STAGE/src/$f"; install -D -m 644 "$dir/$rel" "$STAGE/tree/$f"
+    install -D -p -m 644 "$dir/$rel" "$STAGE/src/$f"; install -D -m 644 "$dir/$rel" "$STAGE/tree/$f"
   done
   if ((${#files[@]})) && ! check basic "${files[@]}"; then die "invalid backup: nothing was reinstalled."; fi
 
@@ -811,10 +820,10 @@ rollback() {
   local b; b=$(new_backup); BACKUP=$b
   for f in "${all[@]}"; do
     classify "$f"; rel=${DEST#"$ROOT"/}
-    [[ -e $DEST ]] && install -D -m "$(stat -c %a "$DEST")" "$DEST" "$b/$rel"
+    [[ -e $DEST ]] && install -D -p -m "$(stat -c %a "$DEST")" "$DEST" "$b/$rel"
   done
   printf '{"source": "retour %s", "nouveaux": []}\n' "$name" >"$b/DEPLOY-INFO.json"
-  for f in "${files[@]}"; do classify "$f"; install -D -m "$MODE" "$STAGE/src/$f" "$DEST"; done
+  for f in "${files[@]}"; do classify "$f"; install -D -p -m "$MODE" "$STAGE/src/$f" "$DEST"; done  # -p: dates kept (legacy cutoff)
   for rel in "${gone[@]}"; do rm -f -- "${ROOT:?}/$rel"; done
   prune_backups
   record "retour $name" "-" "${all[@]}"

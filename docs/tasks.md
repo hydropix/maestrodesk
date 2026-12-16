@@ -123,8 +123,9 @@ Installed per user in `%USERPROFILE%\Tools\plastic-checkin\`; details in
 | Item | Rule |
 |---|---|
 | Mark | Registry field `obsolete` (text: reason or successor; `true` = no reason), set by `register_project(…, obsolete="replaced by alpha")`, removed by `obsolete=""`, kept when omitted. Notes starting with `OBSOLÈTE` / `OBSOLETE` (any case, accents ignored) count as a mark too (`core.obsolete_of`). `list_projects` shows `OBSOLÈTE` / `OBSOLETE`. |
-| Refusal | `core.obsolete_check`, nothing created: `run_task` (before the quota queue), `launch` (follow-ups, desk messages, start of a queued task: the task fails with the reason), `open_meeting` and its associated projects. |
+| Refusal | `core.obsolete_check`, nothing created: `run_task` and `follow_up` (before the quota queue), `launch` (follow-ups, desk messages, start of a queued task: the task fails with the reason), `open_meeting` and its associated projects. |
 | Twins | An obsolete project is never chosen as a quota twin (`twins_of`). |
+| Caution | `register_project` rewrites `notes`, `permission_mode`, `allowed_tools` and `model` on every call (only `unity`, `obsolete` and `repo` are kept when omitted): pass their current values to change one field. |
 
 ## Project note and push target
 
