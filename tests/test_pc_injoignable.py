@@ -165,6 +165,27 @@ class Unreachable(unittest.TestCase):
             if wrapper.poll() is None:
                 wrapper.kill()
 
+    def test_resultat_final_garde(self):
+        """PC lost right after the final `result`: the hung wrapper is stopped, then the result closes the task."""
+        now = time.time()
+        wrapper = subprocess.Popen(["sleep", "30"], start_new_session=True)
+        try:
+            tid, d = self.task(inbox=True, pid=wrapper.pid, out_age=15 * MIN)
+            with (d / "out.json").open("a", encoding="utf-8") as f:
+                f.write(json.dumps({"type": "result", "subtype": "success", "is_error": False, "duration_api_ms": 1,
+                                    "num_turns": 3, "result": "Bake terminé."}) + "
+")
+            os.utime(d / "out.json", (now - 15 * MIN,) * 2)
+            self.assertEqual(core.state_of(d), "running", "wrapper vivant : settle attend")
+            metrics(now, pc={"at": now - 15 * MIN, "offline": True})
+            self.assertEqual(self.run_pass({}, now), [])
+            self.assertEqual(core.state_of(d), "done")
+            self.assertEqual((d / "exit").read_text(), "0")
+            self.assertNotIn("unreachable", core.read_meta(d))
+        finally:
+            if wrapper.poll() is None:
+                wrapper.kill()
+
     def test_retour_du_pc(self):
         now = time.time()
         tid, d = self.task()
@@ -183,6 +204,7 @@ class Unreachable(unittest.TestCase):
         self.assertFalse((d / "notified").exists(), "wait-any.sh réveille le Producer de nouveau")
         self.assertEqual((d / "exit").read_text(), "255", "l'échec n'est pas réécrit")
         self.assertNotIn(tid, state["unreachable_watch"])
+        self.assertIn(tid, core.tasks(only_active=True), "réaffichée comme nouvelle")
         res = core.task_result(tid)
         self.assertIn("PC revenu", res)
         self.assertIn(f"follow_up({tid})", res)

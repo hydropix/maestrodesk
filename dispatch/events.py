@@ -926,7 +926,7 @@ def unreachable_limit(cfg, machine) -> int:
     m = (cfg.get("machines") or {}).get(machine) or {}
     v = m.get("unreachable_minutes")
     if v is None:
-        v = core.settings.get("unreachable_fail_minutes")
+        v = core.settings.get("unreachable_fail_minutes", cfg)
     try:
         return max(0, int(float(v) * 60))
     except (TypeError, ValueError):
@@ -975,7 +975,11 @@ def unreachable_pass(state, now, w=None):
         if core.tcp_reachable(m.get("host") or machine):
             log({"unreachable_skip": tid, "machine": machine, "why": "tcp"})
             continue
-        core.stop_worker(meta)  # wrapper + ssh (hung or not): nothing can come back through them
+        if core.stop_worker(meta):  # wrapper + ssh (hung or not): nothing can come back through them
+            time.sleep(0.3)
+        if core.state_of(d) != "running":  # final result already in out.json: settle closes it (wrapper dead)
+            log({"unreachable_settled": tid, "machine": machine})
+            continue
         meta = core.read_meta(d)
         meta["unreachable"] = {"machine": machine, "since": round(since), "at": round(now),
                                "minutes": round((now - since) / 60)}
@@ -1001,6 +1005,7 @@ def unreachable_pass(state, now, w=None):
             continue
         if "unreachable" in meta:
             meta["unreachable"]["back"] = round(info["at"])
+            meta["seen"] = False  # shown again as new by `tasks`
             core.write_meta(d, meta)
             (d / "notified").unlink(missing_ok=True)  # wait-any.sh reports the task again
             log({"unreachable_back": tid, "machine": wi["machine"]})

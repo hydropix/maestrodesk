@@ -94,10 +94,10 @@ task instead of leaving it `running`.
 | Silence | `metrics.json` fresh (≤ 180 s) and the machine `offline` (last probe of `maestro-metrics` failed); measured from the latest of: its last good reading (`at`), the task start, the last write of `out.json`. Local machine (`transport: "local"`), stale metrics, queued or cancelled task: never. |
 | Limit | Machine's `unreachable_minutes` in the registry, otherwise setting `unreachable_fail_minutes` (default 10, [configuration](configuration.md#settings)); `0` = off. A shorter cut changes nothing: the next good reading resets the clock. |
 | Confirmation | TCP connection to the SSH port (`core.tcp_reachable`, 3 s): open = busy PC whose probe timed out, nothing done. |
-| Failure | Wrapper and `ssh` stopped on the host (`stop_worker`), `meta.unreachable` = `{machine, since, at, minutes}`, `inbox.closed`, `exit` 255 → `failed`; `wait-any.sh` wakes the Producer. `tasks` / `task_result` show the cause (`core.unreachable_text`). Nothing is stopped on the PC. |
-| Return | The task stays watched 7 days (`unreachable_watch` in the events state). First fresh online reading after the failure: `meta.unreachable.back`, `notified` removed so `wait-any.sh` reports the task again; `task_result` says the session may have gone on on the PC and that `follow_up(<id>)` resumes it. `exit` is never rewritten: once `ssh` is stopped, no result can reach the host. |
+| Failure | Wrapper and `ssh` stopped on the host (`stop_worker`); a final `result` already in `out.json` is then closed normally (`settle`), never failed. Otherwise `meta.unreachable` = `{machine, since, at, minutes}`, `inbox.closed`, `exit` 255 → `failed`; `wait-any.sh` wakes the Producer. `tasks` / `task_result` show the cause (`core.unreachable_text`). Nothing is stopped on the PC. |
+| Return | The task stays watched 7 days (`unreachable_watch` in the events state). First fresh online reading after the failure: `meta.unreachable.back`, `seen` reset, `notified` removed so `wait-any.sh` reports the task again; `task_result` says the session may have gone on on the PC and that `follow_up(<id>)` resumes it. `exit` is never rewritten: once `ssh` is stopped, no result can reach the host. |
 
-Root cause seen on 2026-12-16: in box mode the wrapper ran `wait $p` on the pipeline `feed | ssh`; under `dash` this
+Probable root cause (mechanism reproduced on 2026-12-16): in box mode the wrapper ran `wait $p` on the pipeline `feed | ssh`; under `dash` this
 waits for `feed` too, which only stops on `inbox.closed`, so a `ssh` killed by `ServerAliveInterval` never led to
 `exit` ([pitfalls](pitfalls.md#host-and-systemd)). The pass above ends such tasks.
 
