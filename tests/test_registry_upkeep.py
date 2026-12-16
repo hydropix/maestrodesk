@@ -181,9 +181,7 @@ class Upkeep(unittest.TestCase):
         """The hook also runs after a Bash command that names the registry (python json.dump): duplicate refused."""
         hook = ROOT / "maestro/.claude/hooks/check-loops.sh"
         reg(it("dup"), it("dup"))
-        bash = {"tool_name": "Bash", "tool_input": {"command": "python3 - <<'PY'
-# ~/maestro/open-loops.json
-PY"}}
+        bash = {"tool_name": "Bash", "tool_input": {"command": "python3 -c 'import json' # ~/maestro/open-loops.json"}}
         r = subprocess.run(["sh", str(hook)], input=json.dumps(bash), capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 2, r.stderr)
         self.assertIn('id "dup" duplicated', r.stderr)
