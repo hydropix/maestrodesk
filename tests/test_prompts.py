@@ -79,6 +79,10 @@ class Slots(Base):
                                                  foreground_rule_lc="f"))
             self.assertIsNone(FRENCH.search(text), f"{k}: {FRENCH.search(text)}")
 
+    def test_brief_keeps_board_letters_rule(self):
+        for lg, want in (("en", "the board's letters and order"), ("fr", "les lettres et l'ordre de la planche")):
+            self.assertIn(want, prompts.render("worker_brief", lg=lg))
+
     def test_worker_lang_overrides_lang(self):
         self.config({"lang": "fr", "worker_lang": "en"})
         self.assertEqual(prompts.lang(), "en")

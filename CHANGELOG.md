@@ -98,6 +98,8 @@ once releases start.
 
 ### Fixed
 
+- Worker preamble: a `QUESTION:` about choices shown on a labelled board or in screenshots keeps the board's letters
+  and order; the recommendation is said in words, never by moving it to A.
 - « À décider »: when only some options have a picture, the others are text cards of the same height (label,
   description, « recommandé » inside) instead of an empty grey frame; option descriptions now show under pictures.
 - `deploy.sh`: the desk check before and after `--restart` targets the address the desk listens on (setting
