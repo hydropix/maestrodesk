@@ -341,12 +341,17 @@ def run_model(d: Path) -> str:
 
 
 # Prompt cache specific to the model: a follow_up that changes model re-reads the whole conversation cold
-# (1 h cache write = 2x the input price) instead of re-reading it from cache (0.05x). Measured from 2026-12-05 to
-# 12: 48 continuations < 1 h cold for this reason alone, ≈ $28 (task 1212-114643-1093). Warn, never refuse.
-CACHE_TTL = 3600            # lifetime of the claude sessions cache (ephemeral_1h)
+# (1 h cache write = 2x the input price) instead of re-reading it from cache (0.05x); same after the cache lifetime.
+# Small contexts and heavy ones are warned about; the Producer's follow_up on a heavy one that would lose the cache
+# is refused unless confirm_cost=true (follow_cost_guard).
 CACHE_SWITCH_MIN = 50_000   # context (tokens) below which the full re-read is negligible
 CACHE_TAIL = 4 * 1024 * 1024  # end of out.json read to find the last call
 INPUT_PRICE = {"opus": 4.0, "sonnet": 2.0, "haiku": 0.1, "fable": 8.0}  # $/M input tokens (2026-11)
+
+
+def cache_ttl() -> int:
+    """Lifetime (s) of the workers' prompt cache: setting prompt_cache_ttl (default 3600, Claude Code's 1 h cache)."""
+    return int(settings.get("prompt_cache_ttl") or 3600)
 
 
 def model_family(model: str | None) -> str:
@@ -384,21 +389,49 @@ def last_context(d: Path) -> int:
 HEAVY_CONTEXT = 150_000  # context (tokens) from which a follow-up warns: each of its turns re-reads it
 
 
+def session_age(d: Path, now: float | None = None) -> float | None:
+    """Seconds since the last call of the task's session (mtime of exit / out.json); None if neither exists."""
+    try:
+        end = max(p.stat().st_mtime for p in (d / "exit", d / "out.json") if p.exists())
+    except ValueError:
+        return None
+    return (time.time() if now is None else now) - end
+
+
+def model_switch(d: Path, prev: dict, model: str | None) -> tuple[str, str] | None:
+    """(previous model name, new family) when `model` asks for another model than the previous task's (the cache is
+    per model); None when unchanged, not given or unknown."""
+    new = model_family(model)
+    old_name = run_model(d) or prev.get("model") or ""
+    if not model or not new or not model_family(old_name):
+        return None
+    if new == model_family(old_name) and (model.lower() in MODEL_ALIASES
+                                          or model.lower() == old_name.lower().removesuffix("[1m]")):
+        return None
+    return old_name.removesuffix("[1m]"), new
+
+
+def cold_cost(ctx: int, family: str) -> float:
+    """$ of rewriting `ctx` tokens into the 1 h cache (2x the input price)."""
+    return ctx * 2 * INPUT_PRICE[family or "opus"] / 1e6
+
+
+def hot_cost(ctx: int, family: str) -> float:
+    """$ of re-reading `ctx` tokens from the cache (0.05x the input price)."""
+    return ctx * 0.05 * INPUT_PRICE[family or "opus"] / 1e6
+
+
 def heavy_context_warning(d: Path, prev: dict, model: str | None, now: float | None = None) -> str:
     """Warning (empty text otherwise) when a continuation resumes a session whose last context is ≥ HEAVY_CONTEXT:
-    each turn re-reads it (from the cache, or rewritten cold after CACHE_TTL); a short retouch costs less as a new
-    task with a summary (frictions 2026-12-13: a 3-min retouch of a heavy session ≈ 24 $)."""
+    each turn re-reads it (from the cache, or rewritten cold after the cache lifetime); a short retouch costs less as
+    a new task with a summary."""
     ctx = last_context(d)
     if ctx < HEAVY_CONTEXT:
         return ""
     fam = model_family(model or run_model(d) or prev.get("model") or "") or "opus"
-    try:
-        age = (time.time() if now is None else now) - max(
-            p.stat().st_mtime for p in (d / "exit", d / "out.json") if p.exists())
-    except ValueError:
-        age = CACHE_TTL
-    turn = ctx * 0.05 * INPUT_PRICE[fam] / 1e6
-    first = turn if age < CACHE_TTL else ctx * 2 * INPUT_PRICE[fam] / 1e6
+    age = session_age(d, now)
+    turn = hot_cost(ctx, fam)
+    first = turn if age is not None and age < cache_ttl() else cold_cost(ctx, fam)
     return "\n" + i18n.t("core.contexte_lourd_suite", ctx // 1000, _usd(first), _usd(turn),
                           _usd(first + 19 * turn))
 
@@ -409,25 +442,39 @@ def _usd(x: float) -> str:
 
 def cache_switch_warning(d: Path, prev: dict, model: str | None, now: float | None = None) -> str:
     """Warning (empty text otherwise) when a continuation asks for a different model than the previous
-    task, finished less than an hour ago, on a context ≥ CACHE_SWITCH_MIN: estimated cost."""
-    new = model_family(model)
-    old_name = run_model(d) or prev.get("model") or ""
-    old = model_family(old_name)
-    if not model or not new or not old:
+    task, finished within the cache lifetime, on a context ≥ CACHE_SWITCH_MIN: estimated cost."""
+    sw = model_switch(d, prev, model)
+    age = session_age(d, now)
+    if not sw or age is None:
         return ""
-    if new == old and (model.lower() in MODEL_ALIASES or model.lower() == old_name.lower().removesuffix("[1m]")):
-        return ""
-    try:
-        end = max(p.stat().st_mtime for p in (d / "exit", d / "out.json") if p.exists())
-    except ValueError:
-        return ""
-    age = (time.time() if now is None else now) - end
     ctx = last_context(d)
-    if age >= CACHE_TTL or ctx < CACHE_SWITCH_MIN:
+    if age >= cache_ttl() or ctx < CACHE_SWITCH_MIN:
         return ""
-    cold = ctx * 2 * INPUT_PRICE[new] / 1e6
-    hot = ctx * 0.05 * INPUT_PRICE[old] / 1e6
-    return (("\n" + i18n.t("core.cache_changement_de_modele_sur_un", old_name.removesuffix('[1m]'), model, ctx // 1000, int(age // 60), _usd(cold), _usd(hot))))
+    old_name, new = sw
+    return (("\n" + i18n.t("core.cache_changement_de_modele_sur_un", old_name, model, ctx // 1000, int(age // 60),
+                           _usd(cold_cost(ctx, new)), _usd(hot_cost(ctx, model_family(old_name))))))
+
+
+def cost_guard(d: Path, prev: dict, model: str | None, now: float | None = None) -> str:
+    """Refusal text (empty otherwise) for a follow_up asked by the Producer on a context ≥ setting follow_cost_guard
+    that would lose the prompt cache: last call older than the cache lifetime, or another model. Same estimate as
+    the warnings above. Not applied to dispatch's own relaunches (slip_flush, quota queue) nor to the desk."""
+    limit = int(settings.get("follow_cost_guard") or 0)
+    ctx = last_context(d)
+    if limit <= 0 or ctx < limit:
+        return ""
+    age, sw = session_age(d, now), model_switch(d, prev, model)
+    reasons = []
+    if age is None or age >= cache_ttl():
+        reasons.append(i18n.t("core.garde_cout_cache_expire", "?" if age is None else int(age // 60),
+                              cache_ttl() // 60))
+    if sw:
+        reasons.append(i18n.t("core.garde_cout_changement_modele", sw[0], model))
+    if not reasons:
+        return ""
+    fam = sw[1] if sw else (model_family(model or run_model(d) or prev.get("model") or "") or "opus")
+    return i18n.t("core.garde_cout_refus", ctx // 1000, f" {i18n.t('srv.et')} ".join(reasons),
+                  _usd(cold_cost(ctx, fam)), _usd(hot_cost(ctx, fam)), limit // 1000)
 
 
 BG_DONE = {"completed", "stopped", "failed", "killed", "cancelled", "error"}
@@ -2181,26 +2228,32 @@ def _rule_follow(cfg: dict, prev: dict, model: str | None, effort: str | None, a
 
 
 def follow_up(task_id: str, message: str, model: str | None = None, effort: str | None = None,
-              allow_high: bool = False) -> str:
+              allow_high: bool = False, confirm_cost: bool = False) -> str:
     """Continues the same remote session (with all its context): answer to a worker's QUESTION or next
     instruction. If the session is still running (this task or a follow-up), the message is INJECTED into it: the
     worker reads it as soon as its current action ends, without being interrupted (resent as a follow_up if not read
     before the end). model / effort: without a value, those of the previous task; otherwise changed for this
-    follow-up (the context is kept); ignored for an injected message."""
+    follow-up (the context is kept); ignored for an injected message. REFUSED (nothing launched) when the session's
+    context is ≥ follow_cost_guard and the prompt cache would be lost (last call older than the cache lifetime, or
+    another model): confirm_cost=True launches it anyway."""
     live = live_task(task_id)
     if live:
         r = slip(live, message, by=i18n.t("core.le_producer"))
         note = (" " + i18n.t("core.model_effort_ignores_la_session_tourne")) if model or effort else ""
         return slip_reply(r) + note
-    return _follow(task_id, message, model, effort, allow_high)[0]
+    return _follow(task_id, message, model, effort, allow_high, guard=not confirm_cost)[0]
 
 
 def _follow(task_id: str, message: str, model: str | None = None, effort: str | None = None,
-            allow_high: bool = False, extra: dict | None = None) -> tuple[str, str | None]:
-    """Body of follow_up when the session is not running: (text of the answer, id of the new task)."""
+            allow_high: bool = False, extra: dict | None = None, guard: bool = False) -> tuple[str, str | None]:
+    """Body of follow_up when the session is not running: (text of the answer, id of the new task).
+    guard: apply cost_guard (the Producer's follow_up only, never dispatch's own relaunches)."""
     cfg, prev = load_config(), read_meta(task_dir(task_id))
     model, effort = check_model(model), check_effort(effort)
     _rule_follow(cfg, prev, model, effort, allow_high)
+    refused = cost_guard(task_dir(task_id), prev, model) if guard else ""
+    if refused:
+        raise ValueError(refused)
     cache = cache_switch_warning(task_dir(task_id), prev, model) or heavy_context_warning(task_dir(task_id), prev, model)
     prev = {**prev, "effort": _inherit_effort(prev)}
     warn = freeze_check(cfg, prev["project"]) if prev.get("project") in cfg["projects"] else ""

@@ -472,11 +472,13 @@ Each card uses the same fields: **Problem** · **Principle** · **Reference** ·
     medium only with an explicit `allow_high` flag.
   - The same rule is injected for sub-agents, with "only for independent, voluminous parts; one rather than several".
   - The prompt cache is per model. A follow-up within the hour on a large context (> ~50k) that switches model
-    gets a warning with the estimated extra cost.
+    gets a warning with the estimated extra cost. On a context ≥ `follow_cost_guard` (150k) that would lose the
+    cache (expired or another model), the Producer's follow-up is refused unless `confirm_cost=true`; the
+    dispatcher's own relaunches are not guarded.
   - Model and effort are validated before any side effect, because the CLI ignores an unknown effort and fails late
     on an unknown model.
 - **Reference.** `prompts/worker/en.md` (`model_rule`, `subagent_rule`); `dispatch/core.py` (`check_model`,
-  `check_effort`, `rule_effort`, `cache_switch_warning`).
+  `check_effort`, `rule_effort`, `cache_switch_warning`, `cost_guard`).
 - **Tier.** A for the rule text; B for enforcement.
 - **Adapt.** Model names and the policy itself change over time and per user. Keep the *mechanism*: validate early,
   enforce in code, and warn on cache-breaking switches.

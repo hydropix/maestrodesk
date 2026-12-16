@@ -17,5 +17,7 @@
   "assistant_title": "Producer",
   "user_aliases": [],
   "desk_url": "",
-  "update_check_hours": 12
+  "update_check_hours": 12,
+  "follow_cost_guard": 150000,
+  "prompt_cache_ttl": 3600
 }

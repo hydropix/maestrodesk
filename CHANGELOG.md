@@ -8,6 +8,12 @@ once releases start.
 
 ### Added
 
+- Dispatch: cost guard on `follow_up`. On a context ≥ `follow_cost_guard` tokens (default 150000, `0` = off) that
+  would lose the prompt cache (last call older than `prompt_cache_ttl`, default 3600 s, or another model), the
+  Producer's `follow_up` is refused with the context, the reason, the estimated cold cost and how to pass:
+  `confirm_cost=true`. Dispatch's own relaunches (unread injected messages, quota queue, resumption after a cut) and
+  the Director's desk messages are not guarded. The warnings use the `prompt_cache_ttl` setting too.
+
 - Desk: a Claude Code menu or dialog left open in the Producer's tmux session (`/mcp`, `/config`, permission prompt…)
   is detected (`dispatch/tmuxscreen.py`): banner at the bottom of the conversation with a **Close the menu** button
   (`POST /api/menu/close`, Escape until it is gone, 6 at most), `menu` in `/api/state`; while it is open the desk
