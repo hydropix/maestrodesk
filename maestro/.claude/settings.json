@@ -78,6 +78,15 @@
             "command": "$HOME/maestro/.claude/hooks/check-loops.sh"
           }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/maestro/.claude/hooks/check-loops.sh"
+          }
+        ]
       }
     ]
   }

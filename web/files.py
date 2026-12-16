@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import threading
 import time
+import uuid
 import urllib.parse
 from pathlib import Path
 import os as _os  # noqa: E402
@@ -32,6 +33,9 @@ KEEP_DIR = "boxfiles"  # subfolder of the Director's box copies (web/boxes.py Ke
 MODULES_DIR = "modules"  # data of the optional modules (files/modules/<id>, web/modhost.py): never purged nor served
 KEEP_DIRS = {KEEP_DIR, MODULES_DIR}  # a module adds its own legacy folder with api.keep_dir
 COPY_TIMEOUT = 1800  # scp of a file up to MAX_SIZE (500 MB at ~1 MB/s over a relayed tailnet: ~8 min)
+COPY_TRIES = 2  # a failed scp is tried once more
+COPY_RETRY_DELAY = 1  # seconds
+MAX_COPIES = 3  # simultaneous scp per machine
 FAIL_TTL = 60  # a failed copy is not retried before 60 s (thumbnails shown again)
 SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "UpdateHostKeys=no",
             "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=2"]
@@ -241,15 +245,22 @@ def fetch_remote(machine, path, dest, run=_run, name=""):
         raise FileError(502, i18n.t("srv.reponse_inattendue_de_la_machine"))
     if int(m.group(1)) > MAX_SIZE:
         raise FileError(413, i18n.t("srv.fichier_trop_gros_mo_max_mo", format(int(m.group(1)) / 2**20, '.0f'), MAX_SIZE // 2**20))
-    part = dest.with_name(dest.name + ".part")
-    r = run(copy_command(machine, path, part), COPY_TIMEOUT)
-    if r.returncode != 0:
+    # One temporary file per copy, renamed atomically; a failure removes only this file, never the shared folder.
+    part = dest.with_name(f"{dest.name}.{uuid.uuid4().hex[:8]}.part")
+    for attempt in range(COPY_TRIES):
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        r = run(copy_command(machine, path, part), COPY_TIMEOUT)
+        if r.returncode == 0:
+            break
         part.unlink(missing_ok=True)
-        raise _unreachable(r.stderr)
+        if attempt + 1 == COPY_TRIES:
+            raise _unreachable(r.stderr)
+        log.warning("scp failed (code %s), trying again", r.returncode)
+        time.sleep(COPY_RETRY_DELAY)
     if not part.exists():
         raise FileError(502, i18n.t("srv.copie_incomplete"))
     if part.stat().st_size > MAX_SIZE:
-        part.unlink()
+        part.unlink(missing_ok=True)
         raise FileError(413, i18n.t("srv.fichier_trop_gros"))
     os.replace(part, dest)
 
@@ -287,6 +298,7 @@ class Cache:
         self.locks = {}
         self.fails = {}  # (task, n) -> (temps, FileError)
         self.last_clean = 0
+        self.slots = {}  # host -> Semaphore(MAX_COPIES)
 
     def _key_lock(self, key):
         with self.lock:
@@ -308,14 +320,13 @@ class Cache:
                 raise fail[1]
             self.clean()
             dest.parent.mkdir(parents=True, exist_ok=True)
+            with self.lock:
+                slot = self.slots.setdefault(machine.get("host"), threading.Semaphore(MAX_COPIES))
             try:
-                fetch_remote(machine, entry["path"], dest, run, name)
+                with slot:
+                    fetch_remote(machine, entry["path"], dest, run, name)
             except FileError as e:
-                self.fails[key] = (time.time(), e)
-                try:
-                    dest.parent.rmdir()  # only if it is empty
-                except OSError:
-                    pass
+                self.fails[key] = (time.time(), e)  # the shared folder is never removed here
                 raise
             except OSError as e:
                 err = FileError(500, f"cache inaccessible : {e}")

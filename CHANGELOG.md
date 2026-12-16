@@ -13,6 +13,9 @@ once releases start.
   Undo (kept 1 day), folded to a small square, filed in boxes, listed on the phone. Stored by the desk in
   `~/.dispatch/web/postits.json` (`/api/postits`, `postits_rev`). Producer: new MCP tool `postit` and `desk_show` /
   `desk_close` kind `postit` (Reconnect `/mcp` after deploying; [docs/postits.md](docs/postits.md)).
+- Producer hook `check-loops.sh` also runs after a Bash command that names `open-loops.json` (a python `json.dump`
+  bypassed the Edit/Write check and let a duplicate id in). Merge the new `PostToolUse` `Bash` entry of
+  `maestro/.claude/settings.json` into the installed one by hand.
 - `deploy.sh`: writes `~/.dispatch/engine.json` after each deployment (new `maestro engine --record`), so the desk's
   « Mise à jour » / "Update" button works on an installation updated with the script.
 - `deploy.sh web` refuses when the installed `dispatch` differs from the clone (the desk imports it): deploy
@@ -81,6 +84,8 @@ once releases start.
 
 ### Changed
 
+- « Décisions en attente »: when the last decision leaves, the window shows « Plus rien à décider » (with « À faire : n › »
+  when there are things to do) for at least 8 s before it closes, instead of closing after three reads.
 - Desk: the dictation review pop-up (`#dict-pop`) shows the text in an area editable in place (`#dp-in`); "Confirm"
   becomes **Send** (Enter, Shift+Enter = new line; on a phone Enter is a new line and only the button sends) and
   "Edit" becomes **To the input box**. Esc discards at once only an unedited text (edited: a 2nd Esc within 3 s).
@@ -103,6 +108,15 @@ once releases start.
 
 ### Fixed
 
+- File cache (`web/files.py`): a failed copy no longer deletes the shared task folder (which made concurrent images 502); each copy writes its own temporary file renamed atomically, at most 3 `scp` at once per machine, one retry on failure.
+- `registry_upkeep.py`: a duplicate id no longer blocks `--week` / `--dry-run` (warning); the daily run merges an
+  exact copy with an alert and refuses only differing copies.
+- « À faire » on a phone: the « Pourquoi » field of the abandon form takes a full line (the mic no longer covers it).
+- Worker preamble: a `QUESTION:` about choices shown on a labelled board or in screenshots keeps the board's letters
+  and order; the recommendation is said in words, never by moving it to A.
+- « À faire »: only the box ticks a step (a click or a selection on its text no longer does); step text is
+  selectable and rendered like the conversation (`code` copied by a click, ``` blocks with the copy button); a
+  multi-line step keeps its line breaks in the registry (one-line steps still have their spaces folded).
 - « À décider »: when only some options have a picture, the others are text cards of the same height (label,
   description, « recommandé » inside) instead of an empty grey frame; option descriptions now show under pictures.
 - `deploy.sh`: the desk check before and after `--restart` targets the address the desk listens on (setting

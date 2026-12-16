@@ -1,6 +1,7 @@
 #!/bin/sh
 # PostToolUse (Edit|Write|MultiEdit): after each change of the registry ~/maestro/open-loops.json (or of
-# ~/.dispatch/files/dictee-corrections.json), checks that it is still readable. Invalid → exit code 2: Claude Code sends
+# ~/.dispatch/files/dictee-corrections.json), checks that it is still readable. PostToolUse (Bash): same check of the
+# registry when the command names open-loops.json (a python json.dump bypassed Edit/Write: frictions 2026-12-15). Invalid → exit code 2: Claude Code sends
 # the message (stderr) to the Producer, who must fix it right away.
 # An unreadable registry empties "Pending", stops the reminders, blocks maestro-events and the SessionStart hook.
 IN=$(cat)
@@ -13,6 +14,12 @@ try:
 except json.JSONDecodeError:
     sys.exit(0)
 path = str(((hook.get("tool_input") or {}).get("file_path")) or "")
+if hook.get("tool_name") == "Bash":
+    if "open-loops.json" not in str((hook.get("tool_input") or {}).get("command") or ""):
+        sys.exit(0)
+    path = os.environ.get("MAESTRO_OPEN_LOOPS") or os.path.expanduser("~/maestro/open-loops.json")
+    if not os.path.exists(path):
+        sys.exit(0)
 name = Path(path).name
 if name not in ("open-loops.json", "dictee-corrections.json"):
     sys.exit(0)

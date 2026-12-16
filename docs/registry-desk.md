@@ -15,7 +15,7 @@ read-only for the desk. All optional; an item without them shows as before.
 | `label` | text, 120 characters | title of a thing to do (otherwise the first line of `question`) |
 | `chantier` + `chantier_titre` | text, 80 / 120 characters | groups decisions and things to do (label = `chantier_titre`, otherwise the key) |
 | `kind: "action"` (case ignored) | `kind` = `"action"`, otherwise `null` | an `open` item that is a thing TO DO by the Director, not a decision: out of "To decide", "Pending (n)", Web Push reminders (`loops_reminder.py`); window "To do" |
-| `steps` (with `kind: "action"`) | list of non-empty strings (30 max, 600 characters each, spaces folded); ignored without `kind` | checklist "Steps" of the "To do" window |
+| `steps` (with `kind: "action"`) | list of non-empty strings (30 max, 600 characters each; one line: spaces folded; several lines: lines and indentation kept, line ends trimmed); ignored without `kind` | checklist "Steps" of the "To do" window, Markdown like the conversation (`code`, ``` block with copy button) |
 | `due` | text, 40 characters | shown in the meta line of a thing to do |
 | `options[i].image` | string ≤ 1000 characters → `has_image: true`; **the path never reaches the browser** | picture of the option ([image choice](#picture-of-an-option)) |
 
@@ -77,7 +77,7 @@ per decision. Opens by itself with the same rules as before (`decReady`: stable 
 | Pane, decision alone | the existing card (`cardHtml(c, true)`: options, Other…, Reply…, Dismiss); long text scrolls in its zone, buttons always visible |
 | Pane, chantier | one block per decision: checkbox "include", radios with the recommendation preselected + « recommandé » pill, Other… field, « détails » (task); a decision with neither option nor recommendation starts unchecked. Footer: « n cochées · m laissées en attente », « Suivre les recommandations », « ✓ Valider la sélection (n) ». Link « À FAIRE LIÉES : n › » when things to do share the chantier |
 | Batch answer | ONE message: `Chantier <key>, n décisions :` then one line per included decision `· Décision en attente <id> (<projet>) : A — <label>` (or the free text); each included decision gets its answered mark (`decAnswered` → `decMark`, its `dsig`); unchecked ones stay pending |
-| Answered | at once, before `/api/send` answers (`decLeave`: keys in `decSending`, `decSent` true, focused field blurred so the typing guard of `renderAd` does not hold the pane): the row leaves, the pane shows the next row (below, else above), or « ✓ Tout est répondu » (`.ad-all`) while answers wait for the Producer; send OK = `dec.sent` + server mark take over (no flicker); failed = `decBack`: back, selected, typed « Autre… » text in its field, toast « Réponse non envoyée… »; empty window closed after `DEC_GONE` reads |
+| Answered | at once, before `/api/send` answers (`decLeave`: keys in `decSending`, `decSent` true, focused field blurred so the typing guard of `renderAd` does not hold the pane): the row leaves, the pane shows the next row (below, else above), or « ✓ Plus rien à décider » (`.ad-all`; + « Réponses envoyées au Producer » while answers wait for it, + « À faire : n › » opening "To do" when there are things to do); send OK = `dec.sent` + server mark take over (no flicker); failed = `decBack`: back, selected, typed « Autre… » text in its field, toast « Réponse non envoyée… »; empty window closed after `DEC_GONE` reads and at least `DEC_EMPTY_MS` (8 s, time to read the message) |
 
 Entry points: the « En attente (n) » button opens the window directly (`pendGo`, 2026-12-14: no intermediate list;
 selection kept if already open, unfolded and brought forward; closed = first chantier / decision; the decisions it
@@ -139,7 +139,7 @@ attente (n) » (`#c-todo`, hidden at 0), phone menu entry (list, then detail wit
 |---|---|
 | Band | kicker `À FAIRE · n`, « Pour toi » |
 | Left list | by chantier (--sig mono header), then « SANS CHANTIER »; row = title (`label`, else question), project · age, ticked `k/n` |
-| Right pane | meta (project, age, `due`), the question text, « CONSIGNES » checklist (ticks shared by every browser: `POST /api/todo/step`, optimistic), --sig box « n décisions du chantier » with « Ouvrir › » (opens "To decide" at that chantier) |
+| Right pane | meta (project, age, `due`), the question text, « CONSIGNES » checklist (only the box ticks; the text is selectable, inline `code` copied by a click, ``` blocks with the copy button; ticks shared by every browser: `POST /api/todo/step`, optimistic), --sig box « n décisions du chantier » with « Ouvrir › » (opens "To decide" at that chantier) |
 | Actions | « Une question… » → `Question sur <id> (<projet>) : …`; « ✓ Marquer fait » → `Fait : <id> (<projet>) — <titre>`; « Abandonner… » opens an optional « Pourquoi » field with « Annuler » / « Confirmer l'abandon » (nothing sent before) → `Abandon : <id> (<projet>) — <titre>` + ` · Pourquoi : <why>` if given (en: `Abandoned: …`, ` · Why: …`). Both put the answered mark (the item leaves the list everywhere until the Producer closes it). The desk never writes the registry: the Producer sets `done` / `dropped` (an abandon wakes it again through `maestro-events` if a promise waited on the action: [events](events.md#waking-the-producer)) |
 
 ## Gallery of images
@@ -190,7 +190,8 @@ picture). The full-screen viewer already had its bar at the top.
   « En attente » change: button opens the window directly, counter refreshed after a chantier batch); host run to redo.
 - « Abandonner… » of a thing to do (2026-12-15): static wiring and message text tested (`test_chantiers.test_abandon_branche`);
   browser step in `test_chantiers_ui.test_a_faire` (drop with a why, count to 0) green in CI with Chromium. Not seen
-  on a real desk: the phone layout of the three buttons and the form, dictation into the « Pourquoi » field.
+  on a real desk: the phone layout of the three buttons and the form (since 2026-12-16 the « Pourquoi » field takes a
+  full line on a phone, the two buttons below: CSS only, not seen on a phone), dictation into the « Pourquoi » field.
 - Not handled: `registry_upkeep.py` may put an open thing to do to sleep (`dormant`) after 10 days like a decision;
   the Journal counts things to do as decisions; a gallery filed in a user box is not copied by `Keep` (images
   removed with the files cache); `thumb=1` of `/api/loop/image` serves the full picture.

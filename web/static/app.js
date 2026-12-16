@@ -3596,7 +3596,7 @@ function closeWin(id, quiet) { // quiet: no saving (the caller takes care of it)
   dictLeave(objs.get(id));
   if (id.startsWith('a:')) asides.delete(id);
   if (id.startsWith('r:')) { repWins.delete(id.slice(2)); markRead(id.slice(2), true); }
-  if (id === AD_ID) { clearTimeout(ad.done?.timer); ad.el = null; ad.sig = ''; ad.lsig = ''; ad.done = null; ad.empty = 0; }
+  if (id === AD_ID) { clearTimeout(ad.done?.timer); ad.el = null; ad.sig = ''; ad.lsig = ''; ad.done = null; ad.empty = 0; ad.emptyAt = 0; }
   if (id === AF_ID) { af.el = null; af.sig = ''; af.lsig = ''; af.ask = false; }
   if (id === UPD_ID) { upd.el = null; upd.sig = ''; }
   if (wins[id]?.type === 'note') piWins.delete(id);
@@ -4477,7 +4477,7 @@ for (const ev of ['pointerdown', 'wheel']) {
 // and bottom, then on top (engraved name); counted in the automatic placement (adPlace) so it stays off fields and screen edges
 const AD_RIM = [14, 42];
 const adPlace = (w, h) => { const [x, y] = winPlace(w + 2 * AD_RIM[0], h + AD_RIM[0] + AD_RIM[1]); return [x + AD_RIM[0], y + AD_RIM[1]]; };
-const AD_W = 1060, AD_H = 700, DEC_DONE_MS = 1600, DEC_SENT_TTL = 2 * 3600e3;
+const AD_W = 1060, AD_H = 700, DEC_DONE_MS = 1600, DEC_EMPTY_MS = 8000, DEC_SENT_TTL = 2 * 3600e3;
 const decId = (key) => 'd:' + key; // key of a decision's box card (no window of its own any more)
 const adPick = new Map();  // decision key → answer chosen in a chantier block (default: the recommendation)
 const adSkip = new Set();  // decision keys unticked in a chantier block (left pending)
@@ -4641,15 +4641,21 @@ function adPaneHtml(g, sel) {
   if (x) return adChHtml(x);
   const c = g.singles.find((y) => y.key === sel);
   if (c) return `<div class="ad-one"><div class="ad-ch-t">${esc(c.title)}</div><div class="lbl ad-ch-m">${esc(c.meta)}</div>${cardHtml(c, true)}</div>`;
-  // nothing left: "all answered" while answers wait for the Producer to close them, otherwise "nothing to decide"
-  return decItems().length ? `<div class="dwin-ok ad-all" role="status"><span aria-hidden="true">✓</span><b>${i18n.t('ui.ad_tout_repondu')}</b><small>${i18n.t('ui.reponses_envoyees_au_producer')}</small></div>` : `<div class="win-msg">${i18n.t('ui.rien_a_decider')}</div>`;
+  // nothing left: "nothing left to decide" until the window goes (renderAd), "answers sent" while the Producer has
+  // not closed them yet, and a way to the things to do
+  const todo = todoItems().length;
+  return `<div class="dwin-ok ad-all" role="status"><span aria-hidden="true">✓</span><b>${i18n.t('ui.ad_plus_rien')}</b>${decItems().length ? `<small>${i18n.t('ui.reponses_envoyees_au_producer')}</small>` : ''}${todo ? `<button type="button" class="ad-todo-link" data-af-ch="">${i18n.t('ui.ad_a_faire_n', todo)} ›</button>` : ''}</div>`;
 }
 function renderAd() {
   if (!ad.el || !D) return;
   const g = adGroups(), sel = adSel(g), n = g.chantiers.reduce((a, x) => a + x.items.length, 0) + g.singles.length;
-  // Nothing left to decide: empty pane, the window goes after DEC_GONE reads (a registry read during its write
-  // closes nothing); it comes back with the next decision
-  if (!n && !ad.done) { if (ad.emptyOf !== D) { ad.emptyOf = D; ad.empty++; } if (ad.empty >= DEC_GONE) { closeWin(AD_ID); return; } } else ad.empty = 0; // counted once per read
+  // Nothing left to decide: "nothing left to decide" in the pane, the window goes after DEC_GONE reads (a registry
+  // read during its write closes nothing) and at least DEC_EMPTY_MS (time to read it); it comes back with the next decision
+  if (!n && !ad.done) {
+    if (ad.emptyOf !== D) { ad.emptyOf = D; ad.empty++; } // counted once per read
+    ad.emptyAt ||= Date.now();
+    if (ad.empty >= DEC_GONE && Date.now() - ad.emptyAt >= DEC_EMPTY_MS) { closeWin(AD_ID); return; }
+  } else { ad.empty = 0; ad.emptyAt = 0; }
   if (wins[AD_ID] && sel && wins[AD_ID].sel !== sel) { wins[AD_ID].sel = sel; save(); }
   setText(ad.el.querySelector('.ad-kind'), `${i18n.t('html.a_decider')} · ${n}`);
   const list = ad.el.querySelector('.ad-list'), pane = ad.el.querySelector('.ad-pane');
@@ -4810,7 +4816,7 @@ function todoPaneHtml(l) {
   return `<div class="af-one" data-af="${esc(l.id)}"><button type="button" class="q-more af-back" data-af-back>‹ ${i18n.t('ui.af_a_faire')}</button><div class="ad-ch-t">${esc(todoTitle(l))}</div><div class="lbl ad-ch-m">${esc(meta)}</div>
     ${l.label && l.question ? `<div class="q-text b-mae af-q">${qMd(l.question)}</div>` : ''}
     ${steps.length ? `<div class="lbl af-h">${i18n.t('ui.af_consignes')} <span class="af-prog">${done.size}/${steps.length}</span></div><ol class="af-steps">${steps.map((s, i) =>
-      `<li><label class="af-step${done.has(i) ? ' on' : ''}"><input type="checkbox" data-step="${i}" ${done.has(i) ? 'checked' : ''}><span>${inline(s)}</span></label></li>`).join('')}</ol>` : ''}
+      `<li><div class="af-step${done.has(i) ? ' on' : ''}"><input type="checkbox" data-step="${i}" aria-labelledby="af-s-${esc(l.id)}-${i}" ${done.has(i) ? 'checked' : ''}><div class="af-st" id="af-s-${esc(l.id)}-${i}">${md(s)}</div></div></li>`).join('')}</ol>` : ''}
     ${decs.length ? `<button type="button" class="af-link" data-ad-ch="${esc(l.chantier)}"><span class="lbl">${i18n.t('ui.af_chantier', esc(chT))}</span><span>${esc(nDec(decs.length))} ${i18n.t('ui.af_en_attente')}</span><b>${i18n.t('ui.af_ouvrir')} ›</b></button>` : ''}
     ${l.task_id ? `<div class="af-task">${taskLink(l.task_id)}</div>` : ''}
     <form class="af-drop"${af.drop ? '' : ' hidden'}><label class="sr" for="af-w-${esc(l.id)}">${i18n.t('ui.af_pourquoi')}</label>${dictField('reply', `<input id="af-w-${esc(l.id)}" autocomplete="off" placeholder="${i18n.t('ui.af_pourquoi')}">`)}<button type="button" class="key" data-af-drop-no>${i18n.t('ui.annuler')}</button><button class="key hot">${i18n.t('ui.af_confirmer_abandon')}</button></form>
@@ -5358,7 +5364,7 @@ function toast(text) { const el = $('#toast'); el.onmouseenter = el.onmouseleave
 // ---------- copy: code block button, click on short inline code ----------
 // Clipboard API (https); otherwise (http://homelab:8740) execCommand on a selection, and failing that
 // the text stays selected with "Ctrl+C to copy".
-const MD_ROOT = '.b-mae,.win-md,.q-text,.twin-md,.mem-md,.pi-md';
+const MD_ROOT = '.b-mae,.win-md,.q-text,.twin-md,.mem-md,.af-st,.pi-md';
 let cpTip = null, cpTipTimer = 0;
 function cpBubble(el, text) {
   if (!cpTip) { cpTip = document.createElement('div'); cpTip.className = 'cp-tip'; cpTip.setAttribute('role', 'status'); document.body.append(cpTip); }

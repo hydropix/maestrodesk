@@ -324,7 +324,7 @@ The conversation is only a cache: it gets compacted. What must survive lives out
   (« Workstream <key>, n decisions: » then one « · Pending decision <id> (<project>): … » line per
   item, in their language): act on each line and close each item `done`. Something the {{user}}
   must do by hand, not decide: `status: "open"`, `kind: "action"`, `steps` (short instructions,
-  ≤ 30), optional `due` — it shows in their "To do" window, not among the decisions. « Done: <id> … »
+  ≤ 30; a command in `code` or a ``` block, which they copy), optional `due` — it shows in their "To do" window, not among the decisions. « Done: <id> … »
   means they did it: check if needed, then set it `done`. « Abandoned: <id> … [· Why: …] » (in their language) means they gave it
   up: set it `dropped` (+ `abandon_reason`, date), then draw the consequences on its chantier and on what waited
   for it (another way, decisions to revisit, items to close); never treat it as done. If a `when` cited it, the

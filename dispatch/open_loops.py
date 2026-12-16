@@ -71,8 +71,16 @@ def steps_of(it: dict) -> list[str] | None:
     raw = it.get("steps")
     if not isinstance(raw, list):
         return None
-    res = [" ".join(str(s).split())[:MAX_STEP] for s in raw[:MAX_STEPS] if isinstance(s, (str, int, float)) and str(s).strip()]
+    res = [_step(s) for s in raw[:MAX_STEPS] if isinstance(s, (str, int, float)) and str(s).strip()]
     return res or None
+
+
+def _step(s) -> str:
+    """One line: spaces folded. Several lines (commands, ``` block): lines and indentation kept, line ends trimmed."""
+    t = str(s).strip()
+    if "\n" not in t and "\r" not in t:
+        return " ".join(t.split())[:MAX_STEP]
+    return "\n".join(line.rstrip() for line in t.splitlines())[:MAX_STEP]
 
 
 def is_action(it: dict) -> bool:

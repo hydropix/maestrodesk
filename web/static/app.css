@@ -81,7 +81,7 @@ button{font-family:inherit}
 #vp.panning{cursor:grabbing}
 /* Text selection only where one reads or writes: conversation, questions, task detail */
 #vp{-webkit-user-select:none;user-select:none}
-.chat,.q-text,.twin-body,.twin-ans,.mem-body,.rwin-body,.as-body,.pi-body,textarea,input{-webkit-user-select:text;user-select:text}
+.chat,.q-text,.twin-body,.twin-ans,.mem-body,.rwin-body,.as-body,.af-st,.pi-body,textarea,input{-webkit-user-select:text;user-select:text}
 #world{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
 .floor{position:absolute;left:-4000px;top:-4000px;width:12000px;height:12000px;background-image:radial-gradient(var(--dots) 1.6px,transparent 1.7px);background-size:40px 40px;pointer-events:none}
 /* Yellow pen on the background (under the objects: z-index 0, objects ≥ 1) */
@@ -97,7 +97,7 @@ button{font-family:inherit}
 /* Objects: grabbable anywhere, except text and controls */
 .obj{cursor:grab}
 .obj.lift,.obj.lift *{cursor:grabbing}
-.chat,.q-text,.twin-body,.twin-ans,.mem-body,.rwin-body,.as-body,textarea,input{cursor:text}
+.chat,.q-text,.twin-body,.twin-ans,.mem-body,.rwin-body,.as-body,.af-st,textarea,input{cursor:text}
 .key,.card,a{cursor:pointer}
 .scr{background:var(--scr-bg);border-radius:16px;box-shadow:var(--scr-sh)}
 .mat{position:absolute;border-radius:34px;padding:56px 30px 30px;background:var(--mat-bg);box-shadow:var(--mat-sh)}
@@ -153,8 +153,8 @@ textarea:focus,input:focus,button:focus-visible{outline:2px solid var(--focus);o
 .b-mae{max-width:86%;font-size:17px;line-height:1.55;color:var(--txt-mae);overflow-wrap:anywhere}
 .b-mae p{margin:0 0 .6em;white-space:pre-wrap}.b-mae p:last-child{margin:0}
 .b-mae strong{color:var(--o3)}
-.b-mae code,.q-text code{font:15px 'JetBrains Mono',monospace;color:var(--o3)}
-.b-mae pre{margin:.4em 0 .8em;padding:12px 14px;border-radius:12px;background:var(--pre-bg);box-shadow:var(--pre-sh);font:14px/1.45 'JetBrains Mono',monospace;color:var(--txt-soft);overflow-x:auto;white-space:pre}
+.b-mae code,.q-text code,.af-st code{font:15px 'JetBrains Mono',monospace;color:var(--o3)}
+.b-mae pre,.af-st pre{margin:.4em 0 .8em;padding:12px 14px;border-radius:12px;background:var(--pre-bg);box-shadow:var(--pre-sh);font:14px/1.45 'JetBrains Mono',monospace;color:var(--txt-soft);overflow-x:auto;white-space:pre}
 /* Copy: code-block button (visible on hover; always on phone / touch screen) */
 .cb{position:relative;margin:.4em 0 .8em}
 .win-md .cb{margin:0 0 .9em}
@@ -169,8 +169,8 @@ textarea:focus,input:focus,button:focus-visible{outline:2px solid var(--focus);o
 .cb-copy.ok{color:var(--t3)}
 html.phone .cb-copy{opacity:.85}
 @media (hover:none){.cb-copy{opacity:.85}}
-.b-mae :not(pre)>code,.q-text :not(pre)>code,.win-md :not(pre)>code{cursor:pointer;border-radius:5px;transition:background-color .2s,color .2s}
-.b-mae :not(pre)>code:hover,.q-text :not(pre)>code:hover{background:var(--pre-bg)}
+.b-mae :not(pre)>code,.q-text :not(pre)>code,.win-md :not(pre)>code,.af-st :not(pre)>code{cursor:pointer;border-radius:5px;transition:background-color .2s,color .2s}
+.b-mae :not(pre)>code:hover,.q-text :not(pre)>code:hover,.af-st :not(pre)>code:hover{background:var(--pre-bg)}
 code.cp-done,.win-md code.cp-done{background:var(--pre-bg);color:var(--t3)}
 .cp-tip{position:fixed;z-index:80;padding:5px 10px;border-radius:9px;background:var(--toast-bg);color:var(--toast-txt);box-shadow:var(--toast-sh);font:500 13px Inter,sans-serif;pointer-events:none;white-space:nowrap}
 .cp-tip[hidden]{display:none}
@@ -1802,6 +1802,7 @@ html.phone .adwin.ad-tray>.ad-rim{display:none}
 .ad-foot{position:sticky;bottom:-18px;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:10px;margin:14px -22px -18px;padding:12px 22px;background:var(--card-bg);box-shadow:0 -1px 0 var(--divider)}
 .ad-foot .key{height:40px;padding:0 16px}
 .ad-count{flex:1;text-transform:none;letter-spacing:.04em}
+.ad-all .ad-todo-link{width:auto;margin:6px 0 0}
 .ad-todo-link,.af-link{display:flex;align-items:center;gap:10px;width:100%;margin:4px 0 10px;padding:10px 12px;border:0;border-radius:12px;background:var(--sig-tint);box-shadow:inset 0 0 0 1px var(--sig-rim);color:var(--sig-t);font:600 12px 'JetBrains Mono',monospace;letter-spacing:.08em;text-transform:uppercase;text-align:left;cursor:pointer}
 .af-link span:nth-child(2){flex:1;font:500 13px Inter,sans-serif;letter-spacing:0;text-transform:none;color:var(--txt-soft)}
 .af-link .lbl{color:var(--sig-t)}
@@ -1841,10 +1842,13 @@ html.phone .adwin.ad-tray>.ad-rim{display:none}
 .af-prog{color:var(--sig-t)}
 .af-steps{margin:0 0 12px;padding:0;list-style:none;counter-reset:afs}
 .af-steps li{counter-increment:afs}
-.af-step{display:flex;align-items:flex-start;gap:10px;padding:8px 10px;border-radius:10px;cursor:pointer;color:var(--txt-soft);line-height:1.45}
+.af-step{display:flex;align-items:flex-start;gap:10px;padding:8px 10px;border-radius:10px;color:var(--txt-soft);line-height:1.45}
 .af-step:hover{background:var(--grip-h)}
-.af-step input{flex:none;width:18px;height:18px;margin:2px 0 0;accent-color:var(--sig)}
-.af-step.on span{color:var(--txt3);text-decoration:line-through}
+.af-step input{flex:none;width:18px;height:18px;margin:2px 0 0;accent-color:var(--sig);cursor:pointer}
+/* Text of a step: selectable, Markdown (code + copy button); only the box ticks it */
+.af-st{flex:1;min-width:0;overflow-wrap:anywhere}
+.af-st p{margin:0 0 .5em;white-space:pre-wrap}.af-st>:last-child{margin-bottom:0}
+.af-step.on .af-st{color:var(--txt3);text-decoration:line-through}
 .af-task{margin:4px 0}
 .af-ask,.af-drop{display:flex;gap:8px;margin-top:12px}
 .af-ask[hidden],.af-drop[hidden]{display:none}
@@ -1855,6 +1859,10 @@ html.phone .afwin .af-pane{display:none}
 html.phone .afwin.af-detail .af-pane{display:block}
 html.phone .afwin.af-detail .ad-list{display:none}
 html.phone .af-back{display:inline-block;margin-bottom:8px}
+/* Phone: the "Why" field of the abandon form on a full-width line (mic inside it), the two buttons below */
+html.phone .af-drop{flex-wrap:wrap}
+html.phone .af-drop .dict-s{flex:1 1 100%}
+html.phone .af-drop>.key{flex:1}
 html.phone .ad-foot{margin:14px -22px -18px}
 /* Phone list of "Pending": a chantier = its blocks and the same batch buttons */
 #questions .ad-ch{margin-bottom:18px}
