@@ -145,8 +145,11 @@ class TestChantiers(unittest.TestCase):
         b.js("document.querySelector('.ad-pane .q-btns .key.hot').click()")
         b.wait("window.__sent.length === 3", 5)
         self.assertEqual(b.js("window.__sent[2]"), "Décision en attente seule (maestro) : je suis ta recommandation.")
-        b.wait("!!document.querySelector('.ad-pane .ad-all')", 2)  # nothing left: "all answered" until the window goes
-        b.wait("!document.querySelector(\"[data-obj='ad']\")", 15)  # nothing left: the window goes
+        b.wait("!!document.querySelector('.ad-pane .ad-all')", 2)  # nothing left: a message until the window goes
+        self.assertIn("Plus rien à décider", b.js("document.querySelector('.ad-pane .ad-all').textContent"))
+        time.sleep(4)  # still there a few seconds later (DEC_EMPTY_MS): not a dry closing
+        self.assertTrue(b.js("!!document.querySelector(\"[data-obj='ad'] .ad-all\")"))
+        b.wait("!document.querySelector(\"[data-obj='ad']\")", 20)  # then the window goes
         for _ in range(30):  # the layout reaches the server a moment after the window closes
             lay = td.Server.layout_of(self.s)
             if "ad" not in lay["wins"]:

@@ -1802,6 +1802,7 @@ html.phone .adwin.ad-tray>.ad-rim{display:none}
 .ad-foot{position:sticky;bottom:-18px;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:10px;margin:14px -22px -18px;padding:12px 22px;background:var(--card-bg);box-shadow:0 -1px 0 var(--divider)}
 .ad-foot .key{height:40px;padding:0 16px}
 .ad-count{flex:1;text-transform:none;letter-spacing:.04em}
+.ad-all .ad-todo-link{width:auto;margin:6px 0 0}
 .ad-todo-link,.af-link{display:flex;align-items:center;gap:10px;width:100%;margin:4px 0 10px;padding:10px 12px;border:0;border-radius:12px;background:var(--sig-tint);box-shadow:inset 0 0 0 1px var(--sig-rim);color:var(--sig-t);font:600 12px 'JetBrains Mono',monospace;letter-spacing:.08em;text-transform:uppercase;text-align:left;cursor:pointer}
 .af-link span:nth-child(2){flex:1;font:500 13px Inter,sans-serif;letter-spacing:0;text-transform:none;color:var(--txt-soft)}
 .af-link .lbl{color:var(--sig-t)}
@@ -1855,6 +1856,10 @@ html.phone .afwin .af-pane{display:none}
 html.phone .afwin.af-detail .af-pane{display:block}
 html.phone .afwin.af-detail .ad-list{display:none}
 html.phone .af-back{display:inline-block;margin-bottom:8px}
+/* Phone: the "Why" field of the abandon form on a full-width line (mic inside it), the two buttons below */
+html.phone .af-drop{flex-wrap:wrap}
+html.phone .af-drop .dict-s{flex:1 1 100%}
+html.phone .af-drop>.key{flex:1}
 html.phone .ad-foot{margin:14px -22px -18px}
 /* Phone list of "Pending": a chantier = its blocks and the same batch buttons */
 #questions .ad-ch{margin-bottom:18px}

@@ -77,7 +77,7 @@ per decision. Opens by itself with the same rules as before (`decReady`: stable 
 | Pane, decision alone | the existing card (`cardHtml(c, true)`: options, Other…, Reply…, Dismiss); long text scrolls in its zone, buttons always visible |
 | Pane, chantier | one block per decision: checkbox "include", radios with the recommendation preselected + « recommandé » pill, Other… field, « détails » (task); a decision with neither option nor recommendation starts unchecked. Footer: « n cochées · m laissées en attente », « Suivre les recommandations », « ✓ Valider la sélection (n) ». Link « À FAIRE LIÉES : n › » when things to do share the chantier |
 | Batch answer | ONE message: `Chantier <key>, n décisions :` then one line per included decision `· Décision en attente <id> (<projet>) : A — <label>` (or the free text); each included decision gets its answered mark (`decAnswered` → `decMark`, its `dsig`); unchecked ones stay pending |
-| Answered | at once, before `/api/send` answers (`decLeave`: keys in `decSending`, `decSent` true, focused field blurred so the typing guard of `renderAd` does not hold the pane): the row leaves, the pane shows the next row (below, else above), or « ✓ Tout est répondu » (`.ad-all`) while answers wait for the Producer; send OK = `dec.sent` + server mark take over (no flicker); failed = `decBack`: back, selected, typed « Autre… » text in its field, toast « Réponse non envoyée… »; empty window closed after `DEC_GONE` reads |
+| Answered | at once, before `/api/send` answers (`decLeave`: keys in `decSending`, `decSent` true, focused field blurred so the typing guard of `renderAd` does not hold the pane): the row leaves, the pane shows the next row (below, else above), or « ✓ Plus rien à décider » (`.ad-all`; + « Réponses envoyées au Producer » while answers wait for it, + « À faire : n › » opening "To do" when there are things to do); send OK = `dec.sent` + server mark take over (no flicker); failed = `decBack`: back, selected, typed « Autre… » text in its field, toast « Réponse non envoyée… »; empty window closed after `DEC_GONE` reads and at least `DEC_EMPTY_MS` (8 s, time to read the message) |
 
 Entry points: the « En attente (n) » button opens the window directly (`pendGo`, 2026-12-14: no intermediate list;
 selection kept if already open, unfolded and brought forward; closed = first chantier / decision; the decisions it
@@ -190,7 +190,8 @@ picture). The full-screen viewer already had its bar at the top.
   « En attente » change: button opens the window directly, counter refreshed after a chantier batch); host run to redo.
 - « Abandonner… » of a thing to do (2026-12-15): static wiring and message text tested (`test_chantiers.test_abandon_branche`);
   browser step in `test_chantiers_ui.test_a_faire` (drop with a why, count to 0) green in CI with Chromium. Not seen
-  on a real desk: the phone layout of the three buttons and the form, dictation into the « Pourquoi » field.
+  on a real desk: the phone layout of the three buttons and the form (since 2026-12-16 the « Pourquoi » field takes a
+  full line on a phone, the two buttons below: CSS only, not seen on a phone), dictation into the « Pourquoi » field.
 - Not handled: `registry_upkeep.py` may put an open thing to do to sleep (`dormant`) after 10 days like a decision;
   the Journal counts things to do as decisions; a gallery filed in a user box is not copied by `Keep` (images
   removed with the files cache); `thumb=1` of `/api/loop/image` serves the full picture.
