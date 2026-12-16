@@ -8,6 +8,9 @@ once releases start.
 
 ### Added
 
+- Dictation: backfill of the corrections list from the Producer's past sessions, `voice/backfill.py --sessions
+  <folder> [--dry-run]`: mangled names the Producer wrote correctly in its reply, seen in two distinct dictations, go
+  through the same rules as `--propose` ([voice module](modules/voice/README.md#learnt-corrections)).
 - Dictation: the corrections list learns by itself. The Producer reports each name it corrects with
   `corrections.py --propose "<heard>" "<meant>"`; the count is kept in `dictee-candidats.json` and the variant joins
   the list at the second distinct dictation (`"auto": true`). Never a common word alone (`voice/common-words.txt`, the
