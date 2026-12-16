@@ -12,6 +12,10 @@ once releases start.
   button, `/api/ink`, `ink_rev`). Right click on the floor without moving still opens the floor menu. An existing
   `~/.dispatch/web/ink.json` is no longer read and can be deleted.
 
+### Added
+
+- Desk: trash button on each row of the « Pense-bêtes » list (confirmation in the row, then the 7-day bin and the « Undo » toast).
+
 ### Changed
 
 - Desk: no deletion without a confirmation. Post-its: ⋯ → Supprimer asks inside the note; × only closes (toast
