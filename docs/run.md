@@ -13,6 +13,7 @@ click and the PC: this is remote execution from a web page, with an administrato
 
 | Step | Where |
 |---|---|
+| Desk authentication `cloudflare-access` (`web_auth`, `cf_access_team`, `cf_access_aud`): runs are accepted **only** from the desk opened at its Cloudflare Access address (https). Through the tailnet address (`tailscale` mode, http) or a token, the button answers 403 | [configuration](configuration.md) |
 | `"modules": [..., "run"]` (or `MAESTRO_MODULES=+run`) | instance `config.json` ([modules](modules.md#discovery-and-activation)) |
 | Restart the desk (`maestro-web`), which loads modules at start | [deploy](deploy.md) |
 | Producer rule: when and how to write a `run:` block | instance `producer.md` (section below) |
@@ -63,7 +64,7 @@ Checks of `start`, in order (refusal = nothing reaches SSH):
 |---|---|
 | `Origin` present, `Sec-Fetch-Site: same-origin`, no `Authorization` header | 403 |
 | Caller not on loopback nor on a listening address of the desk (`MAESTRO_WEB_BIND`): no process of the host | 403 |
-| Identity from the desk's authentication (`cloudflare:<email>`, `tailscale:<login>`, `token` cookie); mode `none` refused | 403 |
+| Identity `cloudflare:<email>` only (signed Access JWT). Refused: `tailscale:<login>` (any PC of the tailnet, a worker included, gets the Director's login from `tailscale whois` and can forge the page's headers), `token` (one shared secret, also held by host tools), `none` | 403 |
 | Item found and of kind `maestro` | 404 |
 | Item at most 24 h old | 410 |
 | Block `n` exists; one line; ≤ 2 000 characters | 404 / 400 |
@@ -116,16 +117,19 @@ The threat model is in [SECURITY](../SECURITY.md#threat-model). What this module
   looks expected. The confirmation shows the exact command and highlights `& | ; < > ^`; read it.
 - A script injected in the page (XSS) or a stolen session can click for the Director, but only on blocks the
   Producer wrote in the last 24 h (the server reads the command itself), within the rate limit.
-- `tailscale` mode: a device of the tailnet that `tailscale whois` maps to an allowed login (another PC of the
-  Director, a worker) passes as the Director. Set `tailscale_users`, prefer `cloudflare-access` for the phone.
+- Why Cloudflare Access only: in `tailscale` mode, a worker PC in `auto` mode sits on the same tailnet with the
+  Director's login; `tailscale_users` cannot tell it apart. A stolen Cloudflare session (cookie `CF_Authorization`,
+  unlocked phone) still runs Producer blocks: keep the Access session short.
 - The Producer cannot run anything by itself: no MCP tool, no `desk_show` kind, and host callers are refused.
 
 ## Not verified
 
 - On a real Windows PC: `cmd` and `powershell` lines, exit codes, end of file on a prompt, stop after the timeout
   (tested with a fake `ssh` and `sh` only).
-- Identity behind Cloudflare Access and Tailscale on the real desk (tests use mode `none` with
-  `MAESTRO_RUN_TEST_LOCAL`).
+- Identity behind Cloudflare Access on the real desk (tests use mode `none` with `MAESTRO_RUN_TEST_LOCAL`), and the
+  source address of the tunnel: `cloudflared` must reach the desk from an address that is not in
+  `MAESTRO_WEB_BIND` nor loopback (a Docker container, e.g. `172.24.0.x` towards the gateway `172.24.0.1`), else
+  every run is refused as coming from the host.
 - Desk side in a browser: no browser test yet (the module was written on a PC without Chromium; `md()` marking was
   checked with Node on an extract of `app.js`). To write and run with Chromium (`tests/run.sh`):
   1. module on, Producer message with a `run:` block, a `text` block and a `run:` block in a Director message:

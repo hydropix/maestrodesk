@@ -24,7 +24,8 @@ once releases start.
   `~/.dispatch/files/modules/run/run.jsonl`. Server part: `/api/m/run/start|status|list` ([run](docs/run.md)).
   Desk: "Run on <machine>" button, confirmation with the exact command (operators highlighted, Run delayed 1.5 s),
   output and exit code under the block. Core: `md()` marks `run:<machine>` blocks (`data-run`, `data-n`) and Producer
-  bubbles carry `data-item`.
+  bubbles carry `data-item`. Runs are accepted only from a Cloudflare Access identity (not `tailscale`, `token`,
+  `none`): a worker PC on the tailnet shares the Director's login.
 - Desk: post-its (« pense-bêtes »), short Markdown notes with an always-visible Copy button on code blocks. Created from
   the floor menu or the phone menu, edited in place (a version changed elsewhere is refused, text kept), deleted with
   Undo (kept 1 day), folded to a small square, filed in boxes, listed on the phone. Stored by the desk in

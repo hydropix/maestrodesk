@@ -64,6 +64,13 @@ class Pure(unittest.TestCase):
         self.assertEqual(run.remote_line({"shell": "powershell"}, "i", "Get-Date"), "$env:MAESTRO_EXEC='i'; Get-Date")
         self.assertEqual(run.remote_line({}, "i", "uname"), "MAESTRO_EXEC=i; export MAESTRO_EXEC; uname")
 
+    def test_identity(self):
+        self.assertTrue(run.identity_ok("cloudflare:someone@example.com"))
+        for who in ("tailscale:someone@example.com", "token", "none", "", None, "cloudflare"):
+            self.assertFalse(run.identity_ok(who), who)
+        self.assertTrue(run.identity_ok("none", test_local=True))
+        self.assertFalse(run.identity_ok("tailscale:x", test_local=True))
+
     def test_is_local(self):
         for ip in ("127.0.0.1", "127.0.0.2", "::1", "::ffff:127.0.0.1", "100.64.0.5", "garbage"):
             self.assertTrue(run.is_local(ip, ["100.64.0.5"]), ip)
