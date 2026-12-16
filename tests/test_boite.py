@@ -103,7 +103,7 @@ class TestBoite(unittest.TestCase):
             b.page("Input.dispatchMouseEvent", type="mouseMoved", x=x0 + (x1 - x0) * k / steps, y=y0 + (y1 - y0) * k / steps, button="left", buttons=1)
             time.sleep(0.02)
         b.page("Input.dispatchMouseEvent", type="mouseReleased", x=x1, y=y1, button="left", clickCount=1, buttons=0)
-        time.sleep(0.3)
+        b.settle()
 
     def rect(self, b, sel):
         return b.js(f"(() => {{ const r = document.querySelector({json.dumps(sel)}).getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }})()")
@@ -149,7 +149,7 @@ class TestBoite(unittest.TestCase):
         self.arrive(b, project="encore")
         b.wait(f"{BOX_COUNT} === 3", 10)
         b.js("for (const id of Object.keys(wins)) if (id.startsWith('r:')) closeWin(id); centerOn('box')")
-        time.sleep(0.8)
+        b.settle()
         hidden = b.js("""[...document.querySelectorAll('.fbox .fcard-tab')].filter((t) => { const r = t.getBoundingClientRect();
             const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !(e === t || t.contains(e)); }).length""")
         self.assertEqual(hidden, 0)
@@ -180,7 +180,7 @@ class TestBoite(unittest.TestCase):
             time.sleep(0.02)
         self.assertTrue(b.js("objs.get('box').classList.contains('drop')"))
         b.page("Input.dispatchMouseEvent", type="mouseReleased", x=bx[0] + bx[2] / 2, y=bx[1] + 80, button="left", clickCount=1, buttons=0)
-        time.sleep(0.3)
+        b.settle()
         self.assertFalse(b.js(f"objs.has('r:{key}')"))
         self.assertEqual(b.js("wins.box.items[0].id"), key)
         self.assertFalse(b.js("objs.get('box').classList.contains('drop')"))
@@ -207,7 +207,7 @@ class TestBoite(unittest.TestCase):
             self.arrive(b, project=f"projet-{i}")
         b.wait(f"{BOX_COUNT} >= 1", 15)
         b.js("for (const id of Object.keys(wins)) if (id.startsWith('r:')) closeWin(id); fit(rectOf('box'), 1, true)")
-        time.sleep(0.8)
+        b.settle()
         st = b.js("(() => { const s = getComputedStyle(objs.get('box')); return [s.borderLeftWidth, s.borderTopWidth, s.borderBottomWidth, objs.get('box').offsetWidth, s.backgroundImage.includes('repeating')]; })()")
         self.assertEqual(st, ["18px", "18px", "18px", 496, True])  # hatching at rest
         self.assertEqual(b.js("BOX_W"), 496)
@@ -275,7 +275,7 @@ class TestBoite(unittest.TestCase):
         b.wait(f"{BOX_COUNT} === 4", 15)  # burst: the first 2 placed, the next ones in the box
         self.assertIn("Boîte", b.js("document.getElementById('ph-note').textContent") + b.js("phTitle('box')"))
         b.js("phOpen('box')")
-        time.sleep(0.5)
+        b.settle()
         self.assertTrue(b.js("document.getElementById('ph-body').contains(objs.get('box'))"))
         self.shot(b, "boite-telephone.png")
         key = b.js("wins.box.items[0].id")

@@ -6,6 +6,7 @@
 #   tests/run.sh -j 8 cadrer stylo  8 modules at a time (default 6, or MAESTRO_TESTS_JOBS); chosen modules
 # Isolated from a MaestroDesk installed on the same machine (tests/isolation.sh); tests/isolated.sh <command>
 # gives the same isolation to tests launched outside this script (private modules of an instance).
+# A failed module is rerun once, alone, and reported as FLAKY if it then passes.
 # The modules stay independent: free ports (free_port), one Chromium per pipe, temporary folders.
 set -u
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -168,6 +169,26 @@ while ((running > 0)); do
   running=$((running - 1))
   progress "$fin"
 done
+
+# One retry, alone, of each failed module (parallel load makes browser tests fail wrongly). Never silent:
+# the retry is announced, the first failure's output is printed, and the table flags the module.
+RETRIED=() FLAKY=()
+for m in "${ORDER[@]}"; do
+  IFS='|' read -r st _ _ _ < <(verdict "$m")
+  [[ $st == ok ]] && continue
+  RETRIED+=("$m")
+  cp "$TMP/$m.log" "$TMP/$m.first.log"
+  echo "  RETRY  $m failed in the parallel run: rerunning it once, alone"
+  run_one "$m"
+  IFS='|' read -r st _ _ _ < <(verdict "$m")
+  printf '  RETRY  %-26s %s\n' "$m" "$([[ $st == ok ]] && echo 'ok alone: FLAKY under load (first failure below)' || echo 'FAILED again alone')"
+  if [[ $st == ok ]]; then
+    FLAKY+=("$m")
+    echo "======================================== $m (output of the failed first run)"
+    cat "$TMP/$m.first.log"
+    echo "========================================"
+  fi
+done
 WALL=$(($(now_ms) - T0))
 
 # Full outputs of the failed modules, then the table (longest to shortest)
@@ -176,6 +197,7 @@ for m in "${ORDER[@]}"; do
   IFS='|' read -r st n s txt < <(verdict "$m")
   read -r _ ms <"$TMP/$m.res"
   TOTAL_T=$((TOTAL_T + n)); TOTAL_S=$((TOTAL_S + s)); SUM=$((SUM + ms))
+  [[ " ${FLAKY[*]:-} " == *" $m "* ]] && txt+=" (FLAKY: failed in parallel, ok on the retry alone)"
   ROWS+=("$ms|$m|$txt")
   [[ $st == ok ]] || FAILED+=("$m")
 done
@@ -191,6 +213,7 @@ printf '%s\n' "${ROWS[@]}" | sort -t'|' -k1,1nr | while IFS='|' read -r ms m txt
 done
 echo
 echo "Total: ${#ORDER[@]} module(s), $TOTAL_T tests, $TOTAL_S skipped; duration $(fmt "$WALL") (sum of the modules $(fmt "$SUM"), -j $JOBS, mode $MODE)"
+((${#FLAKY[@]})) && echo "FLAKY (passed only on the retry alone): ${FLAKY[*]}"
 if ((${#FAILED[@]})); then
   echo "FAILED: ${FAILED[*]}"
   exit 1

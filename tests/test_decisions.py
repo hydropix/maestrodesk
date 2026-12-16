@@ -216,7 +216,7 @@ class TestFenetresDecisions(unittest.TestCase):
         # Moved aside: position kept on reload
         before = b.js("[...pos.ad]")
         b.js("fit(bounds(), 1, true)")
-        time.sleep(0.4)
+        b.settle()
         self.drag("[data-obj='ad'] .ad-band", 300, -40)
         moved = b.js("[...pos.ad]")
         self.assertNotEqual(moved, before)
@@ -437,7 +437,7 @@ class TestFenetresDecisions(unittest.TestCase):
         self.assertEqual(b.js("document.getElementById('q-title').textContent.trim()"), "5 à décider")
         self.assertEqual(b.js("document.querySelectorAll(\"#ph-body [data-card='t:%s']\").length" % self.q1), 0, "pas de doublon")
         self.assertEqual(b.js("document.documentElement.scrollWidth <= 390"), True)
-        time.sleep(0.6)  # end of the panel animation
+        b.settle()  # end of the panel animation
         self.shot("decisions-telephone.png")
         b.js("document.querySelector(\"#ph-body [data-card='l:sauvegarde'] .q-opt.rec\").click()")
         b.wait("window.__sent.length === 1", 5)
@@ -446,7 +446,7 @@ class TestFenetresDecisions(unittest.TestCase):
         self.assertIsNone(self.s.layout_of("desktop"), "le téléphone ne touche pas la disposition des PC")
         if SHOTS:
             b.js("document.getElementById('theme-btn').click()")
-            time.sleep(0.4)
+            b.settle()
             self.shot("decisions-telephone-2.png")
         self.assertEqual(b.js("window.__errs"), [])
 

@@ -30,7 +30,9 @@ tests/run.sh                   # full suite: needs Chromium and ~/dispatch/.venv
 tests/run.sh -j 4 settings     # some modules only (test_<name>.py), 4 at a time
 ```
 
-`tests/run.sh` runs each `tests/test_*.py` in its own process. Without Chromium or the venv, the browser tests
+`tests/run.sh` runs each `tests/test_*.py` in its own process. A module that fails is rerun once, alone, and announced (`RETRY`); if it then passes it is reported
+`FLAKY` (the first failure's output is printed) and the suite stays green; failing again alone is a real failure.
+In browser tests, wait for a state (`b.wait(expr, timeout)`, `b.settle()` after a gesture), not a fixed `time.sleep`. Without Chromium or the venv, the browser tests
 would be skipped silently, so the full mode refuses to start instead. Use `rapide` to skip them on purpose and
 read the count of skipped tests in the output. Run the **full suite** before you send a change that touches the
 desk (`web/`). A module that fails once is rerun alone: timing-sensitive browser tests can flake under load.

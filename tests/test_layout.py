@@ -510,6 +510,31 @@ class Cdp:
             time.sleep(0.2)
         raise AssertionError(f"attente dépassée : {expr}")
 
+    def settle(self, timeout=10):
+        """Replaces a fixed sleep after a gesture: waits for a STATE, with a ceiling: two frames, no finite CSS
+        animation still running, and the geometry of the elements (every [data-obj], and the elements they
+        contain) identical across two samples 120 ms apart (JS-driven animations too). Best effort: past the
+        ceiling it returns and lets the assertion that follows fail with its own message."""
+        js = """(async () => {
+            const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+            const snap = () => [...document.querySelectorAll('[data-obj], [data-obj] *')].slice(0, 400).map(e => {
+                const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(','); }).join(';');
+            const end = performance.now() + %d;
+            let prev = null;
+            while (performance.now() < end) {
+                await frame();
+                const run = document.getAnimations().some(a => a.playState === 'running' && isFinite(a.effect.getComputedTiming().endTime));
+                const cur = snap();
+                if (!run && cur === prev) return true;
+                prev = cur;
+                await new Promise(r => setTimeout(r, 120));
+            }
+            return true; })()""" % (timeout * 1000)
+        try:
+            self.js(js)
+        except RuntimeError:
+            pass
+
     def screen(self, w, h, mobile=False):
         self.page("Emulation.setDeviceMetricsOverride", width=w, height=h, deviceScaleFactor=1, mobile=mobile)
 
