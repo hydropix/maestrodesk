@@ -910,7 +910,102 @@ def tick(state, now=None, send=None, push=None):
         blocked_pass(state, now, push, w)
     except Exception as e:  # noqa: BLE001
         log({"blocked_error": repr(e)})
+    try:
+        unreachable_pass(state, now, w)
+    except Exception as e:  # noqa: BLE001
+        log({"unreachable_error": repr(e)})
     return new
+
+
+UNREACHABLE_WATCH = 7 * 86400  # s a failed task stays watched for the return of its machine
+
+
+def unreachable_limit(cfg, machine) -> int:
+    """Seconds of silence before a running task of `machine` is failed (0 = off): the machine's
+    `unreachable_minutes` in the registry, otherwise the setting `unreachable_fail_minutes`."""
+    m = (cfg.get("machines") or {}).get(machine) or {}
+    v = m.get("unreachable_minutes")
+    if v is None:
+        v = core.settings.get("unreachable_fail_minutes")
+    try:
+        return max(0, int(float(v) * 60))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _started(meta):
+    try:
+        return time.mktime(time.strptime(meta.get("started") or "", "%Y-%m-%d %H:%M:%S"))
+    except ValueError:
+        return 0
+
+
+def unreachable_pass(state, now, w=None):
+    """Running task whose machine does not answer (docs/tasks.md#unreachable-machine): failed after the limit.
+    Silence = metrics.json fresh and the machine `offline`, measured from the latest of: last good reading,
+    task start, last write of out.json; confirmed by a TCP connection to the SSH port before acting.
+    A failed task stays watched: when its machine is online again, `unreachable.back` is set and `notified`
+    removed (wait-any.sh wakes the Producer again). Returns the ids failed by this run."""
+    w = w or World(state, now)
+    cfg = core.load_config()
+    machines, fresh = w.metrics()
+    watch = state.setdefault("unreachable_watch", {})
+    failed = []
+    for tid, machine in w.running().items():
+        if tid in watch:
+            continue
+        m = (cfg.get("machines") or {}).get(machine) or {}
+        limit = unreachable_limit(cfg, machine)
+        info = machines.get(machine) or {}
+        if not limit or not fresh or m.get("transport") == "local" or not info.get("offline"):
+            continue
+        d = core.TASKS / tid
+        meta = core.read_meta(d)
+        if meta.get("queued") or meta.get("cancelled"):
+            continue
+        try:
+            wrote = (d / "out.json").stat().st_mtime
+        except OSError:
+            wrote = 0
+        since = max(info.get("at") or 0, _started(meta), wrote)
+        if now - since < limit:
+            continue
+        if core.state_of(d) != "running":  # settle may close a final result first
+            continue
+        if core.tcp_reachable(m.get("host") or machine):
+            log({"unreachable_skip": tid, "machine": machine, "why": "tcp"})
+            continue
+        core.stop_worker(meta)  # wrapper + ssh (hung or not): nothing can come back through them
+        meta = core.read_meta(d)
+        meta["unreachable"] = {"machine": machine, "since": round(since), "at": round(now),
+                               "minutes": round((now - since) / 60)}
+        core.write_meta(d, meta)
+        if (d / "inbox.jsonl").exists():
+            (d / "inbox.closed").touch()  # a later injected message goes to after.jsonl
+        (d / "exit").write_text("255")  # after stop_worker: the wrapper can no longer overwrite it
+        watch[tid] = {"machine": machine, "at": now}
+        failed.append(tid)
+        log({"unreachable_fail": tid, "machine": machine, "since": since})
+    for tid, wi in list(watch.items()):
+        info = machines.get(wi["machine"]) or {}
+        if now - wi["at"] > UNREACHABLE_WATCH:
+            watch.pop(tid)
+            continue
+        if not fresh or info.get("offline") or (info.get("at") or 0) <= wi["at"]:
+            continue
+        d = core.TASKS / tid
+        try:
+            meta = core.read_meta(d)
+        except (OSError, ValueError):
+            watch.pop(tid)
+            continue
+        if "unreachable" in meta:
+            meta["unreachable"]["back"] = round(info["at"])
+            core.write_meta(d, meta)
+            (d / "notified").unlink(missing_ok=True)  # wait-any.sh reports the task again
+            log({"unreachable_back": tid, "machine": wi["machine"]})
+        watch.pop(tid)
+    return failed
 
 
 BLOCK_PUSH_AFTER = 45  # s of blocking before the Web Push (a wait lifted at once does not disturb the Director)

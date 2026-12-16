@@ -97,6 +97,10 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("prompt_cache_ttl", int, 3600, ("MAESTRO_PROMPT_CACHE_TTL",),
             "Lifetime (seconds) of the workers' prompt cache (Claude Code writes a 1 h cache): past it, a resumed "
             "session is re-read cold. Used by the follow_up cost warnings and by follow_cost_guard."),
+    Setting("unreachable_fail_minutes", float, 10, ("MAESTRO_UNREACHABLE_FAIL_MINUTES",),
+            "Minutes a worker PC may stay unreachable (metrics probe offline, SSH port closed) before maestro-events "
+            "fails its running tasks (docs/tasks.md#unreachable-machine). A machine's own `unreachable_minutes` in "
+            "the registry wins. 0 = off."),
 )
 BY_KEY = {s.key: s for s in SETTINGS}
 CSV_LISTS = {"modules", "user_aliases"}  # list settings also accepted as a comma-separated string
