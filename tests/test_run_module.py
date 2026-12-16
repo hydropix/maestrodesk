@@ -24,7 +24,7 @@ try:
 except ImportError:
     HAS_FCNTL = False
 
-MSG = ("Lance ceci :\n\n```run:pc-a\necho bonjour; exit 3\n```\n\nPas celui-ci :\n```text\nrm -rf /\n```\n"
+MSG = ("Lance ceci :\n\n```run:pc-a\necho bonjour; exit 3\n```\n\nPas celui-ci :\n```text\nexit 1\n```\n"
        "Puis :\n```run:pc-a\nsleep 30\n```\n```run:pc-b\necho b\n```\n```run:pc-a\nligne 1\nligne 2\n```\n"
        "```run:hote\nid\n```\n```run:inconnu\nid\n```\n")
 
@@ -163,7 +163,7 @@ class Server(unittest.TestCase):
             (("m1-0", 9, "pc-a", "id"), 404),                          # no such block
             (("m1-0", -1, "pc-a", "id"), 400),
             (("m1-0", "0", "pc-a", "echo bonjour; exit 3"), 400),
-            (("m1-0", 0, "pc-a", "rm -rf /"), 409),                    # text shown ≠ text of the transcript
+            (("m1-0", 0, "pc-a", "exit 1"), 409),                   # text shown ≠ text of the transcript
             (("m1-0", 0, "pc-b", "echo bonjour; exit 3"), 409),        # machine shown ≠ marker
             (("m1-0", 3, "pc-a", "ligne 1\nligne 2"), 400),            # several lines
             (("m1-0", 4, "hote", "id"), 403),                          # the host itself

@@ -90,9 +90,9 @@ class RunError(Exception):
 
 def blocks(text):
     """[(machine, command)] of the run:<machine> blocks of a message, in order (index = `n` sent by the page)."""
-    parts = FENCE.split(str(text or ""))
+    parts = FENCE.split(str(text or ""))  # text, info, code, info (closing fence), text, info, code…
     out = []
-    for i in range(2, len(parts), 3):
+    for i in range(2, len(parts), 4):
         m = MARK.fullmatch(parts[i - 1].strip())
         if m:
             out.append((m.group(1), re.sub(r"\n$", "", parts[i]).strip()))
