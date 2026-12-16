@@ -1,0 +1,187 @@
+"""Dictation corrections learnt automatically (voice/corrections.py --propose / --refuse, refusals written by the
+desk when the Director deletes an entry, modules/voice/dictee.py).
+- a sighting counts once per dictation; at SEUIL distinct dictations the variant goes straight into the list
+  ("auto": true), .bak, atomic write, permissions kept, JSON valid;
+- never: a common word alone, a refused variant (deleted by the Director), a too long text, a conflict;
+- the desk's deletion writes the refusals; concurrent writers (file lock) lose nothing.
+Temporary folders only, never the real ~/.dispatch. Run: python3 -m unittest tests.test_dictee_apprentissage
+"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "voice"))
+sys.path.insert(0, str(ROOT / "tests"))
+import corrections  # noqa: E402
+from test_dictee_trace import load_dictee  # noqa: E402
+
+LIST = {"version": 1, "corrections": [
+    {"de": ["Cloud Code"], "vers": "Claude Code", "ajoute": "2026-12-06", "vu": 3},
+    {"de": ["home lab"], "vers": "homelab"}]}
+CLI = [sys.executable, str(ROOT / "voice" / "corrections.py")]
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="dictee-appr-")
+        self.dir = Path(self.tmp.name)
+        self.p = self.dir / "dictee-corrections.json"
+        self.p.write_text(json.dumps(LIST, ensure_ascii=False, indent=2), encoding="utf-8")
+        self.p.chmod(0o640)
+        self.orig = self.p.read_bytes()
+        self.old_dicts = corrections.SYSTEM_DICTS
+        corrections.SYSTEM_DICTS = ()  # the host's word lists differ between machines
+        self.env = dict(os.environ, MAESTRO_DICTEE_CORRECTIONS=str(self.p))
+        for k in ("MAESTRO_DICTEE_REFUS", "MAESTRO_DICTEE_CANDIDATS", "MAESTRO_DICTEE_COMMUNS"):
+            self.env.pop(k, None)
+            os.environ.pop(k, None)
+
+    def tearDown(self):
+        corrections.SYSTEM_DICTS = self.old_dicts
+        self.tmp.cleanup()
+
+    def data(self):
+        return json.loads(self.p.read_text(encoding="utf-8"))
+
+    def cands(self):
+        f = self.dir / "dictee-candidats.json"
+        return json.loads(f.read_text(encoding="utf-8"))["candidats"] if f.exists() else []
+
+    def propose(self, h, m, ctx):
+        return corrections.propose(h, m, context=ctx, path=self.p)
+
+
+class Promotion(Base):
+    def test_seuil_dictees_distinctes(self):
+        self.assertEqual(self.propose("Maïstro", "Maestro", "le Maïstro tourne"), ("counted", 1))
+        self.assertEqual(self.propose("maïstro", "Maestro", "le Maïstro  tourne"), ("counted", 1))  # same dictation
+        self.assertEqual(self.p.read_bytes(), self.orig)  # nothing written to the list yet
+        c = self.cands()
+        self.assertEqual((c[0]["de"], c[0]["vers"], c[0]["n"]), ("Maïstro", "Maestro", 1))
+        self.assertEqual(c[0]["exemples"], ["le Maïstro tourne"])
+        status, e = self.propose("Maïstro", "Maestro", "relance Maïstro ce soir")
+        self.assertEqual(status, "added")
+        self.assertEqual((e["de"], e["vers"], e["auto"]), (["Maïstro"], "Maestro", True))
+        self.assertIn("ajoute", e)
+        d = self.data()
+        self.assertEqual(d["corrections"][:2], LIST["corrections"])  # the rest intact
+        self.assertEqual(d["corrections"][2]["vers"], "Maestro")
+        self.assertEqual(self.p.with_name(self.p.name + ".bak").read_bytes(), self.orig)
+        self.assertEqual(self.p.stat().st_mode & 0o777, 0o640)
+        self.assertEqual(len(self.p.read_text().splitlines()), 8)  # one entry per line
+        self.assertEqual(self.cands(), [])  # promoted: no longer a candidate
+        self.assertEqual([x.name for x in self.dir.iterdir() if x.name.endswith(".tmp")], [])
+        # the voice service applies it right away
+        self.assertEqual(corrections.Corrections(self.p)("le maïstro tourne")[0], "le Maestro tourne")
+        self.assertEqual(self.propose("Maïstro", "Maestro", "x"), ("known", "Maestro"))
+
+    def test_plusieurs_mots_et_mot_seul_rare(self):
+        self.propose("Open Project", "OpenProject", "a")
+        self.assertEqual(self.propose("open-project", "OpenProject", "b")[0], "added")
+        self.propose("Pixar", "Pixart", "a")
+        self.assertEqual(self.propose("Pixar", "Pixart", "b")[0], "added")  # rare single word: accepted
+
+    def test_variante_ajoutee_a_l_entree_existante(self):
+        self.propose("clode code", "Claude Code", "a")
+        self.assertEqual(self.propose("clode code", "Claude Code", "b")[0], "added")
+        d = self.data()
+        self.assertEqual(len(d["corrections"]), 2)
+        self.assertEqual(d["corrections"][0]["de"], ["Cloud Code", "clode code"])
+        self.assertEqual(d["corrections"][0]["vu"], 3)
+
+    def test_conflit(self):
+        self.assertEqual(self.propose("home lab", "Home Lab Inc", "a"), ("conflict", "homelab"))
+        self.assertEqual(self.p.read_bytes(), self.orig)
+        self.assertEqual(self.cands(), [])
+
+    def test_sans_contexte_une_fois_par_minute(self):
+        self.assertEqual(self.propose("Unifaille", "UnifiHome", None), ("counted", 1))
+        self.assertEqual(self.propose("Unifaille", "UnifiHome", None), ("counted", 1))
+
+    def test_liste_absente_creee(self):
+        self.p.unlink()
+        self.propose("Maïstro", "Maestro", "a")
+        self.assertEqual(self.propose("Maïstro", "Maestro", "b")[0], "added")
+        self.assertEqual(self.data()["corrections"][0]["vers"], "Maestro")
+        self.assertFalse(self.p.with_name(self.p.name + ".bak").exists())
+
+
+class Refus(Base):
+    def test_regles(self):
+        for h, m in (("Cloud", "Claude"), ("son", "Sonnet"), ("SON", "Sonnet"), ("", "x"), ("abc", "ABC"),
+                     ("un deux trois quatre cinq", "x")):
+            with self.subTest(h):
+                self.assertEqual(self.propose(h, m, "a")[0], "refused")
+        self.assertEqual(self.p.read_bytes(), self.orig)
+        self.assertEqual(self.cands(), [])
+
+    def test_mots_courants_de_l_instance(self):
+        (self.dir / "dictee-mots-courants.txt").write_text("# local\npixar  bidule\n", encoding="utf-8")
+        self.assertEqual(self.propose("Pixar", "Pixart", "a")[0], "refused")
+        self.assertEqual(self.propose("Pixar Studio", "Pixart Studio", "a")[0], "counted")
+
+    def test_refus_jamais_reajoute(self):
+        self.assertEqual(corrections.add_refus([("Pixar", "Pixart")], "refus", self.p), 1)
+        self.assertEqual(corrections.add_refus([("PIXAR", "")], "refus", self.p), 0)  # no duplicate
+        status, why = self.propose("pixar", "Pixart", "a")
+        self.assertEqual(status, "refused")
+        self.assertIn("refus", why)
+        self.assertEqual(self.p.read_bytes(), self.orig)
+
+    def test_suppression_par_le_bureau(self):
+        d = load_dictee(self.p)
+        d.delete(1, "homelab", ["home lab"])
+        r = json.loads((self.dir / "dictee-refus.json").read_text(encoding="utf-8"))["refus"]
+        self.assertEqual([(x["de"], x["vers"], x["origine"]) for x in r], [("home lab", "homelab", "suppression")])
+        self.assertEqual(len(self.data()["corrections"]), 1)
+        self.propose("home lab", "homelab", "a")
+        self.assertEqual(self.propose("Home-Lab", "homelab", "b")[0], "refused")  # never comes back
+        self.assertEqual(len(self.data()["corrections"]), 1)
+        # a refusal file that cannot be read: the deletion does not happen
+        (self.dir / "dictee-refus.json").write_text("{pas du json", encoding="utf-8")
+        before = self.p.read_bytes()
+        with self.assertRaises(ValueError):
+            d.delete(0, "Claude Code", ["Cloud Code"])
+        self.assertEqual(self.p.read_bytes(), before)
+
+
+class LigneDeCommande(Base):
+    def run_cli(self, *args):
+        return subprocess.run(CLI + list(args), capture_output=True, text=True, timeout=30, env=self.env)
+
+    def test_propose_refuse(self):
+        out = self.run_cli("--propose", "Maïstro", "Maestro", "--context", "le Maïstro tourne")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn("1 dictation", out.stdout)
+        out = self.run_cli("--propose", "Maïstro", "Maestro", "--context", "autre phrase", "--file", str(self.p))
+        self.assertIn("added to the list", out.stdout)
+        out = self.run_cli("--propose", "Cloud", "Claude")
+        self.assertEqual(out.returncode, 2)
+        self.assertIn("common word", out.stderr)
+        out = self.run_cli("--refuse", "Pixar", "Pixart")
+        self.assertEqual((out.returncode, out.stdout.strip()), (0, '"Pixar": added to the refusals'))
+        self.assertEqual(self.run_cli("--propose", "Pixar", "Pixart").returncode, 2)
+        self.assertEqual(self.run_cli("--faux", "Maïstro").returncode, 0)
+        self.assertEqual(self.data()["corrections"][2]["faux"], 1)
+        self.assertNotEqual(self.run_cli("--faux", "x", "--propose", "a", "b").returncode, 0)  # one action at a time
+
+    def test_ecrivains_concurrents(self):
+        """Ten processes at once (Maestro and the desk share the file lock): nothing lost, one entry."""
+        with ThreadPoolExecutor(10) as ex:
+            outs = list(ex.map(lambda i: self.run_cli("--propose", "Open Project", "OpenProject", "--context", f"d{i}"),
+                               range(10)))
+        self.assertTrue(all(o.returncode == 0 for o in outs), [o.stderr for o in outs])
+        self.assertEqual(sum("added to the list" in o.stdout for o in outs), 1)
+        d = self.data()
+        self.assertEqual([e["vers"] for e in d["corrections"]], ["Claude Code", "homelab", "OpenProject"])
+        self.assertEqual(d["corrections"][2]["de"], ["Open Project"])
+
+
+if __name__ == "__main__":
+    unittest.main()

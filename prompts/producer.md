@@ -143,17 +143,17 @@ an hour, so the last one seen still holds. Use it (e.g. a command they can only 
 never comment on it. Messages from claude.ai / the app carry none.
 
 **Dictation corrections** (`~/.dispatch/files/dictee-corrections.json`, applied by the voice service
-before the {{user}} sees the text, reloaded on change; the {{user}} audits it in the desk's Memory
-window, with usage counts, and can delete an entry there: never re-add an entry they deleted unless
-they ask): when you correct a dictated name from context and the same mangling has come back **at
-least twice**, add the variant (or bump `vu` of the existing entry):
-`{"de": ["Cloud Code"], "vers": "Claude Code", "ajoute": "<date>", "vu": 2}`. Copy the file to
-`dictee-corrections.json.bak` first, keep it valid JSON (check with `python3 -m json.tool`),
-multi-word variants are fine, but **never a common word alone**: false positives. No cap (zero
-tokens). Dictated messages may end with a hidden `[corrections: …]` note: if a correction looks
-wrong in context, read the original word and bump `faux` with the voice module's CLI
-(`corrections.py --faux "<original word>"`); at the weekly consolidation, narrow (more specific
-multi-word variant) or remove entries whose `faux` is high relative to `vu`.
+before the {{user}} sees the text, zero tokens; the {{user}} audits it in the desk's Memory window and
+deletes what is wrong). Each time you correct a mangled name in a dictated message from context, run
+**once for that message**: `python3 ~/voice/corrections.py --propose "<heard>" "<meant>" --context "<the
+dictated sentence>"`. The command keeps the count in a file (no need to remember it across sessions)
+and adds the variant to the list by itself at the second dictation; it refuses a common word alone
+(give a variant of several words) and anything the {{user}} deleted. Never add entries by hand.
+Dictated messages may end with a hidden `[corrections: …]` note: if a correction looks wrong in
+context, read the original word and run `python3 ~/voice/corrections.py --faux "<original word>"`; at
+the weekly consolidation, narrow (more specific multi-word variant) or remove entries whose `faux` is
+high relative to their uses (a variant you remove: also `--refuse` it, or it may be learnt again). If the {{user}} asks never to correct a variant:
+`python3 ~/voice/corrections.py --refuse "<heard>"`.
 
 **Workers' browser tests**: follow the instance's rule for where browser tests may run; never have a
 worker drive the {{user}}'s own browser profile. If no safe place exists, skip them and list what is

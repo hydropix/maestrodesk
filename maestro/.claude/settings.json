@@ -21,6 +21,7 @@
       "mcp__dispatch__postit",
       "Bash(~/dispatch/wait-any.sh:*)",
       "Bash(~/dispatch/.venv/bin/python ~/dispatch/events.py --check)",
+      "Bash(python3 ~/voice/corrections.py:*)",
       "mcp__dispatch__register_machine",
       "mcp__dispatch__set_machine_account",
       "mcp__dispatch__register_project",
@@ -42,6 +43,8 @@
       "Edit(~/.dispatch/files/0*/**)",
       "Edit(~/.dispatch/files/1*/**)",
       "Edit(~/.dispatch/files/dictee-stats.json)",
+      "Edit(~/.dispatch/files/dictee-refus.json)",
+      "Edit(~/.dispatch/files/dictee-candidats.json)",
       "Edit(~/.dispatch/files/session-reset.json)",
       "Bash(ssh:*)",
       "Bash(scp:*)"

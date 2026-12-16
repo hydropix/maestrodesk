@@ -48,6 +48,8 @@ PROTECTED = [
     "~/.dispatch/files/1206-232936-aeb2/capture.png",
     "~/.dispatch/files/0101-080000-abcd/a.txt",
     "~/.dispatch/files/dictee-stats.json",
+    "~/.dispatch/files/dictee-refus.json",       # Director's deletions: only the desk and corrections.py write it
+    "~/.dispatch/files/dictee-candidats.json",   # corrections.py --propose
     "~/.dispatch/files/session-reset.json",
 ]
 

@@ -13,8 +13,13 @@ variants are indexed by first word, a sentence only tries those of its own words
 docs/modules.md#shipped-modules); only limit, for safety: a file of MAX_BYTES at most.
 Each replacement can be traced (apply(..., trace)): the desk cites it to Maestro, hidden from the Director.
 
-Command line (Maestro, wrongly applied correction noticed; .bak, atomic write, JSON re-checked):
-  python3 ~/voice/corrections.py --faux "<variant heard>"   -> "faux" field + 1
+Command line (Maestro; .bak, atomic write, JSON re-checked, file lock shared with the desk):
+  python3 ~/voice/corrections.py --faux "<variant heard>"              -> "faux" field + 1
+  python3 ~/voice/corrections.py --propose "<heard>" "<meant>" [--context "<sentence>"]
+      -> one sighting in dictee-candidats.json; at SEUIL sightings in distinct dictations the
+         variant goes straight into the list ("auto": true), unless it is refused (dictee-refus.json:
+         entries the Director deleted never come back) or a common word alone
+  python3 ~/voice/corrections.py --refuse "<heard>" ["<meant>"]       -> never added automatically
 Standard library only.
 """
 import json
@@ -228,15 +233,283 @@ def bump_faux(variant, path=PATH, n=1):
     return found, found["faux"]
 
 
+# ---------- Automatic learning: candidates, refusals, promotion (--propose, --refuse) ----------
+
+SEUIL = 2          # sightings in distinct dictations before a variant joins the list
+MAX_WORDS = 4      # a variant longer than that is a rewritten sentence, not a mishearing
+MAX_LEN = 80
+MAX_CANDIDATES = 5000   # oldest pending candidates dropped beyond that
+COMMON = Path(__file__).with_name("common-words.txt")   # shipped list (FR + EN frequent words)
+# System word lists, read when present (one word per line; hunspell: "word/flags")
+SYSTEM_DICTS = ("/usr/share/dict/words", "/usr/share/dict/french", "/usr/share/dict/american-english",
+                "/usr/share/dict/british-english", "/usr/share/hunspell/fr_FR.dic", "/usr/share/hunspell/en_US.dic")
+
+
+def _side(path, env, name):
+    return Path(os.environ.get(env) or Path(path).with_name(name))
+
+
+def refus_path(path=PATH):
+    return _side(path, "MAESTRO_DICTEE_REFUS", "dictee-refus.json")
+
+
+def candidats_path(path=PATH):
+    return _side(path, "MAESTRO_DICTEE_CANDIDATS", "dictee-candidats.json")
+
+
+def _today():
+    import datetime as dt
+    return dt.date.today().isoformat()
+
+
+class _Lock:
+    """Exclusive lock on <list>.lock, shared with the desk (modules/voice/dictee.py): two processes
+    (the desk deleting, Maestro proposing) never write the list or the refusals at the same time."""
+
+    def __init__(self, path):
+        self.path = Path(path).with_name(Path(path).name + ".lock")
+
+    def __enter__(self):
+        import fcntl
+        self.f = open(self.path, "a")
+        fcntl.flock(self.f, fcntl.LOCK_EX)
+        return self
+
+    def __exit__(self, *exc):
+        self.f.close()   # closing releases the lock
+
+
+def _load(path, key):
+    """{"version": 1, key: [...]} of a side file (missing -> empty); a link or an invalid file -> ValueError."""
+    path = Path(path)
+    if path.is_symlink():
+        raise ValueError(f"{path} is a symbolic link: refused")
+    try:
+        raw = path.read_bytes()
+    except FileNotFoundError:
+        return {"version": 1, key: []}
+    if len(raw) > MAX_BYTES:
+        raise ValueError(f"{path}: file larger than {MAX_BYTES} bytes")
+    data = json.loads(raw)
+    if not isinstance(data, dict) or not isinstance(data.get(key), list):
+        raise ValueError(f"{path}: object {{\"{key}\": [...]}} expected")
+    return data
+
+
+def _save(path, data, key):
+    path = Path(path)
+    rows = ",\n".join("    " + json.dumps(e, ensure_ascii=False) for e in data[key])
+    head = {k: v for k, v in data.items() if k != key}
+    text = "{\n" + "".join(f"  {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, ensure_ascii=False)},\n"
+                            for k, v in head.items())
+    text += f'  "{key}": [\n{rows}\n  ]\n}}\n' if rows else f'  "{key}": []\n}}\n'
+    json.loads(text)  # always valid JSON
+    mode = path.stat().st_mode & 0o777 if path.exists() else 0o644
+    _write(path, text, mode)
+
+
+def _variants(e):
+    de = e.get("de") if isinstance(e, dict) else None
+    de = [de] if isinstance(de, str) else de if isinstance(de, list) else []
+    return [v for v in de if isinstance(v, str)]
+
+
+def refused(variant, path=PATH):
+    """True if this heard text is in the refusals (deleted by the Director, or refused)."""
+    key = _key(variant)
+    return any(isinstance(r, dict) and isinstance(r.get("de"), str) and _key(r["de"]) == key
+               for r in _load(refus_path(path), "refus")["refus"])
+
+
+def add_refus(pairs, origin, path=PATH, locked=False):
+    """Adds (heard, meant) pairs to the refusals (no duplicate on the heard text). Returns the number added.
+    Called by --refuse and by the desk when the Director deletes an entry (modules/voice/dictee.py)."""
+    def run():
+        p = refus_path(path)
+        data = _load(p, "refus")
+        known = {_key(r["de"]) for r in data["refus"] if isinstance(r, dict) and isinstance(r.get("de"), str)}
+        n = 0
+        for de, vers in pairs:
+            k = _key(de or "")
+            if not k or k in known:
+                continue
+            known.add(k)
+            data["refus"].append({"de": " ".join(de.split())[:MAX_LEN], "vers": " ".join(str(vers or "").split())[:MAX_LEN],
+                                  "date": _today(), "origine": origin})
+            n += 1
+        if n:
+            _save(p, data, "refus")
+        return n
+    if locked:
+        return run()
+    with _Lock(path):
+        return run()
+
+
+_common_cache = {}
+
+
+def common_words(path=PATH):
+    """Casefolded common words: shipped list + system word lists + the instance's dictee-mots-courants.txt."""
+    files = [COMMON, *map(Path, SYSTEM_DICTS), _side(path, "MAESTRO_DICTEE_COMMUNS", "dictee-mots-courants.txt")]
+    stamp = []
+    for f in files:
+        try:
+            st = f.stat()
+            stamp.append((str(f), st.st_mtime_ns, st.st_size))
+        except OSError:
+            pass
+    stamp = tuple(stamp)
+    if _common_cache.get("stamp") != stamp:
+        words = set()
+        for f, *_ in stamp:
+            try:
+                with open(f, encoding="utf-8", errors="replace") as fh:
+                    system = f in SYSTEM_DICTS
+                    for line in fh:
+                        toks = line.split()
+                        if not toks or toks[0].startswith("#"):
+                            continue
+                        for t in toks[:1] if system else toks:   # hunspell: "word/flags  morphology"
+                            w = t.split("/", 1)[0]
+                            if w and not w.isdigit():
+                                words.add(w.casefold())
+            except OSError:
+                pass
+        _common_cache.update(stamp=stamp, words=words)
+    return _common_cache["words"]
+
+
+def check(heard, meant, path=PATH):
+    """Reason why this pair may never be learnt, or None."""
+    k, v = _key(heard or ""), _key(meant or "")
+    if not k or not v:
+        return "empty text"
+    if k == v:
+        return "the heard text and the meant text are the same"
+    words = k.split(" ")
+    if len(words) > MAX_WORDS or len(k) > MAX_LEN or len(v) > MAX_LEN:
+        return f"too long (at most {MAX_WORDS} words, {MAX_LEN} characters): a rewritten sentence, not a mishearing"
+    if len(words) == 1 and k in common_words(path):
+        return f"\"{heard.strip()}\" is a common word alone: it would cause false positives (give a variant of several words)"
+    if refused(heard, path):
+        return f"\"{heard.strip()}\" is in the refusals ({refus_path(path).name}): never added again automatically"
+    return None
+
+
+def _sighting(context):
+    import hashlib
+    import time
+    c = " ".join(str(context or "").split()).casefold()
+    return hashlib.sha1(c.encode()).hexdigest()[:12] if c else "t" + str(int(time.time() // 60))
+
+
+def propose(heard, meant, context=None, path=PATH):
+    """One sighting of heard -> meant (Maestro corrected a dictated name from context).
+    Counted in dictee-candidats.json, once per dictation (same --context, or same minute without it);
+    at SEUIL distinct dictations, the variant goes straight into the list. -> (status, detail):
+      "refused"  rule broken (detail: reason), nothing written
+      "known"    the list already corrects it that way
+      "conflict" the list corrects it to another text (detail: that text): left to Maestro and the Director
+      "counted"  sighting recorded (detail: n)
+      "added"    written into the list (detail: the entry)"""
+    path = Path(path)
+    heard, meant = " ".join(str(heard).split()), " ".join(str(meant).split())
+    why = check(heard, meant, path)
+    if why:
+        return "refused", why
+    k = _key(heard)
+    with _Lock(path):
+        if path.is_symlink():
+            raise ValueError(f"{path} is a symbolic link: refused")
+        try:
+            raw = path.read_bytes()
+        except FileNotFoundError:
+            raw = None
+        if raw is not None and len(raw) > MAX_BYTES:
+            raise ValueError(f"file larger than {MAX_BYTES} bytes")
+        data = json.loads(raw) if raw is not None else {"version": 1, "corrections": []}
+        items = data.get("corrections") if isinstance(data, dict) else None
+        if not isinstance(items, list):
+            raise ValueError("object {\"corrections\": [...]} expected")
+        for e in items:
+            if any(_key(v) == k for v in _variants(e)):
+                vers = e.get("vers") if isinstance(e.get("vers"), str) else ""
+                return ("known", vers) if _key(vers) == _key(meant) else ("conflict", vers)
+        cp = candidats_path(path)
+        cand = _load(cp, "candidats")
+        rows = cand["candidats"]
+        c = next((r for r in rows if isinstance(r, dict) and _key(str(r.get("de", ""))) == k
+                  and _key(str(r.get("vers", ""))) == _key(meant)), None)
+        if c is None:
+            c = {"de": heard, "vers": meant, "n": 0, "dictees": [], "premier": _today()}
+            rows.append(c)
+        ids = c["dictees"] if isinstance(c.get("dictees"), list) else []
+        n = c.get("n") if isinstance(c.get("n"), int) and c.get("n") >= 0 else 0
+        sid = _sighting(context)
+        if sid not in ids:   # once per dictation (the last 10 are remembered)
+            ids.append(sid)
+            n += 1
+        c["dictees"], c["n"], c["dernier"] = ids[-10:], n, _today()
+        if context:
+            ex = [x for x in c.get("exemples", []) if isinstance(x, str)]
+            ctx = " ".join(str(context).split())[:160]
+            if ctx not in ex:
+                c["exemples"] = (ex + [ctx])[-3:]
+        if c["n"] < SEUIL:
+            del rows[:-MAX_CANDIDATES]
+            _save(cp, cand, "candidats")
+            return "counted", c["n"]
+        # promotion: the variant joins the entry that already goes to that text, or a new entry
+        entry = next((e for e in items if isinstance(e, dict) and isinstance(e.get("vers"), str)
+                      and e["vers"].strip() == meant), None)
+        if entry is not None:
+            entry["de"] = _variants(entry) + [heard]
+        else:
+            entry = {"de": [heard], "vers": meant, "ajoute": _today(), "auto": True}
+            items.append(entry)
+        text = _dump(data)
+        json.loads(text)  # always valid JSON
+        mode = path.stat().st_mode & 0o777 if raw is not None else 0o644
+        if raw is not None:
+            _write(path.with_name(path.name + ".bak"), raw.decode("utf-8"), mode)
+        _write(path, text, mode)
+        rows.remove(c)
+        _save(cp, cand, "candidats")
+        return "added", entry
+
+
 def main(argv=None):
     import argparse
-    ap = argparse.ArgumentParser(description="Dictation corrections list (docs/modules.md#shipped-modules).")
-    ap.add_argument("--faux", metavar="VARIANT", required=True,
-                    help="count one wrongly applied correction for the entry that corrects this variant (heard text)")
+    ap = argparse.ArgumentParser(description="Dictation corrections list (modules/voice/README.md).")
+    g = ap.add_mutually_exclusive_group(required=True)
+    g.add_argument("--faux", metavar="VARIANT",
+                   help="count one wrongly applied correction for the entry that corrects this variant (heard text)")
+    g.add_argument("--propose", nargs=2, metavar=("HEARD", "MEANT"),
+                   help=f"one sighting of a mangled name corrected from context; added to the list at {SEUIL} distinct dictations")
+    g.add_argument("--refuse", nargs="+", metavar="TEXT", help="HEARD [MEANT]: never add this variant automatically")
+    ap.add_argument("--context", help="with --propose: the dictated sentence (one count per dictation, kept as an example)")
     ap.add_argument("--file", default=str(PATH), help=f"corrections file (default {PATH})")
     a = ap.parse_args(argv)
     try:
-        e, n = bump_faux(a.faux, a.file)
+        if a.propose:
+            status, detail = propose(*a.propose, context=a.context, path=a.file)
+            h, m = a.propose
+            msg = {"refused": f"not learnt: {detail}",
+                   "known": f"\"{h}\" is already corrected to \"{detail}\"",
+                   "conflict": f"\"{h}\" is already corrected to \"{detail}\", not to \"{m}\": nothing changed",
+                   "counted": f"\"{h}\" → \"{m}\": seen in {detail} dictation(s), added at {SEUIL}",
+                   "added": f"\"{h}\" → \"{m}\": added to the list (backup {a.file}.bak)"}[status]
+            print(msg, file=sys.stderr if status == "refused" else sys.stdout)
+            return 2 if status == "refused" else 0
+        if a.refuse:
+            if len(a.refuse) > 2:
+                ap.error("--refuse takes HEARD [MEANT]")
+            n = add_refus([(a.refuse[0], a.refuse[1] if len(a.refuse) > 1 else "")], "refus", a.file)
+            print(f"\"{a.refuse[0]}\": " + ("added to the refusals" if n else "already refused"))
+            return 0
+        with _Lock(a.file):
+            e, n = bump_faux(a.faux, a.file)
     except (OSError, ValueError, LookupError) as ex:
         print(f"error: {ex}", file=sys.stderr)
         return 1
