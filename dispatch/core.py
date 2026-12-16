@@ -3178,7 +3178,7 @@ def desk_push(action: str, kind: str, target: str, urgent: bool = False, note: s
 
 def desk_show(kind: str, target: str, urgent: bool = False, note: str = "") -> str:
     """Shows the user a window of the desk. kind: meeting (meeting id) | task (id) | report (task id: its report) |
-    file ("h:<path under ~/.dispatch/files>" or "<date>/<name>" of an attachment). urgent=false (default): quiet
+    file ("h:<path under ~/.dispatch/files>" or "<date>/<name>" of an attachment) | postit (note id n…). urgent=false (default): quiet
     opening like an automatic one (the card goes into the box when the user is away or already has many cards, focus is
     never stolen); urgent=true: window brought to the front and centred, but never while the user is typing (the command
     waits). Read desk_view() first (already on screen? typing?). Max 10 commands / 10 min."""
@@ -3187,7 +3187,7 @@ def desk_show(kind: str, target: str, urgent: bool = False, note: str = "") -> s
 
 
 def desk_close(kind: str, target: str) -> str:
-    """Closes the window of a meeting / task / report / file on the user's desk (the meeting keeps running, only the
+    """Closes the window of a meeting / task / report / file / post-it on the user's desk (the meeting keeps running, only the
     window closes). Ignored if the user has the focus in it or is typing. To end a meeting: end_meeting."""
     cid = desk_push("close", kind, target)
     return i18n.t("core.desk_close_queued", cid, kind, target)
@@ -3203,8 +3203,56 @@ def desk_status() -> str:
     return "\n".join(rows) or i18n.t("core.desk_status_none")
 
 
+POSTIT_ACTIONS = ("list", "read", "new", "edit", "delete")
+
+
+def _postit_line(n: dict) -> str:
+    who = i18n.t("core.postit_by_producer") if n.get("by") == "producer" else i18n.t("core.postit_by_user")
+    at = time.strftime("%Y-%m-%d %H:%M", time.localtime((n.get("mt") or n.get("at") or 0) / 1000))
+    return i18n.t("core.postit_row", n["id"], n.get("title") or "—", who, at, len(n.get("body") or ""))
+
+
+def postit(action: str, id: str = "", title: str = "", body: str = "") -> str:
+    """Post-its of the user's desk (« pense-bêtes »: short Markdown notes, e.g. a reference procedure with its commands
+    in fenced code blocks, which the desk shows with a copy button). action: list (live notes: id, title, author, date,
+    size) | read (id: title and full Markdown body) | new (title, body: creates it; returns its id n…; show it with
+    desk_show("postit", id)) | edit (id, title and/or body: empty = unchanged; replaces the text, the desk shows it at
+    once) | delete (id; the user can undo it for 1 day). The desk server applies it, you never write its files. Logged."""
+    action = (action or "").strip().lower()
+    nid = (id or "").strip()
+    if action not in POSTIT_ACTIONS:
+        raise ValueError(i18n.t("core.postit_action_unknown", ", ".join(POSTIT_ACTIONS)))
+    if action == "list":
+        live = [n for n in bureau_call("/api/postits").get("notes", []) if not n.get("gone")]
+        return "\n".join(_postit_line(n) for n in live) or i18n.t("core.postit_none")
+    if action == "new":
+        res = bureau_call("/api/postits", {"ops": [{"op": "new", "title": title, "body": body, "by": "producer"}]})
+        nid = (res.get("ids") or ["?"])[0]
+        desk_log(action="postit_new", kind="postit", target=nid, status="applied", detail=title[:80])
+        return i18n.t("core.postit_created", nid, title or "—")
+    cur = next((n for n in bureau_call("/api/postits").get("notes", []) if n.get("id") == nid and not n.get("gone")), None)
+    if not cur:
+        raise ValueError(i18n.t("core.postit_unknown", repr(nid)))
+    if action == "read":
+        return f"# {cur.get('title') or '—'}\n{_postit_line(cur)}\n\n{cur.get('body') or ''}"
+    if action == "edit":
+        op = {"op": "edit", "id": nid, "mt": cur["mt"], "by": "producer"}
+        if title:
+            op["title"] = title
+        if body:
+            op["body"] = body
+        if len(op) == 4:
+            raise ValueError(i18n.t("core.postit_nothing_to_edit"))
+        bureau_call("/api/postits", {"ops": [op]})
+        desk_log(action="postit_edit", kind="postit", target=nid, status="applied", detail=(title or cur.get("title") or "")[:80])
+        return i18n.t("core.postit_edited", nid)
+    bureau_call("/api/postits", {"ops": [{"op": "del", "id": nid}]})
+    desk_log(action="postit_delete", kind="postit", target=nid, status="applied", detail=(cur.get("title") or "")[:80])
+    return i18n.t("core.postit_deleted", nid)
+
+
 # Functions callable by the shell's generic `extra` tool: the tools, plus those
 # added here without a dedicated MCP tool (a new dedicated tool requires a Reconnect).
 TOOLS = {f.__name__: f for f in (list_projects, register_machine, set_machine_account, register_project, run_task,
                                  follow_up, tasks, task_result, cancel_task, dismiss_question, open_meeting, meeting_add, meeting_archive,
-                                 meetings, end_meeting, desk_view, box_arrange, desk_show, desk_close, desk_status, twins, slip_flush)}
+                                 meetings, end_meeting, desk_view, box_arrange, desk_show, desk_close, desk_status, postit, twins, slip_flush)}

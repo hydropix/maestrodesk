@@ -260,14 +260,14 @@ def box_arrange(action: str, box: str = "", name: str = "", items: list[dict] | 
 @mcp.tool()
 def desk_show(kind: str, target: str, urgent: bool = False, note: str = "") -> str:
     """Shows the user a window of their desk. kind: meeting | task | report (task id) | file ("h:<path under
-    ~/.dispatch/files>" or "<date>/<name>"). urgent=false: quiet opening (box if they are away); urgent=true: front,
+    ~/.dispatch/files>" or "<date>/<name>") | postit (note id n…). urgent=false: quiet opening (box if they are away); urgent=true: front,
     never while they type. Read desk_view() first; 10 commands max / 10 min."""
     return _call("desk_show", dict(kind=kind, target=target, urgent=urgent, note=note))
 
 
 @mcp.tool()
 def desk_close(kind: str, target: str) -> str:
-    """Closes the window of a meeting / task / report / file on the user's desk (ignored if they are using it).
+    """Closes the window of a meeting / task / report / file / post-it on the user's desk (ignored if they are using it).
     The meeting keeps running: to end it, end_meeting."""
     return _call("desk_close", dict(kind=kind, target=target))
 
@@ -276,6 +276,14 @@ def desk_close(kind: str, target: str) -> str:
 def desk_status() -> str:
     """Commands sent to the desk and their outcome: waiting, applied (which screen), ignored, expired."""
     return _call("desk_status", {})
+
+
+@mcp.tool()
+def postit(action: str, id: str = "", title: str = "", body: str = "") -> str:
+    """Post-its of the user's desk (short Markdown notes; fenced code blocks get a copy button). action: list | read (id) |
+    new (title, body; returns the id n…) | edit (id, title and/or body; empty = unchanged) | delete (id; undo 1 day).
+    Show one with desk_show("postit", id). Logged."""
+    return _call("postit", dict(action=action, id=id, title=title, body=body))
 
 
 @mcp.tool()

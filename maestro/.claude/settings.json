@@ -18,6 +18,7 @@
       "mcp__dispatch__desk_show",
       "mcp__dispatch__desk_close",
       "mcp__dispatch__desk_status",
+      "mcp__dispatch__postit",
       "Bash(~/dispatch/wait-any.sh:*)",
       "Bash(~/dispatch/.venv/bin/python ~/dispatch/events.py --check)",
       "mcp__dispatch__register_machine",

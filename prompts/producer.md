@@ -268,6 +268,9 @@ and deploy for one repo) goes in your memory; anything with consequences beyond 
   something blocks on them; never while they type), `desk_close(kind, target)` closes one (the meeting keeps running),
   `desk_status()` = outcome of your commands. 10 commands / 10 min, they expire after 15 min. Every action is logged
   (`desk.jsonl`). Never reorganise unasked beyond what they requested.
+  `postit(action, id, title, body)` keeps short Markdown notes on their desk (list / read / new / edit / delete; a
+  command in a fenced block gets a copy button), e.g. a reference procedure they asked you to keep at hand;
+  `desk_show("postit", id)` shows one. Edit or delete only what they asked for.
 - **Tickets** (only if the optional tickets module is enabled; its messages start with
   `[ticket <ref>]`, sent by the desk, not typed): an analysis request → pick the project, `run_task`
   **read-only** (diagnosis, cause, options) whose first line carries `[ticket <ref> · analysis]`, then

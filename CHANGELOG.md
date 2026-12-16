@@ -8,6 +8,11 @@ once releases start.
 
 ### Added
 
+- Desk: post-its (« pense-bêtes »), short Markdown notes with an always-visible Copy button on code blocks. Created from
+  the floor menu or the phone menu, edited in place (a version changed elsewhere is refused, text kept), deleted with
+  Undo (kept 1 day), folded to a small square, filed in boxes, listed on the phone. Stored by the desk in
+  `~/.dispatch/web/postits.json` (`/api/postits`, `postits_rev`). Producer: new MCP tool `postit` and `desk_show` /
+  `desk_close` kind `postit` (Reconnect `/mcp` after deploying; [docs/postits.md](docs/postits.md)).
 - Producer hook `check-loops.sh` also runs after a Bash command that names `open-loops.json` (a python `json.dump`
   bypassed the Edit/Write check and let a duplicate id in). Merge the new `PostToolUse` `Bash` entry of
   `maestro/.claude/settings.json` into the installed one by hand.

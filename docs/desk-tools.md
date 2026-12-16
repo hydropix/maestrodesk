@@ -3,7 +3,8 @@
 Parent: [architecture](architecture.md). Related: [tasks](tasks.md) · [configuration](configuration.md#settings) ·
 [SECURITY](../SECURITY.md).
 
-The Producer can end a forgotten meeting, see what the user has on screen, tidy their boxes and show or close a window.
+The Producer can end a forgotten meeting, see what the user has on screen, tidy their boxes, keep post-its and show or
+close a window.
 It **never writes the desk's files** (`Edit(~/.dispatch/web/**)` is denied in `maestro/.claude/settings.json`): it goes
 through MCP tools of dispatch (`dispatch/core.py`, `dispatch/server.py`).
 
@@ -12,7 +13,7 @@ through MCP tools of dispatch (`dispatch/core.py`, `dispatch/server.py`).
 | State | Owner | So the Producer… |
 |---|---|---|
 | Layout (`layout.json`: open windows, positions) | the **browser** (written whole, `base` + 409) | never modifies it; window actions go through the `desk.json` queue read by the page |
-| Boxes (`boxes.json`), pen drawing | the **desk server**, by operations under the lock of its process | calls the desk's local API (`bureau_call`), never writes the file |
+| Boxes (`boxes.json`), post-its (`postits.json`), pen drawing | the **desk server**, by operations under the lock of its process | calls the desk's local API (`bureau_call`), never writes the file |
 | Meetings (`tasks/meetings/*/meeting.json`) | dispatch (`meeting_*`) | direct call |
 
 ## Tools (`core.TOOLS`, MCP, `allow` in `maestro/.claude/settings.json`)
@@ -22,7 +23,8 @@ through MCP tools of dispatch (`dispatch/core.py`, `dispatch/server.py`).
 | `end_meeting(meeting_id, force=False, archive=False)` | `meeting_end` + guard: a meeting opened by the user (`by: bureau`) is refused without `force` when their last activity (last `say` / `conclude` turn, else opening) is under **24 h**; opened by the Producer, under **30 min**; a running conclusion is always refused without `force`. Already ended = no effect. `archive=true` files it at once. The desk's "End" button (`POST /api/meeting/end`) has no guard |
 | `desk_view()` | Read-only: presence (`/api/presence`: typing, place), open windows of the `desktop` and `phone` layouts (`/api/layout`), boxes and content, meetings open for more than 24 h. A desk that does not answer = "unavailable" lines, never an error |
 | `box_arrange(action, box, name, items)` | `list`, `new` (id `p…`, placed right of the last box), `rename`, `delete` (the user can undo within 1 day), `put` / `out` (`items` = `[{kind: meeting\|task\|report, id}]`, key `mt:` / `t:` / `r:`, existence checked; card header `{k, id, at}` re-read from the data by the page) |
-| `desk_show(kind, target, urgent=False, note="")` | Queues "show": `kind` = `meeting` (id), `task` (id), `report` (task id), `file` (`h:<path under ~/.dispatch/files>` or `<YYYY-MM-DD>/<name>` of an attachment) |
+| `postit(action, id, title, body)` | `list` / `read` / `new` / `edit` / `delete` of the desk's post-its (`/api/postits`, `by: producer`; delete undoable 1 day): [postits](postits.md#producer-dispatchcorepy-mcp-dispatchserverpy) |
+| `desk_show(kind, target, urgent=False, note="")` | Queues "show": `kind` = `meeting` (id), `task` (id), `report` (task id), `file` (`h:<path under ~/.dispatch/files>` or `<YYYY-MM-DD>/<name>` of an attachment), `postit` (note id `n…`, must exist and not be deleted) |
 | `desk_close(kind, target)` | Queues "close" (the meeting keeps running; to end it: `end_meeting`) |
 | `desk_status()` | Pending commands and outcomes (applied by which screen, ignored, expired) |
 
@@ -69,7 +71,7 @@ ignored. Two images or more in one message (`OUVRIR:` or `FICHIER:`): one galler
 
 ## Upgrading
 
-- Install `maestro/.claude/settings.json` (the six `mcp__dispatch__…` permissions) and the rendered Producer prompt
+- Install `maestro/.claude/settings.json` (the seven desk `mcp__dispatch__…` permissions, `postit` included) and the rendered Producer prompt
   **before** the Reconnect of the `dispatch` MCP server: otherwise each new tool opens a permission prompt in tmux.
 - `deploy.sh web --restart`: new `web/desk.py` and `/api/desk/*` routes need a restart of the desk.
 - `desk.json` and `desk.jsonl` are created on first use: no migration.
@@ -79,6 +81,7 @@ ignored. Two images or more in one message (`OUVRIR:` or `FICHIER:`): one galler
 
 `tests/test_desk.py` (guard, force, archive, journal, boxes against a fake desk serving the real `web/boxes.py`, registration),
 `tests/test_desk_bureau.py` (queue, real `app.py` routes, tools, journal source, wiring). No browser test of `deskTick`.
+`tests/test_postits.py` (`postit` tool, kind `postit`; [postits](postits.md#tests)).
 `tests/test_ouvrir.py` (`OUVRIR:` / `OPEN:` lines: extraction, `cited_files`, worker reports ignored, `autoDocs` condition).
 
 ## Not verified
