@@ -18,6 +18,11 @@ once releases start.
   `confirm_cost=true`. Dispatch's own relaunches (unread injected messages, quota queue, resumption after a cut) and
   the Director's desk messages are not guarded. The warnings use the `prompt_cache_ttl` setting too.
 
+- Dispatch: a running task whose PC stops answering (metrics probe offline and SSH port closed) for
+  `unreachable_fail_minutes` (default 10; per machine `unreachable_minutes`; 0 = off) is failed by `maestro-events`
+  with the cause in `tasks` / `task_result`, which wakes the Producer; when the PC comes back the task is marked and
+  reported again (the session may have gone on: `follow_up` resumes it).
+
 - Desk: a Claude Code menu or dialog left open in the Producer's tmux session (`/mcp`, `/config`, permission prompt…)
   is detected (`dispatch/tmuxscreen.py`): banner at the bottom of the conversation with a **Close the menu** button
   (`POST /api/menu/close`, Escape until it is gone, 6 at most), `menu` in `/api/state`; while it is open the desk

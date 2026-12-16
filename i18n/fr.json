@@ -855,6 +855,8 @@
  "core.question_classee_sans_suite": "[question classée sans suite]",
  "core.en_attente_de_quota": "[en attente de quota : {0}]",
  "core.reroutee_depuis_faute_de_quota": "[reroutée depuis {0} faute de quota]",
+ "core.echec_pc_injoignable": "échec : PC {0} injoignable depuis {1} ({2} min sans réponse SSH), tâche arrêtée par maestro-events",
+ "core.pc_revenu_session_peut_avoir_continue": "PC revenu à {0} : la session a pu continuer sur le PC ; follow_up({1}) la reprend avec ce qu'elle a fait, à vérifier avant de relancer de zéro.",
  "core.coupee_par_la_limite_dure_de": "[coupée par la limite dure de quota, reprise en file : {0}]",
  "core.reprise_de_coupee_par_la_limite": "[reprise de {0}, coupée par la limite dure]",
  "core.relance_des_messages_glisses_non_lus": "[relance des messages glissés non lus de {0}]",

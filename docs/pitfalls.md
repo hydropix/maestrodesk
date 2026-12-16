@@ -78,6 +78,7 @@ building and running MaestroDesk; they are generic and carry no dates, machines 
 
 | Symptom | Method |
 |---|---|
+| A task stays `running` for hours after its PC was switched off, although `ssh` (`ServerAliveInterval=30`) has died | Under `dash`, `wait $p` on a background pipeline (`feed \| ssh &`) waits for the whole pipeline, so the wrapper hangs while `feed` loops. Do not rely on the wrapper to notice a lost machine: `maestro-events` fails such tasks ([tasks](tasks.md#unreachable-machine)) |
 | Restarting the Producer's service kills a running worker's `ssh` session | The `ssh` process belongs to the service's cgroup and dies with it. Wait for running tasks to finish before a restart. Putting worker sessions in their own scope (`systemd-run --user --scope`) is a lead that is not tested in this project |
 | `systemd-run` of a `sh -c` script: `$p`, `$?`, `"$@"` are empty | systemd expands `${VAR}` / `$VAR` in the command: `--expand-environment=no` (systemd ≥ 254) |
 | `claude -p` started from a child of a Claude Code session behaves as if nested | Remove `CLAUDECODE` and `CLAUDE_*` from the environment, or start through `systemd-run --user` (new environment) |

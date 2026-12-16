@@ -47,6 +47,7 @@ Notes:
 | `follow_cost_guard` | `MAESTRO_FOLLOW_COST_GUARD` | `150000` | Context (tokens) from which the Producer's `follow_up` is refused when it would lose the prompt cache (last call older than `prompt_cache_ttl`, or another model); `confirm_cost=true` launches it anyway. Automatic relaunches are never refused. `0` = off. See [tasks](tasks.md) |
 | `prompt_cache_ttl` | `MAESTRO_PROMPT_CACHE_TTL` | `3600` | Lifetime (seconds) of the workers' prompt cache (Claude Code writes a 1 h cache). Used by the `follow_up` cost warnings and by `follow_cost_guard` |
 | `update_check_hours` | `MAESTRO_UPDATE_CHECK_HOURS` | `12` | Hours between two checks of the desk for a newer engine on GitHub: one request to `api.github.com` with the installed commit, the repository and the branch. `0` = off, no request. See [update-check](update-check.md) |
+| `unreachable_fail_minutes` | `MAESTRO_UNREACHABLE_FAIL_MINUTES` | `10` | Minutes a worker PC may stay unreachable (metrics probe offline, SSH port closed) before `maestro-events` fails its running tasks. A machine's own `unreachable_minutes` in the registry wins (e.g. a PC that sleeps often). `0` = off. See [tasks](tasks.md#unreachable-machine) |
 
 Keys read from `~/.dispatch/config.json` by the quota rule, not in the table: `quota_survival` (default `95`, %:
 cut running tasks) and `quota_survival_start` (default `90`, %: no new task; `0` disables it), for the 5 h window

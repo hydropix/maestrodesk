@@ -2317,6 +2317,16 @@ def resume(task_id: str, message: str, extra: dict | None = None, model: str | N
                   recovery=recovery, model=model or prev.get("model"), effort=effort or _inherit_effort(prev))
 
 
+def unreachable_text(meta: dict) -> str:
+    """Cause of a task failed by maestro-events because its machine stopped answering (docs/tasks.md#unreachable-machine)."""
+    u = meta.get("unreachable") or {}
+    hm = lambda t: time.strftime("%H:%M", time.localtime(t or 0))  # noqa: E731
+    text = i18n.t("core.echec_pc_injoignable", u.get("machine") or meta.get("machine"), hm(u.get("since")), u.get("minutes"))
+    if u.get("back"):
+        text += " " + i18n.t("core.pc_revenu_session_peut_avoir_continue", hm(u["back"]), meta.get("task_id"))
+    return text
+
+
 def tasks(only_active: bool = True, project: str | None = None) -> str:
     """State of the tasks. only_active=True: running, plus the finished ones not yet read."""
     rows = []
@@ -2346,6 +2356,8 @@ def tasks(only_active: bool = True, project: str | None = None) -> str:
             flag += (" " + i18n.t("core.reroutee_depuis_faute_de_quota", meta['rerouted_from']))
         if meta.get("survival_cut"):
             flag += (" " + i18n.t("core.coupee_par_la_limite_dure_de", meta['survival_cut'].get('requeued')))
+        if meta.get("unreachable"):
+            flag += " [" + unreachable_text(meta) + "]"
         if meta.get("survival_resume"):
             flag += (" " + i18n.t("core.reprise_de_coupee_par_la_limite", meta['survival_resume']))
         if meta.get("slip_followup"):
@@ -2376,9 +2388,10 @@ def task_result(task_id: str, full: bool = False) -> str:
     if meta.get("survival_cut"):
         sc = meta["survival_cut"]
         return (i18n.t("core.tache_coupee_par_la_limite_dure", task_id, sc.get('why'), sc.get('requeued')))
+    note = (unreachable_text(meta) + "\n") if meta.get("unreachable") else ""
     if out is None:
         err = (d / "err.log").read_text(encoding="utf-8", errors="replace")[-2000:] if (d / "err.log").exists() else ""
-        return i18n.t("core.tache_pas_de_sortie_exploitable_erreurs", task_id, st, err)
+        return note + i18n.t("core.tache_pas_de_sortie_exploitable_erreurs", task_id, st, err)
     text = out.get("result") or ""
     if not full:
         text = cut_report(text)
@@ -2387,6 +2400,7 @@ def task_result(task_id: str, full: bool = False) -> str:
         (i18n.t("core.cout_api_equivalent", format(cost, '.2f')) if isinstance(cost, (int, float)) else "")
     session = out.get("session_id") or meta["session_id"]
     leftover = ((i18n.t("core.connexion_coupee_apres_le_compte_rendu", meta['machine']) + "\n")) if meta.get("leftover_processes") else ""
+    leftover = note + leftover
     if st == "interrupted":
         leftover = ((i18n.t("core.interrompue_travail_non_termine_ne_pas", interruption_of(d)) + "\n") + leftover)
     return (i18n.t("core.tache_session_reprise_sur_le_pc", task_id, meta['project'], meta['machine'], st, stats, session, session, leftover, slips_lines(d, meta), text))

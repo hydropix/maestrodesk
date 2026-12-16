@@ -32,7 +32,8 @@ strings, not translated; see the i18n page.
   SSH connection on the host side (nothing is killed on the PC unless `kill_tree` is set) and writes `exit`.
 - States: `cancelled`, `running` (no `exit`), `failed` (`exit` non-zero, no output or `is_error`), `interrupted`
   (apparent end with background work, an announced continuation, or zero turns), `needs_input` (the result holds a
-  `QUESTION:`), `done`; plus `queued` ([quota](quota.md#queue)) and `blocked` (below).
+  `QUESTION:`), `done`; plus `queued` ([quota](quota.md#queue)) and `blocked` (below). `failed` also covers a task
+  stopped because its machine no longer answers ([below](#unreachable-machine)).
 - `core.py` is recompiled on the next tool call when it changes and replaced only if it loads; a failing new
   version is reported with a warning and the old one is kept. Changing `server.py` (a tool, a signature) needs a
   Reconnect.
@@ -82,6 +83,25 @@ A worker that must wait for a human action (for example a Unity editor dialog) w
 later `RESUME:` (`REPRISE:`). While the last such line is a wait line, the task, internally still `running`, is shown as
 `blocked`: the desk displays a banner, sends a Web Push after 45 s, and the atom `task <id> blocked` is true.
 It is lifted by `RESUME:`, a `result`, the end of the task, or an injected message `[done]` (`[c'est fait]`).
+
+## Unreachable machine
+
+A PC switched off or cut from the network during a task: `maestro-events` (`unreachable_pass`, each run) fails the
+task instead of leaving it `running`.
+
+| Step | Rule |
+|---|---|
+| Silence | `metrics.json` fresh (≤ 180 s) and the machine `offline` (last probe of `maestro-metrics` failed); measured from the latest of: its last good reading (`at`), the task start, the last write of `out.json`. Local machine (`transport: "local"`), stale metrics, queued or cancelled task: never. |
+| Limit | Machine's `unreachable_minutes` in the registry, otherwise setting `unreachable_fail_minutes` (default 10, [configuration](configuration.md#settings)); `0` = off. A shorter cut changes nothing: the next good reading resets the clock. |
+| Confirmation | TCP connection to the SSH port (`core.tcp_reachable`, 3 s): open = busy PC whose probe timed out, nothing done. |
+| Failure | Wrapper and `ssh` stopped on the host (`stop_worker`); a final `result` already in `out.json` is then closed normally (`settle`), never failed. Otherwise `meta.unreachable` = `{machine, since, at, minutes}`, `inbox.closed`, `exit` 255 → `failed`; `wait-any.sh` wakes the Producer. `tasks` / `task_result` show the cause (`core.unreachable_text`). Nothing is stopped on the PC. |
+| Return | The task stays watched 7 days (`unreachable_watch` in the events state). First fresh online reading after the failure: `meta.unreachable.back`, `seen` reset, `notified` removed so `wait-any.sh` reports the task again; `task_result` says the session may have gone on on the PC and that `follow_up(<id>)` resumes it. `exit` is never rewritten: once `ssh` is stopped, no result can reach the host. |
+
+Probable root cause (mechanism reproduced on 2026-12-16): in box mode the wrapper ran `wait $p` on the pipeline `feed | ssh`; under `dash` this
+waits for `feed` too, which only stops on `inbox.closed`, so a `ssh` killed by `ServerAliveInterval` never led to
+`exit` ([pitfalls](pitfalls.md#host-and-systemd)). The pass above ends such tasks.
+
+Tests: `tests/test_pc_injoignable.py`. Not verified: on a real PC switched off during a task.
 
 ## Unity projects
 

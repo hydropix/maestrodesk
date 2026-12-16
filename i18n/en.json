@@ -855,6 +855,8 @@
  "core.question_classee_sans_suite": "[question dismissed]",
  "core.en_attente_de_quota": "[waiting for quota: {0}]",
  "core.reroutee_depuis_faute_de_quota": "[rerouted from {0} for lack of quota]",
+ "core.echec_pc_injoignable": "failed: PC {0} unreachable since {1} ({2} min without an SSH answer), task stopped by maestro-events",
+ "core.pc_revenu_session_peut_avoir_continue": "PC back at {0}: the session may have gone on on the PC; follow_up({1}) resumes it with what it did, check before starting over.",
  "core.coupee_par_la_limite_dure_de": "[cut by the hard quota limit, resumed in the queue: {0}]",
  "core.reprise_de_coupee_par_la_limite": "[resumption of {0}, cut by the hard limit]",
  "core.relance_des_messages_glisses_non_lus": "[follow-up of the unread injected messages of {0}]",
