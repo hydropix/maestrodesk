@@ -15,6 +15,7 @@ the **engine** with Claude Code. The Producer's own role is `prompts/producer.md
 | [docs/run.md](docs/run.md) | Module `run` (off by default): "Run on <machine>" on the Producer's `run:<machine>` blocks, server checks, SSH execution, timeout and stop, journal `run.jsonl`, GUI and interactive commands, risks |
 | [docs/tasks.md](docs/tasks.md) | Task lifecycle, cancellation, injected messages, blocked tasks, hygiene |
 | [docs/quota.md](docs/quota.md) | Quota caution rule: levels, twins, queue, hard limit |
+| [docs/quota-budget.md](docs/quota-budget.md) | Quota budget calculator: spendable 5 h points per account (both windows, learnt weekly/5 h ratio), task costs, `quota_mode`, tool `budget`, projection alerts |
 | [docs/desk-tools.md](docs/desk-tools.md) | Producer tools on the desk: `end_meeting` (guard 24 h / 30 min, `force`), `desk_view`, `box_arrange`, `desk_show` / `desk_close` / `desk_status` (queue `desk.json`, claimed then run by the browser), setting `desk_url` |
 | [docs/postits.md](docs/postits.md) | Post-its (« pense-bêtes »): Markdown notes on the desk (`postits.json`, `/api/postits`, ops `new` / `edit` with `mt` + 409 / `del` / `undel`), window `n:<id>`, boxes, phone list, `postit` tool, `desk_show` kind `postit`, upgrading |
 | [docs/events.md](docs/events.md) | `when` subscriptions and the `maestro-events` service |

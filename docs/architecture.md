@@ -127,6 +127,7 @@ are relative to the service user's home.
 | `.dispatch/health.json` | Daily account and connection state (not live reachability; that is `metrics.json`) | `health_check.py` |
 | `.dispatch/quota.json` | Latest usage per account and window (`five_hour`, `seven_day`) | `quota_probe.py` |
 | `.dispatch/quota-history.jsonl` | One line per account and probe; lines older than 30 days are purged | `quota_probe.py` |
+| `.dispatch/quota-learn.json` | Learnt values of the quota budget (ratio weekly / 5 h, $ → points, task costs), recomputed every 15 min ([quota-budget](quota-budget.md)) | `quota_budget.py` |
 | `.dispatch/metrics.json` | Per machine: CPU, RAM, GPUs, disks, boot time, short history, `offline` flag | `metrics_probe.py` |
 | `maestro/open-loops.json` | Registry of decisions awaited from the Director and actions promised by the Producer (`open`, `todo`, `done`, `dropped`, `dormant`, optional `when`, `freeze`, `quota_override`, `constraint`, `keep`; desk fields `chantier`, `kind: "action"` + `steps`, `options[].image`: [registry on the desk](registry-desk.md)). Read by the desk, the reminder and events; written by the Producer, and once a day by `registry_upkeep.py` (archive of closed items, sleep / wake: [registry](registry.md)) | Producer; `registry_upkeep.py` |
 | `.dispatch/files/` | Cache of files copied from PCs (7 days, 3 GB quota), dictation corrections and statistics, desk state | `web/files.py`, voice module |
@@ -153,7 +154,7 @@ are relative to the service user's home.
 |---|---|---|
 | `dispatch/server.py`, `core.py` | MCP server `dispatch`: stable shell (tools) and logic reloaded on each call | `~/dispatch/` (venv `.venv`, `mcp<2`) |
 | `dispatch/wait-any.sh` | Blocks until a task ends; run in the background so the Producer is woken up. One at a time: `flock` on `.dispatch/wait-any.lock` (pid in `wait-any.lock.pid`); a second one exits at once naming the running one | `~/dispatch/` |
-| `dispatch/quota_guard.py`, `quota_probe.py` | Quota levels per account (green, caution, tight, ceiling), survival mode for the Producer's account | `~/dispatch/` |
+| `dispatch/quota_guard.py`, `quota_probe.py`, `quota_budget.py` | Quota levels per account (green, caution, tight, ceiling), survival mode for the Producer's account, budget calculator | `~/dispatch/` |
 | `dispatch/health_check.py`, `metrics_probe.py`, `loops_reminder.py`, `open_loops.py`, `webpush.py` | Timers and helpers | `~/dispatch/` |
 | `dispatch/events.py` | Watcher of `when` subscriptions (service `maestro-events`) | `~/dispatch/` |
 | `dispatch/registry_upkeep.py`, `memory_watch.py` | Daily, no tokens: archive closed registry items, put forgotten decisions to sleep; watch the always-read memory ([registry](registry.md)) | `~/dispatch/` |

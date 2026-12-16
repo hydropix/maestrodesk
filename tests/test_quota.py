@@ -747,8 +747,151 @@ class SurvieHebdo(Survie):
         self.assertIn("7d 96 % ≥ 95 % : 1 tâche coupée et remise en file", pushed[0]["body"])
 
 
+class BudgetMode(Dispatch):
+    """Quota budget in dispatch (docs/quota-budget.md): tool `budget` (extra), budget line in the notes, setting
+    quota_mode = "budget" (estimated cost must fit; Sonnet suggested; committed load; twins; queue; hard limit and
+    override unchanged). Default costs: opus/unknown 8 pts, sonnet 3 pts; priority account: 90 − 5 reserve = 85."""
+
+    def setUp(self):
+        super().setUp()
+        (HOME / "quota-learn.json").unlink(missing_ok=True)
+
+    def budget_mode(self):
+        cfg = core.load_config()
+        cfg["quota_mode"] = "budget"
+        core.save_config(cfg)
+
+    def test_outil_budget(self):
+        write_quota({"Personal": (0.30, 0.5, 60), "Work": (0.1, 0.2, 60)})
+        self.assertIs(core.TOOLS["budget"], core.budget)
+        t = core.budget()
+        self.assertIn("Personal : tu peux dépenser 55 pts de 5 h d'ici", t)
+        self.assertIn("Work : tu peux dépenser 88 pts de 5 h", t)
+        self.assertIn("Mode de la règle : levels", t)
+        t = core.budget(project="beta", model="opus")
+        self.assertNotIn("Work", t)
+        self.assertIn("Tâche opus/medium ≈ 8 pts de 5 h (P80, valeur par défaut", t)
+        self.assertIn("elle passe maintenant", t)
+        self.assertIn("Aucun compte", core.budget(account="nobody"))
+        with self.assertRaises(ValueError):
+            core.budget(project="inconnu")
+
+    def test_niveaux_affichent_le_budget(self):
+        write_quota({"Personal": (0.10, 0.5, 60)})                 # green: no line
+        self.assertNotIn("Budget", core.run_task("beta", "x"))
+        cfg = core.load_config()
+        cfg["quota_accounts"] = {"Personal": {"5h": {"prudence": 1, "tendu": None, "near": None}}}
+        core.save_config(cfg)
+        res = core.run_task("beta", "x")                           # caution: launched, budget line added
+        self.assertIn("prudence", res)
+        self.assertIn("Budget Personal : 75 pts de 5 h", res)
+
+    def test_budget_remplace_les_niveaux(self):
+        write_quota({"Personal": (0.76, 0.5, 60)})                 # levels: tight → queued
+        self.assertIn("EN ATTENTE DE QUOTA", core.run_task("beta", "x"))
+        for d in (HOME / "tasks").iterdir():
+            core.cancel_task(d.name)
+        self.budget_mode()
+        res = core.run_task("beta", "x")                           # budget: 85 − 76 = 9 ≥ 8 → launched
+        self.assertIn("lancée sur maison", res)
+        self.assertIn("Budget Personal : 9 pts de 5 h", res)
+
+    def test_ne_passe_pas_sonnet_propose(self):
+        self.budget_mode()
+        write_quota({"Personal": (0.80, 0.5, 60)})                 # 5 pts left
+        res = core.run_task("beta", "x", model="opus")
+        self.assertIn("EN ATTENTE DE QUOTA", res)
+        self.assertIn("budget insuffisant : Tâche opus/medium ≈ 8 pts de 5 h", res)
+        self.assertIn("disponible 5 pts", res)
+        self.assertIn('Avec model="sonnet" (≈ 3 pts)', res)
+        qid = self.queued_id(res)
+        core.cancel_task(qid)
+        self.assertIn("lancée sur maison", core.run_task("beta", "x", model="sonnet"))
+
+    def test_charge_engagee_et_file(self):
+        self.budget_mode()
+        write_quota({"Personal": (0.70, 0.5, 60)})                 # 15 pts, 2 running × 4 committed → 7
+        self.task("1216-100000-run1", "maison", running=True)
+        self.task("1216-100000-run2", "maison", running=True)
+        res = core.run_task("beta", "x")
+        self.assertIn("EN ATTENTE DE QUOTA", res)
+        self.assertIn("disponible 7 pts", res)
+        self.assertEqual(core.dequeue(start=lambda i: None), [])
+        write_quota({"Personal": (0.02, 0.5, 60)})                 # after the reset
+        self.assertEqual(len(core.dequeue(start=lambda i: None)), 1)
+
+    def test_jumeau_et_passe_droit(self):
+        self.budget_mode()
+        self.twins(("beta", "beta-studio"))
+        write_quota({"Personal": (0.84, 0.5, 60), "Work": (0.5, 0.2, 60)})
+        self.assertIn("AU LIEU DE", core.run_task("beta", "x"))
+        self.launched.clear()
+        self.twins()
+        LOOPS.write_text(json.dumps({"items": [{"id": "ok-quota", "status": "todo", "question": "go",
+                                                "quota_override": {"account": "perso"}}]}), encoding="utf-8")
+        self.assertIn("lancée sur maison", core.run_task("beta", "x"))  # override: launched anyway
+        write_quota({"Personal": (0.92, 0.5, 60)})                 # hard limit: override does not lift it
+        self.assertIn("EN ATTENTE DE QUOTA", core.run_task("beta", "x"))
+
+    def test_suite_meme_regle(self):
+        self.budget_mode()
+        write_quota({"Personal": (0.83, 0.5, 60)})                 # 2 pts left: even a follow-up waits
+        tid = self.task("1216-100000-fin", "maison")
+        res = core.follow_up(tid, "suite")
+        self.assertIn("EN ATTENTE DE QUOTA", res)
+
+    def alerts(self, fn, at):
+        pushed = []
+        orig = events.quiet_hour
+        events.quiet_hour = lambda h, spec=None: False
+        try:
+            fn(self.state, at, lambda m: pushed.append(m) or (1, []))
+        finally:
+            events.quiet_hour = orig
+        return pushed
+
+    def test_alertes_de_projection(self):
+        self.state = {}
+        write_quota({"Personal": (0.60, 0.88, 60)}, [("Personal", 30 * 60, 0.40)])  # +20 pts in 29 min
+        pushed = self.alerts(events.budget_alerts, time.time())
+        self.assertEqual(len(pushed), 2)
+        self.assertEqual(pushed[0]["title"], "Producer · quota Personal : projection au-delà de la limite")
+        self.assertIn("la fenêtre de 5 h atteindrait 100 % avant son reset", pushed[0]["body"])
+        self.assertIn("(limite 90 %, maintenant 60 %)", pushed[0]["body"])
+        self.assertIn("l'hebdo atteindrait 92 % d'ici la fin de cette fenêtre de 5 h", pushed[1]["body"])
+        self.assertEqual(self.alerts(events.budget_alerts, time.time() + 61), [])     # once per window
+        self.state = {}
+        write_quota({"Personal": (0.60, 0.5, 60)})                 # no velocity: nothing
+        self.assertEqual(self.alerts(events.budget_alerts, time.time()), [])
+
+    def test_alertes_de_niveau_remplacees(self):
+        write_quota({"Personal": (0.60, 0.5, 60)})                 # tight
+        self.state = {}
+        self.assertEqual(len(self.alerts(events.quota_alerts, time.time())), 1)
+        self.budget_mode()
+        self.state = {}
+        self.assertEqual(self.alerts(events.quota_alerts, time.time()), [])
+
+    def test_tache_plus_grosse_qu_une_fenetre_ne_bloque_pas(self):
+        self.budget_mode()
+        cfg = core.load_config()
+        cfg["quota_task_points"] = {"opus": 120}
+        core.save_config(cfg)
+        write_quota({"Personal": (0.30, 0.5, 60)})
+        qid = self.queued_id(core.run_task("beta", "x", model="opus"))  # 120 > 55 left
+        self.assertEqual(core.dequeue(start=lambda i: None), [])
+        write_quota({"Personal": (0.0, 0.5, 60)})                  # after the 5 h reset, nothing running
+        self.assertEqual(core.dequeue(start=lambda i: None), [qid])
+
+    def test_budget_inconnu_niveaux(self):
+        self.budget_mode()
+        write_quota({"Personal": (0.10, 0.5, 30 * 60)})            # stale: unknown → levels → launch
+        self.assertIn("lancée sur maison", core.run_task("beta", "x"))
+
+
 for _n in [n for n in vars(Dispatch) if n.startswith("test_")]:
     setattr(Survie, _n, None)  # Survival inherits the Dispatch tools, not its tests
+    setattr(BudgetMode, _n, None)
 for _n in [n for n in vars(Survie) if n.startswith("test_")]:
     setattr(SurvieHebdo, _n, None)  # the 7 d class keeps only its own tests
 

@@ -8,6 +8,18 @@ once releases start.
 
 ### Added
 
+- Quota budget calculator (`dispatch/quota_budget.py`, [docs/quota-budget.md](docs/quota-budget.md)): what each
+  account can still spend in points of its 5 h window, combining both windows (5 h windows left before the weekly
+  reset, weekly/5 h ratio learnt from `quota-history.jsonl`, default `quota_week_ratio` 0.11), committed load of
+  running tasks, velocity and projections; cost of a task by model, effort and project learnt from finished tasks
+  (P80 of `total_cost_usd`, converted to 5 h points by regression on the history; cache `quota-learn.json`).
+- Tool `extra(name="budget")`: budget per account, limiting factor, and whether a given task fits (Sonnet
+  alternative).
+- Setting `quota_mode` (`levels` by default, `budget`): in `budget` mode the task's estimated cost must fit in its
+  account's budget instead of the levels; queued tasks start when their cost fits. Settings `quota_week_ratio`,
+  `quota_producer_reserve`; per account `week_ratio`, `plan_since`; `quota_task_points`.
+- Events: Web Push when, at the current velocity, a window of the Producer's account would cross its limit
+  (replaces its level alerts in `budget` mode).
 - Obsolete projects: registry field `obsolete` (`register_project(obsolete="replaced by …")`, or notes starting with
   `OBSOLÈTE` / `OBSOLETE`): every task, follow-up, queued start and meeting on the project is refused, and it is never
   a quota twin. The project's notes now reach the worker at the start of each new task; optional field `repo` makes
