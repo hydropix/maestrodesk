@@ -316,7 +316,9 @@ class TestChantiers(unittest.TestCase):
         self.assertIn("terminal", b.js("getSelection().toString()"))
         self.assertEqual(b.js(ticked), [False, False])
         self.assertEqual(b.js("document.querySelectorAll('.afwin .af-step.on').length"), 0)
-        # copy: inline code by a click, the block by its button (clipboard stubbed)
+        # copy: inline code by a click, the block by its button (clipboard stubbed); the selection above covers the
+        # code, and a click inside a selection is left alone (copyClick): start from no selection
+        b.js("getSelection().removeAllRanges()")
         b.js("Object.defineProperty(navigator, 'clipboard', {value: {writeText: (t) => { window.__cp = t; return Promise.resolve(); }}, configurable: true})")
         self.click_at(f"{st} code")
         b.wait("window.__cp === '~/jeu'", 5)
