@@ -1789,6 +1789,7 @@
  "ui.pi_plus": "Plus d’actions",
  "ui.pi_fermer": "Fermer (le post-it reste)",
  "ui.pi_supprimer": "Supprimer",
+ "ui.pi_supprimer_n": "Supprimer « {0} »",
  "ui.pi_introuvable": "Ce post-it a été supprimé.",
  "ui.pi_vide": "(vide)",
  "ui.pi_aria": "Pense-bête « {0} »",

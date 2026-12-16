@@ -4866,7 +4866,7 @@ function galOf(it) {
 // Edit: the `mt` the editor started from is sent; changed elsewhere → 409, text kept, a second « Enregistrer » overwrites.
 // The body (Markdown, mdDoc) is inert: selectable, never drags, folds or closes the note; the note moves by its band.
 const PI_PFX = 'n:', PI_DRAFT = 'nd:', PIS_ID = 'pis', PI_W = 440, PI_H = 320;
-const pi = { srv: { rev: -1, notes: [] }, loaded: false, getting: false, list: { el: null, sig: '', bin: false } }; // bin: « Supprimés » unfolded
+const pi = { srv: { rev: -1, notes: [] }, loaded: false, getting: false, list: { el: null, sig: '', bin: false, ask: null } }; // bin: « Supprimés » unfolded
 const piWins = new Map(); // window id -> {edit: null | {mt}, sig}
 const piNote = (nid) => pi.srv.notes.find((n) => n.id === nid && !n.gone) || null;
 const piLive = () => pi.srv.notes.filter((n) => !n.gone).sort((a, b) => b.mt - a.mt);
@@ -5068,6 +5068,14 @@ async function piDelete(id) {
     try { await piPost([{ op: 'undel', id: nid }]); openNoteWin(nid, false, false, at); } catch (e) { toast(i18n.t('ui.pi_err', e.message)); }
   });
 }
+// Delete from the list (after its inline question): the open window of the note, if any, goes through piDelete
+function piDeleteNote(nid) {
+  const id = PI_PFX + nid;
+  if (wins[id]) return piDelete(id);
+  return piPost([{ op: 'del', id: nid }]).then(() => deskToast(i18n.t('ui.pi_supprime'), async () => {
+    try { await piPost([{ op: 'undel', id: nid }]); } catch (e) { toast(i18n.t('ui.pi_err', e.message)); }
+  }), (e) => toast(i18n.t('ui.pi_err', e.message)));
+}
 // Create: draft at map point (x, y) (floor menu), or at the centre of the view (phone menu, list)
 function piNew(x, y) {
   const id = PI_DRAFT + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -5109,9 +5117,13 @@ function openPisWin(restore) {
 function renderPiList() {
   const el = pi.list.el; if (!el) return;
   const rows = piLive(), bin = pi.srv.notes.filter((n) => n.gone).sort((a, b) => b.gone - a.gone);
-  const html = !pi.loaded ? `<div class="win-msg">${i18n.t('ui.chargement')}</div>` : (rows.length ? rows.map((n) =>
-    `<button type="button" class="pis-row" data-pi-open="${esc(n.id)}"><span class="pis-ico" aria-hidden="true"></span><span class="pis-t"><b>${esc(piTitle(n))}</b>` +
-    `<small>${esc(piWho(n.by) + ' · ' + piDate(n.mt))}</small></span><span class="lbl pis-n">${esc(piCount(n))}</span></button>`).join('')
+  if (pi.list.ask && !rows.some((n) => n.id === pi.list.ask)) pi.list.ask = null;
+  const html = !pi.loaded ? `<div class="win-msg">${i18n.t('ui.chargement')}</div>` : (rows.length ? rows.map((n) => n.id === pi.list.ask
+    ? `<div class="pis-item pis-ask" role="alertdialog" aria-label="${i18n.t('ui.pi_suppr_q')}"><span class="pis-t"><b>${i18n.t('ui.pi_suppr_q')}</b><small>${esc(piTitle(n))} — ${i18n.t('ui.pi_suppr_d')}</small></span>` +
+      `<button type="button" class="key win-btn" data-pi-no>${i18n.t('ui.non')}</button><button type="button" class="key win-btn pis-yes" data-pi-yes="${esc(n.id)}">${i18n.t('ui.supprimer_3')}</button></div>`
+    : `<div class="pis-item"><button type="button" class="pis-row" data-pi-open="${esc(n.id)}"><span class="pis-ico" aria-hidden="true"></span><span class="pis-t"><b>${esc(piTitle(n))}</b>` +
+      `<small>${esc(piWho(n.by) + ' · ' + piDate(n.mt))}</small></span><span class="lbl pis-n">${esc(piCount(n))}</span></button>` +
+      `<button type="button" class="pis-del" data-pi-del="${esc(n.id)}" aria-label="${i18n.t('ui.pi_supprimer_n', esc(piTitle(n)))}" title="${i18n.t('ui.pi_supprimer')}">${phSvg('trash', 20)}</button></div>`).join('')
     : `<div class="win-msg">${i18n.t('ui.pi_aucun')}</div>`) +
     (bin.length ? `<button type="button" class="pis-bin-t" data-pi-bin aria-expanded="${pi.list.bin}">${i18n.t('ui.pi_supprimes', bin.length)}</button>` +
       (pi.list.bin ? `<div class="pis-bin"><div class="lbl pis-bin-d">${i18n.t('ui.pi_supprimes_d')}</div>` + bin.map((n) =>
@@ -5126,6 +5138,11 @@ function renderPiList() {
 world.addEventListener('click', (e) => {
   const row = e.target.closest('.pislist [data-pi-open]'); if (row) { openNoteWin(row.dataset.piOpen); return; }
   if (e.target.closest('.pislist [data-pi-bin]')) { pi.list.bin = !pi.list.bin; renderPiList(); return; }
+  const dl = e.target.closest('.pislist [data-pi-del]');
+  if (dl) { pi.list.ask = dl.dataset.piDel; renderPiList(); pi.list.el.querySelector('[data-pi-no]')?.focus({ preventScroll: true }); return; }
+  if (e.target.closest('.pislist [data-pi-no]')) { pi.list.ask = null; renderPiList(); return; }
+  const yes = e.target.closest('.pislist [data-pi-yes]');
+  if (yes) { pi.list.ask = null; renderPiList(); piDeleteNote(yes.dataset.piYes); return; }
   const un = e.target.closest('.pislist [data-pi-undel]');
   if (un) { un.disabled = true; piPost([{ op: 'undel', id: un.dataset.piUndel }]).then(() => toast(i18n.t('ui.pi_restaure')), (er) => { un.disabled = false; toast(i18n.t('ui.pi_err', er.message)); }); return; }
   if (e.target.closest('.pislist .pis-new')) { piNewAtView(); return; }
@@ -7185,6 +7202,7 @@ const PH_ICON = {
   upd: WIN_ICO.upd,
   talk: WIN_ICO.talk,
   note: WIN_ICO.note,
+  trash: '<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/>',
   theme: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17z" fill="currentColor"/>',
   push: '<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9M10 20a2 2 0 0 0 4 0"/>',
 };

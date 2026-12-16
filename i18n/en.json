@@ -1789,6 +1789,7 @@
  "ui.pi_plus": "More actions",
  "ui.pi_fermer": "Close (the post-it stays)",
  "ui.pi_supprimer": "Delete",
+ "ui.pi_supprimer_n": "Delete “{0}”",
  "ui.pi_introuvable": "This post-it was deleted.",
  "ui.pi_vide": "(empty)",
  "ui.pi_aria": "Post-it “{0}”",
