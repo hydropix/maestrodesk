@@ -76,6 +76,17 @@ class Obsolete(unittest.TestCase):
         self.assertEqual(self.tasks_count(), before)  # nothing created
         self.assertFalse(list(core.MEETINGS.iterdir()) if core.MEETINGS.exists() else [])
 
+    def test_suite_refusee(self):
+        """follow_up of a finished task whose project became obsolete: refused before the quota queue."""
+        tid = core.launch("alpha", "travail")["task_id"]
+        (core.task_dir(tid) / "exit").write_text("0")
+        cfg = core.load_config()
+        cfg["projects"]["alpha"]["obsolete"] = "remplacé par alpha2"
+        core.save_config(cfg)
+        before = self.tasks_count()
+        self.assertIn("(remplacé par alpha2)", self._msg(lambda: core.follow_up(tid, "suite")))
+        self.assertEqual(self.tasks_count(), before)
+
     def _msg(self, fn):
         try:
             fn()
