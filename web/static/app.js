@@ -4567,13 +4567,22 @@ const adOn = (c) => !adSkip.has(c.key) && !!adAns(c);
 // Picture row of a decision whose options carry pictures (card alone and chantier block): click = choose, "enlarge" =
 // viewer with ‹ › between the options; a picture that does not load leaves the label alone (qiBroken)
 const loopImg = (id, i) => `/api/loop/image?id=${encodeURIComponent(id)}&i=${i}`;
+// Options with pictures. An option without a picture (others have one) is a text card in the same grid: no empty
+// frame, label + description + "recommended" inside the card, stretched to the height of the picture cards
 function qiRowHtml(s, pick, attr) {
+  const rec = (o) => (o.rec ? '<span class="q-opt-rec">' + i18n.t('ui.recommande') + '</span>' : '');
+  const desc = (o) => (o.desc ? `<span class="qi-d">${inline(o.desc)}</span>` : '');
   return `<div class="qi-row">${s.opts.map((o) => {
-    const a = ansOf(o), on = a === pick;
-    return `<div class="qi-card${on ? ' on' : ''}${o.rec ? ' rec' : ''}${o.img ? '' : ' qi-none'}">` +
-      `<button type="button" class="qi-fig" ${attr}="${esc(a)}" aria-pressed="${on}" title="${esc(ansOf(o))}">${o.img ? `<img class="qi-img" src="${loopImg(s.loop, o.i)}&thumb=1" alt="" loading="lazy" draggable="false">` : ''}<span class="qi-tick" aria-hidden="true">✓</span></button>` +
-      `<span class="qi-cap"><span class="q-opt-k">${esc(o.key)}</span><span class="qi-l">${inline(o.label)}</span>${o.rec ? '<span class="q-opt-rec">' + i18n.t('ui.recommande') + '</span>' : ''}</span>` +
-      (o.img ? `<button type="button" class="q-more qi-zoom" data-zoom="${o.i}">${i18n.t('ui.agrandir')}</button>` : '') + '</div>';
+    const a = ansOf(o), on = a === pick, head = `<span class="q-opt-k">${esc(o.key)}</span><span class="qi-l">${inline(o.label)}</span>`;
+    const cls = `qi-card${on ? ' on' : ''}${o.rec ? ' rec' : ''}${o.img ? '' : ' qi-txt'}`;
+    if (!o.img) {
+      return `<div class="${cls}"><button type="button" class="qi-fig qi-tcard" ${attr}="${esc(a)}" aria-pressed="${on}" title="${esc(a)}">` +
+        `<span class="qi-cap">${head}</span>${desc(o)}${rec(o)}<span class="qi-tick" aria-hidden="true">✓</span></button></div>`;
+    }
+    return `<div class="${cls}">` +
+      `<button type="button" class="qi-fig" ${attr}="${esc(a)}" aria-pressed="${on}" title="${esc(a)}"><img class="qi-img" src="${loopImg(s.loop, o.i)}&thumb=1" alt="" loading="lazy" draggable="false">${rec(o)}<span class="qi-tick" aria-hidden="true">✓</span></button>` +
+      `<span class="qi-cap">${head}</span>${desc(o)}` +
+      `<button type="button" class="q-more qi-zoom" data-zoom="${o.i}">${i18n.t('ui.agrandir')}</button></div>`;
   }).join('')}</div>`;
 }
 const qiHas = (s) => !!s.loop && s.opts.some((o) => o.img);
