@@ -189,5 +189,46 @@ class TestLectureDistante(unittest.TestCase):
             self.assertEqual((len(calls), c.exception.code), (2, 503))
 
 
+class TestCopiesConcurrentes(unittest.TestCase):
+    def test_une_copie_echoue_les_autres_servies(self):
+        """12 simultaneous copies, one scp cut (twice): the 11 others are served, folder kept, <= 3 scp at once."""
+        F.COPY_RETRY_DELAY = 0
+        live, peak, lk = [0], [0], threading.Lock()
+
+        def run(cmd, timeout):
+            class R:
+                returncode, stderr, stdout = 0, b"", b"SIZE 1\n"
+            if cmd[0] == "scp":
+                with lk:
+                    live[0] += 1
+                    peak[0] = max(peak[0], live[0])
+                time.sleep(0.05)
+                with lk:
+                    live[0] -= 1
+                if "-bad" in cmd[-2]:
+                    R.returncode, R.stderr = 255, b"Connection closed"
+                else:
+                    Path(cmd[-1]).write_bytes(b"x")
+            return R()
+        with tempfile.TemporaryDirectory() as t:
+            c = F.Cache(t)
+            m = {"host": "pc", "shell": "powershell"}
+            res = {}
+
+            def one(i):
+                name = f"img{i}-bad.png" if i == 5 else f"img{i}.png"
+                try:
+                    res[i] = c.get("task1", i, {"name": name, "path": f"C:/{name}"}, m, run).is_file()
+                except F.FileError as e:
+                    res[i] = e.code
+            th = [threading.Thread(target=one, args=(i,)) for i in range(12)]
+            [x.start() for x in th]
+            [x.join() for x in th]
+            self.assertEqual([i for i, v in res.items() if v is not True], [5])
+            self.assertTrue((Path(t) / "task1").is_dir())
+            self.assertLessEqual(peak[0], F.MAX_COPIES)
+            self.assertEqual(list((Path(t) / "task1").glob("*.part")), [])
+
+
 if __name__ == "__main__":
     unittest.main()
