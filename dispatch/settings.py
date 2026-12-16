@@ -90,6 +90,13 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("update_check_hours", int, 12, ("MAESTRO_UPDATE_CHECK_HOURS",),
             "Hours between two checks of the desk for a newer engine on GitHub (web/update_check.py): one request to "
             "api.github.com carrying the installed commit, the repository and the branch. 0 = off, no request."),
+    Setting("follow_cost_guard", int, 150_000, ("MAESTRO_FOLLOW_COST_GUARD",),
+            "Context (tokens) from which the Producer's follow_up is refused when it would lose the prompt cache "
+            "(last call older than prompt_cache_ttl, or another model): the first turn rewrites the whole context "
+            "cold. confirm_cost=true launches it anyway. Automatic relaunches are never refused. 0 = off."),
+    Setting("prompt_cache_ttl", int, 3600, ("MAESTRO_PROMPT_CACHE_TTL",),
+            "Lifetime (seconds) of the workers' prompt cache (Claude Code writes a 1 h cache): past it, a resumed "
+            "session is re-read cold. Used by the follow_up cost warnings and by follow_cost_guard."),
 )
 BY_KEY = {s.key: s for s in SETTINGS}
 CSV_LISTS = {"modules", "user_aliases"}  # list settings also accepted as a comma-separated string

@@ -163,14 +163,19 @@ def run_task(project: str, prompt: str, machine: str | None = None, model: str |
 
 @mcp.tool()
 def follow_up(task_id: str, message: str, model: str | None = None, effort: str | None = None,
-              allow_high: bool = False) -> str:
+              allow_high: bool = False, confirm_cost: bool = False) -> str:
     """Continues the same remote session (with all its context): answer to a worker's
     QUESTION or next instruction. If the task (or a follow-up of its session) is still running,
     the message is INJECTED into it: the worker reads it as soon as its current action ends, without
     being interrupted (no need for cancel_task); not read before the end → automatically resent as a follow_up.
     model / effort: without a value, those of the previous task; otherwise changed for this follow-up
-    (the context is kept); ignored for an injected message."""
-    return _call("follow_up", dict(task_id=task_id, message=message, model=model, effort=effort, allow_high=allow_high))
+    (the context is kept); ignored for an injected message.
+    Cost guard: REFUSED (nothing launched) when the session's context is ≥ 150k tokens (setting follow_cost_guard)
+    and the prompt cache would be lost — last call older than the cache lifetime (1 h), or another model: the first
+    turn rewrites the whole context cold. The refusal gives the context, the reason and the estimated cost. Prefer a
+    new run_task with a summary; confirm_cost=True launches the follow_up anyway (keep the model to keep the cache)."""
+    return _call("follow_up", dict(task_id=task_id, message=message,
+                                   model=model, effort=effort, allow_high=allow_high, confirm_cost=confirm_cost))
 
 
 @mcp.tool()

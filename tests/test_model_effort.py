@@ -13,6 +13,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -132,8 +133,8 @@ class Launch(unittest.TestCase):
         first = core.run_task("p", "x").split()[1]
         self.finish_big(first)
         self.assertEqual(core.last_context(core.task_dir(first)), 180_000)
-        out = core.follow_up(first, "suite", model="sonnet")
-        self.assertTrue(out.startswith("Tâche "), out)  # usual answer first: launched, never refused
+        out = core.follow_up(first, "suite", model="sonnet", confirm_cost=True)  # ≥ follow_cost_guard: confirmed
+        self.assertTrue(out.startswith("Tâche "), out)  # usual answer first: launched
         self.assertIn("--model sonnet", self.remote())
         self.assertIn("⚠ cache : changement de modèle (claude-opus-5-5 → sonnet) sur un contexte de 180k", out)
         self.assertIn("≈ 0,72 $", out)   # 180k x 2 x $2/M (cold write on Sonnet)
@@ -147,7 +148,7 @@ class Launch(unittest.TestCase):
                 t = core.time.time() - age
                 for f in ("out.json", "exit"):
                     os.utime(core.task_dir(second) / f, (t, t))
-            out = core.follow_up(second, "encore", **kw)
+            out = core.follow_up(second, "encore", confirm_cost=True, **kw)
             self.assertNotIn("⚠ cache", out, (kw, ctx, age))
             second = out.split()[1]
         # Old task without usable stream: nothing (no error)
@@ -155,7 +156,7 @@ class Launch(unittest.TestCase):
         self.assertNotIn("⚠ cache", core.follow_up(second, "x", model="haiku"))
 
     def test_avertit_contexte_lourd(self):
-        """Frictions 2026-12-13: a follow-up on a heavy session re-reads it every turn; warn, never refuse."""
+        """A follow-up on a heavy session re-reads it every turn: warning (the refusals: test_garde_cout_*)."""
         first = core.run_task("p", "x").split()[1]
         self.finish_big(first, ctx=300_000)
         out = core.follow_up(first, "petite retouche")
@@ -171,17 +172,110 @@ class Launch(unittest.TestCase):
         t = core.time.time() - 3700
         for f in ("out.json", "exit"):
             os.utime(core.task_dir(second) / f, (t, t))
-        out = core.follow_up(second, "encore")
+        out = core.follow_up(second, "encore", confirm_cost=True)
         self.assertIn("1er tour ≈ 2,40 $", out)
         third = out.split()[1]
         # Model change: only the cache warning (one warning); small context: nothing
         self.finish_big(third, ctx=300_000)
-        out = core.follow_up(third, "x", model="sonnet")
+        out = core.follow_up(third, "x", model="sonnet", confirm_cost=True)
         self.assertIn("⚠ cache", out)
         self.assertNotIn("contexte lourd", out)
         fourth = out.split()[1]
         self.finish_big(fourth, ctx=100_000)
         self.assertNotIn("contexte lourd", core.follow_up(fourth, "x"))
+
+    def age(self, tid, seconds):
+        t = core.time.time() - seconds
+        for f in ("out.json", "exit"):
+            os.utime(core.task_dir(tid) / f, (t, t))
+
+    def refused(self, tid, **kw):
+        n = len(FakePopen.calls)
+        before = set(core.TASKS.iterdir())
+        with self.assertRaises(ValueError) as e:
+            core.follow_up(tid, "retouche", **kw)
+        self.assertEqual(len(FakePopen.calls), n, "nothing launched")
+        self.assertEqual(set(core.TASKS.iterdir()), before, "no task created")
+        return str(e.exception)
+
+    def test_garde_cout_cache_expire(self):
+        first = core.run_task("p", "x").split()[1]
+        self.finish_big(first, ctx=300_000)
+        self.age(first, 3700)
+        msg = self.refused(first)
+        self.assertIn("REFUSÉ — follow_up non lancé (garde-fou coût)", msg)
+        self.assertIn("contexte de 300k tokens", msg)
+        self.assertIn("le cache de prompt a expiré (dernier appel il y a 61 min, cache de 60 min)", msg)
+        self.assertIn("≈ 2,40 $", msg)   # 300k × 2 × 4 $/M (cold write, Opus)
+        self.assertIn("confirm_cost=true", msg)
+        self.assertIn("run_task", msg)
+        # Same model as before (alias) does not save it: the cache is expired anyway
+        self.assertIn("a expiré", self.refused(first, model="opus"))
+
+    def test_garde_cout_changement_de_modele(self):
+        first = core.run_task("p", "x").split()[1]
+        self.finish_big(first, ctx=180_000)  # recent: only the model change loses the cache
+        msg = self.refused(first, model="sonnet")
+        self.assertIn("le modèle change (claude-opus-5-5 → sonnet)", msg)
+        self.assertNotIn("a expiré", msg)
+        self.assertIn("≈ 0,72 $", msg)   # 180k × 2 × 2 $/M (cold write, Sonnet)
+        # Both reasons together
+        self.age(first, 4000)
+        msg = self.refused(first, model="haiku")
+        self.assertIn("a expiré", msg)
+        self.assertIn("le modèle change", msg)
+
+    def test_garde_cout_confirm_cost(self):
+        first = core.run_task("p", "x").split()[1]
+        self.finish_big(first, ctx=300_000)
+        self.age(first, 3700)
+        out = core.follow_up(first, "retouche", confirm_cost=True)
+        self.assertTrue(out.startswith("Tâche "), out)
+        self.assertIn("--resume", self.remote())
+        self.assertIn("⚠ contexte lourd", out)  # the warning stays
+
+    def test_garde_cout_sans_refus(self):
+        first = core.run_task("p", "x").split()[1]
+        # Under the threshold, cache expired and model changed: launched (warnings only)
+        self.finish_big(first, ctx=140_000)
+        self.age(first, 3700)
+        tid = core.follow_up(first, "x", model="sonnet").split()[1]
+        # Above the threshold, warm cache, same model (inherited or alias): launched
+        self.finish_big(tid, ctx=300_000)
+        tid = core.follow_up(tid, "x").split()[1]
+        self.finish_big(tid, ctx=300_000)
+        tid = core.follow_up(tid, "x", model="opus").split()[1]
+        # Settings (instance or environment): threshold raised, 0 = off, longer cache lifetime
+        for env in ({"MAESTRO_FOLLOW_COST_GUARD": "400000"}, {"MAESTRO_FOLLOW_COST_GUARD": "0"},
+                    {"MAESTRO_PROMPT_CACHE_TTL": "7200"}):
+            self.finish_big(tid, ctx=300_000)
+            self.age(tid, 3700)
+            with mock.patch.dict(os.environ, env):
+                tid = core.follow_up(tid, "x").split()[1]
+        self.assertTrue(core.read_meta(core.task_dir(tid))["parent"])
+
+    def test_garde_cout_pas_pour_les_relances_automatiques(self):
+        first = core.run_task("p", "x").split()[1]
+        self.finish_big(first, ctx=300_000)
+        self.age(first, 3700)
+        # Unread injected messages relaunched by dispatch (slip_flush, called by maestro-events)
+        late = [{"id": "s1", "by": "le Producer", "at": core.time.time(), "text": "jamais lu"}]
+        with mock.patch.object(core, "late_slips", lambda d: late), mock.patch.object(core, "_mark_sent", lambda *a: None):
+            text = core.slip_flush(first)
+        self.assertTrue(text.startswith("Tâche "), text)
+        self.assertIn("--resume", self.remote())
+        # Follow-up started from the quota queue (also the resumption after a hard-limit cut), model changed
+        other = core.run_task("p", "y").split()[1]
+        self.finish_big(other, ctx=300_000)
+        self.age(other, 3700)
+        cfg = core.load_config()
+        sid = core.read_meta(core.task_dir(other))["session_id"]
+        qid = core.enqueue(cfg, "follow", "p", "suite", {"account": "main", "why": "test"}, model="sonnet",
+                           parent=other, session_id=sid, extra={"survival_resume": other})
+        n = len(FakePopen.calls)
+        out = core.start_queued(qid)
+        self.assertEqual(len(FakePopen.calls), n + 1, out)
+        self.assertIn("--resume", self.remote())
 
     def test_machine_nommee(self):
         """Frictions 2026-12-08: a dictated "linuxchan" was read as another machine. machine= is checked."""
@@ -258,10 +352,15 @@ class Declarations(unittest.TestCase):
         funcs = {f.name: f for f in tree.body if isinstance(f, ast.FunctionDef)}
         for name in ("run_task", "follow_up"):
             args = [a.arg for a in funcs[name].args.args]
-            self.assertEqual(args[-3:], ["model", "effort", "allow_high"], name)
+            i = args.index("model")
+            self.assertEqual(args[i:i + 3], ["model", "effort", "allow_high"], name)
             src = ast.get_source_segment((ROOT / "dispatch" / "server.py").read_text(encoding="utf-8"), funcs[name])
             self.assertIn("model=model, effort=effort, allow_high=allow_high", src)
         self.assertIn("haiku", core.run_task.__doc__)
+        self.assertEqual([a.arg for a in funcs["follow_up"].args.args][-1], "confirm_cost")
+        src = ast.get_source_segment((ROOT / "dispatch" / "server.py").read_text(encoding="utf-8"), funcs["follow_up"])
+        self.assertIn("confirm_cost=confirm_cost", src)
+        self.assertIn("confirm_cost=True", ast.get_docstring(funcs["follow_up"]))
 
 
 class Consignes(unittest.TestCase):

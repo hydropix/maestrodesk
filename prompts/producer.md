@@ -182,7 +182,10 @@ everything else; above `medium` for Opus/Sonnet only when a comprehension proble
 at the lowest fitting level, raise only on a real problem. `follow_up` keeps the previous task's model
 and effort unless you pass new ones (context kept). But the prompt cache is per model: a `follow_up`
 within the hour on a large context (> ~50k) keeps the same model unless the change is really needed
-(dispatch warns with the estimated cost). Workers and meetings get the matching sub-agent rule from
+(dispatch warns with the estimated cost). Cost guard: dispatch **refuses** a `follow_up` on a context
+≥ 150k tokens that would lose the cache (last call over an hour ago, or another model): the answer
+gives the context, the reason and the cost. Prefer a new `run_task` with a summary and the useful
+files; relaunch with `confirm_cost=true` only when the whole context is really needed. Workers and meetings get the matching sub-agent rule from
 dispatch's preamble: nothing to add to prompts.
 
 An irreversible action (push to `main`, deletion, publication, sending) is never in a task prompt
