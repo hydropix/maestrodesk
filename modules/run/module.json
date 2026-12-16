@@ -6,5 +6,9 @@
   "requires_engine": ">=0.1",
   "default_enabled": false,
   "web": "web.py",
-  "docs": "README.md"
+  "docs": "README.md",
+  "static": [
+    "run.css",
+    "run.js"
+  ]
 }
