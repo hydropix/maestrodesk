@@ -4,7 +4,8 @@ The file is written by Maestro and read by maestro-voice (voice/corrections.py, 
 format). The desk only does three things (docs/modules.md#shipped-modules):
   - read it to display it (public);
   - delete an entry at the Director's request (delete): .bak backup alongside, atomic write,
-    voice rereads it by itself (modification date changed);
+    voice rereads it by itself (modification date changed); its variants go to the refusals
+    (dictee-refus.json): corrections.py --propose never adds them back;
   - keep count of the replacements voice sends back with each dictation (count), in a small
     separate file: voice is not allowed to write anywhere, and Maestro's file is never
     rewritten for that;
@@ -30,6 +31,7 @@ import i18n  # noqa: E402
 PATH = Path(os.environ.get("MAESTRO_DICTEE_CORRECTIONS",
                            str(Path.home() / ".dispatch" / "files" / "dictee-corrections.json")))
 STATS = Path(os.environ.get("MAESTRO_DICTEE_STATS", str(PATH.with_name("dictee-stats.json"))))
+REFUS = Path(os.environ.get("MAESTRO_DICTEE_REFUS", str(PATH.with_name("dictee-refus.json"))))  # same as voice/corrections.py
 MAX_BYTES = 16 * 1024 * 1024  # same safety limit as voice/corrections.py; no cap on entries
 LOCK = threading.Lock()
 FIX_MAX = 20     # replacements quoted at most in a note
@@ -162,10 +164,52 @@ def public():
     return out
 
 
+class _FileLock:
+    """Lock <list>.lock shared with voice/corrections.py (Maestro's --propose / --faux run in another process)."""
+
+    def __enter__(self):
+        import fcntl
+        self.f = open(PATH.with_name(PATH.name + ".lock"), "a")
+        fcntl.flock(self.f, fcntl.LOCK_EX)
+        return self
+
+    def __exit__(self, *exc):
+        self.f.close()
+
+
+def _refuse(entry):
+    """The deleted entry's variants join the refusals ({"version": 1, "refus": [{de, vers, date, origine}]}):
+    never added back automatically. Same format as voice/corrections.py add_refus."""
+    try:
+        data = _read(REFUS)
+    except FileNotFoundError:
+        data = {"version": 1, "refus": []}
+    if not isinstance(data, dict) or not isinstance(data.get("refus"), list):
+        raise ValueError(i18n.t("m_voice.illisible", REFUS.name))
+    key = lambda v: " ".join(re.split(r"[\s\-‐‑]+", v.strip())).casefold()
+    known = {key(r["de"]) for r in data["refus"] if isinstance(r, dict) and isinstance(r.get("de"), str)}
+    today = dt.date.today().isoformat()
+    vers = " ".join(str(entry.get("vers", "")).split())[:80]
+    added = 0
+    for v in _texts(entry.get("de")):
+        if key(v) and key(v) not in known:
+            known.add(key(v))
+            data["refus"].append({"de": " ".join(v.split())[:80], "vers": vers, "date": today, "origine": "suppression"})
+            added += 1
+    if added:
+        rows = ",\n".join("    " + json.dumps(r, ensure_ascii=False) for r in data["refus"])
+        head = "".join(f"  {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, ensure_ascii=False)},\n"
+                       for k, v in data.items() if k != "refus")
+        text = "{\n" + head + f'  "refus": [\n{rows}\n  ]\n}}\n'
+        json.loads(text)  # always valid JSON
+        _write(REFUS, text, REFUS.stat().st_mode & 0o777 if REFUS.exists() else 0o644)
+
+
 def delete(index, vers, de):
     """Remove entry number index, provided it is still the one displayed (same « vers » and
-    same variants): otherwise Maestro changed the list in the meantime → ValueError, nothing is written."""
-    with LOCK:
+    same variants): otherwise Maestro changed the list in the meantime → ValueError, nothing is written.
+    Its variants are written to the refusals first (a failure there leaves the list untouched)."""
+    with LOCK, _FileLock():
         try:
             raw = PATH.read_bytes()
             data = _read(PATH)
@@ -177,6 +221,7 @@ def delete(index, vers, de):
         e = items[index] if isinstance(items[index], dict) else {}
         if str(e.get("vers", "")) != vers or _texts(e.get("de")) != de:
             raise ValueError(i18n.t("m_voice.liste_modifiee_entre_temps_rouvrir_l"))
+        _refuse(e)
         del items[index]
         text = _dump(data)
         json.loads(text)  # always valid JSON

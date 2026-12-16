@@ -6,6 +6,15 @@ once releases start.
 
 ## [Unreleased]
 
+### Added
+
+- Dictation: the corrections list learns by itself. The Producer reports each name it corrects with
+  `corrections.py --propose "<heard>" "<meant>"`; the count is kept in `dictee-candidats.json` and the variant joins
+  the list at the second distinct dictation (`"auto": true`). Never a common word alone (`voice/common-words.txt`, the
+  host's word lists, the instance's `dictee-mots-courants.txt`). An entry the Director deletes in the « Dictée » tab
+  goes to `dictee-refus.json` and is never learnt again (`--refuse` adds one by hand). Shared file lock between the desk
+  and the command ([voice module](modules/voice/README.md#learnt-corrections)).
+
 ### Removed
 
 - Desk: the pen on the background (right click or Ctrl + left click on the floor, eraser, "Clear the whole drawing"

@@ -1,0 +1,50 @@
+# Common words (French and English): a variant made of one of these words alone is never learnt
+# automatically by corrections.py --propose (false positives). One word per line, case-insensitive.
+# The host's word lists are added when present (/usr/share/dict, hunspell), and the instance's
+# ~/.dispatch/files/dictee-mots-courants.txt (same format).
+# --- French
+a à abord accord afin agir ai aide aider aille ailleurs aime aimer ainsi air aise ajouter alors âme amener ami amie an ans
+ancien année annuler appel appeler apporter appris après arbre argent arrêt arrêter arriver as assez attendre au aucun
+aucune aujourd'hui aussi autant autre autres aux avais avait avant avec avez avion avoir avons avril ayant
+bas base beau beaucoup bien bientôt blanc bleu bois bon bonne bord bouche bout bouton bras bureau but
+ça cadre café calme carte cas cause ce ceci cela celle celles celui cent cependant certain ces cet cette ceux chacun
+chaque chambre champ chance changer chaque chef chemin cher chercher cheval chez chien chose ciel cinq clair classe
+clé client code cœur coin combien comme comment commencer compte compter connaître contre corps côté coup cour courant
+cours court coût crois croire cuisine d dame dans date de début dedans dehors déjà demain demande demander depuis
+dernier dernière des dès dessous dessus deux devant devenir devoir dieu dire dit dix doit donc donner dont dos doute
+droit droite du dur eau école écran écrire effet elle elles en encore enfant enfin ensemble ensuite entre entrer envoi
+envoyer erreur es espace esprit est et été êtes être eu eux faire fait faits famille faut faux femme fenêtre fer fermer
+feu fichier fille fils fin fois fond force forme fort fou frère froid gagner garder gens genre grand grande gros guerre
+haut heure heureux hier histoire homme huit ici idée il île ils image jamais jardin je jeu jeune joie jouer jour journée
+jusqu juste là laisser lancer langue le lent lequel les lettre leur leurs lever libre lien lieu ligne lire liste lit livre
+loi loin long lors lui lumière lune ma madame main maintenant mais maison mal manger marche marcher matin mauvais me
+même mémoire mer merci mère mes mettre midi mien mieux milieu mille mise moi moins mois moment mon monde monsieur mort
+mot mots mur musique n nature ne neuf nez ni noir nom nombre non nos notre nouveau nouvelle nous nuit nul objet œil
+oiseau on ont onze or ordre ou où oui outil ouvert ouvrir page pain papier par parce pareil parler parole part partie
+partir pas passer patron pays peine pendant pensée penser père personne petit petite peu peur peut peut-être peux
+phrase pièce pied pierre place plan plein pleurer plus plusieurs point porte porter poser possible pour pourquoi pouvoir
+premier prendre près présent presque prêt prix problème prochain projet propre puis quand quarante quatre que quel
+quelle quelque quelques question qui quoi raison rapide recevoir regarder rendre rentrer repas reste rester retour
+revenir rien rire robe roi rouge route rue sa sais salle salut sans savoir se second selon semaine sens sentir sept
+serveur service ses seul seule si siècle signe simple six sœur soir sol soleil son sont sorte sortir sous souvent suis
+suite sujet sur surtout ta table tache tâche tant tard te temps tenir terre tes tête texte toi ton tôt toujours tour
+tous tout toute toutes travail travailler treize trente très trois trop trouver tu un une va valeur vers vie vieux
+ville vingt vite vivre voici voilà voir voix vol vos votre vouloir vous vrai vraiment vue y yeux
+# --- English
+about above after again against all also always am an and another any are around as ask at away back bad be because
+been before being below best better between big black blue board book both box boy bring build but buy by call came can
+car card care case cause change check child city class clean clear close cloud code cold come common could country
+course cut dark data day dead deal desk did different do does dog done door down draw drive during each early earth
+easy end even ever every eye face fact fall family far fast father feel few field file find fine fire first five fly
+follow food for form found four free friend from front full game gave get girl give go good got great green ground group
+grow had half hand hard has have he head hear heard help her here high him his hold home hot house how i if important
+in into is it its just keep kind king know lab land large last late laugh lead learn leave left less let life light
+like line list little live long look lot love low made main make man many map may me mean men might mind miss money
+more morning most mother move much music must my name near need never new next night no not note nothing now number of
+off often old on once one only open or order other our out over own page paper part pass past people pick place plan
+play point power program put question quick read real red right river road room run said same saw say school sea see
+seem self send set she ship short should show side simple since sing small so some son song soon sound speak start
+state stay still stop story street strong study such sun sure system take talk tell test than that the their them then
+there these they thing think this those though three through time to today together too took top tree true try turn
+two under unify until up us use very wait walk want war was watch water way we well went were what when where which
+while white who why will win with without word work world would write year yes yet you young your
