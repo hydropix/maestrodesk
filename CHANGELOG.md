@@ -6,6 +6,11 @@ once releases start.
 
 ## [Unreleased]
 
+### Changed
+
+- Tests: `tests/run.sh` reruns a failed module once, alone, and flags it `FLAKY` (never silent); browser tests wait
+  for a state (`Browser.settle()`) instead of fixed sleeps in `boite`, `boites`, `decisions`.
+
 ### Added
 
 - Desk: post-its (« pense-bêtes »), short Markdown notes with an always-visible Copy button on code blocks. Created from

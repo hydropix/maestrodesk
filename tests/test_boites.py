@@ -343,7 +343,7 @@ class TestBoitesNavigateur(unittest.TestCase):
 
     def shot(self, b, name, clip=None):
         if SHOTS:
-            time.sleep(0.6)
+            b.settle()
             kw = {"clip": {**clip, "scale": 1}} if clip else {}
             Path(SHOTS, name).write_bytes(base64.b64decode(b.page("Page.captureScreenshot", format="png", **kw)["data"]))
 
@@ -353,7 +353,7 @@ class TestBoitesNavigateur(unittest.TestCase):
              "const x = Math.min(...rs.map((r) => r.x)) - 60, y = Math.min(...rs.map((r) => r.y)) - 60;"
              "const w = Math.max(...rs.map((r) => r.x + r.w)) - x + 60, h = Math.max(...rs.map((r) => r.y + r.h)) - y + 60;"
              f"fit({{ x, y, w, h }}, {z}, true); }})()")
-        time.sleep(0.3)
+        b.settle()
 
     def srv(self):
         return http(self.base, "/api/boxes")["boxes"]
@@ -396,7 +396,7 @@ class TestBoitesNavigateur(unittest.TestCase):
             b.js(f"openReportWin('{t}')")
         b.wait("[...objs.keys()].filter((k) => k.startsWith('r:') || k.startsWith('f:')).length === 4", 10)
         b.js(f"fit(bounds(), 1, true)")
-        time.sleep(0.5)
+        b.settle()
         for w in wins:
             self.drag_win(b, w, box, where=0.95)
             b.wait(f"!objs.has('{w}')", 5)
@@ -448,7 +448,7 @@ class TestBoitesNavigateur(unittest.TestCase):
         b.js("document.activeElement.select()")
         b.page("Input.insertText", text="Alpha")
         key(b, "Escape", "Escape", 27)
-        time.sleep(0.4)
+        b.settle()
         self.assertEqual(b.js("mbSrv.boxes[0].name"), "Alpha — références", "Échap : nom gardé")
         # 8. Right click without moving on the floor: "New box here" menu; dragged right click: pen, no menu
         free = b.js("(() => { for (let y = 120; y < 900; y += 40) for (let x = 80; x < 1500; x += 40) { const e = document.elementFromPoint(x, y); if (e && !e.closest('[data-obj],.hud,.toast,#mini')) return [x, y]; } return null; })()")
@@ -472,7 +472,7 @@ class TestBoitesNavigateur(unittest.TestCase):
         # 9. From one box to another: moved (a single box per card)
         box2 = f"[data-obj='bx:{nb['id']}']"
         b.js(f"fit(bounds(), 1, true)")
-        time.sleep(0.5)
+        b.settle()
         r = rect(b, f"{box} .fcard[data-box='{wins[2]}'] .fcard-t")
         t = rect(b, f"{box2} .fbox-well")
         mouse(b, r[0] + 20, r[1] + 8, t[0] + t[2] / 2, t[1] + t[3] / 2, steps=14)
@@ -505,7 +505,7 @@ class TestBoitesNavigateur(unittest.TestCase):
         self.assertFalse(b.js(f"!!document.querySelector(\"{box}\")"))
         # reload: the remaining box comes back to its place, folded if it was
         b.js(f"winMin('bx:{nb['id']}', true)")
-        time.sleep(0.6)
+        b.settle()
         b.goto(self.base + "/")
         b.wait(f"typeof mbLoaded !== 'undefined' && mbLoaded && objs.has('bx:{nb['id']}')", 20)
         self.assertTrue(b.js(f"objs.get('bx:{nb['id']}').classList.contains('min')"))
@@ -606,7 +606,7 @@ class TestBoitesNavigateur(unittest.TestCase):
         ouvrir(sel)
         b.js(f"document.querySelector(\"{sel} [data-mb=kill]\").click()")
         b.wait(f"!document.querySelector(\"{sel}\")", 3)
-        time.sleep(0.5)
+        b.settle()
         self.assertFalse(b.js(f"{json.dumps(keys)}.some((k) => objs.has(k))"))
         self.assertTrue(b.js("document.getElementById('toast').hidden"))
         self.assertEqual(b.js("window.__errs"), [])
@@ -653,17 +653,17 @@ class TestBoitesNavigateur(unittest.TestCase):
         b.wait(f"!objs.has('{r0}') && !wins['{r0}']", 10)
         self.assertTrue(b.js(f"objs.has('{r1}')"))  # the other window stays
         end = time.time() + 10  # the layout sent by B no longer contains it
-        while time.time() < end and r0 in self.f.s.layout_of()["wins"]:
+        while time.time() < end and r0 in (self.f.s.layout_of() or {}).get("wins", {}):
             time.sleep(0.3)
-        self.assertNotIn(r0, self.f.s.layout_of()["wins"])
+        self.assertNotIn(r0, (self.f.s.layout_of() or {}).get("wins", {}))
         # 2. Opened from the box: preview outside the layout, the card stays filed; taken out elsewhere: closed again
         b.js(f"mbOpen('bx:alpha', '{r0}')")
         b.wait(f"objs.has('{r0}') && peekId === '{r0}'", 5)
         time.sleep(4.5)  # two readings: the preview holds
         self.assertEqual(b.js(f"[objs.has('{r0}'), peekId, mbWhere('{r0}'), !!JSON.parse(snapshot()).wins['{r0}']]"), [True, r0, "bx:alpha", False])
         b.js("saveFlush()")
-        time.sleep(1)
-        self.assertNotIn(r0, self.f.s.layout_of()["wins"])
+        b.settle()
+        self.assertNotIn(r0, (self.f.s.layout_of() or {}).get("wins", {}))
         http(self.base, "/api/boxes", [{"op": "out", "id": "alpha", "key": r0}])
         b.wait(f"!objs.has('{r0}') && peekId === null", 10)
         http(self.base, "/api/boxes", [put("alpha", r0, 5)])
@@ -676,7 +676,7 @@ class TestBoitesNavigateur(unittest.TestCase):
         stale = self.f.s.layout_of()
         self.assertIn(r1, stale["wins"])
         http(self.base, "/api/boxes", [put("alpha", r1, 6)])
-        self.assertIn(r1, self.f.s.layout_of()["wins"])  # nobody fixed it: Director's state at 2026-12-08
+        self.assertIn(r1, (self.f.s.layout_of() or {}).get("wins", {}))  # nobody fixed it: Director's state at 2026-12-08
         c = self.browser()
         c.wait(f"!objs.has('{r1}') && !wins['{r1}'] && !!objs.get('bx:alpha').querySelector('.fcard[data-box=\"{r1}\"]')", 10)
         # 4. Hidden tab (the other PC): fixed in memory without sending its layout
@@ -684,7 +684,7 @@ class TestBoitesNavigateur(unittest.TestCase):
         c.wait(f"!!wins['{r2}']", 5)
         c.js("saveFlush()")
         end = time.time() + 6
-        while time.time() < end and r2 not in self.f.s.layout_of()["wins"]:
+        while time.time() < end and r2 not in (self.f.s.layout_of() or {}).get("wins", {}):
             time.sleep(0.3)
         at = http(self.base, "/api/layout?c=desktop")["at"]
         c.js("Object.defineProperty(document, 'hidden', { configurable: true, get: () => true })")
@@ -745,7 +745,7 @@ class TestBoitesNavigateur(unittest.TestCase):
         end = time.time() + 6
         while time.time() < end and r1 not in (self.f.s.layout_of() or {}).get("wins", {}):
             time.sleep(0.3)
-        self.assertIn(r1, self.f.s.layout_of()["wins"])
+        self.assertIn(r1, (self.f.s.layout_of() or {}).get("wins", {}))
         # 4. Resized: kept
         b.js(f"mbOpen('bx:alpha', '{r2}')")
         b.wait(f"peekId === '{r2}'", 5)
@@ -763,10 +763,10 @@ class TestBoitesNavigateur(unittest.TestCase):
         b.js(f"mbOpen('bx:alpha', '{r0}')")
         b.wait(f"peekId === '{r0}'", 5)
         b.js("saveFlush()")
-        time.sleep(1)
+        b.settle()
         b.goto(self.base + "/")
         b.wait("document.getElementById('net-led').className.includes('led-t') && mbLoaded", 20)
-        time.sleep(1.5)
+        b.settle()
         self.assertTrue(b.js(f"!objs.has('{r0}') && peekId === null && objs.has('{r1}') && objs.has('{r2}')"))
         self.assertEqual(b.js(ORDER), [r0])
         self.assertEqual(b.js("window.__errs"), [])
@@ -783,10 +783,10 @@ class TestBoitesNavigateur(unittest.TestCase):
         c.wait(f"!objs.has('{r0}') && !wins['{r0}'] && objs.has('{r1}')", 10)
         self.assertEqual(c.js(ORDER), [r0])
         end = time.time() + 6
-        while time.time() < end and r0 in self.f.s.layout_of()["wins"]:
+        while time.time() < end and r0 in (self.f.s.layout_of() or {}).get("wins", {}):
             time.sleep(0.3)
-        self.assertNotIn(r0, self.f.s.layout_of()["wins"])
-        self.assertFalse(any(w.get("kept") for w in self.f.s.layout_of()["wins"].values()))
+        self.assertNotIn(r0, (self.f.s.layout_of() or {}).get("wins", {}))
+        self.assertFalse(any(w.get("kept") for w in (self.f.s.layout_of() or {}).get("wins", {}).values()))
         self.assertEqual(c.js("window.__errs"), [])
 
     def test_apercu_survol(self):
@@ -808,7 +808,7 @@ class TestBoitesNavigateur(unittest.TestCase):
         x, y = click(r0)
         b.wait(f"peekId === '{r0}'", 5)
         move(x, y, x + 5, y + 2, 2)
-        time.sleep(1)
+        b.settle()
         self.assertEqual(b.js("peekId"), r0)
         # 2. The mouse leaves the card (downwards, far from the preview): closed, the card stays filed
         move(x + 5, y + 2, x, y + 600)
@@ -825,20 +825,20 @@ class TestBoitesNavigateur(unittest.TestCase):
         b.wait(f"peekId === '{r2}'", 5)
         p = rect(b, f"[data-obj='{r2}'] .peek-pin")
         move(x, y, p[0] - 120, p[1] + 60, 10)
-        time.sleep(1.2)
+        b.settle()
         self.assertEqual(b.js("peekId"), r2)
         move(p[0] - 120, p[1] + 60, p[0] + p[2] / 2, p[1] + p[3] / 2, 4)
         mouse(b, p[0] + p[2] / 2, p[1] + p[3] / 2, p[0] + p[2] / 2, p[1] + p[3] / 2, steps=1)
         b.wait(f"peekId === null && objs.has('{r2}') && !{ORDER}.includes('{r2}')", 5)
         # kept: the mouse can leave
         move(p[0], p[1], 50, 950)
-        time.sleep(1)
+        b.settle()
         self.assertTrue(b.js(f"objs.has('{r2}')"))
         # 5. Preview opened without the mouse (keyboard, History...): no closing on hover
         b.js(f"mbOpen('bx:alpha', '{r0}')")
         b.wait(f"peekId === '{r0}'", 5)
         move(50, 950, 1500, 100)
-        time.sleep(1)
+        b.settle()
         self.assertEqual(b.js("peekId"), r0)
         self.assertEqual(b.js("window.__errs"), [])
 
@@ -887,11 +887,11 @@ class TestBoitesNavigateur(unittest.TestCase):
         b = self.browser(theme="dark")
         b.wait("objs.get('bx:alpha')?.querySelectorAll('.fcard').length === 1", 10)
         b.js("pos['bx:alpha'] = [0, 0]; placeObj('bx:alpha'); goView(-3000, -3000, 1, true)")
-        time.sleep(0.3)
+        b.settle()
         v0 = b.js("[V.x, V.y, V.z]")
         b.js(f"mbOpen('bx:alpha', '{r0}')")
         b.wait(f"peekId === '{r0}'", 5)
-        time.sleep(1.2)
+        b.settle()
         self.assertEqual(b.js("[V.x, V.y, V.z]"), v0)
         self.assertFalse(b.js(f"isVisible('{r0}')"))
         self.assertEqual(b.js("window.__errs"), [])
@@ -923,7 +923,7 @@ class TestBoitesNavigateur(unittest.TestCase):
             b.js(f"(() => {{ const t = D.tasks.find((x) => x.id === '{self.f.files}'); mbPut('bx:' + mbSrv.boxes[0].id, boxFill({{ k: 'file', f: {{ ...t.files[0], task: t.id, machine: t.machine }}, at: Date.now() }}), 0); }})()")
             b.wait("mbSrv.boxes[0]?.items.length === 4", 5)
             b.js("phBack()")
-            time.sleep(0.4)
+            b.settle()
             tap("#ph-menu-btn")
         b.wait("!!document.querySelector(\"#ph-menu-in [data-ph^='bx:']\")", 5)
         self.shot(b, f"boites-tel-1-menu-{theme}.png")

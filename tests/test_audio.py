@@ -180,7 +180,7 @@ class TestNavigateur(unittest.TestCase):
         b = self.b
         b.screen(1500, 950)
         b.goto(self.f.s.base + "/")
-        b.wait("typeof MaestroLayout === 'object'", 20)
+        b.wait("typeof MaestroLayout === 'object' && typeof lbOpen === 'function' && typeof lb === 'object'", 20)
         b.js(f"lbOpen([{{ task: '{self.tid}', n: 0, name: 'alpha.wav', ext: 'wav', kind: 'other', machine: 'labo' }}], 0)")
         b.wait("!lb.el.hidden && !!lb.doc.querySelector('audio.win-audio') && !lb.doc.querySelector('audio.win-audio').paused", 20)
         b.js("lbClose()")
