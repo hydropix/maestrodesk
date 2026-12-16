@@ -271,6 +271,15 @@ class Wiring(unittest.TestCase):
         js = (ROOT / "web" / "static" / "app.js").read_text(encoding="utf-8")
         for needle in ("'/api/postits'", "D.postits_rev", "'note'", "data-fm=\"note\"", "PI_PFX", ".pi-body", "postit"):
             self.assertIn(needle, js)
+        # Never deleted or lost without a confirmation (docs/postits.md « Delete »): × routed to piClose, ask before
+        # del and before discarding unsaved text, « Supprimés » with « Restaurer », toolbar button
+        for needle in ("if (wins[id]?.type === 'note') piClose(id); else closeWin(id);", "piAsk(id, 'del', () => piDelete(id))",
+                       "piAsk(id, 'discard'", "data-pi-undel", "op: 'undel'", "$('#pi-btn')", "talkList.ask = d.dataset.dlDel", "data-dl-yes"):
+            self.assertIn(needle, js)
+        self.assertNotIn("piDelete(id); }", js)  # the ⋯ menu never deletes directly
+        html = (ROOT / "web" / "static" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="pi-btn"', html)
+        self.assertEqual(postits.GONE_KEEP, 7 * 86400)
         css = (ROOT / "web" / "static" / "app.css").read_text(encoding="utf-8")
         for needle in ("--tape:rgba(210,210,215,.2)", "--tape:rgba(150,138,118,.18)", ".pi-tape", ".pi-body"):
             self.assertIn(needle, css)

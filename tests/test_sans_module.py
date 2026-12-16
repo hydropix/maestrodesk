@@ -24,7 +24,7 @@ addEventListener('unhandledrejection', (e) => window.__errs.push('rejection: ' +
 const ce = console.error; console.error = (...a) => { window.__errs.push('console: ' + a.map(String).join(' ')); ce.apply(console, a); };
 const f0 = window.fetch; window.fetch = (u, o) => f0(u, o).then((r) => {
   if (r.status === 404 || r.status === 405) window.__errs.push('fetch ' + r.status + ': ' + u); return r; });"""
-CORE_BUTTONS = {"hist-btn", "mem-btn", "jr-btn", "dl-btn"}
+CORE_BUTTONS = {"hist-btn", "mem-btn", "jr-btn", "dl-btn", "pi-btn"}
 
 
 class AppJs(unittest.TestCase):

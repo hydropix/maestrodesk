@@ -247,8 +247,14 @@ class Navigateur(unittest.TestCase):
         b.js("document.querySelector('.dlist .dl-arch [data-dl-arch]').click()")
         b.wait("!document.querySelector('.dlist .dl-arch') && !!document.querySelector('.dlist .dl-rows .dl-row:not(.dl-gone)')", 15)
         self.assertFalse(w.call(f"/api/talk/{cid}")[1]["archived"])
+        # Delete asked first: « Non » keeps it
+        b.js("document.querySelector('.dlist [data-dl-del]').click()")
+        b.wait("!!document.querySelector('.dlist .dl-ask [data-dl-no]')")
+        b.js("document.querySelector('.dlist [data-dl-no]').click()")
+        self.assertFalse(b.js("!!document.querySelector('.dlist .dl-ask, .dlist .dl-gone')"))
         # Delete + Undo: nothing is called
         b.js("document.querySelector('.dlist [data-dl-del]').click()")
+        b.js("document.querySelector('.dlist [data-dl-yes]').click()")
         b.wait("!!document.querySelector('.dlist .dl-gone')")
         self.assertIn("supprimée", b.js("document.querySelector('.dlist .dl-gone').innerText"))
         b.js("document.querySelector('.dlist [data-dl-undo]').click()")
@@ -259,6 +265,7 @@ class Navigateur(unittest.TestCase):
         b.js(f"openTalkWin('{cid}')")
         b.wait("!!document.querySelector('.dlwin')")
         b.js("document.querySelector('.dlist [data-dl-del]').click()")
+        b.js("document.querySelector('.dlist [data-dl-yes]').click()")
         time.sleep(3)
         self.assertEqual(w.call(f"/api/talk/{cid}")[0], 200)
         b.wait("!document.querySelector('.dlist .dl-row') && !document.querySelector('.dlwin')", 15)

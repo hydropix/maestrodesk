@@ -3217,7 +3217,7 @@ def postit(action: str, id: str = "", title: str = "", body: str = "") -> str:
     in fenced code blocks, which the desk shows with a copy button). action: list (live notes: id, title, author, date,
     size) | read (id: title and full Markdown body) | new (title, body: creates it; returns its id n…; show it with
     desk_show("postit", id)) | edit (id, title and/or body: empty = unchanged; replaces the text, the desk shows it at
-    once) | delete (id; the user can undo it for 1 day). The desk server applies it, you never write its files. Logged."""
+    once) | delete (id; the user can restore it for 7 days). The desk server applies it, you never write its files. Logged."""
     action = (action or "").strip().lower()
     nid = (id or "").strip()
     if action not in POSTIT_ACTIONS:

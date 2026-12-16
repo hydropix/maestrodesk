@@ -2189,10 +2189,10 @@ function deskFile(c) {
   const rel = c.target, name = rel.split('/').pop(), ext = (name.split('.').pop() || '').toLowerCase();
   return { rel, name, ext, path: rel, inline: true, kind: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'].includes(ext) ? 'image' : undefined };
 }
-function deskToast(text, undo) {
+function deskToast(text, undo, label) { // label: button text (default « Annuler »)
   const el = $('#toast'); clearTimeout(toastTimer);
   el.onmouseenter = el.onmouseleave = null; el.textContent = text + ' ';
-  const b = document.createElement('button'); b.type = 'button'; b.className = 'key win-btn'; b.textContent = i18n.t('ui.annuler');
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'key win-btn'; b.textContent = label || i18n.t('ui.annuler');
   b.onclick = () => { undo(); el.hidden = true; };
   el.append(b); el.hidden = false;
   toastTimer = setTimeout(() => { el.hidden = true; }, 8000);
@@ -2259,7 +2259,7 @@ const TALK_ICO = {
 const talkIco = (k, s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TALK_ICO[k]}</svg>`;
 const TALK_BUB = '<svg class="mt-snd-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + WIN_ICO.talk + '</svg>';
 const talkWins = new Map(); // id -> {el, data, sig, busy, at, sending, pendingText, pendingFiles, pieces, lost}
-const talkList = { el: null, sig: '', gone: new Map() }; // gone: id -> {title, timer, done} (pending deletion)
+const talkList = { el: null, sig: '', gone: new Map(), ask: null }; // gone: id -> {title, timer, done} (pending deletion); ask: id whose deletion is being confirmed
 const talkById = (id) => (D?.talks || []).find((t) => t.id === id);
 const talkTs = (s) => Date.parse(String(s || '').replace(' ', 'T')) / 1000;
 const talkNow = () => (typeof D?.now === 'number' ? D.now : Date.now() / 1000);
@@ -2300,6 +2300,10 @@ function talkRowHtml(r) {
   const g = talkList.gone.get(r.id);
   if (g) return g.done ? '' : `<div class="dl-row dl-gone" data-talk-row="${esc(r.id)}" role="status"><span class="dl-gone-t">${i18n.t('ui.supprimee', esc(r.title))}</span>` +
     `<button type="button" class="key win-btn dl-undo" data-dl-undo="${esc(r.id)}" title="${i18n.t('ui.garder_la_discussion_rien_na_encore')}">${i18n.t('ui.annuler')}</button></div>`;
+  if (talkList.ask === r.id) return `<div class="dl-row dl-gone dl-ask" data-talk-row="${esc(r.id)}" role="alertdialog" aria-label="${i18n.t('ui.supprimer', esc(r.title))}">` +
+    `<span class="dl-gone-t"><b>${i18n.t('ui.dl_suppr_q', esc(r.title))}</b><small>${i18n.t('ui.dl_suppr_d')}</small></span>` +
+    `<button type="button" class="key win-btn dl-undo" data-dl-no="${esc(r.id)}">${i18n.t('ui.non')}</button>` +
+    `<button type="button" class="key win-btn dl-undo dl-yes" data-dl-yes="${esc(r.id)}">${i18n.t('ui.supprimer_3')}</button></div>`;
   const n = r.turns || 0, age = talkNow() - talkTs(r.updated);
   const sub = [isNaN(age) ? '' : ago(Math.max(0, age)), n ? (i18n.many(n) ? i18n.t('ui.n_messages', n) : i18n.t('ui.n_message', n)) : i18n.t('ui.vide'),
     r.busy ? i18n.t('ui.repond') : r.state === 'failed' || r.state === 'interrupted' ? i18n.t('ui.reponse_coupee') : ''].filter(Boolean).join(' · ');
@@ -2402,7 +2406,9 @@ document.addEventListener('click', (e) => {
   if (t.closest('.dl-new')) { talkNew(t.closest('.dl-new')); return; }
   const u = t.closest('[data-dl-undo]'); if (u) { talkUndo(u.dataset.dlUndo); return; }
   const a = t.closest('[data-dl-arch]'); if (a) { a.disabled = true; talkArchive(a.dataset.dlArch, a.dataset.on === '1'); return; }
-  const d = t.closest('[data-dl-del]'); if (d) { talkDelete(d.dataset.dlDel); return; }
+  const d = t.closest('[data-dl-del]'); if (d) { talkList.ask = d.dataset.dlDel; talkList.sig = ''; renderTalkList(); talkList.el.querySelector('[data-dl-no]')?.focus({ preventScroll: true }); return; } // asked first (definitive after 5 s)
+  const ny = t.closest('[data-dl-no],[data-dl-yes]');
+  if (ny) { const yes = ny.dataset.dlYes; talkList.ask = null; talkList.sig = ''; if (yes) talkDelete(yes); else renderTalkList(); return; }
   const o = t.closest('[data-open-talk]'); if (!o || t.closest('.dl-ren')) return;
   clearTimeout(talkOpenTimer);
   // Click on the title: opening slightly delayed (a double-click renames instead)
@@ -3298,6 +3304,7 @@ function jrText() {
   }).join('\n');
 }
 $('#jr-btn').addEventListener('click', () => openJrWin());
+$('#pi-btn').addEventListener('click', () => openPisWin());
 world.addEventListener('click', (e) => {
   if (!jr.el || !jr.el.contains(e.target)) return;
   const day = e.target.closest('[data-jr-day]');
@@ -3429,7 +3436,11 @@ function closeWin(id, quiet) { // quiet: no saving (the caller takes care of it)
 }
 // Filed card whose window opens or closes: "open" mark of its box redrawn
 function mbMark(id) { try { if (!mbFiche(id)) return; const b = mbWhere(id); if (b && objs.has(b)) renderMBox(b); } catch (e) { /* restoration before the boxes are read (let not yet set) */ } }
-world.addEventListener('click', (e) => { const x = e.target.closest('.win-x'); if (x) closeWin(x.closest('[data-obj]').dataset.obj); });
+world.addEventListener('click', (e) => {
+  const x = e.target.closest('.win-x'); if (!x) return;
+  const id = x.closest('[data-obj]').dataset.obj;
+  if (wins[id]?.type === 'note') piClose(id); else closeWin(id); // post-it: never deleted, unsaved text asked first
+});
 // Resize handles (before object dragging: capture phase):
 // corner of file windows (width and height), bottom edge of the console (height only)
 vp.addEventListener('pointerdown', (e) => {
@@ -4855,7 +4866,7 @@ function galOf(it) {
 // Edit: the `mt` the editor started from is sent; changed elsewhere → 409, text kept, a second « Enregistrer » overwrites.
 // The body (Markdown, mdDoc) is inert: selectable, never drags, folds or closes the note; the note moves by its band.
 const PI_PFX = 'n:', PI_DRAFT = 'nd:', PIS_ID = 'pis', PI_W = 440, PI_H = 320;
-const pi = { srv: { rev: -1, notes: [] }, loaded: false, getting: false, list: { el: null, sig: '' } };
+const pi = { srv: { rev: -1, notes: [] }, loaded: false, getting: false, list: { el: null, sig: '', bin: false } }; // bin: « Supprimés » unfolded
 const piWins = new Map(); // window id -> {edit: null | {mt}, sig}
 const piNote = (nid) => pi.srv.notes.find((n) => n.id === nid && !n.gone) || null;
 const piLive = () => pi.srv.notes.filter((n) => !n.gone).sort((a, b) => b.mt - a.mt);
@@ -4906,6 +4917,7 @@ function piEl(id) {
     <button type="button" class="key win-btn pi-more" aria-haspopup="menu" aria-expanded="false" title="${i18n.t('ui.pi_plus')}" aria-label="${i18n.t('ui.pi_plus')}">⋯</button>
     <button type="button" class="key win-btn win-x" aria-label="${i18n.t('ui.fermer')}" title="${i18n.t('ui.pi_fermer')}">×</button></div>
     <div class="pi-menu" role="menu" hidden><button type="button" role="menuitem" class="pi-del">${i18n.t('ui.pi_supprimer')}</button></div>
+    <div class="pi-ask" role="alertdialog" hidden></div>
     <div class="pi-body win-md pi-md" data-scroll><div class="win-msg">${i18n.t('ui.chargement')}</div></div>
     <form class="pi-form" hidden></form>
     <div class="pi-foot"></div>
@@ -4970,7 +4982,49 @@ function piEditEnd(id) {
   const f = el.querySelector('.pi-form'); f.hidden = true; f.innerHTML = '';
   renderNoteWin(id);
 }
-function piCancel(id) {
+// Text typed and not saved (draft or edit): never thrown away without a confirmation
+function piDirty(id) {
+  const el = objs.get(id), w = wins[id], st = piWins.get(id); if (!el || !w || !st?.edit) return false;
+  const n = w.draft ? null : piNote(w.note), f = el.querySelector('.pi-form');
+  const t = f.querySelector('.pi-in-t')?.value ?? '', b = f.querySelector('.pi-in-b')?.value ?? '';
+  return n ? t !== (n.title || '') || b !== (n.body || '') : !!(t.trim() || b.trim());
+}
+// Confirmation inside the note, under its band: question, « Non » (focused) / action. kind: 'del' | 'discard'
+function piAsk(id, kind, onYes) {
+  const el = objs.get(id); if (!el) return;
+  const ask = el.querySelector('.pi-ask');
+  winMin(id, false);
+  el.querySelector('.pi-menu').hidden = true;
+  const [q, d, yes] = kind === 'del' ? [i18n.t('ui.pi_suppr_q'), i18n.t('ui.pi_suppr_d'), i18n.t('ui.supprimer_3')]
+    : [i18n.t('ui.pi_abandon_q'), i18n.t('ui.pi_abandon_d'), i18n.t('ui.pi_abandonner')];
+  ask.innerHTML = `<b>${q}</b><small>${d}</small>` +
+    `<span><button type="button" class="key pi-ask-no">${i18n.t('ui.non')}</button><button type="button" class="key pi-ask-yes">${yes}</button></span>`;
+  ask.setAttribute('aria-label', q);
+  ask.hidden = false;
+  ask.onclick = (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    e.stopPropagation(); ask.hidden = true; ask.innerHTML = '';
+    if (b.classList.contains('pi-ask-yes')) onYes();
+  };
+  ask.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); ask.hidden = true; ask.innerHTML = ''; } };
+  ask.querySelector('.pi-ask-no').focus({ preventScroll: true });
+}
+// × : closes the window, the note stays (list « Pense-bêtes », toast « Rouvrir »); unsaved text: asked first
+function piClose(id) {
+  const w = wins[id]; if (!w) return;
+  if (piDirty(id)) return piAsk(id, 'discard', () => piCloseNow(id));
+  piCloseNow(id);
+}
+function piCloseNow(id) {
+  const w = wins[id]; if (!w) return;
+  if (isPhone() && phStack.at(-1) === id) phBack();
+  if (w.draft) { closeWin(id); return; }
+  const nid = w.note, at = pos[id] ? [...pos[id]] : null;
+  closeWin(id);
+  if (piNote(nid)) deskToast(i18n.t('ui.pi_ferme'), () => openNoteWin(nid, false, false, at), i18n.t('ui.pi_rouvrir'));
+}
+function piCancel(id, sure) {
+  if (!sure && piDirty(id)) return piAsk(id, 'discard', () => piCancel(id, true));
   if (!wins[id]?.draft) return piEditEnd(id);
   if (isPhone() && phStack.at(-1) === id) phBack();
   closeWin(id);
@@ -5000,10 +5054,11 @@ async function piSave(id) {
     else toast(i18n.t('ui.pi_err', e.message));
   } finally { btn.disabled = false; }
 }
-// Delete (⋯ menu): window closed, card taken out of its box, toast « Post-it supprimé · Annuler » (undel within 1 day)
+// Delete (⋯ menu, after piAsk): window closed, card taken out of its box, toast « Post-it supprimé · Annuler »; then
+// « Supprimés » of the list (undel) until postits.GONE_KEEP
 async function piDelete(id) {
   const w = wins[id]; if (!w) return;
-  if (w.draft) return piCancel(id);
+  if (w.draft) return piCancel(id, true);
   const nid = w.note, at = pos[id] ? [...pos[id]] : null, box = mbWhere(id);
   if (isPhone() && phStack.at(-1) === id) phBack();
   closeWin(id);
@@ -5053,11 +5108,15 @@ function openPisWin(restore) {
 }
 function renderPiList() {
   const el = pi.list.el; if (!el) return;
-  const rows = piLive();
-  const html = !pi.loaded ? `<div class="win-msg">${i18n.t('ui.chargement')}</div>` : rows.length ? rows.map((n) =>
+  const rows = piLive(), bin = pi.srv.notes.filter((n) => n.gone).sort((a, b) => b.gone - a.gone);
+  const html = !pi.loaded ? `<div class="win-msg">${i18n.t('ui.chargement')}</div>` : (rows.length ? rows.map((n) =>
     `<button type="button" class="pis-row" data-pi-open="${esc(n.id)}"><span class="pis-ico" aria-hidden="true"></span><span class="pis-t"><b>${esc(piTitle(n))}</b>` +
     `<small>${esc(piWho(n.by) + ' · ' + piDate(n.mt))}</small></span><span class="lbl pis-n">${esc(piCount(n))}</span></button>`).join('')
-    : `<div class="win-msg">${i18n.t('ui.pi_aucun')}</div>`;
+    : `<div class="win-msg">${i18n.t('ui.pi_aucun')}</div>`) +
+    (bin.length ? `<button type="button" class="pis-bin-t" data-pi-bin aria-expanded="${pi.list.bin}">${i18n.t('ui.pi_supprimes', bin.length)}</button>` +
+      (pi.list.bin ? `<div class="pis-bin"><div class="lbl pis-bin-d">${i18n.t('ui.pi_supprimes_d')}</div>` + bin.map((n) =>
+        `<div class="pis-row pis-gone"><span class="pis-t"><b>${esc(piTitle(n))}</b><small>${esc(i18n.t('ui.pi_supprime_le', piDate(n.gone)))}</small></span>` +
+        `<button type="button" class="key win-btn" data-pi-undel="${esc(n.id)}">${i18n.t('ui.pi_restaurer')}</button></div>`).join('') + '</div>' : '') : '');
   setText(el.querySelector('.pis-sub'), rows.length ? (i18n.many(rows.length) ? i18n.t('ui.pi_n_notes', rows.length) : i18n.t('ui.pi_n_note', rows.length)) : '');
   if (html === pi.list.sig) return;
   pi.list.sig = html;
@@ -5066,6 +5125,9 @@ function renderPiList() {
 // Clicks on a note: only its controls act (never the body: text selection, links, copy buttons keep their own behaviour)
 world.addEventListener('click', (e) => {
   const row = e.target.closest('.pislist [data-pi-open]'); if (row) { openNoteWin(row.dataset.piOpen); return; }
+  if (e.target.closest('.pislist [data-pi-bin]')) { pi.list.bin = !pi.list.bin; renderPiList(); return; }
+  const un = e.target.closest('.pislist [data-pi-undel]');
+  if (un) { un.disabled = true; piPost([{ op: 'undel', id: un.dataset.piUndel }]).then(() => toast(i18n.t('ui.pi_restaure')), (er) => { un.disabled = false; toast(i18n.t('ui.pi_err', er.message)); }); return; }
   if (e.target.closest('.pislist .pis-new')) { piNewAtView(); return; }
   const el = e.target.closest('.piwin'); if (!el) return;
   const id = el.dataset.obj;
@@ -5073,7 +5135,7 @@ world.addEventListener('click', (e) => {
   const menu = el.querySelector('.pi-menu');
   if (b.classList.contains('pi-edit')) piEdit(id);
   else if (b.classList.contains('pi-more')) { menu.hidden = !menu.hidden; b.setAttribute('aria-expanded', String(!menu.hidden)); if (!menu.hidden) menu.querySelector('button').focus({ preventScroll: true }); }
-  else if (b.classList.contains('pi-del')) { menu.hidden = true; piDelete(id); }
+  else if (b.classList.contains('pi-del')) { menu.hidden = true; piAsk(id, 'del', () => piDelete(id)); }
   else if (b.classList.contains('pi-cancel')) piCancel(id);
 });
 world.addEventListener('submit', (e) => { const f = e.target.closest('.pi-form'); if (!f) return; e.preventDefault(); piSave(f.closest('.piwin').dataset.obj); });
@@ -7001,6 +7063,7 @@ async function poll() {
     pollStep(renderMachines); pollStep(renderHead); pollStep(renderChat); pollStep(renderHist); pollStep(renderQuestions); pollStep(renderAd); pollStep(renderTodo); pollStep(renderUpd);
     pollStep(() => { $('#jr-btn').hidden = !D.journal; }); // Journal button: only if the desk serves /api/journal
     pollStep(() => { $('#dl-btn').hidden = !Array.isArray(D.talks); }); // Discussions button: desk restarted with web/chats.py
+    pollStep(() => { $('#pi-btn').hidden = D.postits_rev == null; }); // Post-its button: desk with web/postits.py
     pollStep(renderTalkList);
     pollStep(renderTip); pollStep(phRender); pollStep(mbPoll); pollStep(piPoll);
     pollStep(modButtons); for (const fn of MOD.state) pollStep(() => fn(D)); // modules: buttons, state handlers
