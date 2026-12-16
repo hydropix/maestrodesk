@@ -5,7 +5,7 @@
   --viz-b:147 167 201;--viz-bl:170 190 222;--viz-h:214 226 245;--viz-hl:238 244 255;--viz-add:1; /* dictation spectrum: slate --sig, voice = the lightest */
   --txt:#ececee;--txt-mae:#dcdde1;--txt-soft:#cfd0d4;--txt-h:#f0f0f2;--txt2:#a7a9b0;--lbl:#9a9da5;--txt3:#9a9da5;--ts:#8f929a;
   --link:#ff9a55;--link-h:#ffb27c;--focus:#ff7a2f;
-  --bg:#1c1d20;--vp-bg:radial-gradient(1400px 900px at 40% 20%,#34363b 0%,#232528 60%,#18191b 100%);--dots:rgba(255,255,255,.11);--ink:#ffd23a;--ink-edge:rgba(0,0,0,.42);
+  --bg:#1c1d20;--vp-bg:radial-gradient(1400px 900px at 40% 20%,#34363b 0%,#232528 60%,#18191b 100%);--dots:rgba(255,255,255,.11);
   --dev-bg:linear-gradient(160deg,#37393e 0%,#2a2c30 55%,#222427 100%);
   --dev-sh:inset 0 1px 0 rgba(255,255,255,.09),inset 0 -2px 0 rgba(0,0,0,.45),0 30px 60px rgba(0,0,0,.55),0 4px 10px rgba(0,0,0,.4);
   --lift:rgba(0,0,0,.55);
@@ -40,7 +40,7 @@
   --o:#f26a1f;--o3:#a3400b;--v:#8f6fd6;--v2:#8f6fd6;--v3:#5f42a3;--t:#2fa597;--t3:#19685f;--r:#e5484d;--r3:#b3261e;--g:#c9c0b2;
   --txt:#000;--txt-mae:#000;--txt-soft:#000;--txt-h:#000;--txt2:#4d473e;--lbl:#4d473e;--txt3:#625a4f;--ts:#625a4f;
   --link:#a3400b;--link-h:#7d3008;--focus:#c2520f;
-  --bg:#efe9df;--vp-bg:radial-gradient(1400px 900px at 40% 20%,#faf7f1 0%,#efe9df 60%,#e3dccf 100%);--dots:rgba(110,85,50,.20);--ink:#f5bd00;--ink-edge:rgba(92,62,0,.55);
+  --bg:#efe9df;--vp-bg:radial-gradient(1400px 900px at 40% 20%,#faf7f1 0%,#efe9df 60%,#e3dccf 100%);--dots:rgba(110,85,50,.20);
   --dev-bg:linear-gradient(160deg,#fffdf9 0%,#f7f3ec 55%,#f0ebe2 100%);
   --dev-sh:inset 0 1px 0 #fff,inset 0 -2px 0 rgba(120,95,60,.14),0 30px 60px rgba(90,65,30,.16),0 4px 10px rgba(90,65,30,.1);
   --lift:rgba(90,65,30,.25);
@@ -85,13 +85,6 @@ button{font-family:inherit}
 #world{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
 .floor{position:absolute;left:-4000px;top:-4000px;width:12000px;height:12000px;background-image:radial-gradient(var(--dots) 1.6px,transparent 1.7px);background-size:40px 40px;pointer-events:none}
 /* Yellow pen on the background (under the objects: z-index 0, objects ≥ 1) */
-.ink{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none;z-index:0}
-.ink path{fill:none;stroke-linecap:round;stroke-linejoin:round}
-.ink-main path{stroke:var(--ink);stroke-width:5}
-.ink-edge path{stroke:var(--ink-edge);stroke-width:7.5}
-.ink path.ink-gone{opacity:.25}
-#vp.inking,#vp.inking *{cursor:crosshair!important}
-#vp.erasing,#vp.erasing *{cursor:cell!important}
 
 .dev{position:absolute;background:var(--dev-bg);border-radius:26px;box-shadow:var(--dev-sh)}
 /* Objects: grabbable anywhere, except text and controls */
@@ -988,7 +981,7 @@ html.phone .ph-only:not([hidden]){display:flex}
 html.phone{--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px)}
 html.phone #vp{touch-action:manipulation;background:var(--bg)}
 html.phone #world{transform:none!important;will-change:auto}
-html.phone .floor,html.phone .ink,html.phone .nav,html.phone .hud.theme,html.phone .zbadge,html.phone .wave,
+html.phone .floor,html.phone .nav,html.phone .hud.theme,html.phone .zbadge,html.phone .wave,
 html.phone .grip,html.phone .con-rs,html.phone .win-rs{display:none}
 /* The map objects are hidden; only the one (or ones) of the open panel is shown */
 html.phone #world>.obj:not(#o-console){display:none}

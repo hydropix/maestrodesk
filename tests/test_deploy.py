@@ -130,10 +130,10 @@ class Deploy(unittest.TestCase):
         h = self.commit("lieux")
         out = self.ok("status")
         self.assertIn("different: web/sample.json: old version of main", out)
-        (self.root / "web/ink.py").write_text("# branche\n", encoding="utf-8")
+        (self.root / "web/answered.py").write_text("# branche\n", encoding="utf-8")
         (self.root / "web/extra.py").write_text("", encoding="utf-8")
         out = self.ok("status")
-        self.assertIn("different: web/ink.py: OFF MAIN", out)
+        self.assertIn("different: web/answered.py: OFF MAIN", out)
         self.assertIn("Installed but missing from main: web/extra.py", out)
         self.assertIn(f"origin/main {h}", out)
 
@@ -158,18 +158,18 @@ class Deploy(unittest.TestCase):
 
     def test_refus_fichier_hors_main(self):
         self.ok("web")
-        (self.root / "web/ink.py").write_text("# travail d'une autre tâche\n", encoding="utf-8")
-        self.edit("web/ink.py", (self.repo / "web/ink.py").read_text(encoding="utf-8") + "\n# suite\n")
-        self.commit("ink")
+        (self.root / "web/answered.py").write_text("# travail d'une autre tâche\n", encoding="utf-8")
+        self.edit("web/answered.py", (self.repo / "web/answered.py").read_text(encoding="utf-8") + "\n# suite\n")
+        self.commit("answered")
         out = self.refused("web")
-        self.assertIn("web/ink.py", out)
+        self.assertIn("web/answered.py", out)
         self.assertIn("risk of overwriting the work of another task", out)
-        self.assertEqual((self.root / "web/ink.py").read_text(encoding="utf-8"), "# travail d'une autre tâche\n")
+        self.assertEqual((self.root / "web/answered.py").read_text(encoding="utf-8"), "# travail d'une autre tâche\n")
         self.ok("web", "--ecraser")
-        self.assertEqual((self.root / "web/ink.py").read_bytes(), (self.repo / "web/ink.py").read_bytes())
+        self.assertEqual((self.root / "web/answered.py").read_bytes(), (self.repo / "web/answered.py").read_bytes())
         # old version of main: replaced without --ecraser
-        self.edit("web/ink.py", (self.repo / "web/ink.py").read_text(encoding="utf-8") + "# encore\n")
-        self.commit("ink 2")
+        self.edit("web/answered.py", (self.repo / "web/answered.py").read_text(encoding="utf-8") + "# encore\n")
+        self.commit("answered 2")
         self.ok("web")
 
     def test_refus_sans_accord(self):
@@ -181,7 +181,7 @@ class Deploy(unittest.TestCase):
         self.assertEqual(self.installed(), [])
 
     def test_controles_avant_copie(self):
-        self.edit("web/ink.py", "def x(:\n")
+        self.edit("web/answered.py", "def x(:\n")
         self.commit("cassé")
         out = self.refused("web")
         self.assertIn("py_compile failed", out)

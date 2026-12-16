@@ -1,8 +1,8 @@
-"""Map and zoom (#nav): tools in the bottom pill (- + See all, Clear the drawing,
+"""Map and zoom (#nav): tools in the bottom pill (- + See all,
 ? shortcuts), map alone above. End to end in headless Chromium (CDP) on a test desk (Web of
 test_reunions), at the sizes of the home PC (1080p at 150 % -> 1280 x 620 CSS px, dpr 1.5) and of the studio
 (2560 x 1351, dpr 1):
-nothing under the map but the pill, tools only unfolded, on one line, active buttons, eraser depending on the drawing;
+nothing under the map but the pill, tools only unfolded, on one line, active buttons, no pen eraser;
 bell and theme (.theme, top right): same pill, same buttons and icons as the map, in place.
 Screenshot: MAESTRO_SHOTS=<folder>. Run: ~/dispatch/.venv/bin/python -m unittest tests.test_plan"""
 import base64
@@ -20,12 +20,9 @@ SIZES = {"maison": (1280, 620, 1.5), "studio": (2560, 1351, 1)}
 GEOM = """(() => { const r = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return {l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height}; };
   const vis = (s) => !!document.querySelector(s).offsetParent;
   return {mini: r('#mini'), panel: r('#nav-panel'), bar: r('.nav-bar'), nav: r('#nav'), dpr: devicePixelRatio,
-          tools: vis('#nav-tools'), clr: vis('#ink-clear'), help: document.getElementById('nav-help').title,
+          tools: vis('#nav-tools'), help: document.getElementById('nav-help').title,
           tops: [...document.querySelectorAll('#nav-tools > *, #nav-btn')].filter((e) => e.offsetParent).map((e) => Math.round(e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2)),
-          old: ['z-pct', 'ink-row'].filter((i) => document.getElementById(i)).length}; })()"""
-INK = """(() => { const c = document.getElementById('o-console'), x = c.offsetLeft, y = c.offsetTop + c.offsetHeight + 60, p = [];
-  for (let t = 0; t <= 40; t++) p.push(Math.round(x + t * 14), Math.round(y + Math.sin(t / 4) * 30));
-  ink.push({i: 'plan1', p}); inkChanged(); })()"""
+          old: ['z-pct', 'ink-row', 'ink-clear', 'ink'].filter((i) => document.getElementById(i)).length}; })()"""
 PCT = "document.getElementById('nav-pct').textContent"
 CORNER = """(() => { const r = (e) => e.getBoundingClientRect(), q = (s) => document.querySelector(s);
   const box = (e) => [Math.round(r(e).width * 100) / 100, Math.round(r(e).height * 100) / 100];
@@ -76,8 +73,8 @@ class TestPlan(unittest.TestCase):
                 self.shot(f"plan-replie-{name}.png", w, h, g)
                 g = self.nav(True)
                 self.assertTrue(g["tools"])
-                self.assertEqual(g["old"], 0)  # no more % nor "Drawing" line in the panel
-                self.assertFalse(g["clr"])  # no drawing: no eraser
+                self.assertEqual(g["old"], 0)  # no more % nor "Drawing" line nor pen eraser
+                self.assertNotRegex(g["help"].lower(), r"stylo|\bpen\b")  # the pen on the floor is gone
                 self.assertIn("Ctrl 0 = 100 %", g["help"])
                 self.assertLess(abs(g["panel"]["b"] - g["mini"]["b"]) * dpr, 8 * dpr)  # nothing under the map in the panel
                 below = (g["nav"]["b"] - g["mini"]["b"]) * dpr  # map -> bottom of the HUD, physical px
@@ -96,16 +93,8 @@ class TestPlan(unittest.TestCase):
                 z2 = self.b.js(PCT)
                 self.b.js("document.getElementById('z-fit').click()")
                 self.b.wait(f"{PCT} !== {z2!r}", 5)
-                # drawing: the eraser appears, erases, disappears
-                self.b.js(INK)
                 g = self.b.js(GEOM)
-                self.assertTrue(g["clr"])
-                self.assertLessEqual(max(g["tops"]) - min(g["tops"]), 1, g["tops"])
-                self.assertLessEqual(g["bar"]["w"], g["panel"]["w"] + 1)
                 self.shot(f"plan-deplie-{name}.png", w, h, g)
-                self.b.js("document.getElementById('ink-clear').click()")
-                self.assertEqual(self.b.js("ink.length"), 0)
-                self.assertFalse(self.b.js(GEOM)["clr"])
                 self.assertFalse(self.nav(False)["tools"])
 
     def test_coin_cloche_theme(self):

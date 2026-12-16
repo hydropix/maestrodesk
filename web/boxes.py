@@ -1,6 +1,6 @@
 """Card boxes created by the Director, shared by all PCs.
 
-Like the pen drawing (ink.py): kept apart from the layout (rewritten in full by each
+Kept apart from the layout (rewritten in full by each
 browser) and modified by **operations** (create, name, place, delete / restore, file a
 card at a spot, take it out), applied one by one under a lock: two PCs never overwrite each other.
 Each card carries its order key `o` (number): reordering = changing the key of a single card.

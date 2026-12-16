@@ -42,7 +42,6 @@ import open_loops  # noqa: E402  (registry of pending decisions, written by Maes
 import webpush  # noqa: E402  (Web Push notifications to subscribed devices)
 import uploads  # noqa: E402  (attachments pasted into the input area)
 import layout  # noqa: E402  (desk layout, shared between browsers)
-import ink  # noqa: E402  (background pen drawing, shared across PCs, merged stroke by stroke)
 import boxes  # noqa: E402  (the Director's card boxes, shared across PCs, merged operation by operation)
 import postits  # noqa: E402  (post-its of the desk, written by the Director or the Producer: docs/postits.md)
 import desk  # noqa: E402  (queue of the Producer's commands: show / close a window)
@@ -77,7 +76,6 @@ UPLOADS = uploads.Store(dispatch.HOME / "uploads")
 LAYOUT = layout.Store(os.environ.get(
     "MAESTRO_LAYOUT_FILE", f"{dispatch.HOME / 'web' / 'layout.json'}:{dispatch.HOME / 'files' / 'layout.json'}"),
     fix=lambda lay: fiches.fix_layout(lay, DOCS.canon))
-INK = ink.Store.beside(LAYOUT.paths, seed=lambda: (LAYOUT.get("desktop")["layout"] or {}).get("ink"))
 # Director's boxes: boxes.json next to layout.json; filed files copied into
 # web/boxfiles, fall back to files/boxfiles (skipped by the cache purge: files.KEEP_DIR)
 KEEP = boxes.Keep([p.parent / files.KEEP_DIR for p in LAYOUT.paths],
@@ -1594,7 +1592,7 @@ def state():
     online = tmux_alive()
     return {"now": time.time(), "online": online, "menu": pane_menu() if online else None, "busy": chat["busy"], "model": chat["model"], "rc_url": chat["rc_url"],
             "session": session,
-            "ink_rev": INK.rev(), "boxes_rev": BOXES.rev(), "postits_rev": POSTITS.rev(), "layout_at": LAYOUT.ats(),
+            "boxes_rev": BOXES.rev(), "postits_rev": POSTITS.rev(), "layout_at": LAYOUT.ats(),
             "public_url": dispatch.settings.get("public_url"), **MODULES.values("state"),
             "maestro_expires": maestro_expiry(), "maestro_quota": maestro_quota, "health_checked": checked,
             "chat": slip_cards(cited_files(chat["items"], tasks)), "tasks": tasks, "older": doc_ids(older_tasks(tasks, dirs)), "machines": mach, "open_loops": loops,
@@ -2434,8 +2432,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, MODULES.public())
             if path == "/api/desk":
                 return self._json(200, DESK.public())
-            if path == "/api/ink":
-                return self._json(200, INK.get())
             if path == "/api/boxes":
                 return self._json(200, boxes_get())
             if path == "/api/postits":
@@ -2451,7 +2447,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._talk_file()
             if path.startswith("/api/talk/"):
                 return self._json(200, TALKS.detail(path.rsplit("/", 1)[1]))
-        except (layout.LayoutError, ink.InkError, boxes.BoxError, desk.DeskError, postits.PostitError) as e:
+        except (layout.LayoutError, boxes.BoxError, desk.DeskError, postits.PostitError) as e:
             return self._json(e.code, {"error": str(e), **getattr(e, "extra", {})})
         except ValueError as e:
             return self._json(404, {"error": str(e)})
@@ -2491,18 +2487,16 @@ class Handler(BaseHTTPRequestHandler):
     def _post(self):
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            if length > (layout.MAX_BYTES + 1024 if self.path in ("/api/layout", "/api/ink", "/api/boxes", "/api/postits") else MAX_MESSAGE * 4):
+            if length > (layout.MAX_BYTES + 1024 if self.path in ("/api/layout", "/api/boxes", "/api/postits") else MAX_MESSAGE * 4):
                 raise ValueError(i18n.t("srv.message_trop_long"))
             data = json.loads(self.rfile.read(length) or b"{}")
             if self.path == "/api/task/ask":
                 return self._json(200, ask_task(str(data.get("id", "")), str(data.get("question", ""))))
             if self.path == "/api/layout":
                 lay = data.get("layout")
-                if data.get("c") == "desktop" and isinstance(lay, dict) and "ink" in lay:
-                    INK.merge_legacy(lay.pop("ink"))  # tab left on the old code: its strokes join the shared drawing
+                if isinstance(lay, dict):
+                    lay.pop("ink", None)  # tab left on code older than the removal of the pen: its strokes are dropped
                 return self._json(200, LAYOUT.put(str(data.get("c", "")), lay, base=data.get("base"), force=data.get("force") is True))
-            if self.path == "/api/ink":
-                return self._json(200, INK.change(data.get("add"), data.get("del")))
             if self.path == "/api/desk/push":
                 return self._json(200, desk_push(self, data))
             if self.path == "/api/decision/answered":
@@ -2564,7 +2558,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 return self._json(404, {"error": i18n.t("srv.introuvable")})
             self._json(200, {"ok": True})
-        except (layout.LayoutError, ink.InkError, boxes.BoxError, desk.DeskError, answered.AnsweredError, todo.TodoError,
+        except (layout.LayoutError, boxes.BoxError, desk.DeskError, answered.AnsweredError, todo.TodoError,
                 postits.PostitError) as e:
             self._json(e.code, {"error": str(e), **getattr(e, "extra", {})})
         except Busy as e:

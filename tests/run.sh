@@ -3,7 +3,7 @@
 # in parallel, longest first; module / duration / result table; exit code ≠ 0 if a module fails.
 #   tests/run.sh                    full suite (requires Chromium and ~/dispatch/.venv, otherwise stops with a failure)
 #   tests/run.sh rapide             MAESTRO_TESTS=rapide: browser tests deliberately skipped (also --rapide)
-#   tests/run.sh -j 8 cadrer stylo  8 modules at a time (default 6, or MAESTRO_TESTS_JOBS); chosen modules
+#   tests/run.sh -j 8 cadrer plan   8 modules at a time (default 6, or MAESTRO_TESTS_JOBS); chosen modules
 # Isolated from a MaestroDesk installed on the same machine (tests/isolation.sh); tests/isolated.sh <command>
 # gives the same isolation to tests launched outside this script (private modules of an instance).
 # A failed module is rerun once, alone, and reported as FLAKY if it then passes.
@@ -34,8 +34,8 @@ done
 # Longest to shortest (measured on 2026-12-08, module alone: reunions 121 s … dictee_trace 5 s, the last line
 # < 1 s): the longest start first so that everything finishes together. To reorder from the final table.
 # A module missing from this list starts first (unknown duration: do not discover it last).
-KNOWN=(reunions fiches_utiles glisser repli boite decisions boites cf_expire stylo_partage dictee_champs zoom_trajectoire
-  placement cadrer classer layout stylo openproject dispatch_bg saisie_aide plan suggestion saisie_audio
+KNOWN=(reunions fiches_utiles glisser repli boite decisions boites cf_expire dictee_champs zoom_trajectoire
+  placement cadrer classer layout openproject dispatch_bg saisie_aide plan suggestion saisie_audio
   historique_pc journal nettoyage lieu hud ui_echelle dictee_trace
   arret_distant read_output dictee_corrections director events joignable maestro_settings model_effort seuils reprise unity postits)
 

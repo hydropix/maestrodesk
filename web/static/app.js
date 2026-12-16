@@ -209,9 +209,6 @@ function openSet(k, ls) {
 }
 const mhOpen = openSet('mh', 'maestro-mhist-open-v1'), meetOldOpen = openSet('mo', 'maestro-meet-old-open-v1');
 let order = saved.order || [];
-// Pen drawing on the background (desktop only): [{i, p: [x0, y0, x1, y1, …]}] in map coordinates, shared between PCs:
-// kept apart from the layout (/api/ink), filled by inkFetch
-const ink = [];
 const view = saved.view || null;
 const V = view || { x: 30, y: 20, z: 0.5 };
 V.z = clamp(V.z, ZMIN, ZMAX); // view closed during an elastic rebound
@@ -273,7 +270,6 @@ function rectOf(id) { const el = objs.get(id); return { x: pos[id][0], y: pos[id
 function bounds() {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const id of objs.keys()) { const r = rectOf(id); x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.w); y1 = Math.max(y1, r.y + r.h); }
-  for (const st of ink) for (let k = 0; k < st.p.length; k += 2) { x0 = Math.min(x0, st.p[k]); x1 = Math.max(x1, st.p[k]); y0 = Math.min(y0, st.p[k + 1]); y1 = Math.max(y1, st.p[k + 1]); }
   if (x0 === Infinity) return { x: 0, y: 0, w: 1000, h: 800 };
   return { x: x0 - 60, y: y0 - 60, w: x1 - x0 + 120, h: y1 - y0 + 120 };
 }
@@ -570,7 +566,7 @@ vp.addEventListener('pointerdown', (e) => {
   if (isPhone()) return; // phone: native scrolling, nothing moves
   const middle = e.pointerType === 'mouse' && e.button === 1;
   const t = e.target;
-  if (inkWants(e)) { inkBegin(e); return; } // pen: right click or Ctrl + left click on the floor
+  if (rcWants(e)) { rcBegin(e); return; } // right click on the floor: menu if released without moving
   if (e.pointerType === 'mouse' && e.button !== 0 && !middle) return;
   if (middle && !t.closest('.hud,.toast')) { // middle button: move from anywhere
     e.preventDefault();
@@ -601,7 +597,7 @@ vp.addEventListener('pointerdown', (e) => {
   if (pts.size === 2) beginPinch(); else if (pts.size === 1) beginPan(pts.get(e.pointerId));
 });
 vp.addEventListener('pointermove', (e) => {
-  if (mode === 'ink') return inkMove(e);
+  if (mode === 'rclick') return rcMove(e);
   if (mode === 'mini') return goMini(e);
   if (mode === 'move') {
     const s = start;
@@ -628,7 +624,7 @@ vp.addEventListener('pointermove', (e) => {
   }
 });
 function endPointer(e) {
-  if (mode === 'ink') { if (e.pointerId === start.pid) inkEnd(e.type === 'pointercancel'); return; }
+  if (mode === 'rclick') { if (e.pointerId === start.pid) rcEnd(e.type === 'pointercancel'); return; }
   if (mode === 'move') {
     const id = start.id;
     if (!start.moved) { mode = null; save(); return; }
@@ -703,221 +699,34 @@ vp.addEventListener('gesturechange', (e) => {
 });
 vp.addEventListener('gestureend', (e) => { if (!isPhone()) e.preventDefault(); });
 
-// ---------- yellow pen on the background ----------
-// Right click or Ctrl (⌘) + held left click, starting from the floor (outside objects and HUD): smoothed yellow stroke,
-// under the windows, in map coordinates (follows zoom and pan), shared across all PCs (/api/ink,
-// merged stroke by stroke, re-read live when ink_rev changes). Shift added: eraser (deletes touched strokes).
-// Ctrl Z outside a field: undo. Phone: nothing (no map).
-const INK_MAX = 15000; // points in total (≈ 120 KB; same cap server-side, web/ink.py)
-const inkSvg = $('#ink'), inkEdge = inkSvg.querySelector('.ink-edge'), inkMain = inkSvg.querySelector('.ink-main');
-const inkUndo = []; // {add: id} | {del: [traits]} — cet onglet seulement
-let inkSeq = 0, inkEndedAt = 0;
-const inkId = () => Date.now().toString(36) + (inkSeq++).toString(36) + Math.random().toString(36).slice(2, 6);
-const inkPoints = () => ink.reduce((n, st) => n + st.p.length / 2, 0);
-// Smoothed path: quadratic curves between the midpoints of the points (a single point = a drop)
-function inkPath(p) {
-  const n = p.length / 2, f = (v) => Math.round(v * 10) / 10;
-  if (n === 1) return `M${f(p[0])} ${f(p[1])}l0.01 0`;
-  let d = `M${f(p[0])} ${f(p[1])}`;
-  for (let k = 1; k < n - 1; k++) d += `Q${f(p[2 * k])} ${f(p[2 * k + 1])} ${f((p[2 * k] + p[2 * k + 2]) / 2)} ${f((p[2 * k + 1] + p[2 * k + 3]) / 2)}`;
-  return d + `L${f(p[2 * n - 2])} ${f(p[2 * n - 1])}`;
+// ---------- right click on the floor ----------
+// Right click on the floor (outside objects and HUD), released without moving: floor menu (floorMenuOpen).
+// No browser menu on the floor. Phone: nothing (no map).
+let rcEndedAt = 0;
+const rcOnFloor = (t) => !t.closest('[data-obj],.hud,.toast,#mini,.aside-btn');
+function rcWants(e) {
+  return (e.pointerType === 'mouse' || e.pointerType === 'pen') && e.button === 2 && BOOT.cls === 'desktop' && rcOnFloor(e.target);
 }
-// Simplification (Ramer-Douglas-Peucker): fewer points kept, same shape within eps
-function inkSimplify(p, eps) {
-  const n = p.length / 2;
-  if (n < 3) return p.slice();
-  const keep = new Uint8Array(n); keep[0] = keep[n - 1] = 1;
-  const stack = [[0, n - 1]];
-  while (stack.length) {
-    const [a, b] = stack.pop();
-    const ax = p[2 * a], ay = p[2 * a + 1], dx = p[2 * b] - ax, dy = p[2 * b + 1] - ay, L = Math.hypot(dx, dy);
-    let best = -1, bi = -1;
-    for (let k = a + 1; k < b; k++) {
-      const px = p[2 * k] - ax, py = p[2 * k + 1] - ay;
-      const d = L ? Math.abs(px * dy - py * dx) / L : Math.hypot(px, py);
-      if (d > best) { best = d; bi = k; }
-    }
-    if (best > eps) { keep[bi] = 1; stack.push([a, bi], [bi, b]); }
-  }
-  const out = [];
-  for (let k = 0; k < n; k++) if (keep[k]) out.push(Math.round(p[2 * k]), Math.round(p[2 * k + 1]));
-  return out;
-}
-function inkEl(st) {
-  const ns = 'http://www.w3.org/2000/svg', d = inkPath(st.p);
-  const a = document.createElementNS(ns, 'path'), b = document.createElementNS(ns, 'path');
-  a.setAttribute('d', d); b.setAttribute('d', d); a.dataset.i = b.dataset.i = st.i;
-  return [a, b];
-}
-function inkRender() {
-  inkEdge.textContent = ''; inkMain.textContent = '';
-  for (const st of ink) { const [a, b] = inkEl(st); inkEdge.appendChild(a); inkMain.appendChild(b); }
-  $('#ink-clear').hidden = !ink.length;
-}
-function inkChanged() { inkRender(); drawMini(); }
-
-// Sharing between PCs: the server keeps the strokes (inkSrv, revision inkRev); this tab only sends its operations
-// (strokes added, ids erased), never the whole set — a PC left open on an old version erases nothing.
-// Displayed = server + operations not yet confirmed (in flight then pending). During a stroke, nothing is redrawn.
-let inkSrv = [], inkRev = -1, inkFlight = null, inkTimer = 0, inkStale = false, inkGetting = false;
-let inkPend = { add: new Map(), del: new Set(), mig: false };
-function inkCompose() {
-  if (mode === 'ink') { inkStale = true; return; }
-  inkStale = false;
-  const ops = [inkFlight, inkPend].filter(Boolean), del = new Set(), have = new Set();
-  for (const o of ops) for (const i of o.del) del.add(i);
-  const out = [];
-  for (const st of inkSrv) if (!del.has(st.i)) { out.push(st); have.add(st.i); }
-  for (const o of ops) for (const st of o.add.values()) if (!del.has(st.i) && !have.has(st.i)) { out.push(st); have.add(st.i); }
-  ink.splice(0, ink.length, ...out);
-  inkChanged();
-}
-function inkOp(add, del) {
-  for (const st of add) inkPend.add.set(st.i, st);
-  for (const i of del) { if (!inkPend.add.delete(i) || inkFlight?.add.has(i) || inkSrv.some((st) => st.i === i)) inkPend.del.add(i); }
-  inkCompose();
-  clearTimeout(inkTimer); inkTimer = setTimeout(inkSend, 150);
-}
-async function inkSend(keepalive) {
-  clearTimeout(inkTimer); inkTimer = 0;
-  if (inkFlight || (!inkPend.add.size && !inkPend.del.size)) return;
-  const f = inkFlight = inkPend; inkPend = { add: new Map(), del: new Set(), mig: false };
-  const body = JSON.stringify({ add: [...f.add.values()], del: [...f.del] });
-  let retry = false;
-  try {
-    const r = await fetch('/api/ink', { method: 'POST', keepalive: !!keepalive && body.length < 60000, headers: { 'Content-Type': 'application/json', 'X-Maestro': '1' }, body });
-    const j = await r.json().catch(() => ({}));
-    if (r.ok) { inkSrv = j.strokes || []; inkRev = j.rev; if (f.mig) try { localStorage.setItem('maestro-ink-migrated', '1'); } catch (e) { /* plein */ } }
-    else if (r.status === 413) toast(i18n.t('ui.dessin_plein_efface_des_traits_maj'));
-    else if (r.status === 400) { /* refused: abandoned */ } else retry = true;
-  } catch (e) { retry = true; }
-  inkFlight = null;
-  if (retry) { // offline, session expired…: put back at the head of the queue, retry in 6 s
-    for (const [i, st] of inkPend.add) f.add.set(i, st);
-    for (const i of inkPend.del) { f.add.delete(i); f.del.add(i); }
-    f.mig = f.mig || inkPend.mig; inkPend = f;
-    inkTimer = setTimeout(inkSend, 6000);
-  } else if (inkPend.add.size || inkPend.del.size) inkSend();
-  inkCompose();
-}
-async function inkFetch() {
-  if (BOOT.cls !== 'desktop' || inkGetting || inkFlight) return;
-  inkGetting = true;
-  try {
-    const r = await fetch('/api/ink', { cache: 'no-store' });
-    if (r.ok) { const j = await r.json(); if (!inkFlight && j.rev >= inkRev) { inkSrv = j.strokes || []; inkRev = j.rev; inkCompose(); } } // response older than a confirmed send: ignored
-  } catch (e) { /* unreachable: re-read at the next ink_rev */ } finally { inkGetting = false; }
-}
-// Called at each /api/state: another PC changed the drawing → re-read without reloading the page
-function inkPoll() { if (BOOT.cls === 'desktop' && D.ink_rev != null && D.ink_rev !== inkRev) inkFetch(); }
-addEventListener('pagehide', () => inkSend(true));
-document.addEventListener('visibilitychange', () => { if (document.hidden) inkSend(true); });
-const inkOnFloor = (t) => !t.closest('[data-obj],.hud,.toast,#mini,.aside-btn');
-function inkWants(e) {
-  if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return false;
-  // Shift + lone left click = eraser (Shift + double-click on the floor = see all: nothing is erased without dragging)
-  if (!(e.button === 2 || (e.button === 0 && (e.ctrlKey || e.metaKey || e.shiftKey)))) return false;
-  return BOOT.cls === 'desktop' && inkOnFloor(e.target);
-}
-function inkBegin(e) {
+function rcBegin(e) {
   e.preventDefault();
   stopAnim();
-  const erase = e.shiftKey, dragOnly = erase && e.button === 0 && !(e.ctrlKey || e.metaKey);
-  mode = 'ink';
-  start = { pid: e.pointerId, btn: e.button, erase, dragOnly, pts: [], sx: e.clientX, sy: e.clientY, moved: false, live: null, gone: new Set() };
-  vp.classList.add(erase ? 'erasing' : 'inking');
+  mode = 'rclick';
+  start = { pid: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false };
   capture(e.pointerId);
-  inkAt(e.clientX, e.clientY);
 }
-function inkAt(cx, cy) {
-  const s = start, [x, y] = worldAt(cx, cy);
-  if (!s.moved && Math.hypot(cx - s.sx, cy - s.sy) >= 3) s.moved = true;
-  if (s.erase) return inkEraseAt(x, y);
-  const p = s.pts, n = p.length;
-  if (n && Math.hypot(x - p[n - 2], y - p[n - 1]) * V.z < 2) return; // less than 2 screen px: ignored
-  // Light stabilizer: the point follows the pointer at 60% (hand tremors smoothed)
-  if (n >= 2) p.push(p[n - 2] + (x - p[n - 2]) * 0.6, p[n - 1] + (y - p[n - 1]) * 0.6); else p.push(x, y);
-  if (!s.live && s.moved) {
-    s.live = inkEl({ i: '', p });
-    inkEdge.appendChild(s.live[0]); inkMain.appendChild(s.live[1]);
-  }
-  if (s.live) { const d = inkPath(p); s.live[0].setAttribute('d', d); s.live[1].setAttribute('d', d); }
+function rcMove(e) {
+  if (e.pointerId === start.pid && !start.moved && Math.hypot(e.clientX - start.sx, e.clientY - start.sy) >= 3) start.moved = true;
 }
-function inkMove(e) {
-  if (e.pointerId !== start.pid) return;
-  const evs = e.getCoalescedEvents?.() || [];
-  for (const c of evs.length ? evs : [e]) inkAt(c.clientX, c.clientY);
-}
-// Eraser: distance from the pointer to the segments of each stroke (radius 10 screen px + half thickness)
-function inkEraseAt(x, y) {
-  const r = 10 / V.z + 4;
-  for (const st of ink) {
-    if (start.gone.has(st)) continue;
-    const p = st.p;
-    for (let k = 0; k < p.length; k += 2) {
-      const ax = p[k], ay = p[k + 1], bx = p[k + 2] ?? ax, by = p[k + 3] ?? ay, dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
-      const t = L2 ? clamp(((x - ax) * dx + (y - ay) * dy) / L2, 0, 1) : 0;
-      if (Math.hypot(x - ax - t * dx, y - ay - t * dy) <= r) {
-        start.gone.add(st);
-        inkSvg.querySelectorAll(`path[data-i="${CSS.escape(st.i)}"]`).forEach((el) => el.classList.add('ink-gone'));
-        break;
-      }
-    }
-  }
-}
-function inkEnd(cancel) {
+function rcEnd(cancel) {
   const s = start;
-  mode = null; start = null; inkEndedAt = Date.now();
-  vp.classList.remove('inking', 'erasing');
-  if (s.erase) {
-    if (cancel || !s.gone.size || (s.dragOnly && !s.moved)) return inkStale ? inkCompose() : inkRender();
-    const del = ink.filter((st) => s.gone.has(st));
-    inkUndo.push({ del });
-    return inkOp([], del.map((st) => st.i));
-  }
-  s.live?.forEach((el) => el.remove());
-  if (!cancel && !s.moved && s.btn === 2) floorMenuOpen(s.sx, s.sy); // right click without moving: floor menu
-  if (cancel || !s.moved || s.pts.length < 4) return inkStale && inkCompose(); // simple click: no stroke
-  const p = inkSimplify(s.pts, 0.6);
-  if (inkPoints() + p.length / 2 > INK_MAX) { toast(i18n.t('ui.dessin_plein_efface_des_traits_maj')); return inkStale && inkCompose(); }
-  const st = { i: inkId(), p };
-  inkUndo.push({ add: st.i });
-  inkOp([st], []);
+  mode = null; start = null; rcEndedAt = Date.now();
+  if (!cancel && !s.moved) floorMenuOpen(s.sx, s.sy);
 }
-function inkUndoLast() {
-  const u = inkUndo.pop();
-  if (!u) return false;
-  // An erased stroke does not come back under the same id (the server refuses it): restored as a new stroke
-  if (u.add) inkOp([], [u.add]);
-  else inkOp(u.del.map((st) => ({ i: inkId(), p: st.p })), []);
-  return true;
-}
-$('#ink-clear').addEventListener('click', () => {
-  if (!ink.length) return;
-  inkUndo.push({ del: ink.slice() });
-  inkOp([], ink.map((st) => st.i));
-  toast(i18n.t('ui.dessin_efface_ctrl_z_pour_le'));
-});
-// No browser menu on the floor (right click = pen), nor at the end of a stroke (Windows: menu on release)
+// No browser menu on the floor, nor at the end of a right click (Windows: menu on release)
 vp.addEventListener('contextmenu', (e) => {
   if (BOOT.cls !== 'desktop') return;
-  if (mode === 'ink' || Date.now() - inkEndedAt < 400 || inkOnFloor(e.target)) e.preventDefault();
+  if (mode === 'rclick' || Date.now() - rcEndedAt < 400 || rcOnFloor(e.target)) e.preventDefault();
 });
-document.addEventListener('keydown', (e) => {
-  if (BOOT.cls !== 'desktop' || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return;
-  const a = document.activeElement;
-  if (a && (a.matches('input,textarea,select') || a.isContentEditable)) return; // undo of the input field
-  if (inkUndoLast()) e.preventDefault();
-});
-inkRender();
-if (BOOT.cls === 'desktop') {
-  // One-time recovery of the drawing this browser kept in its layout (before sharing): its strokes join
-  // the shared drawing (the server ignores those it already has or that have been erased since)
-  let old = [];
-  try { if (!localStorage.getItem('maestro-ink-migrated')) old = (JSON.parse(localStorage.getItem(LS) || 'null') || {}).ink || []; } catch (e) { /* illisible */ }
-  old = Array.isArray(old) ? old.filter((st) => st && typeof st.i === 'string' && Array.isArray(st.p) && st.p.length >= 2 && st.p.every(Number.isFinite)) : [];
-  if (old.length) { inkPend.mig = true; inkOp(old, []); } else try { localStorage.setItem('maestro-ink-migrated', '1'); } catch (e) { /* plein */ }
-} // server drawing: read at the first /api/state (inkPoll, inkRev = -1)
 
 // ---------- utilitaires d'affichage ----------
 function inline(s) {
@@ -7184,7 +6993,7 @@ async function poll() {
     pollStep(() => { $('#jr-btn').hidden = !D.journal; }); // Journal button: only if the desk serves /api/journal
     pollStep(() => { $('#dl-btn').hidden = !Array.isArray(D.talks); }); // Discussions button: desk restarted with web/chats.py
     pollStep(renderTalkList);
-    pollStep(renderTip); pollStep(phRender); pollStep(inkPoll); pollStep(mbPoll); pollStep(piPoll);
+    pollStep(renderTip); pollStep(phRender); pollStep(mbPoll); pollStep(piPoll);
     pollStep(modButtons); for (const fn of MOD.state) pollStep(() => fn(D)); // modules: buttons, state handlers
     for (const id of taskWins.keys()) pollStep(() => refreshTaskWin(id));
     for (const id of meetWins.keys()) pollStep(() => { renderMeetIds(id); refreshMeetWin(id); });
@@ -7525,7 +7334,7 @@ var laySeen = Date.now(), layReloading = false, layChecking = false; // var: rea
 function laySync() { return MaestroLayout.sync; }
 function layInUse() { return Date.now() - lastUse < LAY_IDLE; }
 function laySafe() {
-  return !(mode || boxDrag || rec || dictDirect || !dpEl.hidden || sending || pieces.length || asides.size || mbPend.length || mbFlight || inkFlight || inkPend.add.size || inkPend.del.size);
+  return !(mode || boxDrag || rec || dictDirect || !dpEl.hidden || sending || pieces.length || asides.size || mbPend.length || mbFlight);
 }
 function layRefresh() {
   if (layReloading || !laySafe()) return false;

@@ -450,15 +450,14 @@ class TestBoitesNavigateur(unittest.TestCase):
         key(b, "Escape", "Escape", 27)
         b.settle()
         self.assertEqual(b.js("mbSrv.boxes[0].name"), "Alpha — références", "Échap : nom gardé")
-        # 8. Right click without moving on the floor: "New box here" menu; dragged right click: pen, no menu
+        # 8. Right click without moving on the floor: "New box here" menu; dragged right click: no menu, nothing drawn
         free = b.js("(() => { for (let y = 120; y < 900; y += 40) for (let x = 80; x < 1500; x += 40) { const e = document.elementFromPoint(x, y); if (e && !e.closest('[data-obj],.hud,.toast,#mini')) return [x, y]; } return null; })()")
         self.assertTrue(free)
         mouse(b, free[0], free[1], free[0] + 120, free[1] + 40, button="right")
         self.assertTrue(b.js("floorMenu.hidden"), "trait : pas de menu")
-        self.assertEqual(b.js("ink.length"), 1, "le stylo dessine toujours")
+        self.assertFalse(b.js("!!document.getElementById('ink')"), "plus de stylo sur le sol")
         mouse(b, free[0], free[1], free[0] + 2, free[1] + 1, steps=2, button="right")
         b.wait("!floorMenu.hidden", 3)
-        self.assertEqual(b.js("ink.length"), 1)
         self.shot(b, "boites-3-menu-sol-dark.png", clip=self.clip(b, ".floor-menu", 160))
         at = b.js("JSON.parse(floorMenu.dataset.at)")
         b.js("floorMenu.querySelector('[data-fm=box]').click()")
