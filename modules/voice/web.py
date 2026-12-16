@@ -46,8 +46,16 @@ def delete(data, handler):
 
 
 def note(text, data, handler):
-    """Dictated message: replacements of the list still visible, for Maestro (hidden from the Director)."""
-    return dictee.note(text, data.get("fixes")) if text.startswith(voice.PREFIXES) else ""
+    """Dictated message: replacements of the list still visible, for Maestro (hidden from the Director); the
+    Director's retouches of the dictated text feed the learnt corrections (dictee.learn)."""
+    if not text.startswith(voice.PREFIXES):
+        return ""
+    try:
+        sent = next(text[len(p):] for p in voice.PREFIXES if text.startswith(p))
+        dictee.learn(sent, data.get("fixes"))
+    except Exception as e:  # learning never blocks a message
+        print(f"dictation: retouches not learnt ({e!r})", file=sys.stderr, flush=True)
+    return dictee.note(text, data.get("fixes"))
 
 
 def register(api):

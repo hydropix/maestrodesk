@@ -5,7 +5,7 @@ Desk dictation through a local speech-to-text service (Parakeet, `voice/` folder
 
 - `POST /api/m/voice/dictate`: PCM s16le mono 16 kHz → text, already passed through the correction list.
 - `/api/state` gains `voice` (true when the service address is set); `/api/memory` gains `dictee`, the
-  correction list, shown in the Memory window; `POST /api/m/voice/dictee/delete` removes one entry.
+  correction list (`vu` = real uses, `auto`), shown in the Memory window; `POST /api/m/voice/dictee/delete` removes one entry.
 - A dictated message (prefix `[voice] `) carries a hidden note `[corrections: …]` (`[corrections : …]` in French) for the Producer.
 - The dictation interface lives in the desk core (`web/static/app.js`) and shows only while this module is on:
   microphones, the Memory window's « Dictée » tab, the phone's audio-only composer (without the module, the phone
@@ -30,6 +30,24 @@ sessions). The Director deletes wrong entries in the « Dictée » tab; a delete
 | Candidates | `dictee-candidats.json` (`MAESTRO_DICTEE_CANDIDATS`): `{"version": 1, "candidats": [{"de", "vers", "n", "dictees": [last 10 ids], "premier", "dernier", "exemples": [≤ 3 sentences]}]}`; 5,000 pending at most (oldest dropped) |
 | Writing | lock `dictee-corrections.json.lock` (`flock`) shared by the desk and the command; list: `.bak` then atomic write (`.tmp` + rename), permissions kept (new file: 0644), one entry per line, JSON re-checked. The voice service only reads, and reloads on change |
 | Producer | `maestro/.claude/settings.json`: `Bash(python3 ~/voice/corrections.py:*)` allowed; `Edit` of the refusals and candidates denied |
+
+**The Director's retouches** (no tokens): the page carries `{"said": <text received>}` among the fixes of a reviewed
+dictation (pop-up, then Validate or "To the input box" and Send; not the direct send, which has no review) up to
+`POST /api/send`; the module's `on_send` hook calls `dictee.learn(sent text, fixes)`, which loads `voice/corrections.py`
+from the engine (`../../voice`, or `MAESTRO_VOICE_CODE`; absent → nothing learnt, line in the journal):
+
+| Signal | Detail |
+|---|---|
+| Retouche | `corrections.edit_pairs`: word alignment (`difflib`) of the dictated and sent texts; a replaced group of 1–3 words on each side, close in spelling (`EDIT_RATIO` 0.7 on folded texts) or joined into one name; not a case, accent or punctuation change, not a plural, not a rewritten passage → `corrections.propose(heard, meant, context = sent text)`: same threshold and rules as `--propose` |
+| Undone correction | `corrections.wrong_fixes`: a fix of the list whose `vers` is no longer in the sent text while its heard text is back → `faux` + 1 of that entry (never learnt the other way) |
+| Journal | `dictation, retouches: 'Maïstro' -> 'Maestro' counted` in the desk's journal |
+
+Not covered: retouches of dictations sent by other fields (task follow-up, meeting, decisions), which do not go
+through `/api/send`.
+
+« Dictée » tab: the « utilisée » column shows `vu`, the real uses (`dictee-stats.json`, counted by the desk at each
+dictation); the list's own `vu` field is no longer shown. An entry added automatically (`"auto": true`) has an
+« auto » badge (tooltip: learnt from two dictations, deleting it = never comes back).
 
 **Backfill** from past sessions (`voice/backfill.py`, no tokens):
 `python3 ~/voice/backfill.py --sessions <folder of Claude Code *.jsonl> [--dry-run] [--file <list>]`.
