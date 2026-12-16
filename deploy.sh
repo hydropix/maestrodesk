@@ -8,7 +8,8 @@
 #       --root DIR      installation root (= DEPLOY_ROOT), e.g. a temporary folder for a trial run
 #       --restart       (web group) restart maestro-web and check the pending session-cleanup request
 #       --accord        required for dispatch and hook (the Director's approval)
-#       --ecraser       allow overwriting an installed file that is "off main"
+#       --ecraser       allow overwriting an installed file that is "off main" or not recognised
+#       --ecarter       set aside (into the backup) the legacy files of the chosen groups unknown to main
 #       --force-branch  allow a clone that is not a clean main = origin/main
 #       --sans-dispatch (web group) deploy web although the installed dispatch differs from the clone
 #   ./deploy.sh rollback <backup> [--accord] [--dry-run] [--restart]
@@ -17,7 +18,10 @@
 # DEPLOY_ETC (system units), DEPLOY_BACKUPS, DEPLOY_PYTHON, DEPLOY_STATE_URL (default: desk_state_url), DEPLOY_RESTART_WEB,
 # DEPLOY_USER_SYSTEMCTL, DEPLOY_NO_FETCH=1 (no git fetch), DEPLOY_WAIT (s, wait for the desk),
 # DEPLOY_INSTANCE (instance folder: install.conf, web-token; default $MAESTRO_INSTANCE or $ROOT/maestro-instance),
-# DEPLOY_UNITS_HOME (HOME written into the rendered units, default $ROOT), DEPLOY_TOKEN (desk secret in token mode).
+# DEPLOY_UNITS_HOME (HOME written into the rendered units, default $ROOT), DEPLOY_TOKEN (desk secret in token mode),
+# DEPLOY_BRANCH (reference branch, default: the remote's default branch, else main), DEPLOY_LEGACY_BEFORE (date:
+# installed files older than it and unknown to the clone are "legacy"; default: the repository's first commit).
+# "main" below = that reference branch.
 #
 # Units are no longer files of the repository: they are rendered from units/*.in by `bin/maestro units`
 # (install.conf of the instance). Paths "rendered/user/<name>" (deployed, units group) and
@@ -186,18 +190,72 @@ render_units() {
   mapfile -t RENDERED < <(cd "$RENDER" && find rendered -type f | LC_ALL=C sort)
 }
 
+# Reference branch: DEPLOY_BRANCH, else the remote's default branch (origin/HEAD), else main
+BRANCH=''
+ref_branch() {
+  if [[ -n ${DEPLOY_BRANCH:-} ]]; then BRANCH=$DEPLOY_BRANCH; return; fi
+  local h; h=$(g symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null || true)
+  BRANCH=${h#origin/}; BRANCH=${BRANCH:-main}
+}
+
 main_ref() {
-  if g rev-parse --verify -q origin/main >/dev/null; then echo origin/main; else echo main; fi
+  if g rev-parse --verify -q "origin/$BRANCH" >/dev/null; then echo "origin/$BRANCH"; else echo "$BRANCH"; fi
 }
 
 fetch() {
+  ref_branch
   [[ -n ${DEPLOY_NO_FETCH:-} ]] && return 0
   g remote get-url origin >/dev/null 2>&1 || return 0
-  timeout 30 git -C "$REPO" fetch -q origin main 2>/dev/null || say "Warning: git fetch failed, origin/main may be old."
+  timeout 30 git -C "$REPO" fetch -q origin "$BRANCH" 2>/dev/null || say "Warning: git fetch failed, origin/$BRANCH may be old."
+}
+
+# Legacy cutoff (epoch): DEPLOY_LEGACY_BEFORE (any `date -d` value), else the first commit of $REF. Nothing deployed
+# from this repository can be older (install -D stamps the copy time): an older file unknown to the clone comes from
+# a previous installation (other repository, separate history).
+CUTOFF=''
+legacy_cutoff() {
+  [[ -n $CUTOFF ]] && return 0
+  if [[ -n ${DEPLOY_LEGACY_BEFORE:-} ]]; then
+    CUTOFF=$(date -d "$DEPLOY_LEGACY_BEFORE" +%s 2>/dev/null) || die "DEPLOY_LEGACY_BEFORE: date not understood: $DEPLOY_LEGACY_BEFORE"
+  else
+    CUTOFF=$(g log --max-parents=0 --format=%ct "$REF" | sort -n | head -1)
+  fi
+  CUTOFF=${CUTOFF:-0}
+}
+
+# Last recorded deployment of a repository path ($ROOT/.dispatch/deploys.jsonl): "<commit> (<branch>) on <at>", or nothing
+deployed_from() {
+  local log=$ROOT/.dispatch/deploys.jsonl
+  [[ -f $log ]] || return 0
+  python3 - "$log" "$1" <<'EOF' 2>/dev/null || true
+import json, sys
+last = None
+for line in open(sys.argv[1], encoding="utf-8", errors="replace"):
+    try:
+        d = json.loads(line)
+    except ValueError:
+        continue
+    if isinstance(d, dict) and sys.argv[2] in (d.get("fichiers") or []):
+        last = d
+if last:
+    print(f"{last.get('commit')} ({last.get('branche', '?')}) on {last.get('at')}", end="")
+EOF
+}
+
+# A file unknown to the clone: ORIGIN = "herite" (older than the cutoff) or "inconnu"; ORIGIN_INFO = what is known
+legacy_of() {
+  local f=$1 dest=$2 mt from
+  legacy_cutoff
+  mt=$(stat -c %Y "$dest")
+  from=$(deployed_from "$f")
+  ORIGIN_INFO="dated $(date -d "@$mt" '+%Y-%m-%d %H:%M')${from:+, last deployed from $from}"
+  if ((mt < CUTOFF)); then ORIGIN=herite; else ORIGIN=inconnu; fi
 }
 
 # Installed file $2 (repository path $1) against the history of $REF:
-# ORIGIN = "main" (identical), "ancienne : <h> <n>" (version of a commit of main), "hors" (unknown to main)
+# ORIGIN = "main" (identical), "ancienne : <h> <n>" (version of a commit of main), "hors" (a version this clone knows,
+# not on main: unmerged branch), "herite" (unknown to the clone, older than the cutoff: previous installation),
+# "inconnu" (unknown to the clone: local edit, or deployed from a commit this clone does not have)
 origin_of() {
   local f=$1 dest=$2 h line c='' n=0 tip
   if [[ $f == rendered/* ]]; then  # rendered unit: no git history, only identical to the rendering or not
@@ -216,14 +274,17 @@ origin_of() {
       if [[ $blob == "$h" ]]; then ORIGIN="ancienne : $c $((n - 1))"; return; fi
     fi
   done < <(g log -n 200 -m --format=%H --raw --no-abbrev "$REF" -- "$f")
-  ORIGIN=hors
+  if g cat-file -e "$h" 2>/dev/null; then ORIGIN=hors; return; fi
+  legacy_of "$f" "$dest"
 }
 
 origin_text() {
   case $ORIGIN in
     main) printf 'same as main' ;;
     ancienne*) set -- $ORIGIN; printf 'old version of main (%s, %s newer commit(s) on this file)' "$3" "$4" ;;
-    hors) printf 'OFF MAIN (unmerged branch or local change)' ;;
+    hors) printf 'OFF MAIN (version of another branch of this clone: unmerged work?)' ;;
+    herite) printf 'legacy (previous installation, unknown to this repository; %s): replaced without --ecraser' "$ORIGIN_INFO" ;;
+    inconnu) printf 'NOT RECOGNISED (unknown to this clone: local edit, or deployed from elsewhere; %s)' "$ORIGIN_INFO" ;;
     rendu) printf 'differs from the rendered templates (unit edited by hand, or template / install.conf changed)' ;;
   esac
 }
@@ -273,15 +334,33 @@ status() {
     for line in "${diff[@]}"; do say "  different: $line"; done
     for line in "${absent[@]}"; do say "  missing: $line"; done
   done
-  # Installed files that main does not know (module of an unmerged branch...)
-  local extra=() p rel
-  for p in "$ROOT"/web/*.py "$ROOT"/web/static/* "$ROOT"/dispatch/*.py "$ROOT"/dispatch/*.sh "$ROOT"/voice/*.py "$ROOT"/modules/*/*; do
+  leftovers
+  local p
+  if ((${#LEGACY[@]})); then
+    say "Installed, unknown to $REF, legacy (older than $(date -d "@$CUTOFF" '+%Y-%m-%d %H:%M'): previous installation; unused by this version, set aside into a backup by ./deploy.sh <group> --ecarter):"
+    for p in "${LEGACY[@]}"; do say "  $p"; done
+  fi
+  if ((${#UNKNOWN[@]})); then
+    say "Installed, unknown to $REF, NOT RECOGNISED (unmerged branch, file added by hand?): check before anything"
+    for p in "${UNKNOWN[@]}"; do say "  $p"; done
+  fi
+  return 0
+}
+
+# Installed files that $REF does not know: LEGACY (older than the cutoff) and UNKNOWN (module of an unmerged
+# branch, file added by hand...). Nothing is ever deleted here.
+LEGACY=() UNKNOWN=()
+leftovers() {
+  local p rel
+  LEGACY=() UNKNOWN=()
+  legacy_cutoff
+  for p in "$ROOT"/web/*.py "$ROOT"/web/static/* "$ROOT"/dispatch/*.py "$ROOT"/dispatch/*.sh \
+           "$ROOT"/voice/*.py "$ROOT"/modules/*/*; do
     [[ -f $p && $p != *.bak* ]] || continue
     rel=${p#"$ROOT"/}
-    g cat-file -e "$REF:$rel" 2>/dev/null || extra+=("$rel")
+    g cat-file -e "$REF:$rel" 2>/dev/null && continue
+    if (($(stat -c %Y "$p") < CUTOFF)); then LEGACY+=("$rel"); else UNKNOWN+=("$rel"); fi
   done
-  ((${#extra[@]})) && say "Installed but missing from main: ${extra[*]}"
-  return 0
 }
 
 # ---------- checks ----------
@@ -416,20 +495,24 @@ prune_backups() {
   for ((i = 0; i < ${#all[@]} - KEEP; i++)); do rm -rf "${BACKUPS:?}/${all[i]}"; done
 }
 
-# Backup then copy; $1 = commit label, then repository paths (or rendered/...).
-# Sets COPIED (repository paths), BACKUP.
+# Backup then copy; $1 = commit label, then repository paths (or rendered/...). ASIDE = installed legacy files to
+# move into the backup (--ecarter; a rollback puts them back). Sets COPIED (repository paths), BACKUP.
+ASIDE=()
 install_files() {
   local label=$1; shift
   local f rel new=() old
   BACKUP=$(new_backup)
+  for f in ${ASIDE[@]+"${ASIDE[@]}"}; do install -D -m "$(stat -c %a "$ROOT/$f")" "$ROOT/$f" "$BACKUP/$f"; done
   for f in "$@"; do
     classify "$f"; rel=${DEST#"$ROOT"/}
     if [[ -e $DEST ]]; then old=$(stat -c %a "$DEST"); install -D -m "$old" "$DEST" "$BACKUP/$rel"
     else new+=("$rel"); fi
   done
-  python3 - "$BACKUP/DEPLOY-INFO.json" "$label" ${new[@]+"${new[@]}"} <<'EOF'
-import json, sys
-json.dump({"source": sys.argv[2], "nouveaux": sys.argv[3:]}, open(sys.argv[1], "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+  ASIDE_LIST=$(printf '%s\n' ${ASIDE[@]+"${ASIDE[@]}"}) python3 - "$BACKUP/DEPLOY-INFO.json" "$label" ${new[@]+"${new[@]}"} <<'EOF'
+import json, os, sys
+aside = [x for x in os.environ.get("ASIDE_LIST", "").split("\n") if x]
+json.dump({"source": sys.argv[2], "nouveaux": sys.argv[3:], **({"ecartes": aside} if aside else {})},
+          open(sys.argv[1], "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 EOF
   COPIED=()
   for f in "$@"; do
@@ -439,6 +522,7 @@ EOF
     fi
     COPIED+=("$f")
   done
+  for f in ${ASIDE[@]+"${ASIDE[@]}"}; do rm -f -- "${ROOT:?}/$f"; done
   prune_backups
 }
 
@@ -446,7 +530,7 @@ record() {  # commit branch files... -> .deployed.json, per group
   local commit=$1 branch=$2; shift 2
   local f pairs=()
   for f in "$@"; do classify "$f"; pairs+=("$G" "$f"); done
-  python3 - "$STATE_FILE" "$commit" "$branch" "$BACKUP" "${pairs[@]}" <<'EOF'
+  ASIDE_LIST=$(printf '%s\n' ${ASIDE[@]+"${ASIDE[@]}"}) python3 - "$STATE_FILE" "$commit" "$branch" "$BACKUP" ${pairs[@]+"${pairs[@]}"} <<'EOF'
 import datetime as dt, json, os, sys
 path, commit, branch, backup, rest = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5:]
 try:
@@ -454,6 +538,7 @@ try:
 except (OSError, ValueError):
     state = {}
 at = dt.datetime.now().astimezone().isoformat(timespec="seconds")
+aside = [x for x in os.environ.get("ASIDE_LIST", "").split("\n") if x]
 groups = {}
 for g, f in zip(rest[::2], rest[1::2]):
     groups.setdefault(g, []).append(f)
@@ -468,7 +553,8 @@ log = os.path.join(os.path.dirname(path), ".dispatch", "deploys.jsonl")
 os.makedirs(os.path.dirname(log), exist_ok=True)
 with open(log, "a", encoding="utf-8") as fh:
     fh.write(json.dumps({"at": at, "groupes": list(groups), "commit": commit, "branche": branch,
-                         "fichiers": rest[1::2], "sauvegarde": os.path.basename(backup)}, ensure_ascii=False) + "\n")
+                         "fichiers": rest[1::2], "sauvegarde": os.path.basename(backup),
+                         **({"ecartes": aside} if aside else {})}, ensure_ascii=False) + "\n")
 EOF
 }
 
@@ -549,11 +635,11 @@ write_engine() {
 # ---------- deploy ----------
 
 deploy() {
-  local groups=() dry=0 restart=0 accord=0 ecraser=0 force=0 alone=0 a
+  local groups=() dry=0 restart=0 accord=0 ecraser=0 ecarter=0 force=0 alone=0 a
   for a in "$@"; do
     case $a in
       --dry-run) dry=1 ;; --restart) restart=1 ;; --accord) accord=1 ;;
-      --ecraser) ecraser=1 ;; --force-branch) force=1 ;; --sans-dispatch) alone=1 ;;
+      --ecraser) ecraser=1 ;; --ecarter) ecarter=1 ;; --force-branch) force=1 ;; --sans-dispatch) alone=1 ;;
       -*) die "unknown option: $a" ;;
       *) [[ " $GROUPS_ALL " == *" $a "* ]] || die "unknown group: $a (groups: $GROUPS_ALL)"
          [[ " ${groups[*]} " == *" $a "* ]] || groups+=("$a") ;;
@@ -576,19 +662,19 @@ deploy() {
   branch=$(g symbolic-ref -q --short HEAD || echo "detached")
   head=$(g rev-parse HEAD); tip=$(g rev-parse "$REF")
   dirty=$(g status --porcelain --untracked-files=no)
-  if [[ $branch != main || -n $dirty || $head != "$tip" ]]; then
+  if [[ $branch != "$BRANCH" || -n $dirty || $head != "$tip" ]]; then
     local why="clone on \"$branch\""
     [[ -n $dirty ]] && why+=", uncommitted changes"
     [[ $head != "$tip" ]] && why+=", HEAD $(g rev-parse --short HEAD) ≠ $REF $(g rev-parse --short "$REF")"
-    ((force)) || die "$why. Deploy a clean main = origin/main (git pull --ff-only), or --force-branch."
-    say "Warning: $why (--force-branch): the installation will be \"off main\"."
+    ((force)) || die "$why. Deploy a clean $BRANCH = $REF (git pull --ff-only), or --force-branch."
+    say "Warning: $why (--force-branch): the installation will be \"off $BRANCH\"."
   fi
   if ! g merge-base --is-ancestor "$REF" HEAD && ((!ecraser)); then
     die "HEAD does not include $REF: would put old versions back over main (git rebase $REF), or --ecraser"
   fi
 
   [[ $sel == *" units "* ]] && render_units
-  local f todo=() hors=() all_files=() dis_diff=() dis_inst=0
+  local f todo=() hors=() legacy=() aside=() all_files=() dis_diff=() dis_inst=0
   mapfile -t all_files < <(g ls-files; printf '%s\n' ${RENDERED[@]+"${RENDERED[@]}"})
   for f in "${all_files[@]}"; do
     classify "$f"
@@ -602,14 +688,23 @@ deploy() {
     if [[ -e $DEST ]] && cmp -s "$(srcfile "$f")" "$DEST"; then continue; fi
     if [[ -e $DEST ]]; then
       origin_of "$f" "$DEST"
-      [[ $ORIGIN == hors ]] && hors+=("$f")
+      [[ $ORIGIN == hors || $ORIGIN == inconnu ]] && hors+=("$f: $(origin_text)")
+      [[ $ORIGIN == herite ]] && legacy+=("$f")
     fi
     todo+=("$f")
   done
   if ((${#hors[@]})) && ((!ecraser)); then
-    say "Installed \"off main\" (unmerged branch or local change): ${hors[*]}"
+    say "Installed versions this script cannot place on $REF:"
+    for f in "${hors[@]}"; do say "  $f"; done
     die "risk of overwriting the work of another task: check (./deploy.sh status), then --ecraser"
   fi
+  ((${#legacy[@]})) && say "Legacy files of the previous installation, replaced (backed up): ${legacy[*]}"
+  if ((ecarter)); then  # legacy files unknown to $REF, of the chosen groups: moved into the backup
+    leftovers
+    for f in ${LEGACY[@]+"${LEGACY[@]}"}; do classify "$f"; [[ " ${groups[*]} " == *" $G "* ]] && aside+=("$f"); done
+    ((${#aside[@]})) || say "Nothing to set aside (--ecarter): no legacy file in ${groups[*]}."
+  fi
+  ASIDE=(${aside[@]+"${aside[@]}"})
   # web imports dispatch (settings, core, i18n catalogues…): a desk of this commit over another dispatch can break
   # (e.g. a new setting read by web/app.py). Checked only when web/ files are to be copied (nothing copied: the
   # mismatch is already there, a restart is still allowed). No dispatch installed at all (trial root): not checked.
@@ -622,7 +717,7 @@ deploy() {
       die "web goes with the dispatch of the same commit, and the installed dispatch differs ($list). Deploy them together: ./deploy.sh web dispatch --accord$( ((restart)) && printf ' --restart'), or --sans-dispatch if the desk does not need them."
     fi
   fi
-  if ((${#todo[@]} == 0 && !dry)); then
+  if ((${#todo[@]} == 0 && ${#aside[@]} == 0 && !dry)); then
     say "Already up to date (${groups[*]}): nothing to copy."
     write_engine
     if ((restart)); then restart_web || true; fi
@@ -640,22 +735,24 @@ deploy() {
 
   local label
   label=$(g rev-parse --short HEAD)
-  if ((dry)) && ((${#todo[@]} == 0)); then say "Dry run: already up to date (${groups[*]}), nothing to copy."; return 0; fi
+  if ((dry)) && ((${#todo[@]} + ${#aside[@]} == 0)); then say "Dry run: already up to date (${groups[*]}), nothing to copy."; return 0; fi
   if ((dry)); then
     say "Dry run: would copy ${#todo[@]} file(s):"
-    for f in "${todo[@]}"; do classify "$f"; say "  $f → $(short "$DEST") ($MODE)"; done
-    after_steps "${todo[@]}"
+    for f in ${todo[@]+"${todo[@]}"}; do classify "$f"; say "  $f → $(short "$DEST") ($MODE)"; done
+    for f in ${aside[@]+"${aside[@]}"}; do say "  would set aside $f (legacy) into the backup"; done
+    after_steps ${todo[@]+"${todo[@]}"} ${aside[@]+"${aside[@]}"}
     return 0
   fi
-  install_files "$label" "${todo[@]}"
-  record "$label" "$branch" "${COPIED[@]}"
+  install_files "$label" ${todo[@]+"${todo[@]}"}
+  record "$label" "$branch" ${COPIED[@]+"${COPIED[@]}"}
   write_engine
   say "Copied ${#COPIED[@]} file(s) from $label ($branch); backup: $(short "$BACKUP")"
-  for f in "${COPIED[@]}"; do say "  $f"; done
+  for f in ${COPIED[@]+"${COPIED[@]}"}; do say "  $f"; done
+  for f in ${ASIDE[@]+"${ASIDE[@]}"}; do say "  set aside (legacy): $f → $(short "$BACKUP")/$f"; done
   [[ $sel == *" units "* ]] && printf '%s\n' "${COPIED[@]}" | grep -q '^rendered/user/' && daemon_reload
   RESTARTED=0
   if ((restart)); then restart_web && RESTARTED=1; fi
-  after_steps "${COPIED[@]}"
+  after_steps ${COPIED[@]+"${COPIED[@]}"} ${ASIDE[@]+"${ASIDE[@]}"}
   say "Roll back: ./deploy.sh rollback $(basename "$BACKUP")$( [[ $sel == *" dispatch "* || $sel == *" hook "* ]] && printf ' --accord')"
 }
 
@@ -738,6 +835,6 @@ cmd=${1:-status}
 case $cmd in
   status) [[ $# -le 1 ]] || die "status takes no argument"; status ;;
   rollback) shift; lock; rollback "$@" ;;
-  -h|--help|help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//' ;;
+  -h|--help|help) sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//' ;;
   *) lock; deploy "$@" ;;
 esac

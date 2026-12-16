@@ -10,7 +10,7 @@ strings, not translated; see the i18n page.
 
 | Tool | Effect |
 |---|---|
-| `list_projects`, `register_machine`, `set_machine_account`, `register_project` | Read or edit the registry. `register_machine` takes the PC's Claude account (`account`, [quota](quota.md#roles-and-thresholds)); `register_project` checks the folder on the machine and creates it. |
+| `list_projects`, `register_machine`, `set_machine_account`, `register_project` | Read or edit the registry. `register_machine` takes the PC's Claude account (`account`, [quota](quota.md#roles-and-thresholds)); `register_project` checks the folder on the machine and creates it; its `obsolete` and `repo` fields are described in [Obsolete projects](#obsolete-projects). |
 | `run_task(project, prompt, machine, model, effort, allow_high)` | New worker session (`claude -p`, fresh `--session-id`). `machine` (optional) = the machine the user named: `core.machine_check` refuses, before anything else and with nothing launched, a name that is no registered machine (key or `host`, any case; the answer lists the machines and says to ask) or not the project's machine. |
 | `follow_up(task_id, message, ...)` | If the session is still running, the message is **injected** into it; otherwise the same session is resumed (`--resume`) as a new linked task. Warnings in the answer (launched anyway): a model change on a recent context ≥ 50k (`cache_switch_warning`: the cache is per model), otherwise a context ≥ `HEAVY_CONTEXT` = 150k (`heavy_context_warning`: every turn re-reads it, estimated cost of the first turn and of each next one; a short retouch is cheaper as a new task with a summary). **Cost guard** (`cost_guard`): refused, nothing launched, when the context is ≥ setting `follow_cost_guard` (150k) and the prompt cache would be lost: last call older than `prompt_cache_ttl` (3600 s), or another model. The refusal gives the context, the reason(s), the cold cost of the first turn and how to pass: `confirm_cost=true` (the warnings stay). Only the Producer's `follow_up` is guarded: dispatch's own relaunches (unread injected messages, `slip_flush`; quota queue and resumption after a hard-limit cut, `start_queued`) and the Director's direct messages from the desk are not. Same estimate as the warnings (`last_context`, `session_age`, `model_switch`, `cold_cost`). |
 | `tasks(only_active, project)`, `task_result(task_id, full)` | State and report. Without `full`, a report over `RESULT_MAX` = 4000 characters is cut in its body: the end from the `QUESTION:` line (question, options, `FILE:` lines) is always returned whole (`core.cut_report`). |
@@ -117,6 +117,23 @@ runs `cm undo` on them), then checks in the rest **by path** in one changeset (`
 refused (exit 3); 6 = `cm` failed; 7 = too many paths for one command line (one changeset cannot be split).
 Installed per user in `%USERPROFILE%\Tools\plastic-checkin\`; details in
 [tools/plastic-checkin/README.md](../tools/plastic-checkin/README.md).
+
+## Obsolete projects
+
+| Item | Rule |
+|---|---|
+| Mark | Registry field `obsolete` (text: reason or successor; `true` = no reason), set by `register_project(…, obsolete="replaced by alpha")`, removed by `obsolete=""`, kept when omitted. Notes starting with `OBSOLÈTE` / `OBSOLETE` (any case, accents ignored) count as a mark too (`core.obsolete_of`). `list_projects` shows `OBSOLÈTE` / `OBSOLETE`. |
+| Refusal | `core.obsolete_check`, nothing created: `run_task` (before the quota queue), `launch` (follow-ups, desk messages, start of a queued task: the task fails with the reason), `open_meeting` and its associated projects. |
+| Twins | An obsolete project is never chosen as a quota twin (`twins_of`). |
+
+## Project note and push target
+
+| Field | Effect on a new session (not on a follow-up: the session already has it) |
+|---|---|
+| `notes` | Slot `project_notes`: "Note of the project <name> (dispatch registry): <notes>", before the hygiene rule. The text is inserted as a value, never substituted again (`{x}`, `{{y}}` stay as written). |
+| `repo` (e.g. `owner/name`; `register_project(repo=…)`, `""` removes it) | Slot `push_check`: before any `git push`, the worker checks `git remote get-url --push <remote>` names it; otherwise it does not push and stops on a `QUESTION:`. An instruction only: no hook is installed on the machines. |
+
+Tests: `tests/test_projet_obsolete.py`.
 
 ## Hygiene
 
