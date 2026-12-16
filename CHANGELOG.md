@@ -6,6 +6,12 @@ once releases start.
 
 ## [Unreleased]
 
+### Removed
+
+- Desk: the pen on the background (right click or Ctrl + left click on the floor, eraser, "Clear the whole drawing"
+  button, `/api/ink`, `ink_rev`). Right click on the floor without moving still opens the floor menu. An existing
+  `~/.dispatch/web/ink.json` is no longer read and can be deleted.
+
 ### Changed
 
 - Tests: `tests/run.sh` reruns a failed module once, alone, and flags it `FLAKY` (never silent); browser tests wait

@@ -130,7 +130,7 @@ are relative to the service user's home.
 | `.dispatch/metrics.json` | Per machine: CPU, RAM, GPUs, disks, boot time, short history, `offline` flag | `metrics_probe.py` |
 | `maestro/open-loops.json` | Registry of decisions awaited from the Director and actions promised by the Producer (`open`, `todo`, `done`, `dropped`, `dormant`, optional `when`, `freeze`, `quota_override`, `constraint`, `keep`; desk fields `chantier`, `kind: "action"` + `steps`, `options[].image`: [registry on the desk](registry-desk.md)). Read by the desk, the reminder and events; written by the Producer, and once a day by `registry_upkeep.py` (archive of closed items, sleep / wake: [registry](registry.md)) | Producer; `registry_upkeep.py` |
 | `.dispatch/files/` | Cache of files copied from PCs (7 days, 3 GB quota), dictation corrections and statistics, desk state | `web/files.py`, voice module |
-| `.dispatch/web/` | Desk state: `layout.json` (desk layout), `boxes.json` and `boxfiles/` (boxes), `postits.json` (post-its: [postits](postits.md)), `ink.json` (shared pen drawing), `answered.json` (decisions answered, any browser), `todo.json` (steps of the things to do ticked: [registry on the desk](registry-desk.md)), `presence.json` | desk |
+| `.dispatch/web/` | Desk state: `layout.json` (desk layout), `boxes.json` and `boxfiles/` (boxes), `postits.json` (post-its: [postits](postits.md)), `answered.json` (decisions answered, any browser), `todo.json` (steps of the things to do ticked: [registry on the desk](registry-desk.md)), `presence.json` | desk |
 | `.dispatch/engine.json` | Installed engine version: `commit`, `describe`, `branch`, `repo` (GitHub only), `at` (mode 600) — [update-check](update-check.md) | `maestro engine --install` |
 | `.dispatch/web/update.json` (fallback `.dispatch/files/update.json`) | Last answer of the update check (new commits on GitHub), keyed on (repo, commit, branch) | `web/update_check.py` |
 | `.dispatch/web/desk.json` (fallback `.dispatch/files/desk.json`), `.dispatch/desk.jsonl` | Queue of the Producer's commands to the desk (`{version, seq, cmds:[{id, at, ttl, action, kind, target, urgent, status, by}]}`, TTL 15 min) and journal of its actions on the desk (never purged) — [desk-tools](desk-tools.md) | `web/desk.py` (`POST /api/desk/*`); dispatch (`desk_log`) |
@@ -180,6 +180,9 @@ are relative to the service user's home.
 
 ## Not verified
 
+- Floor right click after the removal of the pen (2026-12-16): `rcBegin` / `rcEnd` in `app.js` (menu on release
+  without moving, no menu after a drag, no browser menu) and the edited `test_boites` step 8 / `test_plan` have not run
+  in a browser (Chromium not allowed on the dev PC); run them on the host.
 - Menu left open (2026-12-15): footer read on a real screen for a tool page of `/mcp` only; other menus (`/config`,
   `/model`, permission prompt) are untested. The desk banner has never run in a browser (`test_menu_ouvert.Bandeau`
   needs Chromium; CI paused). The session clean-up waiting before `/clear` is tested with fakes only.

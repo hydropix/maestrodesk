@@ -13,7 +13,7 @@ through MCP tools of dispatch (`dispatch/core.py`, `dispatch/server.py`).
 | State | Owner | So the Producer… |
 |---|---|---|
 | Layout (`layout.json`: open windows, positions) | the **browser** (written whole, `base` + 409) | never modifies it; window actions go through the `desk.json` queue read by the page |
-| Boxes (`boxes.json`), post-its (`postits.json`), pen drawing | the **desk server**, by operations under the lock of its process | calls the desk's local API (`bureau_call`), never writes the file |
+| Boxes (`boxes.json`), post-its (`postits.json`) | the **desk server**, by operations under the lock of its process | calls the desk's local API (`bureau_call`), never writes the file |
 | Meetings (`tasks/meetings/*/meeting.json`) | dispatch (`meeting_*`) | direct call |
 
 ## Tools (`core.TOOLS`, MCP, `allow` in `maestro/.claude/settings.json`)
