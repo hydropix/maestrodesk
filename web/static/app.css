@@ -1821,12 +1821,16 @@ html.phone .adwin.ad-tray>.ad-rim{display:none}
 .qi-tick{position:absolute;top:8px;right:8px;display:none;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--sig);color:var(--bg);font:700 14px/1 Inter,sans-serif}
 .qi-card.on .qi-fig{box-shadow:0 0 0 2.5px var(--sig),0 0 16px var(--sig-halo)}
 .qi-card.on .qi-tick{display:grid}
-.qi-card.qi-none .qi-fig,.qi-card.qi-broken .qi-fig{aspect-ratio:auto;height:44px}
+.qi-card.qi-broken .qi-fig{aspect-ratio:auto;height:44px}
+.qi-fig .q-opt-rec{position:absolute;top:8px;left:8px;padding:5px 7px;border-radius:6px;background:var(--bg)}
+.qi-d{font-size:13px;line-height:1.35;color:var(--txt2);overflow-wrap:anywhere}
+.qi-tcard{flex:1;display:flex;flex-direction:column;align-items:stretch;gap:6px;min-height:96px;aspect-ratio:auto;padding:12px 40px 12px 12px;text-align:left;font:400 14px/1.4 Inter,sans-serif}
+.qi-tcard .q-opt-rec{align-self:flex-start;margin-top:auto;padding-top:4px}
 .qi-card.qi-broken .qi-img{display:none}
 .qi-cap{display:flex;align-items:center;gap:8px;min-width:0;font-size:14px;color:var(--txt-soft)}
 .qi-cap .q-opt-k{width:24px;height:24px}
 .qi-l{flex:1;min-width:0;overflow-wrap:anywhere}
-.qi-zoom{align-self:flex-start}
+.qi-zoom{align-self:flex-start;margin-top:auto}
 .qi-pick{margin-top:12px;text-transform:none;letter-spacing:.04em;color:var(--sig-t)}
 .ad-blk .qi-row{margin-top:0}
 /* To do: grouped by chantier, steps checklist */

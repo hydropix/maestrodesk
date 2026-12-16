@@ -106,8 +106,11 @@ name or the rim moves the window like its band (`tests/test_a_decider_plateau.py
 
 ## Picture choice (`options[].image`)
 
-Card alone and chantier block: an image row instead of the option buttons / radios. Each picture: letter, label,
-« recommandé » pill, « agrandir » (viewer with ‹ › over the options' pictures). Click = selection (--sig rim + tick),
+Card alone and chantier block: as soon as one option has a picture, an image row instead of the option buttons /
+radios. Each picture: letter, label, description, « recommandé » pill over the picture (top left), « agrandir »
+(viewer with ‹ › over the options' pictures). An option without `image` is a text card in the same row (`qi-txt`):
+letter, label, description and pill inside the card, no empty frame, as high as the picture cards. No option with
+a picture: the usual buttons / radios. Click = selection (--sig rim + tick),
 line « Choix : B — label », « Autre… » and « ✓ Valider ce choix » (sends the same text as the option button). In a
 chantier block the click selects the radio. A missing picture (404 / not reachable) leaves the label alone
 (`qi-broken`). Pictures load from `/api/loop/image` only.
@@ -153,6 +156,8 @@ picture). The full-screen viewer already had its bar at the top.
 
 ## Not verified
 
+- Mixed picture / text option cards (`qi-txt`, 2026-12-16): browser test `test_chantiers_ui.test_choix_mixtes` written on
+  a PC without Chromium, runs only in the GitHub CI; not yet looked at on the real desk.
 - Immediate answer (`decLeave` / `decBack`, 2026-12-14): browser tests `test_decisions.test_reponse_immediate` and the adapted
   `test_pc` / `test_a_decider_chantier` run only in the GitHub CI; never tried against a real slow `/api/send` (Producer busy).
 - Slate tray `ad-tray` (2026-12-14): until 2026-12-15 the tray could not be grabbed (window "stuck" when pressed on

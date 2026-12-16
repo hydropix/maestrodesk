@@ -98,6 +98,8 @@ once releases start.
 
 ### Fixed
 
+- « À décider »: when only some options have a picture, the others are text cards of the same height (label,
+  description, « recommandé » inside) instead of an empty grey frame; option descriptions now show under pictures.
 - `deploy.sh`: the desk check before and after `--restart` targets the address the desk listens on (setting
   `desk_url`, else `MAESTRO_WEB_BIND` / `MAESTRO_WEB_PORT` of the instance's `env/web.env`), no longer always
   `127.0.0.1:8740`; `--restart` restarts even when there is nothing to copy; an installed version born in a merge

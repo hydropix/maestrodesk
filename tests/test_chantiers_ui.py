@@ -193,6 +193,28 @@ class TestChantiers(unittest.TestCase):
         self.assertEqual(b.js("window.__sent[0]"), "Décision en attente couleur (jeu) : A — Rouge")
         self.assertEqual(b.js("window.__errs"), [])
 
+    def test_choix_mixtes(self):
+        # only some options have a picture: the others are text cards (label, description, badge inside), no empty frame
+        b = self.b
+        self.s.set_loops([td.loop("couleur", "Couleur du pont ?", project="jeu",
+                                  options=[{"label": "Rouge", "description": "Comme la maquette", "image": "h:pont/rouge.png"},
+                                           {"label": "Bleu", "description": "Plus calme"}, {"label": "Vert"}], recommended=1)])
+        self.load()
+        b.wait("document.querySelectorAll(\"[data-obj='ad'] .qi-card\").length === 3", 20)
+        self.assertEqual(b.js("document.querySelectorAll('.ad-pane .qi-img').length"), 1)
+        self.assertEqual(b.js("[...document.querySelectorAll('.ad-pane .qi-card')].map((c) => c.classList.contains('qi-txt'))"), [False, True, True])
+        self.assertEqual(b.js("[...document.querySelectorAll('.ad-pane .qi-d')].map((e) => e.textContent)"), ["Comme la maquette", "Plus calme"])
+        self.assertIn("recommandé", b.js("document.querySelector('.ad-pane .qi-card.rec .qi-tcard').textContent"), "badge dans la carte")
+        self.assertEqual(b.js("document.querySelectorAll('.ad-pane .qi-txt .qi-zoom').length"), 0)
+        # same height as the picture card (same grid row)
+        self.assertTrue(b.js("(() => { const c = [...document.querySelectorAll('.ad-pane .qi-card')].map((e) => e.getBoundingClientRect());"
+                             " return c[0].top === c[1].top && Math.abs(c[0].height - c[1].height) < 1; })()"))
+        self.assertEqual(b.js("document.querySelector('.ad-pane .qi-card.on .qi-l').textContent"), "Bleu", "recommandé présélectionné")
+        b.js("document.querySelector(\".ad-pane [data-pick='C — Vert']\").click()")
+        b.wait("document.querySelector('.ad-pane .qi-pick').textContent === 'Choix : C — Vert'", 5)
+        self.shot("chantiers-choix-mixtes.png", "[data-obj='ad']")
+        self.assertEqual(b.js("window.__errs"), [])
+
     def test_a_faire(self):
         b = self.b
         self.load()
