@@ -90,9 +90,7 @@ Permission `mcp__dispatch__postit` in `maestro/.claude/settings.json`; one line 
 
 ## Not verified
 
-- The whole page side (2026-12-16): `tests/test_postits_ui.py` was written without Chromium (dev PC) and has never run;
-  look, fold, drag, selection, phone sheet, Undo never seen in a real browser.
+- The look of the page side: `tests/test_postits_ui.py` (confirmations, « Rouvrir », « Supprimés » included) passes in
+  headless Chromium (CI, 2026-12-16), but fold, drag, phone sheet, the confirmation boxes have not been seen by a human.
 - The `postit` tool from a real Producer session after a Reconnect, and `desk_show("postit", …)` on a real desk.
-- Close / delete confirmations, « Rouvrir » toast, « Supprimés » + « Restaurer », `#pi-btn` (2026-12-16): steps 8 to 11 of
-  `tests/test_postits_ui.py`, written without Chromium, never run.
 - Two PCs editing the same note at once (409 path tested on the server and in the page test only).
