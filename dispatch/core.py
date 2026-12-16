@@ -1336,6 +1336,58 @@ def _quota_guard():
     return mod
 
 
+def _quota_budget():
+    """dispatch/quota_budget.py re-read on each call (like quota_guard.py)."""
+    spec = importlib.util.spec_from_file_location("quota_budget_fresh", Path(__file__).resolve().parent / "quota_budget.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def running_specs(cfg: dict) -> dict:
+    """{account: [(model, effort, project)]} of running tasks (committed load of the quota budget)."""
+    res = {}
+    for acc, ids in running_by_account(cfg).items():
+        for tid in ids:
+            try:
+                meta = read_meta(TASKS / tid)
+            except (OSError, ValueError):
+                continue
+            p = meta.get("project")
+            res.setdefault(acc, []).append((meta.get("model") or cfg["projects"].get(p, {}).get("model"),
+                                            meta.get("effort"), p))
+    return res
+
+
+def budget(account: str = "", model: str = "", effort: str = "", project: str = "") -> str:
+    """Quota budget of each account (docs/quota-budget.md): points of its 5 h window it can still spend before the
+    5 h reset and before the weekly reset, limiting factor (5 h or weekly), velocity and projection, weekly/5 h ratio.
+    account = one account (fragment); project = its account; model / effort (/ project): estimated cost of such a
+    task and whether it fits now. No token, no network."""
+    cfg = load_config()
+    producer = producer_account(cfg)
+    qb = _quota_budget()
+    if project and project not in cfg["projects"]:
+        raise ValueError(i18n.t("core.projet_inconnu", project))
+    buds = qb.budgets(cfg, producer, running=running_specs(cfg))
+    if project:
+        account = account_of(cfg, cfg["projects"][project]["machine"]) or account
+    names = [a for a in buds if not account or account.lower() in a.lower()]
+    if not names:
+        return i18n.t("budget.aucun_compte")
+    learnt = qb.learn(cfg, producer)
+    model = check_model(model) or (cfg["projects"].get(project, {}).get("model") if project else None)
+    effort = check_effort(effort)
+    out = []
+    for a in names:
+        est = sonnet = None
+        if model or effort or project:
+            est = qb.estimate(learnt, a, cfg, model, effort, project)
+            sonnet = qb.estimate(learnt, a, cfg, "sonnet", effort, project)
+        out.append(qb.text(buds[a], est, sonnet))
+    return "\n\n".join(out) + "\n" + i18n.t("budget.mode", qb.setting("quota_mode", cfg, "levels"))
+
+
 def running_by_account(cfg: dict) -> dict:
     """{account: [task_id…]} of running tasks (all machines of the account); the queue is not in it."""
     res = {}
@@ -1446,11 +1498,14 @@ def _can_launch(level: str, n_running: int, kind: str, cap: int) -> bool:
     return False
 
 
-def quota_route(cfg: dict, project: str, kind: str = "run", queued_id: str | None = None) -> dict:
+def quota_route(cfg: dict, project: str, kind: str = "run", queued_id: str | None = None, model: str | None = None,
+                effort: str | None = None) -> dict:
     """Decision of the quota rule for a task of the project (kind = run | follow):
     {"action": "launch" | "reroute" | "queue", "project": project where to launch, "account", "level", "note", "why",
-    "text"}. First come, first served queue per account: a task does not jump ahead of those already
+    "text"[, "sonnet"]}. First come, first served queue per account: a task does not jump ahead of those already
     queued on the same account. queued_id = queue task being examined (only the older ones count).
+    model / effort: those of the task (estimated cost, docs/quota-budget.md). Setting quota_mode = "budget": the
+    estimated cost must fit in the account's budget (replaces the levels and CAP_PRUDENCE; unknown budget → levels).
     Unknown quota or internal error → launch."""
     machine = cfg["projects"][project]["machine"]
     account = account_of(cfg, machine)
@@ -1470,7 +1525,22 @@ def quota_route(cfg: dict, project: str, kind: str = "run", queued_id: str | Non
     except Exception as e:  # noqa: BLE001  (the rule must never wrongly prevent work)
         res["note"] = ("\n" + i18n.t("core.quota_non_verifie", type(e).__name__, e))
         return res
+    try:  # budget (docs/quota-budget.md): its failure leaves the levels in charge; levels mode: only to show it
+        qb = _quota_budget()
+        mode = qb.setting("quota_mode", cfg, "levels")
+        learnt, bud = {}, {}
+        if mode == "budget" or (sts.get(account) or {}).get("level", "vert") != "vert":
+            learnt = qb.learn(cfg, producer)
+            bud = qb.budgets(cfg, producer, running=running_specs(cfg), learnt=learnt)
+    except Exception:  # noqa: BLE001
+        qb, learnt, bud, mode = None, {}, {}, "levels"
     me = next((q for q in queue if q["id"] == queued_id), None)
+
+    def est(acc, proj, m=None):
+        return qb.estimate(learnt, acc, cfg, m or model or cfg["projects"].get(proj, {}).get("model"), effort, proj)
+
+    def by_budget(acc):
+        return mode == "budget" and bool(bud.get(acc, {}).get("known"))
 
     def ahead(acc):
         return [q for q in queue if q["id"] != queued_id and (me is None or (q["at"], q["id"]) < (me["at"], me["id"]))
@@ -1479,7 +1549,7 @@ def quota_route(cfg: dict, project: str, kind: str = "run", queued_id: str | Non
     def override(acc):
         return next((o for o in ovs if ol.account_matches(o["account"], acc)), None)
 
-    def ok(acc, k):
+    def ok(acc, k, proj=project):
         if acc == producer and surv["blocked"]:  # hard limit (≥ 90%): nothing, even with an override
             return False
         st = sts.get(acc)
@@ -1487,6 +1557,8 @@ def quota_route(cfg: dict, project: str, kind: str = "run", queued_id: str | Non
             return True
         if ahead(acc):
             return False
+        if by_budget(acc):
+            return bool(qb.fits(bud[acc], est(acc, proj)["points"]))
         return _can_launch(st["level"], len(running.get(acc, [])), k, qg.CAP_PRUDENCE)
 
     st = sts.get(account)
@@ -1494,8 +1566,12 @@ def quota_route(cfg: dict, project: str, kind: str = "run", queued_id: str | Non
     res.update(level=st["level"] if known else "inconnu", text=qg.state_text(st) if st else "")
     others = [i18n.t("core.compte_niveau", a, o['level']) + (f" ({qg.window_text(o['windows']['5h'])})" if o["known"] else i18n.t("core.inconnu_entre_parentheses"))
               for a, o in sts.items() if a != account]
+    b = bud.get(account) or {}
     if ok(account, kind):
         ov = override(account)
+        if by_budget(account) and not ov:
+            res["note"] = "\n" + qb.short_text(b)
+            return res
         if ov and known and st["level"] != "vert":
             res["note"] = ("\n" + i18n.t("core.quota_passe_droit_du_director_fin", res['text'], ov['id'], ov['until']))
         elif known and st["level"] == "prudence":
@@ -1503,6 +1579,8 @@ def quota_route(cfg: dict, project: str, kind: str = "run", queued_id: str | Non
                            + ((" " + i18n.t("core.autres_comptes", i18n.t("quota.separateur").join(others))) if others else ""))
         elif known and st["level"] != "vert":
             res["note"] = ("\n" + i18n.t("core.quota_suite_acceptee_les_nouvelles_tache", res['text']))
+        if b.get("known") and known and st["level"] != "vert" and not ov:  # levels mode: budget shown only
+            res["note"] += "\n" + qb.short_text(b)
         return res
     lvl = st["level"] if known else "inconnu"
     n = len(running.get(account, []))
@@ -1512,6 +1590,13 @@ def quota_route(cfg: dict, project: str, kind: str = "run", queued_id: str | Non
             res.update(level="plafond", text=surv["why"])
     elif ahead(account):
         res["why"] = i18n.t("core.tache_s_deja_en_file_sur", len(ahead(account)))
+    elif by_budget(account):
+        e = est(account, project)
+        res["why"] = i18n.t("budget.file", qb.cost_txt(e).rstrip(" :"), qb.pts(b["available"]), qb.limit_txt(b["limit_now"]))
+        if e["family"] != "sonnet":
+            s = est(account, project, "sonnet")
+            if qb.fits(b, s["points"]):
+                res["sonnet"] = i18n.t("budget.file_sonnet", qb.pts(s["points"]))
     elif lvl == "plafond":
         res["why"] = i18n.t("core.plafond_atteint") + ((" " + i18n.t("core.reserve_du_producer")) if account == producer else "")
     elif lvl == "tendu":
@@ -1522,7 +1607,7 @@ def quota_route(cfg: dict, project: str, kind: str = "run", queued_id: str | Non
         cands = []
         for twin in twins_of(cfg, project):
             tacc = account_of(cfg, cfg["projects"][twin]["machine"])
-            if not tacc or tacc == account or not ok(tacc, "run"):
+            if not tacc or tacc == account or not ok(tacc, "run", twin):
                 continue
             try:
                 reach_check(cfg, twin)
@@ -1539,6 +1624,8 @@ def quota_route(cfg: dict, project: str, kind: str = "run", queued_id: str | Non
             return res
     res["action"] = "queue"
     res["note"] = (" " + i18n.t("core.autres_comptes", i18n.t("quota.separateur").join(others))) if others else ""
+    if res.get("sonnet"):
+        res["note"] += "\n" + res["sonnet"]
     return res
 
 
@@ -1628,14 +1715,18 @@ def dequeue(start=None, now: float | None = None) -> list[str]:
             continue
         if any(ol.account_matches(f["account"], acc) for f in frozen):
             continue
-        r = quota_route(cfg, q["project"], q["kind"] or "run", queued_id=q["id"])
+        d = TASKS / q["id"]
+        try:
+            spec = json.loads((d / "queue.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue  # unreadable request: left in the queue, never overwritten
+        r = quota_route(cfg, q["project"], q["kind"] or "run", queued_id=q["id"], model=spec.get("model"),
+                        effort=spec.get("effort"))
         if r["action"] == "queue":
             continue
-        d = TASKS / q["id"]
         meta = read_meta(d)
         meta["queued"]["starting"] = now
         write_meta(d, meta)
-        spec = json.loads((d / "queue.json").read_text(encoding="utf-8"))
         spec["target"] = r["project"]
         (d / "queue.json").write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
         start(q["id"])
@@ -2259,7 +2350,7 @@ def run_task(project: str, prompt: str, machine: str | None = None, model: str |
     warn = freeze_check(cfg, project) if project in cfg["projects"] else ""  # unknown project: launch says so
     if project not in cfg["projects"]:
         launch(project, prompt, model=model, effort=effort)  # raises "Projet inconnu"
-    r = quota_route(cfg, project, "run")
+    r = quota_route(cfg, project, "run", model=model, effort=effort)
     if r["action"] == "queue":
         return warn + queue_text(enqueue(cfg, "run", project, prompt, r, model, effort), r)
     if r["action"] == "reroute":
@@ -2319,7 +2410,7 @@ def _follow(task_id: str, message: str, model: str | None = None, effort: str | 
     prev = {**prev, "effort": _inherit_effort(prev)}
     warn = freeze_check(cfg, prev["project"]) if prev.get("project") in cfg["projects"] else ""
     if prev.get("project") in cfg["projects"]:
-        r = quota_route(cfg, prev["project"], "follow")
+        r = quota_route(cfg, prev["project"], "follow", model=model or prev.get("model"), effort=effort or prev.get("effort"))
         if r["action"] != "launch":  # a continuation keeps its session, hence its machine: never rerouted
             st = state_of(task_dir(task_id))
             if st in ("running", "queued"):
@@ -3309,4 +3400,4 @@ def postit(action: str, id: str = "", title: str = "", body: str = "") -> str:
 # added here without a dedicated MCP tool (a new dedicated tool requires a Reconnect).
 TOOLS = {f.__name__: f for f in (list_projects, register_machine, set_machine_account, register_project, run_task,
                                  follow_up, tasks, task_result, cancel_task, dismiss_question, open_meeting, meeting_add, meeting_archive,
-                                 meetings, end_meeting, desk_view, box_arrange, desk_show, desk_close, desk_status, postit, twins, slip_flush)}
+                                 meetings, end_meeting, desk_view, box_arrange, desk_show, desk_close, desk_status, postit, twins, budget, slip_flush)}

@@ -101,6 +101,16 @@ SETTINGS: tuple[Setting, ...] = (
             "Minutes a worker PC may stay unreachable (metrics probe offline, SSH port closed) before maestro-events "
             "fails its running tasks (docs/tasks.md#unreachable-machine). A machine's own `unreachable_minutes` in "
             "the registry wins. 0 = off."),
+    Setting("quota_mode", str, "levels", ("MAESTRO_QUOTA_MODE",),
+            "What decides a task's start under the quota rule (docs/quota-budget.md): 'levels' = levels by fixed "
+            "thresholds (the budget is computed and shown only); 'budget' = the task's estimated cost must fit in the "
+            "account's budget. The hard limit, freezes and overrides apply in both modes."),
+    Setting("quota_week_ratio", float, 0.11, ("MAESTRO_QUOTA_WEEK_RATIO",),
+            "Weekly points spent per point of the 5 h window, used until it is learnt from quota-history.jsonl (3 "
+            "windows of 5 h moved by 20 points or more). quota_accounts.<account>.week_ratio fixes it per account."),
+    Setting("quota_producer_reserve", float, 5, ("MAESTRO_QUOTA_PRODUCER_RESERVE",),
+            "Points of the 5 h window of the Producer's account kept out of the task budget, below the hard limit's "
+            "block threshold (quota_survival_start)."),
 )
 BY_KEY = {s.key: s for s in SETTINGS}
 CSV_LISTS = {"modules", "user_aliases"}  # list settings also accepted as a comma-separated string

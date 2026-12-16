@@ -895,6 +895,10 @@ def tick(state, now=None, send=None, push=None):
     except Exception as e:  # noqa: BLE001  (the service must not fall over for an alert)
         log({"quota_error": repr(e)})
     try:
+        budget_alerts(state, now, push)
+    except Exception as e:  # noqa: BLE001
+        log({"budget_error": repr(e)})
+    try:
         survival_pass(state, now, push)
     except Exception as e:  # noqa: BLE001
         log({"survival_error": repr(e)})
@@ -1123,9 +1127,13 @@ def quota_alerts(state, now, push=None, w=None):
         return []
     running = (w or World(state, now)).running()
     done = []
+    try:  # quota_mode = budget: the projection alerts (budget_alerts) replace the level ones of the Producer's account
+        by_budget = core._quota_budget().setting("quota_mode", cfg, "levels") == "budget"
+    except Exception:  # noqa: BLE001
+        by_budget = False
     for acc, st in sts.items():
         lvl = st["level"]
-        if not st["known"] or lvl not in ("tendu", "plafond"):
+        if not st["known"] or lvl not in ("tendu", "plafond") or (by_budget and acc == producer):
             continue
         ws = st["windows"][st["worst"]]
         key = f"{acc}|{st['worst']}|{round((ws['resets'] or 0) / 900)}"
@@ -1147,6 +1155,40 @@ def quota_alerts(state, now, push=None, w=None):
         log({"quota_push": acc, "level": lvl, "why": ws["why"], "devices": ok, "errors": errors})
         if ok or not errors:
             sent[key] = {"level": lvl, "resets": ws["resets"], "at": now_iso(now)}
+            done.append(msg)
+    return done
+
+
+def budget_alerts(state, now, push=None):
+    """Projection alerts (docs/quota-budget.md#alerts): Web Push to the Director when, at the current velocity, a
+    window of the Producer's account would cross its limit (block threshold of the hard limit) before the end of the
+    current 5 h window, while it is still under it. Once per account, window and 5 h window; quiet hours: pushed
+    back (not marked sent). Never wakes the Producer. Returns the messages sent."""
+    if now - state.get("budget_at", 0) < QUOTA_EVERY:
+        return []
+    state["budget_at"] = now
+    cfg = core.load_config()
+    producer = core.producer_account(cfg)
+    qb = core._quota_budget()
+    sent = {k: v for k, v in (state.get("budget_pushed") or {}).items() if (v.get("resets") or 0) > now - 86400}
+    state["budget_pushed"] = sent
+    if quiet_hour(dt.datetime.fromtimestamp(now).hour):
+        return []
+    b = qb.budgets(cfg, producer, now, running=core.running_specs(cfg)).get(producer) or {}
+    done = []
+    for win, resets in qb.alerts(b):
+        key = f"{producer}|{win}|{round(resets / 900)}"
+        if key in sent:
+            continue
+        msg = {"title": i18n.t("budget.alerte_titre", producer), "tag": f"budget-{producer}-{win}", "url": "/",
+               "body": qb.alert_text(b, win)}
+        if push is None:
+            import webpush
+            push = webpush.send_all
+        ok, errors = push(msg)
+        log({"budget_push": producer, "win": win, "devices": ok, "errors": errors})
+        if ok or not errors:
+            sent[key] = {"resets": resets, "at": now_iso(now)}
             done.append(msg)
     return done
 

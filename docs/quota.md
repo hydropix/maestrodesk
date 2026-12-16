@@ -9,6 +9,10 @@ the account level is the worst window. The reference is the **pace target**, the
 of the window already elapsed). Being under it means headroom. The rule never refuses a task: it launches,
 reroutes, or queues.
 
+The **budget calculator** ([quota-budget](quota-budget.md)) adds what an account can still spend in points of
+5 h, combining both windows, the velocity and the estimated cost of a task (`extra(name="budget")`); with the
+setting `quota_mode` = `budget`, it decides the launch instead of the levels below.
+
 ## Data
 
 | Source | Read |

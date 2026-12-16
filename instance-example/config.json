@@ -20,5 +20,8 @@
   "update_check_hours": 12,
   "follow_cost_guard": 150000,
   "prompt_cache_ttl": 3600,
-  "unreachable_fail_minutes": 10
+  "unreachable_fail_minutes": 10,
+  "quota_mode": "levels",
+  "quota_week_ratio": 0.11,
+  "quota_producer_reserve": 5
 }
