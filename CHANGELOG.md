@@ -8,6 +8,11 @@ once releases start.
 
 ### Added
 
+- Desk: post-its (« pense-bêtes »), short Markdown notes with an always-visible Copy button on code blocks. Created from
+  the floor menu or the phone menu, edited in place (a version changed elsewhere is refused, text kept), deleted with
+  Undo (kept 1 day), folded to a small square, filed in boxes, listed on the phone. Stored by the desk in
+  `~/.dispatch/web/postits.json` (`/api/postits`, `postits_rev`). Producer: new MCP tool `postit` and `desk_show` /
+  `desk_close` kind `postit` (Reconnect `/mcp` after deploying; [docs/postits.md](docs/postits.md)).
 - `deploy.sh`: writes `~/.dispatch/engine.json` after each deployment (new `maestro engine --record`), so the desk's
   « Mise à jour » / "Update" button works on an installation updated with the script.
 - `deploy.sh web` refuses when the installed `dispatch` differs from the clone (the desk imports it): deploy

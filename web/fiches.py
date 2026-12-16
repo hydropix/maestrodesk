@@ -162,8 +162,8 @@ def item_key(it):
     if not isinstance(it, dict):
         return None
     k = it.get("k")
-    if k in ("report", "task", "meet", "dec", "gal"):
-        return {"report": "r:", "task": "t:", "meet": "mt:", "dec": "d:", "gal": "g:"}[k] + str(it.get("id"))
+    if k in ("report", "task", "meet", "dec", "gal", "note"):
+        return {"report": "r:", "task": "t:", "meet": "mt:", "dec": "d:", "gal": "g:", "note": "n:"}[k] + str(it.get("id"))
     f = it.get("f")
     if isinstance(f, dict) and f.get("rel"):
         return "u:" + str(f["rel"])

@@ -44,6 +44,7 @@ import uploads  # noqa: E402  (attachments pasted into the input area)
 import layout  # noqa: E402  (desk layout, shared between browsers)
 import ink  # noqa: E402  (background pen drawing, shared across PCs, merged stroke by stroke)
 import boxes  # noqa: E402  (the Director's card boxes, shared across PCs, merged operation by operation)
+import postits  # noqa: E402  (post-its of the desk, written by the Director or the Producer: docs/postits.md)
 import desk  # noqa: E402  (queue of the Producer's commands: show / close a window)
 import answered  # noqa: E402  (decisions answered, shared by every browser: answered.json)
 import todo  # noqa: E402  (steps of the things to do ticked by the Director, shared by every browser: todo.json)
@@ -137,6 +138,8 @@ ANSWERED = answered.Store.beside(LAYOUT.paths)
 # Steps of the things to do (registry `kind: "action"`) ticked by the Director, the same on PC and phone
 TODO = todo.Store.beside(LAYOUT.paths)
 BOXES = boxes.Store.beside(LAYOUT.paths, on_change=keep_sync, canon=DOCS.canon, fix=lambda d: fiches.fix_boxes(d, DOCS.canon))
+# Post-its (« pense-bêtes »): postits.json next to layout.json, operations under the lock (docs/postits.md)
+POSTITS = postits.Store.beside(LAYOUT.paths)
 # Update indicator: engine.json written by `maestro engine --install`, GitHub answer cached in update.json next to layout.json
 UPDATE = update_check.Checker(dispatch.HOME / "engine.json", [p.with_name("update.json") for p in LAYOUT.paths],
                               hours=lambda: dispatch.settings.get("update_check_hours"))
@@ -1591,7 +1594,7 @@ def state():
     online = tmux_alive()
     return {"now": time.time(), "online": online, "menu": pane_menu() if online else None, "busy": chat["busy"], "model": chat["model"], "rc_url": chat["rc_url"],
             "session": session,
-            "ink_rev": INK.rev(), "boxes_rev": BOXES.rev(), "layout_at": LAYOUT.ats(),
+            "ink_rev": INK.rev(), "boxes_rev": BOXES.rev(), "postits_rev": POSTITS.rev(), "layout_at": LAYOUT.ats(),
             "public_url": dispatch.settings.get("public_url"), **MODULES.values("state"),
             "maestro_expires": maestro_expiry(), "maestro_quota": maestro_quota, "health_checked": checked,
             "chat": slip_cards(cited_files(chat["items"], tasks)), "tasks": tasks, "older": doc_ids(older_tasks(tasks, dirs)), "machines": mach, "open_loops": loops,
@@ -2435,6 +2438,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, INK.get())
             if path == "/api/boxes":
                 return self._json(200, boxes_get())
+            if path == "/api/postits":
+                return self._json(200, POSTITS.get())
             if path == "/api/layout":
                 q = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
                 return self._json(200, LAYOUT.get(q.get("c", [""])[0]))
@@ -2446,7 +2451,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._talk_file()
             if path.startswith("/api/talk/"):
                 return self._json(200, TALKS.detail(path.rsplit("/", 1)[1]))
-        except (layout.LayoutError, ink.InkError, boxes.BoxError, desk.DeskError) as e:
+        except (layout.LayoutError, ink.InkError, boxes.BoxError, desk.DeskError, postits.PostitError) as e:
             return self._json(e.code, {"error": str(e), **getattr(e, "extra", {})})
         except ValueError as e:
             return self._json(404, {"error": str(e)})
@@ -2486,7 +2491,7 @@ class Handler(BaseHTTPRequestHandler):
     def _post(self):
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            if length > (layout.MAX_BYTES + 1024 if self.path in ("/api/layout", "/api/ink", "/api/boxes") else MAX_MESSAGE * 4):
+            if length > (layout.MAX_BYTES + 1024 if self.path in ("/api/layout", "/api/ink", "/api/boxes", "/api/postits") else MAX_MESSAGE * 4):
                 raise ValueError(i18n.t("srv.message_trop_long"))
             data = json.loads(self.rfile.read(length) or b"{}")
             if self.path == "/api/task/ask":
@@ -2509,6 +2514,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/boxes":
                 BOXES.change(data.get("ops"))
                 return self._json(200, {"ok": True, **boxes_get()})
+            if self.path == "/api/postits":
+                return self._json(200, POSTITS.change(data.get("ops")))
             if self.path.startswith("/api/meeting/"):
                 return self._json(200, meeting_post(self.path.rsplit("/", 1)[1], data))
             if self.path.startswith("/api/talk/"):
@@ -2557,7 +2564,8 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 return self._json(404, {"error": i18n.t("srv.introuvable")})
             self._json(200, {"ok": True})
-        except (layout.LayoutError, ink.InkError, boxes.BoxError, desk.DeskError, answered.AnsweredError, todo.TodoError) as e:
+        except (layout.LayoutError, ink.InkError, boxes.BoxError, desk.DeskError, answered.AnsweredError, todo.TodoError,
+                postits.PostitError) as e:
             self._json(e.code, {"error": str(e), **getattr(e, "extra", {})})
         except Busy as e:
             self._json(429, {"error": str(e), "sent": False})
@@ -2618,6 +2626,8 @@ def desk_push(handler, data):
             dispatch.meeting_dir(target)
         elif kind in ("task", "report") and not (dispatch.TASKS / re.sub(r"[^\w-]", "_", target)).is_dir():
             raise ValueError(i18n.t("srv.desk_unknown_task", target))
+        elif kind == "postit" and not POSTITS.live(target):
+            raise ValueError(i18n.t("srv.pi_introuvable", target))
     except ValueError as e:
         raise desk.DeskError(404, str(e)) from None
     return DESK.push({"action": data.get("action"), "kind": kind, "target": target, "urgent": data.get("urgent"),

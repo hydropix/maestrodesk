@@ -36,7 +36,7 @@ done
 KNOWN=(reunions fiches_utiles glisser repli boite decisions boites cf_expire stylo_partage dictee_champs zoom_trajectoire
   placement cadrer classer layout stylo openproject dispatch_bg saisie_aide plan suggestion saisie_audio
   historique_pc journal nettoyage lieu hud ui_echelle dictee_trace
-  arret_distant read_output dictee_corrections director events joignable maestro_settings model_effort seuils reprise unity)
+  arret_distant read_output dictee_corrections director events joignable maestro_settings model_effort seuils reprise unity postits)
 
 ALL=()
 for f in "$ROOT"/tests/test_*.py; do ALL+=("$(basename "$f" .py)"); done

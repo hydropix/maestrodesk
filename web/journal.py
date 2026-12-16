@@ -287,6 +287,12 @@ class Journal:
             return i18n.t("srv.desk_j_box_put")
         if action == "box_out":
             return i18n.t("srv.desk_j_box_out")
+        if action == "postit_new":
+            return i18n.t("srv.desk_j_postit_new")
+        if action == "postit_edit":
+            return i18n.t("srv.desk_j_postit_edit")
+        if action == "postit_delete":
+            return i18n.t("srv.desk_j_postit_delete")
         return str(action or "?")
 
     @staticmethod

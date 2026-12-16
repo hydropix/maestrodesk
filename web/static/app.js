@@ -143,7 +143,7 @@ const wins = saved.wins || {}; // open file windows: id -> {task, n, name, …, 
 // Tool windows (Memory, History, module tools): position and size at close, to reopen in the same place
 //: {id: {x, y, w, h, s: [screen width, height]}}
 const memo = saved.memo && typeof saved.memo === 'object' ? saved.memo : {};
-const MEMO_IDS = ['mem', 'hist', 'ad', 'af', 'upd']; // + tool windows declared by modules (Maestro.modules); ad / af: To decide, To do; upd: Update
+const MEMO_IDS = ['mem', 'hist', 'ad', 'af', 'upd', 'pis']; // + tool windows declared by modules (Maestro.modules); ad / af: To decide, To do; upd: Update; pis: post-its list
 // Windows "To decide" (AD_ID) and "To do" (AF_ID), gallery keys g:<message> (GAL_PFX): declared early, read by closeWin / boxWin
 const AD_ID = 'ad', AF_ID = 'af', GAL_PFX = 'g:';
 const ad = { el: null, sig: '', lsig: '', done: null, empty: 0 }, af = { el: null, sig: '', lsig: '', ask: false, drop: false };
@@ -558,6 +558,7 @@ const capture = (id) => { try { vp.setPointerCapture(id); } catch (err) { /* poi
 let mode = null, start = null;
 // summary: the drag captures the pointer (setPointerCapture) and the click would no longer reach the <details> (PC card history)
 const INTERACTIVE = 'button,input,textarea,a,select,label,summary,.prow,[data-scroll],.task-detail,.twin-body';
+const PI_INERT = '.pi-paper>:not(.pi-bar,.pi-face)'; // post-it: body, footer, form, menu never move the note (docs/postits.md)
 function beginPan(p) { mode = 'pan'; start = { px: p.x, py: p.y }; vp.classList.add('panning'); }
 function beginPinch() {
   const [a, b] = [...pts.values()];
@@ -583,7 +584,7 @@ vp.addEventListener('pointerdown', (e) => {
   // Move an object: by its handle, or (mouse) by grabbing it anywhere outside text areas and
   // controls. Left click never moves the view (that is the middle button).
   const obj = t.closest('[data-obj]');
-  if (obj && (t.closest('.grip') || (e.pointerType === 'mouse' && !t.closest(INTERACTIVE + ',.q-text')))) {
+  if (obj && (t.closest('.grip') || (e.pointerType === 'mouse' && !t.closest(INTERACTIVE + ',.q-text,' + PI_INERT)))) {
     const id = obj.dataset.obj;
     mode = 'move';
     start = { id, px: e.clientX, py: e.clientY, ox: pos[id][0], oy: pos[id][1], moved: false };
@@ -650,7 +651,7 @@ vp.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault()
 vp.addEventListener('auxclick', (e) => { if (e.button === 1) e.preventDefault(); });
 vp.addEventListener('pointercancel', endPointer);
 // Double-click on a card: neither controls nor fields, nor selectable text
-const DBL_KEEP = 'button,input,textarea,select,a,label,summary,[contenteditable],[role=button]:not(.fcard),.con-rs';
+const DBL_KEEP = 'button,input,textarea,select,a,label,summary,[contenteditable],[role=button]:not(.fcard),.con-rs,' + PI_INERT;
 // Is the point on a selectable line of text (direct text of the targeted element, user-select ≠ none)?
 function overText(el, x, y) {
   if (getComputedStyle(el).userSelect === 'none') return false;
@@ -2361,7 +2362,7 @@ function autoMeetings() {
 // moved; "close" spares the window where the user has the focus; toast with "Undo".
 const DESK_TAKE = 20, DESK_URGENT = 60, DESK_BUSY = 5000;
 const deskSeen = new Set(); // commands already claimed (or being claimed) by this screen
-const deskKey = (c) => (c.kind === 'meeting' ? 'mt:' : c.kind === 'task' ? 't:' : c.kind === 'report' ? 'r:' : 'u:') + c.target;
+const deskKey = (c) => (c.kind === 'meeting' ? 'mt:' : c.kind === 'task' ? 't:' : c.kind === 'report' ? 'r:' : c.kind === 'postit' ? PI_PFX : 'u:') + c.target;
 const deskBusy = () => {
   const ae = document.activeElement, typingField = ae && (/^(INPUT|TEXTAREA)$/.test(ae.tagName) || ae.isContentEditable);
   return !!lastKey && Date.now() - lastKey < DESK_BUSY && (typingField || !!msgEl.value.trim());
@@ -2388,14 +2389,16 @@ async function deskClaim(c, status) {
 function deskShow(c) {
   const wid = deskKey(c), open = c.urgent && (D.now - c.at) < DESK_URGENT && !deskBusy() ? 'now' : 'quiet';
   const label = c.kind === 'meeting' ? (meetById(c.target)?.subject || i18n.t('ui.desk_a_meeting')) : c.kind === 'file' ? c.target.split('/').pop()
+    : c.kind === 'postit' ? (piNote(c.target) ? piTitle(piNote(c.target)) : i18n.t('ui.pi_kicker_court'))
     : (c.kind === 'report' ? i18n.t('ui.desk_a_report') : i18n.t('ui.desk_a_task'));
   const opener = () => (c.kind === 'meeting' ? openMeetWin(c.target, false, open === 'quiet') : c.kind === 'task' ? openTaskWin(c.target, false, open === 'quiet')
-    : c.kind === 'report' ? openReportWin(c.target, false, open === 'quiet') : openWin(deskFile(c), false, open === 'quiet'));
+    : c.kind === 'report' ? openReportWin(c.target, false, open === 'quiet') : c.kind === 'postit' ? openNoteWin(c.target, false, open === 'quiet')
+    : openWin(deskFile(c), false, open === 'quiet'));
   const inBox = mbWhere(wid);
   if (inBox) { if (open === 'now') mbOpen(inBox, wid); return; } // filed by the user: floating preview, never taken out of their box
   if (boxHas(wid)) { if (open === 'now') { boxPrune((x) => boxWin(x) === wid); opener(); } return; } // already in the automatic box
   if (objs.has(wid)) { if (open === 'now') opener(); return; } // already open: brought forward only if urgent
-  if (open === 'now') opener(); else autoOpen(c.kind === 'file' ? { k: 'file', f: deskFile(c), at: Date.now() } : boxItem(c.kind === 'meeting' ? 'meet' : c.kind, c.target), opener);
+  if (open === 'now') opener(); else autoOpen(c.kind === 'file' ? { k: 'file', f: deskFile(c), at: Date.now() } : boxItem(c.kind === 'meeting' ? 'meet' : c.kind === 'postit' ? 'note' : c.kind, c.target), opener);
   if (objs.has(wid) || boxHas(wid)) deskToast(objs.has(wid) ? i18n.t('ui.desk_opened', label) : i18n.t('ui.desk_filed', label), () => { if (objs.has(wid)) closeWin(wid); else boxPrune((x) => boxWin(x) === wid); });
 }
 function deskTick() {
@@ -2407,7 +2410,7 @@ function deskTick() {
     const wid = deskKey(c);
     if (c.action === 'close') {
       const el = objs.get(wid);
-      if (el && (deskBusy() || el.contains(document.activeElement))) continue; // the user is using it: wait (until it expires)
+      if (el && (deskBusy() || el.contains(document.activeElement) || piEditing(wid))) continue; // the user is using it: wait (until it expires)
       deskSeen.add(c.id);
       deskClaim(c, el ? 'applied' : 'skipped').then((won) => { if (won && el && objs.has(wid)) closeWin(wid); });
     } else {
@@ -3596,6 +3599,8 @@ function closeWin(id, quiet) { // quiet: no saving (the caller takes care of it)
   if (id === AD_ID) { clearTimeout(ad.done?.timer); ad.el = null; ad.sig = ''; ad.lsig = ''; ad.done = null; ad.empty = 0; }
   if (id === AF_ID) { af.el = null; af.sig = ''; af.lsig = ''; af.ask = false; }
   if (id === UPD_ID) { upd.el = null; upd.sig = ''; }
+  if (wins[id]?.type === 'note') piWins.delete(id);
+  if (id === 'pis') { pi.list.el = null; pi.list.sig = ''; } // PIS_ID (literal: closeWin may run before its declaration)
   if (MEMO_IDS.includes(id) && pos[id] && wins[id]) memo[id] = { x: pos[id][0], y: pos[id][1], w: wins[id].w, h: wins[id].h, s: [vp.clientWidth, vp.clientHeight] };
   objs.get(id)?.remove(); objs.delete(id);
   delete pos[id]; delete wins[id];
@@ -3735,9 +3740,9 @@ function boxAway(now = Date.now(), use = lastUse, where = D?.where) {
   return now - use >= BOX_AWAY && (!where || where.age == null || where.age * 1000 >= BOX_AWAY);
 }
 const BOX_GRIP = '<svg class="fcard-grip" viewBox="0 0 12 20" aria-hidden="true"><g fill="currentColor"><circle cx="3.5" cy="4" r="1.6"/><circle cx="8.5" cy="4" r="1.6"/><circle cx="3.5" cy="10" r="1.6"/><circle cx="8.5" cy="10" r="1.6"/><circle cx="3.5" cy="16" r="1.6"/><circle cx="8.5" cy="16" r="1.6"/></g></svg>';
-const boxWin = (it) => (it.k === 'report' ? 'r:' + it.id : it.k === 'task' ? 't:' + it.id : it.k === 'meet' ? 'mt:' + it.id : it.k === 'dec' ? 'd:' + it.id : it.k === 'gal' ? GAL_PFX + it.id : winId(it.f));
+const boxWin = (it) => (it.k === 'report' ? 'r:' + it.id : it.k === 'task' ? 't:' + it.id : it.k === 'meet' ? 'mt:' + it.id : it.k === 'dec' ? 'd:' + it.id : it.k === 'gal' ? GAL_PFX + it.id : it.k === 'note' ? 'n:' + it.id : winId(it.f));
 const boxHas = (wid) => !!wins[BOX_ID]?.items?.some((it) => boxWin(it) === wid);
-const boxKind = (id) => /^(r|t|mt|f|u|g):/.test(id) && !!wins[id]; // placed on their own, counted for the threshold: report, task, meeting, file, gallery
+const boxKind = (id) => /^(r|t|mt|f|u|g|n):/.test(id) && !!wins[id]; // placed on their own, counted for the threshold: report, task, meeting, file, gallery, post-it
 const boxStorable = boxKind; // a decision has a box card (d:<key>, absent Director) but no window of its own to file
 const autoCount = () => Object.entries(wins).filter(([id, w]) => w.auto && objs.has(id) && boxKind(id)).length;
 let boxDrag = null; // card being dragged (the poll does not rewrite the box meanwhile)
@@ -3785,6 +3790,8 @@ function boxFill(it) {
     const f = it.files?.[0] || {}, t = f.task && taskById()[f.task];
     it.t = i18n.t('ui.gal_images_n', it.files?.length || 0); it.s = (it.files || []).map((x) => x.name).join(', ');
     it.p = f.rel ? relLbl(f) : t ? t.project : f.machine ? machShort(f.machine) : '';
+  } else if (it.k === 'note') {
+    const n = piNote(it.id); if (n) { it.t = piTitle(n); it.s = piWho(n.by) + ' · ' + piCount(n); }
   } else if (it.f && !it.s) {
     const f = it.f, t = f.task && taskById()[f.task];
     it.t = it.t || f.name; it.s = f.rel ? relLbl(f) : t ? leadOf(t.project, t.machine) : f.machine ? machShort(f.machine) : '';
@@ -3809,6 +3816,7 @@ const boxKo = (it) => it.st === 'failed' || it.st === 'interrupted';
 function boxTabOf(it) {
   if (it.k === 'dec') return [BOX_TAB.dec, ' sig'];
   if (it.k === 'gal') return [i18n.t('ui.gal_images'), ''];
+  if (it.k === 'note') return [i18n.t('ui.pi_kicker_court'), ''];
   const ko = boxKo(it);
   if (ko) return [STATES[it.st][0], ' ko'];
   if (it.k === 'file') { const v = viewOf(it.f); return [v === 'md' ? i18n.t('ui.document') : v === 'image' ? i18n.t('ui.image') : v === 'video' ? i18n.t('ui.video_2') : v === 'audio' ? i18n.t('ui.son') : (it.f.ext || i18n.t('ui.fichier')), '']; }
@@ -3927,13 +3935,14 @@ function boxTake(key, at) {
 // Full window of a card (position already set in pos if wanted)
 function boxOpenIt(it) {
   if (it.k === 'report') openReportWin(it.id); else if (it.k === 'task') openTaskWin(it.id);
-  else if (it.k === 'meet') openMeetWin(it.id); else if (it.k === 'dec') openDecWin(it.id); else if (it.k === 'gal') openGalWin(it); else openWin(it.f);
+  else if (it.k === 'meet') openMeetWin(it.id); else if (it.k === 'dec') openDecWin(it.id); else if (it.k === 'gal') openGalWin(it); else if (it.k === 'note') openNoteWin(it.id); else openWin(it.f);
 }
 // Card header of an open window (to file it)
 function boxItemOf(id) {
   const w = wins[id]; if (!w || !boxStorable(id)) return null;
   const it = id.startsWith('r:') ? boxItem('report', w.task) : id.startsWith('t:') ? boxItem('task', w.task) : id.startsWith('mt:') ? boxItem('meet', w.meeting)
     : id.startsWith(GAL_PFX) ? boxFill({ k: 'gal', id: w.msg, files: w.files, at: Date.now() })
+    : id.startsWith(PI_PFX) ? boxFill({ k: 'note', id: w.note, at: Date.now() })
     : boxFill({ k: 'file', f: { task: w.task, n: w.n, name: w.name, ext: w.ext, kind: w.kind, inline: w.inline, machine: w.machine, path: w.path, rel: w.rel, doc: w.doc }, at: Date.now() });
   const name = objs.get(id)?.querySelector('.win-name')?.textContent;
   if (name && (!it.t || it.t === it.id)) it.t = name;
@@ -4139,7 +4148,7 @@ const mbItems = (b) => [...b.items].sort((a, c) => a.o - c.o);
 // here, the box is authoritative: filed on another PC while this tab had it open, rebuilt from a layout written by
 // such a tab, or old "open and kept" window (kept mark from before 2026-12-08, migrated this way). Card of the
 // automatic box filed in a Director box elsewhere: removed from the automatic one.
-const mbFiche = (id) => /^(r|t|mt|f|u|d):/.test(id);
+const mbFiche = (id) => /^(r|t|mt|f|u|d|n):/.test(id);
 const PEEK_PIN = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/></svg>';
 // Window id that has just opened: filed card → preview (the previous preview is closed, its place reused)
 function peekOn(id) {
@@ -4426,6 +4435,7 @@ const mbWhere = (key) => { const b = mbView.find((x) => !x.gone && x.items.some(
 const floorMenu = document.createElement('div');
 floorMenu.className = 'hud floor-menu'; floorMenu.hidden = true; floorMenu.setAttribute('role', 'menu');
 floorMenu.innerHTML = `<button type="button" role="menuitem" data-fm="box">${BOX_NEW_ICO}<span>${i18n.t('ui.nouvelle_boite_ici')}<small>${i18n.t('ui.nommee_tout_de_suite')}</small></span></button>` +
+  `<button type="button" role="menuitem" data-fm="note"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${WIN_ICO.note}</svg><span>${i18n.t('ui.pi_nouveau_menu')}<small>${i18n.t('ui.pi_nouveau_menu_aide')}</small></span></button>` +
   ('<button type="button" role="menuitem" data-fm="fit"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>' + i18n.t('html.tout_voir') + '<small>' + i18n.t('ui.double_clic_sur_le_sol') + '</small></span></button>');
 vp.appendChild(floorMenu);
 function floorMenuOpen(cx, cy) {
@@ -4442,7 +4452,7 @@ floorMenu.addEventListener('click', (e) => {
   const a = e.target.closest('[data-fm]')?.dataset.fm; if (!a) return;
   const [x, y] = JSON.parse(floorMenu.dataset.at || '[0,0]');
   floorMenuClose();
-  if (a === 'box') mbNew(x, y); else fit(bounds(), 1);
+  if (a === 'box') mbNew(x, y); else if (a === 'note') piNew(x, y); else fit(bounds(), 1);
 });
 for (const ev of ['pointerdown', 'wheel']) document.addEventListener(ev, (e) => { if (!floorMenu.hidden && !e.target.closest?.('.floor-menu')) floorMenuClose(); }, { capture: true, passive: true });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !floorMenu.hidden) { floorMenuClose(); e.stopPropagation(); } }, true);
@@ -5011,6 +5021,252 @@ function galOf(it) {
   const text = String(it.text || ''), at = (f) => { const i = [f.path, f.name].map((x) => (x ? text.indexOf(x) : -1)).find((i) => i >= 0); return i ?? Infinity; };
   return imgs.map((f, k) => [at(f), k, f]).sort((x, y) => x[0] - y[0] || x[1] - y[1]).map((x) => x[2]);
 }
+// ---------- Post-its (« pense-bêtes »): short Markdown notes of the Director or the Producer (docs/postits.md) ----------
+// Server state /api/postits (web/postits.py: operations under a lock, `postits_rev` in /api/state); one window per note
+// n:<id> (wins type 'note': {note, min}; place in the layout like any window), filed in a box like a card (header
+// {k:'note', id, at}). New note: draft window nd:<…> in edit mode, created on the server at « Enregistrer » only (winRename).
+// Edit: the `mt` the editor started from is sent; changed elsewhere → 409, text kept, a second « Enregistrer » overwrites.
+// The body (Markdown, mdDoc) is inert: selectable, never drags, folds or closes the note; the note moves by its band.
+const PI_PFX = 'n:', PI_DRAFT = 'nd:', PIS_ID = 'pis', PI_W = 440, PI_H = 320;
+const pi = { srv: { rev: -1, notes: [] }, loaded: false, getting: false, list: { el: null, sig: '' } };
+const piWins = new Map(); // window id -> {edit: null | {mt}, sig}
+const piNote = (nid) => pi.srv.notes.find((n) => n.id === nid && !n.gone) || null;
+const piLive = () => pi.srv.notes.filter((n) => !n.gone).sort((a, b) => b.mt - a.mt);
+const piTitle = (n) => n?.title || String(n?.body || '').split('\n').map((l) => l.replace(/^[\s#>*`~-]+/, '').trim()).find(Boolean) || i18n.t('ui.pi_sans_titre');
+const piCmds = (body) => Math.floor(String(body || '').split('\n').filter((l) => /^\s{0,3}(`{3,}|~{3,})/.test(l)).length / 2); // fenced blocks
+const piCount = (n) => { const k = piCmds(n?.body); return k ? (i18n.many(k) ? i18n.t('ui.pi_n_commandes', k) : i18n.t('ui.pi_n_commande', k)) : i18n.t('ui.pi_texte'); };
+const piWho = (w) => (w === 'producer' ? i18n.t('html.producer') : i18n.t('ui.pi_toi'));
+const piDate = (ms) => { const d = new Date(ms); return isNaN(d) ? '' : d.toLocaleString(i18n.locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); };
+const piMeta = (n) => piWho(n.by) + ' · ' + piDate(n.at) + (n.mt !== n.at ? ' — ' + i18n.t('ui.pi_modifie_par', piWho(n.mby), piDate(n.mt)) : '');
+const piEditing = (id) => !!piWins.get(id)?.edit;
+async function piFetch() {
+  if (pi.getting) return;
+  pi.getting = true;
+  try {
+    const r = await fetch('/api/postits', { cache: 'no-store' });
+    if (r.ok) { const j = await r.json(); if (j.rev >= pi.srv.rev) piSet(j); }
+  } catch (e) { /* unreachable: re-read at the next postits_rev */ } finally { pi.getting = false; }
+}
+// Called on every /api/state: another PC or the Producer changed the post-its → re-read
+function piPoll() { if (D.postits_rev != null && D.postits_rev !== pi.srv.rev) piFetch(); }
+function piSet(j) { pi.srv = { rev: j.rev, notes: j.notes || [] }; pi.loaded = true; piSync(); }
+// Open notes follow the server (never while the Director edits them); deleted elsewhere: closed
+function piSync() {
+  for (const id of [...objs.keys()]) {
+    const w = wins[id]; if (w?.type !== 'note' || w.draft) continue;
+    if (!piNote(w.note)) { if (!piEditing(id)) closeWin(id); continue; }
+    renderNoteWin(id);
+  }
+  renderPiList();
+  for (const id of objs.keys()) if (id.startsWith(MB_PFX)) renderMBox(id); // titles of the filed cards
+  if (isPhone()) phRender();
+}
+async function piPost(ops) {
+  const r = await fetch('/api/postits', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Maestro': '1' }, body: JSON.stringify({ ops }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.error || String(r.status)), { status: r.status, note: j.note });
+  piSet(j);
+  return j;
+}
+const PI_EDIT_ICO = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>';
+function piEl(id) {
+  const el = document.createElement('section');
+  el.className = 'dev obj win piwin';
+  el.style.width = PI_W + 'px';
+  el.innerHTML = `<div class="pi-paper"><div class="win-bar pi-bar">
+    <div class="win-t"><div class="lbl pi-kick">${i18n.t('ui.pi_kicker')}</div><div class="win-name pi-title"></div></div>
+    <button type="button" class="key win-btn pi-edit" title="${i18n.t('ui.pi_modifier')}" aria-label="${i18n.t('ui.pi_modifier')}">${PI_EDIT_ICO}</button>${MIN_BTN}
+    <button type="button" class="key win-btn pi-more" aria-haspopup="menu" aria-expanded="false" title="${i18n.t('ui.pi_plus')}" aria-label="${i18n.t('ui.pi_plus')}">⋯</button>
+    <button type="button" class="key win-btn win-x" aria-label="${i18n.t('ui.fermer')}" title="${i18n.t('ui.pi_fermer')}">×</button></div>
+    <div class="pi-menu" role="menu" hidden><button type="button" role="menuitem" class="pi-del">${i18n.t('ui.pi_supprimer')}</button></div>
+    <div class="pi-body win-md pi-md" data-scroll><div class="win-msg">${i18n.t('ui.chargement')}</div></div>
+    <form class="pi-form" hidden></form>
+    <div class="pi-foot"></div>
+    <div class="pi-face" role="button" tabindex="0" title="${i18n.t('ui.deplier')}"><b></b><small></small></div>
+    <span class="pi-ear" aria-hidden="true"></span></div>`;
+  world.appendChild(el);
+  return el;
+}
+// nid: note id; at: map position (Undo of a deletion: back in its place)
+function openNoteWin(nid, restore, auto, at) {
+  const id = PI_PFX + nid;
+  if (objs.has(id)) { if (isPhone()) { if (!auto) phOpen(id); return; } if (!auto) refocus(id); return; }
+  const old = wins[id];
+  wins[id] = { type: 'note', note: nid, min: old?.min || undefined, unseen: old?.unseen || undefined };
+  piWins.set(id, { edit: null, sig: '' });
+  const el = piEl(id);
+  if (at && !pos[id]) pos[id] = at;
+  register(id, el, () => winPlace(PI_W, PI_H));
+  winEnter(id, restore, auto, false);
+  arrived(id, auto, restore);
+  if (!restore && !auto) phOpen(id);
+  renderNoteWin(id);
+}
+function renderNoteWin(id) {
+  const el = objs.get(id), w = wins[id], st = piWins.get(id); if (!el || !w || !st) return;
+  el.classList.toggle('pi-editing', !!st.edit);
+  if (st.edit) return; // never rewritten while the Director types
+  const n = w.draft ? null : piNote(w.note);
+  if (!n) { if (pi.loaded && !w.draft) el.querySelector('.pi-body').innerHTML = `<div class="win-msg">${i18n.t('ui.pi_introuvable')}</div>`; return; }
+  const sig = `${n.mt}|${n.title}|${n.body.length}|${n.mby}`;
+  if (st.sig === sig) return;
+  st.sig = sig;
+  const t = piTitle(n);
+  setText(el.querySelector('.pi-title'), t);
+  el.querySelector('.pi-body').innerHTML = n.body.trim() ? mdDoc(n.body) : `<div class="win-msg">${i18n.t('ui.pi_vide')}</div>`;
+  setText(el.querySelector('.pi-foot'), piMeta(n));
+  setText(el.querySelector('.pi-face b'), t);
+  setText(el.querySelector('.pi-face small'), piCount(n));
+  el.setAttribute('aria-label', i18n.t('ui.pi_aria', t));
+}
+// Edit mode: title + Markdown text, « Enregistrer » (the only orange key) / « Annuler »
+function piEdit(id) {
+  const el = objs.get(id), w = wins[id], st = piWins.get(id); if (!el || !w || !st || st.edit) return;
+  const n = w.draft ? null : piNote(w.note);
+  if (!w.draft && !n) return;
+  st.edit = { mt: n ? n.mt : null };
+  winMin(id, false);
+  const f = el.querySelector('.pi-form');
+  f.innerHTML = `<label class="sr" for="pi-t-${esc(id)}">${i18n.t('ui.pi_titre')}</label><input id="pi-t-${esc(id)}" class="pi-in-t" maxlength="120" autocomplete="off" placeholder="${i18n.t('ui.pi_titre')}">` +
+    `<label class="sr" for="pi-b-${esc(id)}">${i18n.t('ui.pi_texte_md')}</label><textarea id="pi-b-${esc(id)}" class="pi-in-b" maxlength="20000" rows="12" spellcheck="false" placeholder="${i18n.t('ui.pi_texte_aide')}"></textarea>` +
+    `<div class="pi-acts"><button type="button" class="key pi-cancel">${i18n.t('ui.annuler')}</button><button type="submit" class="key hot pi-save">${i18n.t('ui.pi_enregistrer')}</button></div>`;
+  f.querySelector('.pi-in-t').value = n?.title || '';
+  f.querySelector('.pi-in-b').value = n?.body || '';
+  f.hidden = false;
+  el.classList.add('pi-editing');
+  el.querySelector('.pi-menu').hidden = true;
+  (n?.title ? f.querySelector('.pi-in-b') : f.querySelector('.pi-in-t')).focus({ preventScroll: true });
+}
+function piEditEnd(id) {
+  const el = objs.get(id), st = piWins.get(id); if (!el || !st) return;
+  st.edit = null; st.sig = '';
+  const f = el.querySelector('.pi-form'); f.hidden = true; f.innerHTML = '';
+  renderNoteWin(id);
+}
+function piCancel(id) {
+  if (!wins[id]?.draft) return piEditEnd(id);
+  if (isPhone() && phStack.at(-1) === id) phBack();
+  closeWin(id);
+}
+async function piSave(id) {
+  const el = objs.get(id), w = wins[id], st = piWins.get(id); if (!el || !w || !st?.edit) return;
+  const f = el.querySelector('.pi-form'), btn = f.querySelector('.pi-save');
+  const title = f.querySelector('.pi-in-t').value, body = f.querySelector('.pi-in-b').value;
+  if (!title.trim() && !body.trim()) { toast(i18n.t('ui.pi_rien_a_enregistrer')); return; }
+  if (btn.disabled) return;
+  btn.disabled = true;
+  try {
+    if (w.draft) {
+      const j = await piPost([{ op: 'new', title, body, by: 'director' }]);
+      const nid = j.ids?.[0], nw = PI_PFX + nid;
+      if (!nid || !objs.has(id) || !winRename(id, nw, { note: nid, draft: undefined })) return;
+      piWins.set(nw, st); piWins.delete(id);
+      id = nw;
+    } else {
+      await piPost([{ op: 'edit', id: w.note, title, body, mt: st.edit.mt, by: 'director' }]);
+    }
+    piEditEnd(id);
+    save();
+  } catch (e) {
+    if (e.status === 409) { if (e.note?.mt != null) st.edit.mt = e.note.mt; toast(i18n.t('ui.pi_conflit')); } // next « Enregistrer » overwrites
+    else if (e.status === 404) toast(i18n.t('ui.pi_supprime_ailleurs'));
+    else toast(i18n.t('ui.pi_err', e.message));
+  } finally { btn.disabled = false; }
+}
+// Delete (⋯ menu): window closed, card taken out of its box, toast « Post-it supprimé · Annuler » (undel within 1 day)
+async function piDelete(id) {
+  const w = wins[id]; if (!w) return;
+  if (w.draft) return piCancel(id);
+  const nid = w.note, at = pos[id] ? [...pos[id]] : null, box = mbWhere(id);
+  if (isPhone() && phStack.at(-1) === id) phBack();
+  closeWin(id);
+  if (box) mbOp({ op: 'out', id: mbIdOf(box), key: id });
+  try { await piPost([{ op: 'del', id: nid }]); } catch (e) { toast(i18n.t('ui.pi_err', e.message)); openNoteWin(nid, false, false, at); return; }
+  deskToast(i18n.t('ui.pi_supprime'), async () => {
+    try { await piPost([{ op: 'undel', id: nid }]); openNoteWin(nid, false, false, at); } catch (e) { toast(i18n.t('ui.pi_err', e.message)); }
+  });
+}
+// Create: draft at map point (x, y) (floor menu), or at the centre of the view (phone menu, list)
+function piNew(x, y) {
+  const id = PI_DRAFT + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  wins[id] = { type: 'note', draft: true };
+  piWins.set(id, { edit: null, sig: '' });
+  const el = piEl(id);
+  setText(el.querySelector('.pi-title'), i18n.t('ui.pi_nouveau'));
+  register(id, el, [Math.round(x / 20) * 20, Math.round(y / 20) * 20]);
+  winEnter(id, false, false, false);
+  phOpen(id);
+  piEdit(id);
+  return id;
+}
+function piNewAtView() {
+  const [cx, cy] = worldAt(vp.clientWidth / 2, vp.clientHeight / 2);
+  return piNew(...(isPhone() ? [cx, cy] : spotNear(PI_W, PI_H + 120, cx - PI_W / 2, cy - PI_H / 2, 40)));
+}
+// List of the post-its (phone menu « Pense-bêtes »; tool window pis): title, author · date; touch = the note
+function openPisWin(restore) {
+  if (objs.has(PIS_ID)) { if (isPhone()) return phOpen(PIS_ID); winMin(PIS_ID, false); toFront(PIS_ID); if (!isVisible(PIS_ID)) centerOn(PIS_ID); return; }
+  const old = wins[PIS_ID], w = memoSize(PIS_ID, 'w', 460), h = memoSize(PIS_ID, 'h', 560);
+  wins[PIS_ID] = { type: 'pis', w, h, min: old?.min || undefined };
+  const el = document.createElement('section');
+  el.className = 'dev obj win wtool pislist';
+  el.setAttribute('aria-label', i18n.t('ui.pi_liste'));
+  el.style.width = w + 'px'; el.style.height = h + 'px';
+  el.innerHTML = `<div class="win-bar">${winTile('note')}
+    <div class="win-t"><div class="win-name">${i18n.t('ui.pi_liste')}</div><div class="lbl pis-sub"></div></div>
+    <button type="button" class="key win-btn pis-new">${i18n.t('ui.pi_nouveau_court')}</button>${MIN_BTN}<button type="button" class="key win-btn win-x" aria-label="${i18n.t('ui.fermer')}" title="${i18n.t('ui.fermer')}">×</button></div>
+    <div class="win-body pis-rows" data-scroll><div class="win-msg">${i18n.t('ui.chargement')}</div></div>
+    <div class="win-rs" title="${i18n.t('ui.redimensionner')}" aria-hidden="true"></div>`;
+  world.appendChild(el);
+  register(PIS_ID, el, () => (restore ? null : memoPlace(PIS_ID, w, h)) || winPlace(w, h));
+  winEnter(PIS_ID, restore, false);
+  pi.list.el = el; pi.list.sig = '';
+  if (!restore) phOpen(PIS_ID);
+  queueMicrotask(renderPiList);
+}
+function renderPiList() {
+  const el = pi.list.el; if (!el) return;
+  const rows = piLive();
+  const html = !pi.loaded ? `<div class="win-msg">${i18n.t('ui.chargement')}</div>` : rows.length ? rows.map((n) =>
+    `<button type="button" class="pis-row" data-pi-open="${esc(n.id)}"><span class="pis-ear" aria-hidden="true"></span><span class="pis-t"><b>${esc(piTitle(n))}</b>` +
+    `<small>${esc(piWho(n.by) + ' · ' + piDate(n.mt))}</small></span><span class="lbl pis-n">${esc(piCount(n))}</span></button>`).join('')
+    : `<div class="win-msg">${i18n.t('ui.pi_aucun')}</div>`;
+  setText(el.querySelector('.pis-sub'), rows.length ? (i18n.many(rows.length) ? i18n.t('ui.pi_n_notes', rows.length) : i18n.t('ui.pi_n_note', rows.length)) : '');
+  if (html === pi.list.sig) return;
+  pi.list.sig = html;
+  el.querySelector('.pis-rows').innerHTML = html;
+}
+// Clicks on a note: only its controls act (never the body: text selection, links, copy buttons keep their own behaviour)
+world.addEventListener('click', (e) => {
+  const row = e.target.closest('.pislist [data-pi-open]'); if (row) { openNoteWin(row.dataset.piOpen); return; }
+  if (e.target.closest('.pislist .pis-new')) { piNewAtView(); return; }
+  const el = e.target.closest('.piwin'); if (!el) return;
+  const id = el.dataset.obj, face = e.target.closest('.pi-face');
+  if (face) { const sel = getSelection(); if (sel.isCollapsed || !face.contains(sel.anchorNode)) winMin(id, false); return; } // folded square: unfolds (a drag, a text selection in it: no)
+  const b = e.target.closest('button'); if (!b || !el.contains(b)) return;
+  const menu = el.querySelector('.pi-menu');
+  if (b.classList.contains('pi-edit')) piEdit(id);
+  else if (b.classList.contains('pi-more')) { menu.hidden = !menu.hidden; b.setAttribute('aria-expanded', String(!menu.hidden)); if (!menu.hidden) menu.querySelector('button').focus({ preventScroll: true }); }
+  else if (b.classList.contains('pi-del')) { menu.hidden = true; piDelete(id); }
+  else if (b.classList.contains('pi-cancel')) piCancel(id);
+});
+world.addEventListener('submit', (e) => { const f = e.target.closest('.pi-form'); if (!f) return; e.preventDefault(); piSave(f.closest('.piwin').dataset.obj); });
+world.addEventListener('keydown', (e) => {
+  const el = e.target.closest?.('.piwin'); if (!el) return;
+  if (e.target.closest('.pi-face') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); winMin(el.dataset.obj, false); return; }
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target.closest('.pi-form')) { e.preventDefault(); piSave(el.dataset.obj); return; }
+  if (e.key === 'Enter' && !e.isComposing && e.target.matches('.pi-in-t')) { e.preventDefault(); el.querySelector('.pi-in-b').focus(); return; } // title: Enter goes to the text, never saves
+  if (e.key === 'Escape' && !el.querySelector('.pi-menu').hidden) { e.stopPropagation(); el.querySelector('.pi-menu').hidden = true; }
+});
+// Folded square dragged by mouse: the click that ends the drag does not unfold it
+world.addEventListener('pointerdown', (e) => { const f = e.target.closest?.('.pi-face'); if (f) f._at = [e.clientX, e.clientY]; }, true);
+world.addEventListener('click', (e) => {
+  const f = e.target.closest?.('.pi-face'); if (!f?._at) return;
+  if (Math.hypot(e.clientX - f._at[0], e.clientY - f._at[1]) > 4) e.stopImmediatePropagation();
+}, true);
+document.addEventListener('pointerdown', (e) => {
+  for (const m of world.querySelectorAll('.pi-menu:not([hidden])')) if (!m.parentNode.contains(e.target) || !e.target.closest('.pi-menu,.pi-more')) { m.hidden = true; m.parentNode.querySelector('.pi-more')?.setAttribute('aria-expanded', 'false'); }
+}, { capture: true, passive: true });
 // Fold of all windows ("–" / "+"): header bar only (PC; nothing on
 // phone), kept in the layout (wins[id].min). Content left in place (display:none); content rewritten
 // during the fold (meeting thread, Memory...) would lose its position: noted at fold, restored at unfold (left at bottom = at bottom).
@@ -5036,7 +5292,7 @@ function minSync(id) {
 world.addEventListener('click', (e) => { const b = e.target.closest('.win-min'); if (b) { const id = b.closest('[data-obj]').dataset.obj; winMin(id, !wins[id]?.min); } });
 // Windows open before the reload (the file comes from the homelab cache, otherwise re-copied)
 // Restoration: an invalid entry of the layout (shared between PCs) is forgotten instead of stopping the script
-const CORE_TYPES = new Set(['aside', 'task', 'mem', 'hist', 'jr', 'report', 'box', 'pile', 'mbox', 'meeting', 'talks', 'talk', 'decision', 'decide', 'todo', 'gal', 'update']);
+const CORE_TYPES = new Set(['aside', 'task', 'mem', 'hist', 'jr', 'report', 'box', 'pile', 'mbox', 'meeting', 'talks', 'talk', 'decision', 'decide', 'todo', 'gal', 'update', 'note', 'pis']);
 function restoreWin(id, w) {
   if (w.type && !CORE_TYPES.has(w.type)) { MOD.parked.push(id); return; } // module window: reopened once its script ran (modLoad)
   if (w.type === 'aside') { delete wins[id]; delete pos[id]; } else if (w.type === 'task') openTaskWin(w.task, true); else if (w.type === 'mem') openMemWin(true); else if (w.type === 'hist') openHistWin(true); else if (w.type === 'jr') openJrWin(true);
@@ -5050,6 +5306,8 @@ function restoreWin(id, w) {
   else if (w.type === 'todo') openTodoWin(true);
   else if (w.type === 'update') openUpdWin(true);
   else if (w.type === 'gal') openGalWin({ id: w.msg, files: w.files }, true);
+  else if (w.type === 'note') { if (w.draft || !w.note) { delete wins[id]; delete pos[id]; } else openNoteWin(w.note, true); } // draft never created: forgotten; missing note: closed at the 1st read (piSync)
+  else if (w.type === 'pis') openPisWin(true);
   else openWin(w, true);
 }
 for (const [id, w] of Object.entries(wins)) {
@@ -5093,7 +5351,7 @@ function toast(text) { const el = $('#toast'); el.onmouseenter = el.onmouseleave
 // ---------- copy: code block button, click on short inline code ----------
 // Clipboard API (https); otherwise (http://homelab:8740) execCommand on a selection, and failing that
 // the text stays selected with "Ctrl+C to copy".
-const MD_ROOT = '.b-mae,.win-md,.q-text,.twin-md,.mem-md';
+const MD_ROOT = '.b-mae,.win-md,.q-text,.twin-md,.mem-md,.pi-md';
 let cpTip = null, cpTipTimer = 0;
 function cpBubble(el, text) {
   if (!cpTip) { cpTip = document.createElement('div'); cpTip.className = 'cp-tip'; cpTip.setAttribute('role', 'status'); document.body.append(cpTip); }
@@ -6913,7 +7171,7 @@ async function poll() {
     pollStep(() => { $('#jr-btn').hidden = !D.journal; }); // Journal button: only if the desk serves /api/journal
     pollStep(() => { $('#dl-btn').hidden = !Array.isArray(D.talks); }); // Discussions button: desk restarted with web/chats.py
     pollStep(renderTalkList);
-    pollStep(renderTip); pollStep(phRender); pollStep(inkPoll); pollStep(mbPoll);
+    pollStep(renderTip); pollStep(phRender); pollStep(inkPoll); pollStep(mbPoll); pollStep(piPoll);
     pollStep(modButtons); for (const fn of MOD.state) pollStep(() => fn(D)); // modules: buttons, state handlers
     for (const id of taskWins.keys()) pollStep(() => refreshTaskWin(id));
     for (const id of meetWins.keys()) pollStep(() => { renderMeetIds(id); refreshMeetWin(id); });
@@ -6942,16 +7200,17 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { si
 // the history: the phone's back returns to the previous panel, then to the conversation.
 const phSheet = $('#ph-sheet'), phBody = $('#ph-body'), phMenu = $('#ph-menu'), phMenuIn = $('#ph-menu-in'), phNote = $('#ph-note'), phQ = $('#ph-q');
 const phStack = []; // 'questions', 'pc', MEM_ID, HIST_ID, or a window id (f:…, u:…, t:…)
-const PH_TITLES = { questions: i18n.t('ui.en_attente_4'), pc: 'PC', [MEM_ID]: i18n.t('ui.memoire_2'), [HIST_ID]: i18n.t('ui.historique'), [JR_ID]: i18n.t('html.journal'), [TALKS_ID]: i18n.t('ui.discussions'), [AF_ID]: i18n.t('ui.af_a_faire'), [UPD_ID]: i18n.t('ui.maj_titre') }; // + tool windows of modules
+const PH_TITLES = { questions: i18n.t('ui.en_attente_4'), pc: 'PC', [MEM_ID]: i18n.t('ui.memoire_2'), [HIST_ID]: i18n.t('ui.historique'), [JR_ID]: i18n.t('html.journal'), [TALKS_ID]: i18n.t('ui.discussions'), [AF_ID]: i18n.t('ui.af_a_faire'), [UPD_ID]: i18n.t('ui.maj_titre'), [PIS_ID]: i18n.t('ui.pi_liste') }; // + tool windows of modules
 let phMenuSig = '';
 // Short title for the panel bar (the window already shows its name); long: full name
 function phTitle(id, long) {
   if (PH_TITLES[id]) return PH_TITLES[id];
   const w = wins[id];
-  if (!long) return { task: i18n.t('ui.tache_2'), report: i18n.t('ui.rapport'), box: i18n.t('ui.boite_2'), mbox: i18n.t('ui.boite_2'), aside: i18n.t('ui.aparte_2'), meeting: i18n.t('ui.reunion_2'), talk: i18n.t('ui.discussion'), gal: i18n.t('ui.gal_images') }[w?.type] || MOD.types[w?.type]?.title || (MD_EXT.has(w?.ext) ? i18n.t('ui.document') : i18n.t('ui.fichier'));
+  if (!long) return { task: i18n.t('ui.tache_2'), report: i18n.t('ui.rapport'), box: i18n.t('ui.boite_2'), mbox: i18n.t('ui.boite_2'), aside: i18n.t('ui.aparte_2'), meeting: i18n.t('ui.reunion_2'), talk: i18n.t('ui.discussion'), gal: i18n.t('ui.gal_images'), note: i18n.t('ui.pi_kicker_court') }[w?.type] || MOD.types[w?.type]?.title || (MD_EXT.has(w?.ext) ? i18n.t('ui.document') : i18n.t('ui.fichier'));
   if (w?.type === 'box') return (i18n.t('ui.boite_3') + ' ') + boxTitle(w.items || []);
   if (w?.type === 'mbox') return mbBox(w.box)?.name || i18n.t('ui.boite_2');
   if (w?.type === 'gal') return i18n.t('ui.gal_images_n', (w.files || []).length);
+  if (w?.type === 'note') return w.draft ? i18n.t('ui.pi_nouveau') : piTitle(piNote(w.note));
   if (w?.type === 'task') { const t = taskById()[w.task]; return t ? taskTitle(t) : i18n.t('ui.tache_2'); }
   return w?.name || '';
 }
@@ -6995,7 +7254,7 @@ function phRender(move) {
       phBody.append(...els);
       if (!els.length) phBody.innerHTML = ('<div class="none">' + i18n.t('ui.aucun_pc_enregistre') + '</div>');
       phBody.classList.toggle('fill', isWin);
-      $('#ph-close').hidden = !isWin || id === MEM_ID || id === HIST_ID || id === AF_ID || MOD.tools.has(id) || id === JR_ID || id === TALKS_ID || id.startsWith(MB_PFX);
+      $('#ph-close').hidden = !isWin || id === MEM_ID || id === HIST_ID || id === AF_ID || MOD.tools.has(id) || id === JR_ID || id === TALKS_ID || id === PIS_ID || id.startsWith(MB_PFX);
       $('#ph-file').hidden = !boxStorable(id) || id === peekId;
       $('#ph-pin').hidden = id !== peekId;
       $('#ph-sheet').classList.toggle('peek', id === peekId);
@@ -7031,6 +7290,7 @@ const PH_ICON = {
   todo: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.8h6V4M9 13l2 2 4-4"/>',
   upd: WIN_ICO.upd,
   talk: WIN_ICO.talk,
+  note: WIN_ICO.note,
   theme: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17z" fill="currentColor"/>',
   push: '<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9M10 20a2 2 0 0 0 4 0"/>',
 };
@@ -7054,13 +7314,15 @@ function phMenuHtml() {
     MOD.menu.filter((m) => modShown(m, D)).map((m) => item('mod:' + m.id, phSvg(m.icon), m.label, m.sub || '')).join('') + // modules
     (D?.journal ? item(JR_ID, phSvg('jr'), i18n.t('html.journal'), i18n.t('ui.qui_a_fait_quoi_jour_par')) : '') + // desk from before the journal: absent
     (Array.isArray(D?.talks) ? item(TALKS_ID, phSvg('talk'), i18n.t('ui.discussions'), i18n.t('ui.conversations_libres_sans_les_projets'), D.talks.filter((t) => t.busy).length) : '') + // desk from before the discussions: absent
+    (D?.postits_rev != null ? item(PIS_ID, phSvg('note'), i18n.t('ui.pi_liste'), piLive().length ? (i18n.many(piLive().length) ? i18n.t('ui.pi_n_notes', piLive().length) : i18n.t('ui.pi_n_note', piLive().length)) : i18n.t('ui.pi_aucun')) +
+      item('pi-new', phSvg('note'), i18n.t('ui.pi_nouveau_menu'), '', 0, '', ' ph-new') : '') + // desk from before the post-its: absent
     (updShown() ? item(UPD_ID, phSvg('upd'), i18n.t('ui.maj_titre'), updCount(upd.data.behind), upd.data.behind, 'v') : ''); // only when a newer version is published
   html += ('<div class="lbl ph-sep">' + i18n.t('ui.boites_2') + '</div>') + phBoxesHtml(item) + item('box-new', BOX_NEW_ICO, i18n.t('html.nouvelle_boite'), '', 0, '', ' ph-new');
-  const open = Object.entries(wins).filter(([id, w]) => id !== MEM_ID && id !== HIST_ID && !MOD.tools.has(id) && id !== JR_ID && id !== TALKS_ID && id !== AF_ID && id !== UPD_ID && w.type !== 'decision' && w.type !== 'decide' && w.type !== 'mbox' && w.type !== 'box' && objs.has(id));
+  const open = Object.entries(wins).filter(([id, w]) => id !== MEM_ID && id !== HIST_ID && !MOD.tools.has(id) && id !== JR_ID && id !== TALKS_ID && id !== AF_ID && id !== UPD_ID && id !== PIS_ID && w.type !== 'decision' && w.type !== 'decide' && w.type !== 'mbox' && w.type !== 'box' && objs.has(id));
   if (open.length) {
     html += ('<div class="lbl ph-sep">' + i18n.t('ui.ouverts') + '</div>') + open.map(([id, w]) => item(id,
-      `<span class="att-ico">${w.type === 'task' ? i18n.t('ui.tache_6') : w.type === 'meeting' ? i18n.t('ui.reun') : w.type === 'talk' ? i18n.t('ui.disc') : w.type === 'aside' ? i18n.t('ui.apar') : w.type === 'report' ? i18n.t('ui.fin') : w.type === 'box' ? i18n.t('ui.boite_4') : w.type === 'gal' ? 'IMG' : esc((w.ext || '?').slice(0, 4).toUpperCase())}</span>`,
-      phTitle(id, true), w.type === 'box' ? nFiches(w.items?.length || 0) : w.type === 'meeting' ? i18n.t('ui.reunion_4') : w.type === 'talk' ? i18n.t('ui.discussion_libre_2') : w.task ? w.task : w.rel ? (String(w.rel).startsWith('h:') ? 'homelab' : i18n.t('ui.piece_jointe_2')) : w.machine || '', 0, '', w.unseen ? ' unseen' : '')).join('');
+      `<span class="att-ico">${w.type === 'task' ? i18n.t('ui.tache_6') : w.type === 'meeting' ? i18n.t('ui.reun') : w.type === 'talk' ? i18n.t('ui.disc') : w.type === 'aside' ? i18n.t('ui.apar') : w.type === 'report' ? i18n.t('ui.fin') : w.type === 'box' ? i18n.t('ui.boite_4') : w.type === 'gal' ? 'IMG' : w.type === 'note' ? i18n.t('ui.pi_ico') : esc((w.ext || '?').slice(0, 4).toUpperCase())}</span>`,
+      phTitle(id, true), w.type === 'box' ? nFiches(w.items?.length || 0) : w.type === 'note' ? i18n.t('ui.pi_kicker_court') : w.type === 'meeting' ? i18n.t('ui.reunion_4') : w.type === 'talk' ? i18n.t('ui.discussion_libre_2') : w.task ? w.task : w.rel ? (String(w.rel).startsWith('h:') ? 'homelab' : i18n.t('ui.piece_jointe_2')) : w.machine || '', 0, '', w.unseen ? ' unseen' : '')).join('');
   }
   const light = document.documentElement.getAttribute('data-theme') === 'light', pushOn = pushBtn.classList.contains('on');
   html += `<div class="ph-row"><button type="button" class="key" data-ph="theme">${phSvg('theme', 18)}${light ? i18n.t('ui.theme_sombre') : i18n.t('ui.theme_clair')}</button>` +
@@ -7128,6 +7390,8 @@ phMenu.addEventListener('click', (e) => {
   if (a.startsWith('mod:')) { const m = MOD.menu.find((x) => 'mod:' + x.id === a); phMenuClose(); m?.click(); return; }
   if (a === JR_ID) { phMenuClose(); openJrWin(); return; }
   if (a === TALKS_ID) { phMenuClose(); openTalksWin(); return; }
+  if (a === PIS_ID) { phMenuClose(); openPisWin(); return; }
+  if (a === 'pi-new') { phMenuClose(); piNewAtView(); return; }
   if (a === 'box-new') { phMenuClose(); mbNewAtView(); return; }
   if (a.startsWith('file:')) return phFileTo(a.slice(5));
   if (a === 'file-new') { const id = phFiling; phFiling = null; phMenuClose(); if (!id || !wins[id]) return; phBack(); const nb = mbNew(...worldAt(vp.clientWidth / 2, vp.clientHeight / 2)); boxStore(id, nb, 0); phRender(true); return; }
@@ -7150,7 +7414,7 @@ function phNotify(id) {
   const text = n > 1
     ? (ids.every((x) => wins[x].type === 'report') ? i18n.t('ui.taches_finies', n) : i18n.t('ui.nouveautes', n))
     : type === 'box' ? (back ? (i18n.many(back) ? i18n.t('ui.pendant_ton_absence_0_fiches', back) : i18n.t('ui.pendant_ton_absence_0_fiche', back)) : (i18n.many(nb) ? i18n.t('ui.boite_a_fiches_0_fiches', nb) : i18n.t('ui.boite_a_fiches_0_fiche', nb)))
-    : `${{ task: i18n.t('ui.tache_2'), report: i18n.t('ui.tache_finie'), meeting: i18n.t('ui.reunion_2') }[type] || i18n.t('ui.nouveau_document')} : ${esc(phTitle(id, true))}`;
+    : `${{ task: i18n.t('ui.tache_2'), report: i18n.t('ui.tache_finie'), meeting: i18n.t('ui.reunion_2'), note: i18n.t('ui.pi_kicker_court') }[type] || i18n.t('ui.nouveau_document')} : ${esc(phTitle(id, true))}`;
   phNote.innerHTML = `<span>${text}</span><b>${n > 1 ? i18n.t('ui.voir') : i18n.t('ui.ouvrir_2')}</b>`;
   phNote.dataset.id = n > 1 ? '' : id; phNote.hidden = false;
   clearTimeout(phNoteTimer); phNoteTimer = setTimeout(() => { phNote.hidden = true; }, 12000);

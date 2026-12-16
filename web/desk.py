@@ -6,7 +6,7 @@ screen acts, at most once), then runs it with its usual opening functions. The l
 here modifies it.
 
 File: desk.json next to layout.json (= {"version": 1, "seq", "cmds": [...]}), atomic write in the first writable
-folder. Command: {id, at (epoch), ttl, action: show|close, kind: meeting|task|report|file, target, urgent, note,
+folder. Command: {id, at (epoch), ttl, action: show|close, kind: meeting|task|report|file|postit, target, urgent, note,
 status: queued|applied|skipped|expired, by (screen), done_at}. TTL 15 min; 10 commands / 10 min; the same command
 already waiting is the same one (no duplicate); at most MAX_KEEP commands kept."""
 import json
@@ -27,7 +27,7 @@ TTL = 900
 RATE = (10, 600)      # commands / seconds
 MAX_KEEP = 100
 ACTIONS = ("show", "close")
-KINDS = ("meeting", "task", "report", "file")
+KINDS = ("meeting", "task", "report", "file", "postit")
 NOTE_MAX = 200
 FILE_RE = re.compile(r"^(?:h:(?!.*\.\.)[\w][\w./ -]{0,200}|\d{4}-\d{2}-\d{2}/[\w][\w. -]{0,100})$")  # rel of a file card
 
