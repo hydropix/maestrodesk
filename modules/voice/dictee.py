@@ -129,7 +129,8 @@ def _texts(v):
 
 
 def public():
-    """{path, mtime, entries:[{i, de, vers, ajoute, vu, faux, uses, last_used, ok}], error} for /api/memory."""
+    """{path, mtime, entries:[{i, de, vers, ajoute, vu, auto, faux, uses, last_used, ok}], error} for /api/memory
+    (vu = uses = real uses, dictee-stats.json; auto = learnt by corrections.py --propose)."""
     out = {"path": str(PATH).replace(str(Path.home()), "~", 1), "mtime": None, "entries": [], "error": None}
     try:
         st = PATH.stat()
@@ -153,7 +154,9 @@ def public():
         out["entries"].append({
             "i": i, "de": _texts(e.get("de")), "vers": vers[:200],
             "ajoute": str(e["ajoute"])[:40] if e.get("ajoute") is not None else None,
-            "vu": e.get("vu") if isinstance(e.get("vu"), int) else None,
+            # vu = real uses counted by the desk (dictee-stats.json); the list's own "vu" (spotted before being added) is no longer shown
+            "vu": u.get("n") if isinstance(u.get("n"), int) else 0,
+            "auto": e.get("auto") is True,
             "faux": e.get("faux") if isinstance(e.get("faux"), int) and not isinstance(e.get("faux"), bool) else None,
             "uses": u.get("n") if isinstance(u.get("n"), int) else 0, "last_used": u.get("last"),
             "ok": bool(vers.strip()) and bool(_texts(e.get("de")))})
@@ -229,6 +232,58 @@ def delete(index, vers, de):
         _write(PATH.with_name(PATH.name + ".bak"), raw.decode("utf-8", "replace"), mode)
         _write(PATH, text, mode)
     return e
+
+
+_corr = None
+
+
+def _corrections():
+    """voice/corrections.py of the engine (same host: ~/voice), loaded once; None if absent (no learning)."""
+    global _corr
+    if _corr is None:
+        import importlib.util
+        f = Path(os.environ.get("MAESTRO_VOICE_CODE") or Path(__file__).resolve().parents[2] / "voice") / "corrections.py"
+        try:
+            spec = importlib.util.spec_from_file_location("voice_corrections", f)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            _corr = mod
+        except (OSError, ImportError, AttributeError) as e:
+            print(f"dictation: {f} not loaded ({e}): retouches not learnt", file=_sys.stderr, flush=True)
+            _corr = False
+    return _corr or None
+
+
+def learn(sent, fixes):
+    """The Director's retouches of a dictated message before sending it (pop-up or field): the page sends,
+    among the fixes, {"said": text received from the dictation} for each dictation. Each word group fixed by
+    hand counts as one sighting (corrections.propose, context = the sent text: once per message); a correction
+    of the list the Director undid counts as "faux". -> [(heard, meant, status)]. Never raises for the send."""
+    said = [f["said"] for f in fixes or () if isinstance(f, dict) and isinstance(f.get("said"), str)] if isinstance(fixes, list) else []
+    if not said or not sent:
+        return []
+    c = _corrections()
+    if c is None:
+        return []
+    dictated = " ".join(" ".join(x.split()) for x in said)[:20000]
+    rules = [f for f in fixes if isinstance(f, dict) and isinstance(f.get("de"), str) and isinstance(f.get("vers"), str)]
+    out = []
+    for de in c.wrong_fixes(sent, rules):
+        try:
+            with c._Lock(PATH):
+                c.bump_faux(de, PATH)
+            out.append((de, None, "faux"))
+        except (OSError, ValueError, LookupError):
+            pass
+    for heard, meant in c.edit_pairs(dictated, sent, [f["vers"] for f in rules]):
+        try:
+            status, _ = c.propose(heard, meant, context=sent, path=PATH)
+        except (OSError, ValueError) as e:
+            status = f"error: {e}"
+        out.append((heard, meant, status))
+    if out:
+        print("dictation, retouches: " + "; ".join(f"{h!r} -> {m!r} {st}" for h, m, st in out), file=_sys.stderr, flush=True)
+    return out
 
 
 def count(hits):

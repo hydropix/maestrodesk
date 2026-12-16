@@ -151,6 +151,43 @@ class Refus(Base):
         self.assertEqual(self.p.read_bytes(), before)
 
 
+class Retouches(Base):
+    """Lot 3: the Director's retouches before sending (corrections.edit_pairs / wrong_fixes, dictee.learn)."""
+
+    def test_paires(self):
+        ep = corrections.edit_pairs
+        self.assertEqual(ep("relance Maïstro sur le serveur", "relance Maestro sur le serveur"), [("Maïstro", "Maestro")])
+        self.assertEqual(ep("le ticket Pixar dans open project", "le ticket Pixart dans OpenProject"),
+                         [("Pixar", "Pixart"), ("open project", "OpenProject")])
+        self.assertEqual(ep("et haiku sonné", "et Haiku, Sonnet"), [("sonné", "Sonnet")])
+        for a, b in (("les tâche du jour", "les tâches du jour"),       # plural
+                     ("Claude Code est prêt", "claude code est prêt"),  # case only
+                     ("on part demain matin", "on part ce soir"),       # rewritten passage
+                     ("relance Maïstro", "relance Maïstro tout de suite"),  # insertion only
+                     ("la beta est prête", "la bata est prête")):       # ... but see `applied` below
+            with self.subTest(a):
+                self.assertEqual(ep(a, b, ["beta"]) if "beta" in a else ep(a, b), [])
+
+    def test_correction_defaite(self):
+        fixes = [{"de": "bata", "vers": "beta"}, {"de": "cloud code", "vers": "Claude Code"}]
+        self.assertEqual(corrections.wrong_fixes("la bata et Claude Code", fixes), ["bata"])
+        self.assertEqual(corrections.wrong_fixes("la Beta et Claude Code", fixes), [])
+        self.assertEqual(corrections.wrong_fixes("tout réécrit", fixes), [])  # heard text not back: not "faux"
+
+    def test_learn(self):
+        d = load_dictee(self.p)
+        d._corrections().SYSTEM_DICTS = ()
+        self.assertEqual(d.learn("relance Maestro", [{"said": "relance Maïstro"}]), [("Maïstro", "Maestro", "counted")])
+        self.assertEqual(d.learn("relance Maestro", [{"said": "relance Maïstro"}]), [("Maïstro", "Maestro", "counted")])  # same message
+        self.assertEqual(d.learn("Maestro, relance", [{"said": "Maïstro, relance"}])[0][2], "added")
+        self.assertEqual(d.learn("sans dictée", [{"de": "a", "vers": "b"}]), [])     # no {said}: typed text
+        self.assertEqual(d.learn("le son", [{"said": "le Son"}]), [])                 # case only
+        self.assertEqual(d.learn("home lab ok", [{"de": "home lab", "vers": "homelab"}, {"said": "homelab ok"}]),
+                         [("home lab", None, "faux")])
+        self.assertEqual(self.data()["corrections"][1]["faux"], 1)
+        self.assertEqual(d.learn("x", "pas une liste"), [])
+
+
 class LigneDeCommande(Base):
     def run_cli(self, *args):
         return subprocess.run(CLI + list(args), capture_output=True, text=True, timeout=30, env=self.env)

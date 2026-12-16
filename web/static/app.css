@@ -887,7 +887,7 @@ html:not(.phone) .win.min:not(.dwin) .win-bar.mt-bar{margin-bottom:-12px;padding
 .dic-arrow{margin-right:8px;color:var(--o3);font-weight:400}
 .dic-date,.dic-used{font:12px 'JetBrains Mono',monospace;color:var(--lbl)}
 .dic-used b{color:var(--t3);font-size:13px}
-.dic-vu{display:block;font-size:10px;opacity:.8}
+.dic-auto{display:inline-block;margin-left:6px;padding:0 5px;border:1px solid var(--lbl);border-radius:6px;font:10px/15px 'JetBrains Mono',monospace;color:var(--lbl);vertical-align:1px}
 .dic-faux{display:block;font-size:10px;color:var(--r3)}
 .dic-k{display:none}
 .dic-act{display:flex;align-items:center;justify-content:flex-end;gap:6px}
@@ -903,7 +903,7 @@ html:not(.phone) .win.min:not(.dwin) .win-bar.mt-bar{margin-bottom:-12px;padding
   .dic-row,.dic-conf{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"de act" "vers act" "meta meta";gap:6px 10px;padding:10px 10px 10px 12px}
   .dic-de{grid-area:de}.dic-vers{grid-area:vers}.dic-act{grid-area:act;align-self:start}
   .dic-date{grid-area:meta}.dic-used{grid-area:meta;justify-self:end}
-  .dic-k{display:inline}.dic-vu,.dic-faux{display:inline;margin-left:4px}
+  .dic-k{display:inline}.dic-faux{display:inline;margin-left:4px}
   .dic-conf{grid-template-areas:"de de" "vers vers" "act act"}
   .dic-conf .dic-act{justify-content:flex-end}
   .dic-x{width:40px;height:40px}

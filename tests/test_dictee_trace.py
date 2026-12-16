@@ -298,6 +298,29 @@ class Api(unittest.TestCase):
         mem = w.call("/api/memory")[1]["dictee"]["entries"]
         self.assertEqual([e["faux"] for e in mem], [None, 1, None])
 
+    def test_retouches_apprises(self):
+        """Lot 3: {said} among the fixes -> the Director's retouches are counted, added at the 2nd message;
+        an undone correction of the list -> "faux". Lot 4: /api/memory gives vu (real uses) and auto."""
+        w = self.w
+        fix = [{"de": "bata", "vers": "beta"}]
+        for i, said in enumerate(("relance Maïstro et beta", "Maïstro relance beta")):
+            sent = said.replace("Maïstro", "Maestro")
+            self.assertEqual(w.call("/api/send", {"text": "[voice] " + sent, "fixes": fix + [{"said": said}]})[0], 200)
+        self.assertEqual(w.sent_texts()[0], "[voice] relance Maestro et beta\n\n[corrections : « bata » → « beta »]")  # {said} never quoted
+        mem = w.call("/api/memory")[1]["dictee"]["entries"]
+        learnt = [e for e in mem if e["vers"] == "Maestro"]
+        self.assertEqual([(e["de"], e["auto"]) for e in learnt], [(["Maïstro"], True)])
+        self.assertEqual({e["vers"]: e["auto"] for e in mem}["Claude Code"], False)
+        # Undone correction: "beta" put back to "bata" -> faux + 1 on that entry, nothing learnt from it
+        w.call("/api/send", {"text": "[voice] la bata est prête", "fixes": fix + [{"said": "la beta est prête"}]})
+        mem = w.call("/api/memory")[1]["dictee"]["entries"]
+        self.assertEqual({e["vers"]: e["faux"] for e in mem}["beta"], 2)
+        self.assertNotIn("bata", [e["vers"] for e in mem])
+        # vu = real uses, counted at each dictation
+        w.call("/api/m/voice/dictate", raw=b"\0\0" * 1600)
+        mem = w.call("/api/memory")[1]["dictee"]["entries"]
+        self.assertEqual({e["vers"]: e["vu"] for e in mem}, {"Claude Code": 1, "beta": 1, "homelab": 1, "Maestro": 0})
+
     def test_lieu_et_note_masques(self):
         code = ("import sys,os; sys.path.insert(0, os.environ['WEB_DIR']); import app; "
                 "print(repr(app.unpaste('[voice] salut\\n\\n[corrections : « a » → « b »]\\n\\n(depuis : PC studio)'))); "
@@ -363,10 +386,13 @@ class Navigateur(unittest.TestCase):
         self.assertIn("Claude Code et Bata", html)
         self.assertNotIn("[corrections", html)
         # Dictation tab: "faux" displayed
-        out = b.js("dicteeHtml({path: '~/x.json', entries: [{i: 0, de: ['bata'], vers: 'beta', uses: 4, faux: 2, ok: true}, "
-                   "{i: 1, de: ['a'], vers: 'b', uses: 0, faux: null, ok: true}]})")
+        out = b.js("dicteeHtml({path: '~/x.json', entries: [{i: 0, de: ['bata'], vers: 'beta', vu: 4, uses: 4, faux: 2, ok: true}, "
+                   "{i: 1, de: ['a'], vers: 'b', vu: 0, uses: 0, faux: null, auto: true, ok: true}]})")
         self.assertIn("dont 2 à tort", out)
+        self.assertIn("<b>4</b>×", out)  # vu = real uses
         self.assertEqual(out.count("dic-faux"), 1)
+        self.assertEqual(out.count('class="dic-auto"'), 1)  # "auto" badge on the learnt entry only
+        self.assertNotIn("dic-vu", out)
         self.assertEqual(b.js("window.__errs"), [])
 
 

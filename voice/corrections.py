@@ -479,6 +479,67 @@ def propose(heard, meant, context=None, path=PATH):
         return "added", entry
 
 
+# ---------- The Director's retouches before sending a dictated message (desk, modules/voice/dictee.py) ----------
+
+EDIT_RATIO = 0.7   # spelling similarity of a retouched group (the Director's own fix: a little looser than backfill)
+_EDIT_WORDS = re.compile(r"\w+(?:['’]\w+)*")
+
+
+def fold(s):
+    """Comparison form: no accents, no case, no separators."""
+    import unicodedata
+    s = unicodedata.normalize("NFKD", s.casefold())
+    return re.sub(r"[\W_]+", "", "".join(c for c in s if not unicodedata.combining(c)))
+
+
+def inflection(a, b):
+    """Same word up to a plural or feminine ending (tâche / tâches): not a mishearing."""
+    short, long_ = sorted((a, b), key=len)
+    return long_.startswith(short) and long_[len(short):] in ("s", "x", "e", "es")
+
+
+def edit_pairs(dictated, sent, applied=()):
+    """[(heard, meant)] the Director fixed by hand between the dictated text and the sent text: words replaced
+    (1 to MAX_WORDS - 1 on each side), close in spelling (fold, EDIT_RATIO) or joined into one name
+    ("home lab" -> "homelab"); not a case, accent or punctuation change, not a plural, not the undoing of a
+    correction of the list (`applied`: its "vers" texts, counted as "faux" instead, see wrong_fixes)."""
+    import difflib
+    a = list(_EDIT_WORDS.finditer(dictated))
+    b = list(_EDIT_WORDS.finditer(sent))
+    undo = {_key(v) for v in applied if isinstance(v, str)}
+    out = []
+    sm = difflib.SequenceMatcher(None, [m.group(0).casefold() for m in a], [m.group(0).casefold() for m in b], autojunk=False)
+    for op, i1, i2, j1, j2 in sm.get_opcodes():
+        if op != "replace" or not (0 < i2 - i1 < MAX_WORDS and 0 < j2 - j1 < MAX_WORDS):
+            continue
+        g = dictated[a[i1].start():a[i2 - 1].end()]
+        t = sent[b[j1].start():b[j2 - 1].end()]
+        fg, ft = fold(g), fold(t)
+        if not fg or not ft or _key(g) in undo:
+            continue
+        if fg == ft:
+            if not (i2 - i1 > 1 and j2 - j1 == 1):
+                continue   # case, accents or punctuation only: the list ignores case anyway
+        elif inflection(fg, ft) or difflib.SequenceMatcher(None, fg, ft).ratio() < EDIT_RATIO:
+            continue       # a rewritten passage, not a mishearing
+        out.append((g, t))
+    return out
+
+
+def wrong_fixes(sent, fixes):
+    """Heard texts of the list's corrections the Director undid: the "vers" no longer in the sent text and
+    the heard text back in it (whole words, case-insensitive)."""
+    def has(text, v):
+        words = v.split()
+        return bool(words) and re.search(r"(?<!\w)" + r"[\s\-‐‑]+".join(map(re.escape, words)) + r"(?!\w)", text, re.I)
+    out = []
+    for f in fixes or ():
+        de, vers = (f.get("de"), f.get("vers")) if isinstance(f, dict) else (None, None)
+        if isinstance(de, str) and isinstance(vers, str) and not has(sent, vers) and has(sent, de) and de not in out:
+            out.append(de)
+    return out
+
+
 def main(argv=None):
     import argparse
     ap = argparse.ArgumentParser(description="Dictation corrections list (modules/voice/README.md).")

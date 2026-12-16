@@ -64,6 +64,33 @@ class Champs(Base):
     def idle(self, field):
         self.b.wait(f"document.getElementById('dict-pop').hidden && document.querySelector({json.dumps(field + ' .mic')})?.dataset.state !== 'rec' && !rec && !dictDirect", 15)
 
+    def test_retouche_apprise(self):
+        """Console, real dictation (fake mic and service), the Director fixes a name in the pop-up, Send: the page
+        sends {said} with the fixes and the desk counts the retouche (dictee-candidats.json), voice module lot 3."""
+        b = self.b
+        old, dt.FakeStt.said = dt.FakeStt.said, "relance Maïstro sur le serveur"
+        try:
+            self.load()
+            self.click("#mic")
+            b.wait("document.getElementById('mic').dataset.state === 'rec'", 15)
+            time.sleep(0.6)
+            self.click("#mic")
+            b.wait("!document.getElementById('dict-pop').hidden && !document.getElementById('dp-ok').disabled", 15)
+            self.assertEqual(b.js("document.getElementById('dp-in').value"), "relance Maïstro sur le serveur")
+            b.js("(() => { const t = document.getElementById('dp-in'); t.value = t.value.replace('Maïstro', 'Maestro'); "
+                 "t.dispatchEvent(new Event('input')); })()")
+            self.click("#dp-ok")
+            for _ in range(100):
+                if self.w.sent_texts():
+                    break
+                time.sleep(0.1)
+            self.assertEqual(self.w.sent_texts(), ["[voice] relance Maestro sur le serveur"])
+            cands = json.loads((self.w.corr.parent / "dictee-candidats.json").read_text(encoding="utf-8"))["candidats"]
+            self.assertEqual([(c["de"], c["vers"], c["n"]) for c in cands], [("Maïstro", "Maestro", 1)])
+            self.assertEqual(b.js("window.__errs"), [])
+        finally:
+            dt.FakeStt.said = old
+
     def test_ordinateur(self):
         b = self.b
         self.load()

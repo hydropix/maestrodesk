@@ -2962,7 +2962,7 @@ function memDocHtml(doc, key) {
     `<div class="b-mae win-md mem-md">${memMd(body)}</div>` +
     (doc.cut ? ('<div class="mem-empty">' + i18n.t('ui.fichier_tronque_trop_long') + '</div>') : '') + '</details>';
 }
-// "Dictation" tab: heard variants → correction, date added, uses (counted by the
+// "Dictation" tab: heard variants → correction ("auto" badge: learnt by corrections.py --propose), date added, uses (vu, counted by the
 // desk at each dictation), wrong corrections ("faux", counted by Maestro), total (no cap); × → confirmation in the row → /api/dictee/delete
 function dicteeHtml(dc) {
   if (!dc) return ('<div class="win-msg">' + i18n.t('ui.liste_de_corrections_indisponible') + '</div>');
@@ -2973,12 +2973,12 @@ function dicteeHtml(dc) {
   const cols = ('<div class="dic-row dic-th"><span>' + i18n.t('ui.entendu') + '</span><span>' + i18n.t('ui.correction') + '</span><span>' + i18n.t('ui.ajoutee') + '</span><span title="' + i18n.t('ui.remplacements_faits_par_la_dictee') + '">' + i18n.t('ui.utilisee') + '</span><span></span></div>');
   const rows = list.map((e) => {
     const conf = mem.confirm === e.i;
-    const used = e.uses ? `<b>${e.uses}</b>×` : '—';
+    const used = e.vu ? `<b>${e.vu}</b>×` : '—'; // vu = real uses (dictee-stats.json), not the old count written in the list
     const usedT = e.last_used ? i18n.t('ui.derniere_fois_le', whenFr(e.last_used)) : i18n.t('ui.jamais_depuis_le_debut_du_compte');
     return `<div class="dic-row${conf ? ' dic-conf' : ''}" data-dic="${e.i}">` +
       `<span class="dic-de">${e.de.length ? e.de.map((v) => `<span class="dic-v">${esc(v)}</span>`).join('') : '<i>?</i>'}</span>` +
-      `<span class="dic-vers"><span class="dic-arrow" aria-hidden="true">→</span>${e.vers ? esc(e.vers) : '<i>?</i>'}</span>` +
-      `<span class="dic-date"><span class="dic-k">${i18n.t('ui.ajoutee_2')} </span>${e.ajoute ? esc(dayFr(e.ajoute)) : '—'}${e.vu ? ` <span class="dic-vu" title="${i18n.t('ui.fois_reperee_par_le_producer_avant')}">${i18n.t('ui.vue_n_c1', e.vu)}</span>` : ''}</span>` +
+      `<span class="dic-vers"><span class="dic-arrow" aria-hidden="true">→</span>${e.vers ? esc(e.vers) : '<i>?</i>'}${e.auto ? ` <span class="dic-auto" title="${i18n.t('ui.dictee_auto_titre')}">${i18n.t('ui.dictee_auto')}</span>` : ''}</span>` +
+      `<span class="dic-date"><span class="dic-k">${i18n.t('ui.ajoutee_2')} </span>${e.ajoute ? esc(dayFr(e.ajoute)) : '—'}</span>` +
       `<span class="dic-used" title="${esc(usedT)}"><span class="dic-k">${i18n.t('ui.utilisee_2')} </span>${used}${e.faux ? ` <span class="dic-faux" title="${i18n.t('ui.corrections_a_tort_constatees_par_le')}">${i18n.t('ui.dont_a_tort', e.faux)}</span>` : ''}</span>` +
       `<span class="dic-act">${conf
         ? `<span class="dic-ask">${i18n.t('ui.supprimer_2')}</span><button type="button" class="key dic-btn" data-dic-cancel>${i18n.t('ui.non')}</button><button type="button" class="key dic-btn dic-yes" data-dic-yes${mem.busy ? ' disabled' : ''}>${i18n.t('ui.supprimer_3')}</button>`
@@ -5341,7 +5341,7 @@ async function sentAfterAll(p) {
 // by their path after the text, one "[pièce jointe : …]" line each (Maestro reads them)
 // Result: true = message sent (the field stays empty); false = not sent (error message shown,
 // the caller gives the text back to the field with giveBack)
-// fixes: replacements from the corrections list made by dictation ([{de, vers}], see dictFixes);
+// fixes: replacements from the corrections list made by dictation ([{de, vers}], see dictFixes), and {said} per reviewed dictation;
 // the desk cites to Maestro those still visible in the text, hidden from the Director
 async function send(text, withPieces, fixes) {
   text = text.trim();
@@ -5638,7 +5638,8 @@ async function dictate(blob) {
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(d.error || i18n.t('ui.erreur_ze', r.status)), { status: r.status });
     if (job !== dp.job) return; // rejected during transcription
-    dpFill(d.text, d.message.slice(0, d.message.length - d.text.length) || '[voice] ', d.fixes);
+    // {said}: the text as received, carried with the fixes up to /api/send, where the Director's retouches are learnt (voice module, dictee.learn)
+    dpFill(d.text, d.message.slice(0, d.message.length - d.text.length) || '[voice] ', (d.fixes || []).concat(d.text ? [{ said: d.text }] : []));
     beep('send');
   } catch (e) {
     if (job !== dp.job) return;

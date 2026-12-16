@@ -8,6 +8,10 @@ once releases start.
 
 ### Added
 
+- Dictation: the Director's retouches of a dictated message before sending (review pop-up, console) feed the learnt
+  corrections (same threshold and rules as `--propose`); undoing a correction of the list counts it as wrong
+  (`faux`). « Dictée » tab: `vu` shows the real uses, « auto » badge on entries added automatically
+  ([voice module](modules/voice/README.md#learnt-corrections)).
 - Dictation: backfill of the corrections list from the Producer's past sessions, `voice/backfill.py --sessions
   <folder> [--dry-run]`: mangled names the Producer wrote correctly in its reply, seen in two distinct dictations, go
   through the same rules as `--propose` ([voice module](modules/voice/README.md#learnt-corrections)).

@@ -20,7 +20,6 @@ import difflib
 import json
 import re
 import sys
-import unicodedata
 from collections import defaultdict
 from pathlib import Path
 
@@ -37,10 +36,8 @@ _NOTE = re.compile(r"\n\s*\[corrections ?:.*$", re.S)                     # hidd
 _PLACE = re.compile(r"\n\s*\((?:depuis|from) ?:[^\n]*\)\s*$")            # place mention of the desk
 
 
-def fold(s):
-    """Comparison form: no accents, no case, no separators."""
-    s = unicodedata.normalize("NFKD", s.casefold())
-    return re.sub(r"[\W_]+", "", "".join(c for c in s if not unicodedata.combining(c)))
+fold = corrections.fold
+_inflection = corrections.inflection
 
 
 def _text(content, kinds=("text",)):
@@ -104,12 +101,6 @@ def grams(text):
     """Groups of 1 to MAX_GRAM consecutive words: [(original text, list of words)]."""
     words = _WORDS.findall(text)
     return [(" ".join(words[i:i + n]), words[i:i + n]) for n in range(1, MAX_GRAM + 1) for i in range(len(words) - n + 1)]
-
-
-def _inflection(a, b):
-    """Same word up to a plural or feminine ending (tâche / tâches): not a mishearing."""
-    short, long_ = sorted((a, b), key=len)
-    return long_.startswith(short) and long_[len(short):] in ("s", "x", "e", "es")
 
 
 def _norm(text):
