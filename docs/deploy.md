@@ -41,7 +41,7 @@ This is the contributors' tool (one group at a time, backups, rollback). A user 
 | An installed file to replace is not on the branch (work from another task?) | `--ecraser`, after `status` |
 | `HEAD` does not include the remote branch (stale branch would reinstall old versions) | `git rebase`, or `--ecraser` |
 | `dispatch` or `hook` without `--accord` | add `--accord` |
-| `web` without `dispatch` while the installed `dispatch` group (`~/dispatch/`, prompts, catalogues) differs from the clone or misses a file: the desk imports dispatch (`settings.py`…) and a desk newer than its dispatch can break (e.g. a setting it reads is unknown). Not checked when no dispatch file is installed at all (trial `--root`) | deploy them together: `./deploy.sh web dispatch --accord [--restart]`; or `--sans-dispatch` (web group without dispatch only) when the desk does not need them |
+| `web` without `dispatch`, with `web/` files to copy, while the installed `dispatch/*.py` or text catalogues (`~/dispatch/i18n/*.json`) differ from the clone or miss a file: the desk imports them (`settings.py`…) and a desk newer than its dispatch can break (e.g. a setting it reads is unknown). Nothing in `web/` to copy (restart, modules only): a warning only. Not checked when no dispatch file is installed at all (trial `--root`) | deploy them together: `./deploy.sh web dispatch --accord [--restart]`; or `--sans-dispatch` (web group without dispatch only) when the desk does not need them |
 | A check fails | none: **nothing is copied** |
 | Another deployment is running | `flock` on `~/deploy-backup/.lock` |
 

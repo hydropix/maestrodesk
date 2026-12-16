@@ -550,6 +550,20 @@ class Deploy(unittest.TestCase):
         self.assertEqual((self.root / SAMPLE).read_bytes(), (self.repo / SAMPLE).read_bytes())
         self.ok("web", "dispatch", "--accord")
         self.assertIn("Already up to date", self.ok("web"))
+        # nothing of web/ to copy: a warning, the restart still runs
+        self.edit("dispatch/settings.py", (self.repo / "dispatch/settings.py").read_text(encoding="utf-8") + "# again\n")
+        self.commit("settings")
+        port, calls = self.fake_desk()
+        out = self.ok("web", "--restart", DEPLOY_STATE_URL=f"http://127.0.0.1:{port}/api/state", DEPLOY_RESTART_WEB="true")
+        self.assertIn("Warning: installed dispatch differs", out)
+        self.assertIn("maestro-web answers", out)
+        # what the desk does not load (instruction templates) does not block web
+        self.ok("dispatch", "--accord")
+        prompt = sorted(f for f in tracked() if f.startswith("prompts/") and f.endswith(".md"))[0]
+        self.edit(prompt, (self.repo / prompt).read_text(encoding="utf-8") + "\n")
+        self.edit(SAMPLE, (self.repo / SAMPLE).read_text() + "\n")
+        self.commit("prompt + web")
+        self.assertNotIn("Warning: installed dispatch", self.ok("web"))
 
     def test_engine_json(self):
         """deploy.sh writes ~/.dispatch/engine.json (installed version, Update button of the desk)."""

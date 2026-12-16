@@ -592,7 +592,8 @@ deploy() {
   mapfile -t all_files < <(g ls-files; printf '%s\n' ${RENDERED[@]+"${RENDERED[@]}"})
   for f in "${all_files[@]}"; do
     classify "$f"
-    if [[ $G == dispatch && $sel == *" web "* && $sel != *" dispatch "* ]]; then  # web of this commit needs its dispatch
+    # what the desk loads from dispatch (modules, text catalogues): web of this commit needs them from the same commit
+    if [[ $G == dispatch && ($f == dispatch/*.py || $f == i18n/*.json) && $sel == *" web "* && $sel != *" dispatch "* ]]; then
       if [[ -e $DEST ]]; then dis_inst=1; cmp -s "$REPO/$f" "$DEST" || dis_diff+=("$f"); else dis_diff+=("$f"); fi
       continue
     fi
@@ -610,11 +611,13 @@ deploy() {
     die "risk of overwriting the work of another task: check (./deploy.sh status), then --ecraser"
   fi
   # web imports dispatch (settings, core, i18n catalogues…): a desk of this commit over another dispatch can break
-  # (e.g. a new setting read by web/app.py). No dispatch installed at all (trial root): nothing to compare.
+  # (e.g. a new setting read by web/app.py). Checked only when web/ files are to be copied (nothing copied: the
+  # mismatch is already there, a restart is still allowed). No dispatch installed at all (trial root): not checked.
   if ((dis_inst && ${#dis_diff[@]})); then
-    local list="${dis_diff[*]:0:5}"; ((${#dis_diff[@]} > 5)) && list+=" … (${#dis_diff[@]} files)"
-    if ((alone)); then
-      say "Warning: installed dispatch differs from this clone ($list): web deployed alone (--sans-dispatch)."
+    local list="${dis_diff[*]:0:5}" web_todo=0; ((${#dis_diff[@]} > 5)) && list+=" … (${#dis_diff[@]} files)"
+    for f in ${todo[@]+"${todo[@]}"}; do [[ $f == web/* ]] && web_todo=1; done
+    if ((alone || !web_todo)); then
+      say "Warning: installed dispatch differs from this clone ($list)$( ((alone)) && printf ': web deployed alone (--sans-dispatch)')."
     else
       die "web goes with the dispatch of the same commit, and the installed dispatch differs ($list). Deploy them together: ./deploy.sh web dispatch --accord$( ((restart)) && printf ' --restart'), or --sans-dispatch if the desk does not need them."
     fi
