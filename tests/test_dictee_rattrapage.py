@@ -97,6 +97,8 @@ class Rattrapage(unittest.TestCase):
         self.assertEqual(backfill.pairs("les tâche du jour", "Voici les tâches du jour.", common), set())
         self.assertEqual(backfill.pairs("regarde open-loops", "Je regarde open loops.", common), set())
         self.assertEqual(backfill.pairs("Maestro tourne", "MaestroDesk tourne.", common), set())
+        common = common | {"maestro"}   # in some host dictionaries: a capitalised target still counts
+        self.assertEqual(backfill.pairs("relance Maïstro", "Je relance Maestro.", common), {("Maïstro", "Maestro")})
 
     def test_candidats(self):
         got = {(c["de"], c["vers"]): (c["n"], c["why"]) for c in backfill.candidates(self.sessions, self.p)}

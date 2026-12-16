@@ -129,8 +129,8 @@ def pairs(dictated, reply, common):
         ft = fold(t)
         if len(ft) < MIN_LEN or _norm(t) in d_norm:
             continue   # too short, or the dictation already says it
-        if len(tw) == 1 and tw[0].casefold() in common:
-            continue   # a name is what gets mangled, not an ordinary word
+        if len(tw) == 1 and tw[0].casefold() in common and not _name_like(tw[0]):
+            continue   # a name is what gets mangled, not an ordinary word ("Maestro" is in some dictionaries)
         if len(tw) > 1 and not all(map(_name_like, tw)):
             continue   # several words: a name ("Claude Code"), not a piece of sentence ("le Maestro")
         targets.setdefault(ft, (t, tw))
