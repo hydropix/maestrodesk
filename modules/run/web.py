@@ -43,7 +43,7 @@ RECENT = deque()           # start times, for the rate limit
 
 TEXTS = {
     "fr": {
-        "page": "Exécution refusée : seule la page du bureau, ouverte par une personne connectée, peut lancer une commande.",
+        "page": "Exécution refusée : seule la page du bureau ouverte par son adresse Cloudflare Access (https), par une personne connectée, peut lancer une commande.",
         "item": "Message du Producer introuvable (trop ancien pour le fil, ou pas un message du Producer).",
         "old": "Bloc trop ancien (plus de 24 h) : demandez au Producer de le réécrire.",
         "block": "Bloc de commande introuvable dans ce message.",
@@ -58,7 +58,7 @@ TEXTS = {
         "unknown": "Exécution inconnue.",
     },
     "en": {
-        "page": "Run refused: only the desk page, opened by a signed-in person, can start a command.",
+        "page": "Run refused: only the desk page opened at its Cloudflare Access address (https), by a signed-in person, can start a command.",
         "item": "Producer message not found (too old for the thread, or not a Producer message).",
         "old": "Block too old (more than 24 h): ask the Producer to write it again.",
         "block": "Command block not found in this message.",
@@ -131,7 +131,8 @@ def is_local(ip, binds):
 
 def caller(handler):
     """Identity of the person who clicked, or RunError 403. A browser page of the desk only: Origin present (equal
-    to the Host, checked by app.py), same-origin fetch, no script token, not from the host itself, signed in."""
+    to the Host, checked by app.py), same-origin fetch (browsers send Sec-Fetch-Site on https only, the case of
+    Cloudflare Access), no script token, not from the host itself, signed in through Cloudflare Access."""
     h = handler.headers
     ip = handler.client_address[0]
     if not h.get("Origin") or h.get("Sec-Fetch-Site") != "same-origin" or h.get("Authorization"):
@@ -139,9 +140,17 @@ def caller(handler):
     if not ALLOW_LOCAL and is_local(ip, app.BINDS):
         raise RunError(403, tr("page"))
     who = app.AUTH.identify(ip, h) if app.AUTH is not None else None
-    if not who or (who == "none" and not ALLOW_LOCAL):
+    if not identity_ok(who, ALLOW_LOCAL):
         raise RunError(403, tr("page"))
     return who
+
+
+def identity_ok(who, test_local=False):
+    """Only a Cloudflare Access identity (signed JWT, held by the browser). Not `tailscale:<login>`: any PC of the
+    tailnet, a worker included, gets the Director's login from `tailscale whois` and can forge the page's headers.
+    Not `token`: one shared secret, also held by host tools. Not `none`. Tests: `none` too."""
+    who = str(who or "")
+    return who.startswith("cloudflare:") or (test_local and who == "none")
 
 
 def producer_item(item_id):
