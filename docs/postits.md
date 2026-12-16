@@ -15,7 +15,7 @@ visible. Shared by every screen (PC and phone), stored by the desk server, never
 | `body` | Markdown, ≤ `BODY_MAX` = 20000 characters; rendered by `mdDoc()` (`app.js`), code blocks by `codeBlock()` |
 | `by` / `mby` | Who created it / changed it last: `director` (the page) or `producer` (dispatch); anything else = `director` |
 | `at` / `mt` | Creation / last change, epoch ms; `mt` strictly increases at each change (concurrent-edit check) |
-| `gone` | Deletion time (epoch ms): still listed for Undo, removed after `GONE_KEEP` = 1 day, id then kept in `dead` |
+| `gone` | Deletion time (epoch ms): still listed (toast Undo, « Supprimés » of the list), removed after `GONE_KEEP` = 7 days (1 day before 2026-12-16), id then kept in `dead` |
 
 ## Storage
 
@@ -30,7 +30,7 @@ visible. Shared by every screen (PC and phone), stored by the desk server, never
 
 | Route | Effect |
 |---|---|
-| `GET /api/postits` | `{rev, at, notes}`: live notes and those deleted less than a day ago (`gone` set) |
+| `GET /api/postits` | `{rev, at, notes}`: live notes and those deleted less than `GONE_KEEP` ago (`gone` set) |
 | `POST /api/postits {ops: [...]}` | Applies the operations in order → `{ok, ids, rev, at, notes}` (`ids` = ids of the created notes). Errors `PostitError(code, msg)`: 400 invalid, 404 unknown or deleted note (edit), 409 stale edit (`note` = the current note in the answer), 413 too long / too many, 503 not writable |
 
 | Operation | Fields | Rule |
@@ -44,23 +44,25 @@ visible. Shared by every screen (PC and phone), stored by the desk server, never
 
 | Item | Behaviour |
 |---|---|
-| Look | "Taped card" (variant chosen by the Director on 2026-12-16): sheet of the desk's neutral `--paper` (`.pi-paper`, radius 6 px, shadow `--pi-sh`), small translucent grey tape strip at the top (`.pi-tape`, tokens `--tape`, `--tape-rim` in both theme blocks; overflows the window by 10 px, `overflow: visible`), no tint, no colour pill; no tape on the phone. Band: kicker « PENSE-BÊTE », title, ✎ (edit), fold, ⋯ (menu: Supprimer), × (closes the window, keeps the note). Footer: author · date, « modifié par … » |
+| Look | "Taped card" (variant chosen by the Director on 2026-12-16): sheet of the desk's neutral `--paper` (`.pi-paper`, radius 6 px, shadow `--pi-sh`), small translucent grey tape strip at the top (`.pi-tape`, tokens `--tape`, `--tape-rim` in both theme blocks; overflows the window by 10 px, `overflow: visible`), no tint, no colour pill; no tape on the phone. Band: kicker « PENSE-BÊTE », title, ✎ (edit), fold, ⋯ (menu: Supprimer), × (closes the window, never deletes: see Close). Footer: author · date, « modifié par … » |
 | Window | Layout window `n:<id>` (`wins` type `note`: `{note, min}`), placed and stacked like other windows, about 440 px wide, height from the content (body scrolls past 520 px). Restored at reload; closed at the first read if the note no longer exists |
 | Folded | `winMin` (fold key): 200 × 150 card tilted −2° with the title (3 lines) and « n commandes » (fenced blocks) or « texte »; a click on it unfolds (handled on `#vp`: the mouse drag captures the pointer there), a drag moves it |
 | Body | Selectable (`user-select: text`), inert: excluded from the mouse drag (`PI_INERT` in the `vp` pointerdown handler, also `DBL_KEEP`), `data-scroll` (wheel scrolls); in `MD_ROOT` (click on inline code copies it); copy button of code blocks always visible (`.pi-md .cb-copy`) |
 | Create | Floor menu (right click without moving) « + Nouveau post-it » at the clicked spot, phone menu, `+ Nouveau` of the list: draft window `nd:<…>` in edit mode; `new` sent only on « Enregistrer » (window renamed `n:<id>`), « Annuler » leaves nothing |
 | Edit | Title field + Markdown text, « Enregistrer » (the only `key hot`, Ctrl+Enter) / « Annuler ». 409: toast, text kept, the editor's base moves to the current version so a second « Enregistrer » overwrites. Deleted meanwhile (404): toast, text kept |
-| Delete | ⋯ → Supprimer: window closed, card taken out of its box, toast « Post-it supprimé · Annuler » (8 s, `undel`, reopened at its place) |
+| Close | × (`piClose`, routed from the global `.win-x` handler): the note stays; toast « Post-it fermé (toujours dans Pense-bêtes) · Rouvrir » (8 s, reopened at its place). Text typed and not saved (draft or edit, `piDirty`): confirmation first (`piAsk` kind `discard`, « Non » focused / « Abandonner »); « Annuler » of the editor asks the same |
+| Delete | ⋯ → Supprimer → confirmation inside the note (`.pi-ask`, `role=alertdialog`: « Supprimer ce post-it ? », « Non » focused / « Supprimer », Escape = Non), then: window closed, card taken out of its box, toast « Post-it supprimé · Annuler » (8 s, `undel`, reopened at its place) |
+| Trash | List: « Supprimés (n) » (folded, `pi.list.bin`) = notes with `gone`, each with « Restaurer » (`undel`) until `GONE_KEEP` |
 | Live | An open note is re-rendered when its content changes (another PC, the Producer), never while it is being edited; deleted elsewhere: closed |
 | Boxes | Filed like any window (never while it is being edited): card key `n:<id>` (`boxes.KEY_RE` `^n:[\w-]{1,40}$`, `fiches.item_key` `k: 'note'`), header `{k: 'note', id, at}`, title read from the notes; taken out = opened. A note deleted by the Producer or on another PC leaves its card in the box (opened: « Ce post-it a été supprimé. ») |
-| List | Tool window `pis` (title, author · date, count of commands; touch = the note): floor menu « Pense-bêtes (n) » on PC (a note closed with × is found again there), menu « Pense-bêtes » on the phone |
+| List | Tool window `pis` (title, author · date, count of commands; touch = the note; « Supprimés » below): button `#pi-btn` of the Producer column toolbar (`.con-tools`, shown when `postits_rev` is published) and floor menu « Pense-bêtes (n) » on PC (a note closed with × is found again there), menu « Pense-bêtes » on the phone |
 | Phone | Menu « Pense-bêtes » → list → full-screen note with Back, copy buttons visible, ✎ works; « + Nouveau post-it » in the menu |
 
 ## Producer (`dispatch/core.py`, MCP `dispatch/server.py`)
 
 | Tool | Effect |
 |---|---|
-| `postit(action, id="", title="", body="")` | `list` (live notes: id, title, author, date, size), `read` (id: title, line, Markdown body), `new` (title, body; `by: producer`; returns the id), `edit` (id; empty title / body = unchanged, so a field cannot be cleared; sends the `mt` it just read), `delete` (id; the Director can undo for 1 day). Through `bureau_call`, never the file; logged in `desk.jsonl` (`postit_new` / `postit_edit` / `postit_delete`, Journal labels `srv.desk_j_postit_*`) |
+| `postit(action, id="", title="", body="")` | `list` (live notes: id, title, author, date, size), `read` (id: title, line, Markdown body), `new` (title, body; `by: producer`; returns the id), `edit` (id; empty title / body = unchanged, so a field cannot be cleared; sends the `mt` it just read), `delete` (id; the Director can restore it for `GONE_KEEP` = 7 days). Through `bureau_call`, never the file; logged in `desk.jsonl` (`postit_new` / `postit_edit` / `postit_delete`, Journal labels `srv.desk_j_postit_*`) |
 | `desk_show("postit", id)` / `desk_close("postit", id)` | Kind `postit` of the command queue (`web/desk.py` `KINDS`): target checked by `app.py` `desk_push` (note exists, not deleted, else 404); the page opens / closes `n:<id>` (`deskShow`, quiet = automatic-box rules; close waits while the note is being edited) |
 
 Permission `mcp__dispatch__postit` in `maestro/.claude/settings.json`; one line in `prompts/producer.md` (desk tools).
@@ -91,4 +93,6 @@ Permission `mcp__dispatch__postit` in `maestro/.claude/settings.json`; one line 
 - The whole page side (2026-12-16): `tests/test_postits_ui.py` was written without Chromium (dev PC) and has never run;
   look, fold, drag, selection, phone sheet, Undo never seen in a real browser.
 - The `postit` tool from a real Producer session after a Reconnect, and `desk_show("postit", …)` on a real desk.
+- Close / delete confirmations, « Rouvrir » toast, « Supprimés » + « Restaurer », `#pi-btn` (2026-12-16): steps 8 to 11 of
+  `tests/test_postits_ui.py`, written without Chromium, never run.
 - Two PCs editing the same note at once (409 path tested on the server and in the page test only).

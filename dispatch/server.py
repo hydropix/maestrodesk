@@ -281,7 +281,7 @@ def desk_status() -> str:
 @mcp.tool()
 def postit(action: str, id: str = "", title: str = "", body: str = "") -> str:
     """Post-its of the user's desk (short Markdown notes; fenced code blocks get a copy button). action: list | read (id) |
-    new (title, body; returns the id n…) | edit (id, title and/or body; empty = unchanged) | delete (id; undo 1 day).
+    new (title, body; returns the id n…) | edit (id, title and/or body; empty = unchanged) | delete (id; restorable 7 days).
     Show one with desk_show("postit", id). Logged."""
     return _call("postit", dict(action=action, id=id, title=title, body=body))
 

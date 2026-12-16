@@ -14,6 +14,10 @@ once releases start.
 
 ### Changed
 
+- Desk: no deletion without a confirmation. Post-its: ⋯ → Supprimer asks inside the note; × only closes (toast
+  « Rouvrir ») and asks before discarding unsaved text; deleted notes are kept 7 days (was 1) under « Supprimés » of
+  the Pense-bêtes list, with « Restaurer »; new Pense-bêtes button in the Producer column toolbar. Free discussions:
+  the delete button asks in the row before the 5 s Undo ([post-its](docs/postits.md)).
 - Tests: `tests/run.sh` reruns a failed module once, alone, and flags it `FLAKY` (never silent); browser tests wait
   for a state (`Browser.settle()`) instead of fixed sleeps in `boite`, `boites`, `decisions`.
 
