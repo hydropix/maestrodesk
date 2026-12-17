@@ -203,7 +203,10 @@ class DeskView(unittest.TestCase):
     """web/app.py usage_view: field `usage` of GET /api/task/<id>; never breaks the window."""
     @classmethod
     def setUpClass(cls):
-        os.environ.setdefault("DISPATCH_CODE", str(ROOT / "dispatch"))
+        t = Path(TMP.name)  # never the real ~/.dispatch, transcripts, registry or deployment root
+        os.environ.update(DISPATCH_CODE=str(ROOT / "dispatch"), MAESTRO_TRANSCRIPTS=str(t / "transcripts"),
+                          MAESTRO_OPEN_LOOPS=str(t / "open-loops.json"), MAESTRO_DEPLOY_ROOT=str(t / "root"),
+                          MAESTRO_JOURNALD="off")
         try:
             import sys
             sys.path.insert(0, str(ROOT / "web"))
