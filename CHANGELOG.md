@@ -83,6 +83,10 @@ once releases start.
   « Mise à jour » / "Update" button works on an installation updated with the script.
 - `deploy.sh web` refuses when the installed `dispatch` differs from the clone (the desk imports it): deploy
   `web dispatch --accord` together, or `--sans-dispatch`.
+- Dispatch: two more refusals on the Producer's `follow_up` (`confirm_cost=true` still passes): a change of model within
+  the cache lifetime on a context ≥ `follow_cost_switch` (default 50000; the cache is per model), and any context
+  above `follow_cost_max` (default 250000) even with a warm cache and the same model (the refusal advises a new
+  `run_task` with a summary). `0` = rule off.
 - Dispatch: cost guard on `follow_up`. On a context ≥ `follow_cost_guard` tokens (default 150000, `0` = off) that
   would lose the prompt cache (last call older than `prompt_cache_ttl`, default 3600 s, or another model), the
   Producer's `follow_up` is refused with the context, the reason, the estimated cold cost and how to pass:

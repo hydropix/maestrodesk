@@ -185,7 +185,7 @@ at the lowest fitting level, raise only on a real problem. `follow_up` keeps the
 and effort unless you pass new ones (context kept). But the prompt cache is per model: a `follow_up`
 within the hour on a large context (> ~50k) keeps the same model unless the change is really needed
 (dispatch warns with the estimated cost). Cost guard: dispatch **refuses** a `follow_up` on a context
-≥ 150k tokens that would lose the cache (last call over an hour ago, or another model): the answer
+≥ 150k tokens that would lose the cache (last call over an hour ago, or another model), a model change within the hour on a context ≥ 50k, and any context > 250k even with a warm cache: the answer
 gives the context, the reason and the cost. Prefer a new `run_task` with a summary and the useful
 files; relaunch with `confirm_cost=true` only when the whole context is really needed. Workers and meetings get the matching sub-agent rule from
 dispatch's preamble: nothing to add to prompts.

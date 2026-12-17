@@ -159,7 +159,7 @@ class Launch(unittest.TestCase):
         """A follow-up on a heavy session re-reads it every turn: warning (the refusals: test_garde_cout_*)."""
         first = core.run_task("p", "x").split()[1]
         self.finish_big(first, ctx=300_000)
-        out = core.follow_up(first, "petite retouche")
+        out = core.follow_up(first, "petite retouche", confirm_cost=True)
         self.assertTrue(out.startswith("Tâche "), out)
         self.assertIn("⚠ contexte lourd : cette session relit 300k tokens à chaque tour", out)
         self.assertIn("puis ≈ 0,06 $ par tour", out)  # 300k × 0,05 × 4 $/M (cache read, Opus)
@@ -200,17 +200,57 @@ class Launch(unittest.TestCase):
 
     def test_garde_cout_cache_expire(self):
         first = core.run_task("p", "x").split()[1]
-        self.finish_big(first, ctx=300_000)
+        self.finish_big(first, ctx=200_000)
         self.age(first, 3700)
         msg = self.refused(first)
         self.assertIn("REFUSÉ — follow_up non lancé (garde-fou coût)", msg)
-        self.assertIn("contexte de 300k tokens", msg)
+        self.assertIn("contexte de 200k tokens", msg)
         self.assertIn("le cache de prompt a expiré (dernier appel il y a 61 min, cache de 60 min)", msg)
-        self.assertIn("≈ 2,40 $", msg)   # 300k × 2 × 4 $/M (cold write, Opus)
+        self.assertIn("≈ 1,60 $", msg)   # 200k × 2 × 4 $/M (cold write, Opus)
         self.assertIn("confirm_cost=true", msg)
         self.assertIn("run_task", msg)
         # Same model as before (alias) does not save it: the cache is expired anyway
         self.assertIn("a expiré", self.refused(first, model="opus"))
+        self.assertIn("setting follow_cost_guard" if False else "follow_cost_guard", msg)
+
+    def test_garde_cout_plafond_et_changement_recent(self):
+        first = core.run_task("p", "x").split()[1]
+        # Rule 3: another model within the hour on 75k (below follow_cost_guard)
+        self.finish_big(first, ctx=75_000)
+        msg = self.refused(first, model="sonnet")
+        self.assertIn("le modèle change", msg)
+        self.assertIn("follow_cost_switch", msg)
+        self.assertIn("confirm_cost=true", msg)
+        # Same model, below 50k, older than the cache: launched
+        self.finish_big(first, ctx=40_000)
+        tid = core.follow_up(first, "x", model="sonnet").split()[1]
+        self.finish_big(tid, ctx=75_000)
+        self.age(tid, 3700)
+        tid = core.follow_up(tid, "x", model="haiku").split()[1]
+        # Rule 2: > 250k even with a warm cache and the same model
+        self.finish_big(tid, ctx=319_000)
+        msg = self.refused(tid)
+        self.assertIn("plafond de 250k", msg)
+        self.assertIn("follow_cost_max", msg)
+        self.assertIn("run_task", msg)
+        self.assertIn("confirm_cost=true", msg)
+        self.assertIn("319k", msg)
+        out = core.follow_up(tid, "x", confirm_cost=True)
+        self.assertTrue(out.startswith("Tâche "), out)
+        tid = out.split()[1]
+        # Exactly the ceiling passes; settings: raised, 0 = off
+        self.finish_big(tid, ctx=250_000)
+        tid = core.follow_up(tid, "x").split()[1]
+        for env in ({"MAESTRO_FOLLOW_COST_MAX": "400000"}, {"MAESTRO_FOLLOW_COST_MAX": "0"}):
+            self.finish_big(tid, ctx=319_000)
+            with mock.patch.dict(os.environ, env):
+                tid = core.follow_up(tid, "x").split()[1]
+        self.finish_big(tid, ctx=75_000)
+        with mock.patch.dict(os.environ, {"MAESTRO_FOLLOW_COST_SWITCH": "0"}):
+            tid = core.follow_up(tid, "x", model="sonnet").split()[1]
+        self.finish_big(tid, ctx=75_000)
+        with mock.patch.dict(os.environ, {"MAESTRO_FOLLOW_COST_SWITCH": "100000"}):
+            tid = core.follow_up(tid, "x", model="haiku").split()[1]
 
     def test_garde_cout_changement_de_modele(self):
         first = core.run_task("p", "x").split()[1]
@@ -228,13 +268,14 @@ class Launch(unittest.TestCase):
     def test_garde_cout_ancien_module_settings(self):
         """MCP server: core.py recompiled after a deploy, settings module still the old one (keys unknown)."""
         first = core.run_task("p", "x").split()[1]
-        self.finish_big(first, ctx=300_000)
+        self.finish_big(first, ctx=200_000)
         self.age(first, 3700)
-        keys = {k: core.settings.BY_KEY[k] for k in ("follow_cost_guard", "prompt_cache_ttl")}
+        keys = {k: core.settings.BY_KEY[k] for k in ("follow_cost_guard", "follow_cost_switch", "follow_cost_max",
+                                                     "prompt_cache_ttl")}
         try:
             for k in keys:
                 del core.settings.BY_KEY[k]
-            self.assertIn("a expiré", self.refused(first))  # defaults: 150k, 1 h
+            self.assertIn("a expiré", self.refused(first))  # defaults: 150k, 50k, 250k, 1 h
         finally:
             core.settings.BY_KEY.update(keys)
 
@@ -254,14 +295,14 @@ class Launch(unittest.TestCase):
         self.age(first, 3700)
         tid = core.follow_up(first, "x", model="sonnet").split()[1]
         # Above the threshold, warm cache, same model (inherited or alias): launched
-        self.finish_big(tid, ctx=300_000)
+        self.finish_big(tid, ctx=240_000)
         tid = core.follow_up(tid, "x").split()[1]
-        self.finish_big(tid, ctx=300_000)
+        self.finish_big(tid, ctx=240_000)
         tid = core.follow_up(tid, "x", model="opus").split()[1]
         # Settings (instance or environment): threshold raised, 0 = off, longer cache lifetime
         for env in ({"MAESTRO_FOLLOW_COST_GUARD": "400000"}, {"MAESTRO_FOLLOW_COST_GUARD": "0"},
                     {"MAESTRO_PROMPT_CACHE_TTL": "7200"}):
-            self.finish_big(tid, ctx=300_000)
+            self.finish_big(tid, ctx=240_000)
             self.age(tid, 3700)
             with mock.patch.dict(os.environ, env):
                 tid = core.follow_up(tid, "x").split()[1]

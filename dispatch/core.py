@@ -357,7 +357,7 @@ def run_model(d: Path) -> str:
 # Prompt cache specific to the model: a follow_up that changes model re-reads the whole conversation cold
 # (1 h cache write = 2x the input price) instead of re-reading it from cache (0.05x); same after the cache lifetime.
 # Small contexts and heavy ones are warned about; the Producer's follow_up on a heavy one that would lose the cache
-# is refused unless confirm_cost=true (follow_cost_guard).
+# is refused unless confirm_cost=true (follow_cost_guard, follow_cost_switch, follow_cost_max).
 CACHE_SWITCH_MIN = 50_000   # context (tokens) below which the full re-read is negligible
 CACHE_TAIL = 4 * 1024 * 1024  # end of out.json read to find the last call
 INPUT_PRICE = {"opus": 4.0, "sonnet": 2.0, "haiku": 0.1, "fable": 8.0}  # $/M input tokens (2026-11)
@@ -479,25 +479,37 @@ def cache_switch_warning(d: Path, prev: dict, model: str | None, now: float | No
 
 
 def cost_guard(d: Path, prev: dict, model: str | None, now: float | None = None) -> str:
-    """Refusal text (empty otherwise) for a follow_up asked by the Producer on a context ≥ setting follow_cost_guard
-    that would lose the prompt cache: last call older than the cache lifetime, or another model. Same estimate as
-    the warnings above. Not applied to dispatch's own relaunches (slip_flush, quota queue) nor to the desk."""
+    """Refusal text (empty otherwise) for a follow_up asked by the Producer. Three rules, same estimate as the
+    warnings above; not applied to dispatch's own relaunches (slip_flush, quota queue) nor to the desk:
+    1. context > follow_cost_max (default 250k), even with a warm cache: every turn re-reads it;
+    2. context ≥ follow_cost_guard (default 150k) that would lose the prompt cache (last call older than the cache
+       lifetime, or another model);
+    3. another model within the cache lifetime on a context ≥ follow_cost_switch (default 50k): the per-model
+       cache of the previous one is lost. Each setting: 0 = rule off."""
     limit = int(_setting("follow_cost_guard", 150_000) or 0)
+    sw_limit = int(_setting("follow_cost_switch", 50_000) or 0)
+    max_ctx = int(_setting("follow_cost_max", 250_000) or 0)
     ctx = last_context(d)
-    if limit <= 0 or ctx < limit:
-        return ""
     age, sw = session_age(d, now), model_switch(d, prev, model)
+    lost = age is None or age >= cache_ttl()
+    fam = sw[1] if sw else (model_family(model or run_model(d) or prev.get("model") or "") or "opus")
+    if max_ctx > 0 and ctx > max_ctx:
+        return i18n.t("core.garde_cout_refus_max", ctx // 1000, max_ctx // 1000,
+                      _usd(cold_cost(ctx, fam) if lost or sw else hot_cost(ctx, fam)), _usd(hot_cost(ctx, fam)))
     reasons = []
-    if age is None or age >= cache_ttl():
+    if lost:
         reasons.append(i18n.t("core.garde_cout_cache_expire", "?" if age is None else int(age // 60),
                               cache_ttl() // 60))
     if sw:
         reasons.append(i18n.t("core.garde_cout_changement_modele", sw[0], model))
-    if not reasons:
-        return ""
-    fam = sw[1] if sw else (model_family(model or run_model(d) or prev.get("model") or "") or "opus")
+    threshold, key = limit, "follow_cost_guard"
+    if limit <= 0 or ctx < limit or not reasons:
+        # Rule 3: model change with a warm cache, on a smaller context
+        if not (sw and not lost and sw_limit > 0 and ctx >= sw_limit):
+            return ""
+        threshold, key = sw_limit, "follow_cost_switch"
     return i18n.t("core.garde_cout_refus", ctx // 1000, f" {i18n.t('srv.et')} ".join(reasons),
-                  _usd(cold_cost(ctx, fam)), _usd(hot_cost(ctx, fam)), limit // 1000)
+                  _usd(cold_cost(ctx, fam)), _usd(hot_cost(ctx, fam)), threshold // 1000, key)
 
 
 BG_DONE = {"completed", "stopped", "failed", "killed", "cancelled", "error"}
@@ -2385,7 +2397,8 @@ def follow_up(task_id: str, message: str, model: str | None = None, effort: str 
     before the end). model / effort: without a value, those of the previous task; otherwise changed for this
     follow-up (the context is kept); ignored for an injected message. REFUSED (nothing launched) when the session's
     context is ≥ follow_cost_guard and the prompt cache would be lost (last call older than the cache lifetime, or
-    another model): confirm_cost=True launches it anyway."""
+    another model), or changes model within the cache lifetime on a context ≥ follow_cost_switch, or exceeds
+    follow_cost_max even with a warm cache: confirm_cost=True launches it anyway."""
     live = live_task(task_id)
     if live:
         r = slip(live, message, by=i18n.t("core.le_producer"))

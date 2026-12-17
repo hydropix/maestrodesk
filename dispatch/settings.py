@@ -94,6 +94,14 @@ SETTINGS: tuple[Setting, ...] = (
             "Context (tokens) from which the Producer's follow_up is refused when it would lose the prompt cache "
             "(last call older than prompt_cache_ttl, or another model): the first turn rewrites the whole context "
             "cold. confirm_cost=true launches it anyway. Automatic relaunches are never refused. 0 = off."),
+    Setting("follow_cost_switch", int, 50_000, ("MAESTRO_FOLLOW_COST_SWITCH",),
+            "Context (tokens) from which the Producer's follow_up that changes model is refused even when the last "
+            "call is within prompt_cache_ttl (the cache is per model, the new one re-reads everything cold). "
+            "confirm_cost=true launches it anyway. 0 = off."),
+    Setting("follow_cost_max", int, 250_000, ("MAESTRO_FOLLOW_COST_MAX",),
+            "Context (tokens) above which the Producer's follow_up is refused even with a warm cache and the same "
+            "model (every turn re-reads it): prefer a new run_task with a summary. confirm_cost=true launches it "
+            "anyway. 0 = off."),
     Setting("prompt_cache_ttl", int, 3600, ("MAESTRO_PROMPT_CACHE_TTL",),
             "Lifetime (seconds) of the workers' prompt cache (Claude Code writes a 1 h cache): past it, a resumed "
             "session is re-read cold. Used by the follow_up cost warnings and by follow_cost_guard."),
