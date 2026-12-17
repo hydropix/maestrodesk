@@ -72,9 +72,9 @@ class Slots(Base):
         self.config({"lang": "en"})
         brief = prompts.render("worker_brief")
         self.assertNotIn("{{", brief)
-        self.assertIn("Director", prompts.render("hygiene_rule", out="O", out_note="", keep_days=3))
+        self.assertIn("Director", prompts.render("hygiene_rule", out="O", out_note="", tmp="T", keep_days=3))
         for k in prompts.slots("worker"):
-            text = TOKENS.sub("", prompts.render(k, out="X", out_note="", keep_days=14, probe="P", ensure="E", checkin="K",
+            text = TOKENS.sub("", prompts.render(k, out="X", out_note="", tmp="T", keep_days=14, probe="P", ensure="E", checkin="K",
                                                  now="N", pct="P", pct7="P", account="A", task_id="T", why="W", cause="C",
                                                  foreground_rule_lc="f", project="X", notes="X", repo="X"))
             self.assertIsNone(FRENCH.search(text), f"{k}: {FRENCH.search(text)}")
@@ -94,7 +94,7 @@ class Slots(Base):
 
     def test_persona(self):
         self.config({"lang": "fr", "user_title": "Alice", "assistant_title": "Chef"})
-        self.assertIn("(le Alice veut", prompts.render("hygiene_rule", out="O", out_note="", keep_days=3))
+        self.assertIn("(le Alice veut", prompts.render("hygiene_rule", out="O", out_note="", tmp="T", keep_days=3))
         self.assertEqual(prompts.render("slip_by_default"), "le Chef")
 
     def test_instance_slot_override_reaches_composites(self):
