@@ -254,6 +254,26 @@ def _side(path, env, name):
     return Path(os.environ.get(env) or Path(path).with_name(name))
 
 
+def vocab_path(path=PATH):
+    return _side(path, "MAESTRO_DICTEE_VOCABULAIRE", "dictee-vocabulaire.txt")
+
+
+def vocabulary(path=PATH):
+    """Terms of the instance the dictation tends to mangle (dictee-vocabulaire.txt next to the list: one term per
+    line, "#" comments; names of projects, machines, tools). Used as targets by the backfill even when the reply
+    does not repeat them, as names by needed(), as suggestions in the list to check. Missing file -> []."""
+    try:
+        lines = vocab_path(path).read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return []
+    out = []
+    for line in lines:
+        t = " ".join(line.split("#", 1)[0].split())
+        if t and len(t) <= MAX_LEN and len(t.split()) <= MAX_WORDS and t not in out:
+            out.append(t)
+    return out[:2000]
+
+
 def refus_path(path=PATH):
     return _side(path, "MAESTRO_DICTEE_REFUS", "dictee-refus.json")
 
@@ -410,6 +430,8 @@ def _name_word(w):
 def needed(meant, path=PATH):
     """Dictations needed before a variant is learnt: SEUIL for a name (each word has a capital or a digit,
     or is not a common word), SEUIL_PLAIN when the meant text has an ordinary word ("coût API")."""
+    if _key(meant or "") in {_key(v) for v in vocabulary(path)}:
+        return SEUIL   # a term of the instance's vocabulary is a name
     common = common_words(path)
     words = _EDIT_WORDS.findall(meant or "")
     return SEUIL if all(_name_word(w) or w.casefold() not in common for w in words) else SEUIL_PLAIN
@@ -535,9 +557,12 @@ def propose(heard, meant, context=None, path=PATH):
       "added"    written into the list (detail: the entry)"""
     path = Path(path)
     heard, meant = " ".join(str(heard).split()), " ".join(str(meant).split())
+    said = heard
     if heard and meant:
         heard = core(heard, meant, path)
     why = check(heard, meant, path)
+    if not why and said != heard and refused(said, path):   # the text as heard was refused (or ignored) by the Director
+        why = f"\"{said}\" is in the refusals ({refus_path(path).name}): never added again automatically"
     if why:
         return "refused", why
     k = _key(heard)

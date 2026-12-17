@@ -297,6 +297,76 @@ class Journal(Base):
         self.assertEqual(self.data()["corrections"][-1]["de"], ["Zorbak"])
 
 
+class AVerifier(Base):
+    """Lot 5: the instance's vocabulary (5b) and the list to check of the « Dictée » tab (5a)."""
+
+    def setUp(self):
+        super().setUp()
+        sys.path.insert(0, str(ROOT / "voice"))
+        import backfill
+        self.bf = backfill
+        self.sessions = self.dir / "sessions"
+        self.sessions.mkdir()
+
+    def test_vocabulaire(self):
+        (self.dir / "dictee-vocabulaire.txt").write_text("# studio\nKalvort\ncoût API  # term\nKalvort\n", encoding="utf-8")
+        self.assertEqual(corrections.vocabulary(self.p), ["Kalvort", "coût API"])
+        self.assertEqual(corrections.needed("coût API", self.p), corrections.SEUIL)   # a term of the vocabulary is a name
+        common = corrections.common_words(self.p)
+        # the reply does not repeat the name: the vocabulary is the target
+        self.assertEqual(self.bf.pairs("relance Kalvor ce soir", "D'accord, je relance.", common, ["Kalvort"]),
+                         {("Kalvor", "Kalvort")})
+        self.assertEqual(self.bf.pairs("relance Kalvort", "Je relance.", common, ["Kalvort"]), set())   # already right
+
+    def test_suspects(self):
+        self.propose("Zorbak", "Zorbac", "le Zorbak tourne")                     # pending candidate
+        d = load_dictee(self.p)
+        d.journal("on sort et d'or demain", "on sort dehors demain", [], [])      # refused retouche (rewritten)
+        d.journal("relance Maïstro", "relance Maestro", [], [])                   # learnt: not a suspect
+        (self.dir / "dictee-vocabulaire.txt").write_text("Brindaloo\n", encoding="utf-8")
+        (self.dir / "dictee-mots-courants.txt").write_text("tourne\n", encoding="utf-8")   # a host word list would hold it
+        lines = [{"type": "user", "message": {"content": f"[voice] le brindalou {i} tourne"}} for i in range(2)]
+        (self.sessions / "s.jsonl").write_text("\n".join(json.dumps(x) for x in lines), encoding="utf-8")
+        old = self.bf.OOV_MIN_DICT
+        self.bf.OOV_MIN_DICT = 0   # unknown words: only with a real word list on the host
+        try:
+            rows = self.bf.write_suspects([self.sessions], self.p, self.dir / "dictee-retouches.jsonl")
+        finally:
+            self.bf.OOV_MIN_DICT = old
+        got = {r["de"]: (r["vers"], r["source"], r["n"]) for r in rows}
+        self.assertEqual(got["Zorbak"], ("Zorbac", "candidat", 1))
+        self.assertEqual(got["et d'or"], ("dehors", "retouche", 1))
+        self.assertEqual(got["brindalou"], ("Brindaloo", "inconnu", 2))
+        self.assertNotIn("Maïstro", got)
+        self.assertNotIn("tourne", got)   # a common word
+        f = self.dir / "dictee-suspects.json"
+        self.assertEqual(f.stat().st_mode & 0o777, 0o600)
+        pub = {x["de"]: x for x in d.public()["suspects"]}
+        self.assertEqual(pub["Zorbak"]["exemples"], ["le Zorbak tourne"])
+        # Correct: joins the list, no longer shown; Ignore: refusals, no longer shown nor learnt
+        e = d.add("Zorbak", "Zorbac")
+        self.assertEqual((e["de"], e["vers"], "auto" in e), (["Zorbak"], "Zorbac", False))
+        self.assertEqual(corrections.Corrections(self.p)("le zorbak")[0], "le Zorbac")
+        d.ignore("et d'or")
+        self.assertEqual(sorted(x["de"] for x in d.public()["suspects"]), ["brindalou"])
+        self.assertEqual(self.propose("et d'or", "dehors", "x")[0], "refused")
+        rows = self.bf.suspects([self.sessions], self.p, self.dir / "dictee-retouches.jsonl")
+        self.assertEqual([r["de"] for r in rows], [])   # already listed or refused; no unknown-word source here
+
+    def test_ajout_regles(self):
+        d = load_dictee(self.p)
+        with self.assertRaises(ValueError):
+            d.add("Cloud Code", "Claude")          # already corrected
+        for de, vers in (("", "x"), ("x", ""), ("abc", "ABC"), ("un deux trois quatre cinq", "x"), ("a" * 81, "b")):
+            with self.subTest(de):
+                with self.assertRaises(ValueError):
+                    d.add(de, vers)
+        self.assertEqual(self.p.read_bytes(), self.orig)
+        d.add("clode code", "Claude Code")
+        self.assertEqual(self.data()["corrections"][0]["de"], ["Cloud Code", "clode code"])
+        self.assertEqual(self.p.with_name(self.p.name + ".bak").read_bytes(), self.orig)
+
+
 class LigneDeCommande(Base):
     def run_cli(self, *args):
         return subprocess.run(CLI + list(args), capture_output=True, text=True, timeout=30, env=self.env)

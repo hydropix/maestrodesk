@@ -3039,7 +3039,36 @@ function dicteeHtml(dc) {
   const foot = `<div class="mem-foot">${esc(dc.path)}${dc.mtime ? ' ' + i18n.t('ui.modifie_le_c1', whenFr(dc.mtime)) : ''}` +
     (` ` + i18n.t('ui.utilisations_comptees', dc.since ? i18n.t('ui.depuis_le_c1', whenFr(dc.since)) : i18n.t('ui.a_partir_de_la_prochaine_dictee'))) +
     ' ' + i18n.t('ui.ecrite_par_producer_c1') + '</div>';
-  return head + (n ? `<div class="dic-tab">${cols}${rows}</div>` : ('<div class="win-msg">' + i18n.t('ui.liste_vide') + '</div>')) + foot;
+  return dicSusHtml(dc) + head + (n ? `<div class="dic-tab">${cols}${rows}</div>` : ('<div class="win-msg">' + i18n.t('ui.liste_vide') + '</div>')) + foot;
+}
+// "To check" (voice/backfill.py --suspects, each night): heard text, correction prefilled with the suggestion (typed
+// values kept in mem.sus across re-renders), Correct → /api/m/voice/dictee/add, Ignore → /api/m/voice/dictee/ignore (refusals)
+function dicSusHtml(dc) {
+  const s = dc.suspects || [];
+  if (!s.length) return '';
+  const src = { candidat: i18n.t('ui.dic_src_candidat'), retouche: i18n.t('ui.dic_src_retouche'), inconnu: i18n.t('ui.dic_src_inconnu') };
+  const dis = mem.busy ? ' disabled' : '';
+  const rows = s.map((x, k) => `<div class="dic-row dic-sus" data-sus="${k}">` +
+    `<span class="dic-de"><span class="dic-v" title="${esc((x.exemples || []).join('\n'))}">${esc(x.de)}</span></span>` +
+    `<span class="dic-vers"><span class="dic-arrow" aria-hidden="true">→</span><input class="dic-in" maxlength="80" value="${esc(mem.sus?.[x.de] ?? x.vers ?? '')}" placeholder="${i18n.t('ui.dic_correction_ph')}" aria-label="${i18n.t('ui.dic_correction_ph')}"></span>` +
+    `<span class="dic-used">${i18n.t('ui.dic_vu_n', x.n)}${src[x.source] ? ` <span class="dic-auto">${src[x.source]}</span>` : ''}</span>` +
+    `<span class="dic-act"><button type="button" class="key dic-btn" data-sus-add${dis}>${i18n.t('ui.dic_corriger')}</button><button type="button" class="key dic-btn" data-sus-ign${dis}>${i18n.t('ui.dic_ignorer')}</button></span></div>`).join('');
+  return `<details class="dic-check" data-key="dic-sus" open><summary class="dic-head"><span class="dic-n"><b>${s.length}</b></span><span class="mem-dates">${i18n.t('ui.dic_a_verifier')}</span></summary>` +
+    `<div class="mem-foot">${i18n.t('ui.dic_a_verifier_aide')}</div><div class="dic-tab">${rows}</div></details>`;
+}
+async function dicSusAct(k, add, vers) {
+  const x = mem.data?.dictee?.suspects?.[k];
+  if (!x || mem.busy) return;
+  vers = (vers || '').trim();
+  if (add && !vers) return toast(i18n.t('ui.dic_echec', i18n.t('ui.dic_correction_ph')));
+  mem.busy = true; renderMem();
+  try {
+    const d = await post(add ? '/api/m/voice/dictee/add' : '/api/m/voice/dictee/ignore', add ? { de: x.de, vers } : { de: x.de });
+    mem.data = { ...mem.data, dictee: d.dictee };
+    if (mem.sus) delete mem.sus[x.de];
+    toast(add ? i18n.t('ui.dic_ajoutee', x.de, vers) : i18n.t('ui.dic_ignoree', x.de));
+  } catch (err) { toast(i18n.t('ui.dic_echec', err.message)); refreshMem(); }
+  mem.busy = false; renderMem();
 }
 async function dicteeDelete(i) {
   const e = mem.data?.dictee?.entries?.find((x) => x.i === i);
@@ -3073,11 +3102,23 @@ function renderMem() {
   body.scrollTop = sameTab ? top : 0;
 }
 $('#mem-btn').addEventListener('click', () => openMemWin());
+// "To check": the correction typed survives a re-render (mem.sus); Enter = Correct
+world.addEventListener('input', (e) => {
+  const r = e.target.classList?.contains('dic-in') && e.target.closest('[data-sus]'), x = r && mem.data?.dictee?.suspects?.[+r.dataset.sus];
+  if (x) (mem.sus ||= {})[x.de] = e.target.value;
+});
+world.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.isComposing || !e.target.classList?.contains('dic-in')) return;
+  const r = e.target.closest('[data-sus]');
+  if (r) { e.preventDefault(); dicSusAct(+r.dataset.sus, true, e.target.value); }
+});
 world.addEventListener('click', (e) => {
   const t = e.target.closest('[data-mem-tab]');
   if (t && wins[MEM_ID]) { wins[MEM_ID].tab = t.dataset.memTab; mem.confirm = null; save(); renderMem(); return; }
   const sb = e.target.closest('[data-mem-sub]');
   if (sb && wins[MEM_ID]) { wins[MEM_ID].sub = sb.dataset.memSub; save(); renderMem(); return; }
+  const sus = e.target.closest('[data-sus]');
+  if (sus && e.target.closest('[data-sus-add], [data-sus-ign]')) { dicSusAct(+sus.dataset.sus, !!e.target.closest('[data-sus-add]'), sus.querySelector('.dic-in')?.value); return; }
   const row = e.target.closest('[data-dic]');
   if (row && e.target.closest('[data-dic-del]')) { mem.confirm = +row.dataset.dic; renderMem(); return; }
   if (row && e.target.closest('[data-dic-cancel]')) { mem.confirm = null; renderMem(); return; }

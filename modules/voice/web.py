@@ -58,6 +58,18 @@ def note(text, data, handler):
     return dictee.note(text, data.get("fixes"))
 
 
+def add(data, handler):
+    """POST /api/m/voice/dictee/add {de, vers}: the Director corrects an entry of the list to check."""
+    dictee.add(data.get("de", ""), data.get("vers", ""))
+    return {"ok": True, "dictee": dictee.public()}
+
+
+def ignore(data, handler):
+    """POST /api/m/voice/dictee/ignore {de}: the Director ignores an entry of the list to check (refusals)."""
+    dictee.ignore(data.get("de", ""))
+    return {"ok": True, "dictee": dictee.public()}
+
+
 def learn(data, handler):
     """POST /api/m/voice/dictee/learn {text, fixes}: a dictated message sent elsewhere than to the Producer (meeting
     window): same learning and journal as /api/send (dictee.learn). -> {"ok", "n": pairs found}."""
@@ -74,4 +86,6 @@ def register(api):
     api.route("POST", "/api/m/voice/dictate", dictate, raw=True)
     api.route("POST", "/api/m/voice/dictee/delete", delete)
     api.route("POST", "/api/m/voice/dictee/learn", learn)
+    api.route("POST", "/api/m/voice/dictee/add", add)
+    api.route("POST", "/api/m/voice/dictee/ignore", ignore)
     api.on_send(note, order=10)  # before the place mention (app.unpaste strips from the end)

@@ -113,7 +113,7 @@ on phones) appears only with `voice`. "Ask…" appears only with `aside`. `prese
 | Module | Default | Content | Routes and keys |
 |---|---|---|---|
 | `presence` | off | `lieu.py`; place table `$MAESTRO_INSTANCE/lieux.json` (`MAESTRO_LIEUX_FILE`; template `lieux.example.json`) | `where` in `/api/presence`; mention added on send; atoms `director at\|on …` (and `directeur …`) |
-| `voice` | off | `voice.py`, `dictee.py`; speech service in `voice/` (`maestro-voice`); interface in the core | `POST /api/m/voice/dictate`, `POST /api/m/voice/dictee/delete`, `POST /api/m/voice/dictee/learn`; `voice` key of the state; `dictee` key of the memory; corrections note |
+| `voice` | off | `voice.py`, `dictee.py`; speech service in `voice/` (`maestro-voice`); interface in the core | `POST /api/m/voice/dictate`, `POST /api/m/voice/dictee/delete`, `POST /api/m/voice/dictee/learn`, `/add`, `/ignore`; `voice` key of the state; `dictee` key of the memory; corrections note |
 | `aside` | on | Throwaway side question on a selection of the desk; interface in the core | `POST /api/m/aside/ask` (body ≤ 400 kB) |
 | `run` | off | "Run on <machine>" on the `run:<machine>` blocks of the Producer's messages: confirmed command run over SSH, output, exit code, journal — [run](run.md) | `POST /api/m/run/start`, `GET /api/m/run/status`, `GET /api/m/run/list` |
 

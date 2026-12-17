@@ -19,7 +19,11 @@ corrections.check (common word alone, refusals, length); a variant the list alre
               dictee-retouches.jsonl next to the list): each retouch (text heard -> text sent) goes through
               corrections.edit_pairs and corrections.propose again (once per message: run it after a change of the rules)
 
-  python3 ~/voice/backfill.py [--sessions <folder>]... [--dry-run | --new | --journal [<file>]] [--file <list>]
+  --suspects  writes the list to check (dictee-suspects.json next to the list, shown in the desk's « Dictée » tab):
+              pending candidates, retouches of the journal the learning refused, unknown words (only with a real
+              word list on the host) seen in 2+ dictations; never a variant already in the list or refused
+
+  python3 ~/voice/backfill.py [--sessions <folder>]... [--dry-run | --new | --journal [<file>] | --suspects] [--file <list>]
   (default folder: MAESTRO_DICTEE_SESSIONS, paths separated by ':', else ~/.claude/projects; read recursively)
 Standard library only, no tokens.
 """
@@ -128,10 +132,15 @@ def _name_like(w):
     return any(c.isupper() or c.isdigit() for c in w)
 
 
-def pairs(dictated, reply, common):
-    """{(heard, meant)} of one dictation: for each group heard, the closest group of the reply."""
+def pairs(dictated, reply, common, vocab=()):
+    """{(heard, meant)} of one dictation: for each group heard, the closest group of the reply, or a term of the
+    instance's vocabulary (corrections.vocabulary) that the dictation does not contain."""
     d_norm, r_norm = _norm(dictated), _norm(reply)
     targets = {}
+    for t in vocab:
+        ft = fold(t)
+        if len(ft) >= MIN_LEN and _norm(t) not in d_norm:
+            targets.setdefault(ft, (t, _WORDS.findall(t)))
     for t, tw in grams(reply):
         ft = fold(t)
         if len(ft) < MIN_LEN or _norm(t) in d_norm:
@@ -199,10 +208,11 @@ def candidates(folder, path=corrections.PATH, seuil=None, files=None):
     """[{de, vers, n, exemples, why}] sorted by n: why = None (learnt) or the reason it is not."""
     seuil = seuil or corrections.SEUIL
     common = corrections.common_words(path)
+    vocab = corrections.vocabulary(path)
     listed = _listed(path)
     seen = defaultdict(list)      # (heard key, meant) -> [(heard as written, dictation)]
     for dictated, reply in dictations(folder, files):
-        for g, t in pairs(dictated, reply, common):
+        for g, t in pairs(dictated, reply, common, vocab):
             seen[(corrections._key(corrections.core(g, t, path)), t)].append((g, dictated))
     # one target per heard text: the most frequent wins, the others are reported as ambiguous
     best = {}
@@ -252,11 +262,12 @@ def nightly(folders, path):
         if seen.get(str(f)) != stamps[str(f)]:
             files.append(f)
     common = corrections.common_words(path)
+    vocab = corrections.vocabulary(path)
     listed = _listed(path)
     counts = defaultdict(int)
     found = dictations(folders, files)
     for dictated, reply in found:
-        for g, t in pairs(dictated, reply, common):
+        for g, t in pairs(dictated, reply, common, vocab):
             if why_not(g, t, path, listed):
                 counts["skipped"] += 1
                 continue
@@ -297,6 +308,102 @@ def replay(journal, path):
     return n, dict(counts)
 
 
+OOV_MIN_DICT = 20000   # unknown words are a source only with a real word list on the host (hunspell, /usr/share/dict)
+SUSPECTS_MAX = 100
+
+
+def suspects_path(path):
+    return Path(os.environ.get("MAESTRO_DICTEE_SUSPECTS") or Path(path).with_name("dictee-suspects.json"))
+
+
+def _suggest(heard, vocab):
+    """Closest term of the vocabulary (folded spelling, ratio >= 0.6), or ""."""
+    fh, best = fold(heard), (0.6, "")
+    for t in vocab:
+        r = difflib.SequenceMatcher(None, fh, fold(t)).ratio()
+        if r >= best[0]:
+            best = (r, t)
+    return best[1]
+
+
+def suspects(folders, path, journal=None):
+    """The list to check, for the Director (« Dictée » tab): [{de, vers (suggestion, may be ""), n, source, exemples}]
+    sorted by n, SUSPECTS_MAX at most. Sources: "candidat" (pending candidate, any count), "retouche" (a group the
+    Director retouched that the learning refused: rewritten, common word), "inconnu" (word missing from the host's
+    word lists, not repeated by the Producer's reply, in 2+ dictations; only when the lists hold OOV_MIN_DICT words).
+    Never a variant already in the list or refused."""
+    common = corrections.common_words(path)
+    vocab = corrections.vocabulary(path)
+    listed = _listed(path)
+    known = set(listed) | {corrections._key(v) for v in listed.values()} | {corrections._key(v) for v in vocab}
+    found = {}
+
+    def add(heard, meant, source, dictation, n=0):
+        heard = " ".join(str(heard).split())
+        k = corrections._key(heard)
+        if not k or k in known or len(heard) > corrections.MAX_LEN or corrections.refused(heard, path):
+            return
+        s = found.setdefault(k, {"de": heard, "vers": "", "source": source, "ids": [], "n": 0, "exemples": []})
+        s["vers"] = s["vers"] or (meant or "")
+        d = " ".join(str(dictation).split())
+        if d and d not in s["ids"]:
+            s["ids"].append(d)
+            if len(s["exemples"]) < 3:
+                s["exemples"].append(d[:160])
+        s["n"] = max(s["n"], n, len(s["ids"]))
+
+    for r in corrections._load(corrections.candidats_path(path), "candidats")["candidats"]:
+        if isinstance(r, dict) and isinstance(r.get("de"), str) and isinstance(r.get("vers"), str):
+            ex = [x for x in r.get("exemples", []) if isinstance(x, str)] or [""]
+            for x in ex:
+                add(r["de"], r["vers"], "candidat", x, r["n"] if isinstance(r.get("n"), int) else 1)
+    j = Path(journal) if journal else None
+    if j and j.is_file():
+        with open(j, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                try:
+                    e = json.loads(line)
+                except ValueError:
+                    continue
+                said, sent = (e.get("said"), e.get("sent")) if isinstance(e, dict) else (None, None)
+                if not isinstance(said, str) or not isinstance(sent, str) or said == sent:
+                    continue
+                learnt = set(corrections.edit_pairs(said, sent, path=path))
+                a = [m.group(0) for m in corrections._EDIT_WORDS.finditer(said)]
+                b = [m.group(0) for m in corrections._EDIT_WORDS.finditer(sent)]
+                sm = difflib.SequenceMatcher(None, [w.casefold() for w in a], [w.casefold() for w in b], autojunk=False)
+                for op, i1, i2, j1, j2 in sm.get_opcodes():
+                    if op == "replace" and i2 - i1 <= MAX_GRAM and j2 - j1 <= MAX_GRAM:
+                        g, t = " ".join(a[i1:i2]), " ".join(b[j1:j2])
+                        if fold(g) != fold(t) and not _inflection(fold(g), fold(t)) \
+                                and not any(corrections._key(h) == corrections._key(g) for h, _ in learnt):
+                            add(g, t, "retouche", sent)
+    if len(common) >= OOV_MIN_DICT:
+        unknown = defaultdict(list)
+        for dictated, reply in dictations(folders):
+            r_norm = _norm(reply)
+            for w in set(_WORDS.findall(dictated)):
+                k = w.casefold()
+                if len(w) >= 4 and not any(c.isdigit() for c in w) and k not in common and f" {k} " not in r_norm:
+                    unknown[k].append((w, dictated))
+        for k, hits in unknown.items():
+            if len({d for _, d in hits}) >= 2:
+                for w, d in hits:
+                    add(w, _suggest(w, vocab), "inconnu", d)
+    out = sorted(found.values(), key=lambda s: (-s["n"], s["de"].casefold()))[:SUSPECTS_MAX]
+    return [{"de": s["de"], "vers": s["vers"], "n": s["n"], "source": s["source"], "exemples": s["exemples"]}
+            for s in out]
+
+
+def write_suspects(folders, path, journal=None):
+    rows = suspects(folders, path, journal)
+    sp = suspects_path(path)
+    text = json.dumps({"version": 1, "date": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+                       "suspects": rows}, ensure_ascii=False, indent=1) + "\n"
+    corrections._write(sp, text, 0o600)
+    return rows
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Backfill of the dictation corrections from the Producer's sessions.")
     ap.add_argument("--sessions", action="append",
@@ -306,6 +413,8 @@ def main(argv=None):
     mode.add_argument("--dry-run", action="store_true", help="list what would be added, write nothing")
     mode.add_argument("--new", action="store_true",
                       help="nightly: only the session files changed since the last run, every pair counted")
+    mode.add_argument("--suspects", action="store_true",
+                      help="write the list to check of the desk's « Dictée » tab (dictee-suspects.json next to the list)")
     mode.add_argument("--journal", nargs="?", const="", metavar="FILE",
                       help="replay the desk's journal of dictated messages (default dictee-retouches.jsonl next to the list)")
     ap.add_argument("--file", default=str(corrections.PATH), help=f"corrections file (default {corrections.PATH})")
@@ -325,6 +434,14 @@ def main(argv=None):
     if missing:
         print(f"error: not a folder: {', '.join(missing)}", file=sys.stderr)
         return 1
+    if a.suspects:
+        try:
+            rows = write_suspects(folders, a.file, journal_path(a.file))
+        except (OSError, ValueError) as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 1
+        print(f"{len(rows)} suspect(s) written to {suspects_path(a.file)}")
+        return 0
     if a.new:
         try:
             nfiles, ndict, counts = nightly(folders, a.file)
