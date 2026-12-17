@@ -12,6 +12,7 @@ import json
 import os
 import shutil
 import socket
+import sys
 import subprocess
 import tempfile
 import time
@@ -19,6 +20,9 @@ import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from wait_desk import wait_desk  # noqa: E402  (401/403: isolation absente)
 
 ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("layout_under_test", ROOT / "web" / "layout.py")
@@ -245,12 +249,8 @@ class WebServer:
         self.proc = subprocess.Popen([str(VENV_PY), str(ROOT / "web" / "app.py")], env=env,
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.base = f"http://127.0.0.1:{self.port}"
-        for _ in range(100):
-            try:
-                urllib.request.urlopen(self.base + "/api/presence", timeout=1)
-                return
-            except OSError:
-                time.sleep(0.1)
+        if wait_desk(self.base, on_refused=lambda: (self.close(), self.proc.kill(), self.proc.wait())):
+            return
         self.close()
         self.proc.kill()  # never left running when its start fails
         self.proc.wait()

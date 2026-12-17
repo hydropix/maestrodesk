@@ -29,6 +29,7 @@ import corrections  # noqa: E402
 
 sys.path.insert(0, str(ROOT / "tests"))
 from test_layout import CHROMIUM, VENV_PY  # noqa: E402  (common source, quick mode)
+from wait_desk import wait_desk  # noqa: E402  (401/403: isolation absente)
 LIST = {"version": 1, "corrections": [
     {"de": ["Cloud Code", "clode code"], "vers": "Claude Code", "ajoute": "2026-12-06", "vu": 3},
     {"de": ["bata"], "vers": "beta", "vu": 2, "faux": 1},
@@ -221,12 +222,8 @@ class Web:
         self.proc = subprocess.Popen([str(VENV_PY), "-c", HARNESS], env=env, cwd=str(ROOT / "web"),
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.base = f"http://127.0.0.1:{self.port}"
-        for _ in range(100):
-            try:
-                urllib.request.urlopen(self.base + "/api/presence", timeout=1)
-                return
-            except OSError:
-                time.sleep(0.1)
+        if wait_desk(self.base, on_refused=lambda: (self.close(), self.proc.kill(), self.proc.wait())):
+            return
         self.close()
         self.proc.kill()  # never left running when its start fails
         self.proc.wait()

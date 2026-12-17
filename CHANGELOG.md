@@ -8,6 +8,8 @@ once releases start.
 
 ### Added
 
+- Tests: a test server that answers 401/403 (module test run without `tests/isolated.sh`, real `web_auth`) now fails at once with
+  « isolation absente : lance via tests/isolated.sh » instead of retrying and ending on `app.py ne répond pas` (`tests/wait_desk.py`).
 - Worker hygiene rule 7: temporary files go only in `outputs/<task_id>/tmp/` (purged after 14 days), never at a
   workspace, repository or system temp root; a refused deletion is not worked around ([docs/tasks.md](docs/tasks.md#hygiene)).
 - Quota budget calculator (`dispatch/quota_budget.py`, [docs/quota-budget.md](docs/quota-budget.md)): what each
