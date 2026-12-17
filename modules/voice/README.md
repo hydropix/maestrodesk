@@ -53,16 +53,17 @@ dictation); the list's own `vu` field is no longer shown. An entry added automat
 « auto » badge (tooltip: learnt from two dictations, deleting it = never comes back).
 
 **Backfill** from past sessions (`voice/backfill.py`, no tokens):
-`python3 ~/voice/backfill.py --sessions <folder of Claude Code *.jsonl> [--dry-run] [--file <list>]`.
+`python3 ~/voice/backfill.py [--sessions <folder of Claude Code *.jsonl>]... [--dry-run | --new] [--file <list>]`.
 
 | Step | Detail |
 |---|---|
-| Read | every `*.jsonl` of the folder: user messages starting with `[voice] ` (`[dictated] `, `[dictée] `), hidden `[corrections : …]` note and place mention removed, and the Producer's text reply up to the next real user message (tool results, thinking, sidechains skipped; 12,000 characters at most). A dictation repeated by a resumed session counts once, with its longest reply |
-| Pair | a group of 1–3 words of the dictation that the reply does not contain, close to a group of the reply that the dictation does not contain: same first letter, folded texts (no accents, case, separators) of similar length with `difflib` ratio ≥ 0.8, or the same letters when the reply joins the words into one name (`home lab` → `homelab`). The reply side is a name: one word that is not common or has a capital, or several words each with a capital or a digit (`Claude Code`). Not: plural or feminine endings, hyphenated words split by the dictation; the shortest heard group wins (`Kalvor` rather than `Kalvor est`), the closest reply group per heard group |
-| Keep | seen in `SEUIL` (2) distinct dictations, one target per heard text (the most frequent; others reported as ambiguous), and `corrections.check` (common word alone, refusals, length) |
-| Write | `--dry-run`: printed, nothing written. Otherwise each dictation goes through `corrections.propose` (same lock, `.bak`, atomic write): printed `added`, `known` (a second run adds nothing), `conflict` or `refused`; last line `added: N` |
+| Read | every `*.jsonl` of the folders, recursively (`--sessions`, repeatable; default `MAESTRO_DICTEE_SESSIONS`, paths separated by `:`, else `~/.claude/projects`): user messages starting with `[voice] ` (`[dictated] `, `[dictée] `), hidden `[corrections : …]` note and place mention removed, and the Producer's text reply up to the next real user message (tool results, thinking, sidechains skipped; 12,000 characters at most). A dictation repeated by a resumed session counts once, with its longest reply |
+| Pair | a group of 1–3 words of the dictation that the reply does not contain, close to a group of the reply that the dictation does not contain: same first letter, folded texts (no accents, case, separators) of similar length with `difflib` ratio ≥ 0.8, or the same letters when the reply joins the words into one name (`home lab` → `homelab`). A dotted name is one word (`CLAUDE.md`). The reply side is a name: one word that is not common or has a capital, or several words each with a capital or a digit (`Claude Code`), or a term of several words with at least one capital or digit that shares no word with the heard group (`coûts a pi` → `coût API`; not `Maïstro sur` → `Maestro sur le`). Not: plural or feminine endings, hyphenated words split by the dictation; the shortest heard group wins (`Kalvor` rather than `Kalvor est`), the closest reply group per heard group |
+| Keep | seen in `SEUIL` (2) distinct dictations, one target per heard text (the most frequent; others reported as ambiguous), grouped on the core of the heard text (`corrections.core`), not already in the list (`already in the list`, or `the list corrects it to "…"`) and `corrections.check` on the core (common word alone, refusals, length) |
+| Write | `--dry-run`: printed, nothing written. Otherwise each dictation goes through `corrections.propose` (same lock, `.bak`, atomic write): printed `added`, `conflict` or `refused`, `skipped (already in the list)` on a second run; last line `added: N` |
+| Nightly | `--new`, unit `maestro-dictee.timer` (user, module `voice`, 04:30, `Persistent`): only the session files whose size or modification date changed since the last run (state `dictee-backfill.json` next to the list, `MAESTRO_DICTEE_BACKFILL`); every pair, even seen once, that is not in the list nor refused goes through `corrections.propose`, which counts it once per dictation across nights and adds it at its threshold. One line: `N session file(s) changed, M dictation(s) read; added: …, counted: …, skipped: …`. Installed and enabled by `install.sh --voice`; after an upgrade by `deploy.sh`, enable it once: `systemctl --user enable --now maestro-dictee.timer` (user of the Producer) |
 
-Not verified: on the real host (the command, the desk deletion writing the refusals, the system word lists, the
+Not verified: on the real host (the nightly timer and its default sessions folder, the command, the desk deletion writing the refusals, the system word lists, the
 backfill on the real sessions).
 
 ## Settings
@@ -74,5 +75,7 @@ backfill on the real sessions).
 | Correction list | `MAESTRO_DICTEE_CORRECTIONS` | `~/.dispatch/files/dictee-corrections.json` |
 | Usage counters | `MAESTRO_DICTEE_STATS` | next to the list |
 | Refusals, candidates, local common words | `MAESTRO_DICTEE_REFUS`, `MAESTRO_DICTEE_CANDIDATS`, `MAESTRO_DICTEE_COMMUNS` | `dictee-refus.json`, `dictee-candidats.json`, `dictee-mots-courants.txt` next to the list |
+| Sessions read by the backfill | `MAESTRO_DICTEE_SESSIONS` (folders separated by `:`, in `env/voice.env`) | `~/.claude/projects` |
+| Nightly backfill state | `MAESTRO_DICTEE_BACKFILL` | `dictee-backfill.json` next to the list |
 
 The speech model (about 600 MB) is licensed CC BY 4.0: see `NOTICE`.

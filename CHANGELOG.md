@@ -12,6 +12,11 @@ once releases start.
   of the sub-agents by kind, and the API-equivalent cost split between main and sub-agents. Figures are exact once the
   task has its `result` line and marked « ≈ » while it runs (`core.task_usage`, field `usage` of `/api/task/<id>`,
   [docs/tasks.md](docs/tasks.md#usage-gauges)).
+- Dictation: nightly learning from the Producer's sessions (`voice/backfill.py --new`, unit `maestro-dictee.timer`, module
+  `voice`, 04:30): only the session files changed since the last run, every corrected name counted once per dictation
+  across nights. The backfill skips variants already in the list, groups variants on their core, reads
+  `~/.claude/projects` recursively by default (`MAESTRO_DICTEE_SESSIONS`), and takes dotted names (`CLAUDE.md`) and
+  terms with one capitalised word (`coût API`) as targets ([modules/voice/README.md](modules/voice/README.md#learnt-corrections)).
 - Dictation learning: variants of one mishearing count together (heard text reduced to its core, `le cloud MD` and
   `de Cloud MD` → `cloud MD`); `corrections.py --merge-candidates` regroups the pending candidates once; a meant text
   with an ordinary word (`coût API`) needs 3 dictations instead of 2; the Director's retouches learn the whole name

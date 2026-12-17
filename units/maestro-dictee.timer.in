@@ -1,0 +1,14 @@
+# scope: user
+# module: voice
+# Every night at 04:30 (caught up if the host was off). Not enabled by deploy.sh: `systemctl --user enable --now
+# maestro-dictee.timer` once (install.sh --voice enables it on a new installation).
+[Unit]
+Description=MaestroDesk nightly dictation learning
+
+[Timer]
+OnCalendar=*-*-* 04:30
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

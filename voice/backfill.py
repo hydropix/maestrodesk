@@ -7,17 +7,23 @@ reply does not repeat, close in spelling (accents, case and separators ignored) 
 the dictation does not contain: "Maïstro" -> "Maestro", "Kalvor" -> "Kalvort", "Data Hub" -> "DataHub".
 
 A pair is kept when it comes back in at least corrections.SEUIL distinct dictations and passes the rules of
-corrections.check (common word alone, refusals, length). Then:
+corrections.check (common word alone, refusals, length); a variant the list already has is skipped. Then:
   --dry-run   prints what would be added, writes nothing
   (default)   reports each dictation through corrections.propose (same counting, lock, .bak, atomic
               write): the variant is added to the list, exactly as if the Producer had reported it.
+  --new       nightly mode (unit maestro-dictee.timer): only the session files changed since the last run
+              (state dictee-backfill.json next to the list); every pair, even seen once, goes through
+              corrections.propose, which keeps the count across nights (once per dictation)
 
-  python3 ~/voice/backfill.py --sessions <folder of .jsonl> [--dry-run] [--file <list>]
+  python3 ~/voice/backfill.py [--sessions <folder>]... [--dry-run | --new] [--file <list>]
+  (default folder: MAESTRO_DICTEE_SESSIONS, paths separated by ':', else ~/.claude/projects; read recursively)
 Standard library only, no tokens.
 """
 import argparse
+import datetime as dt
 import difflib
 import json
+import os
 import re
 import sys
 from collections import defaultdict
@@ -31,7 +37,7 @@ MAX_GRAM = 3        # words per group, on each side
 MIN_RATIO = 0.8     # spelling similarity (difflib) of the folded texts
 MIN_LEN = 4         # folded characters at least
 REPLY_MAX = 12000   # characters of the reply read
-_WORDS = re.compile(r"\w+(?:['’\-]\w+)*")
+_WORDS = re.compile(r"\w+(?:['’.\-]\w+)*")   # "CLAUDE.md", "open-loops": one word
 _NOTE = re.compile(r"\n\s*\[corrections ?:.*$", re.S)                     # hidden note of the desk
 _PLACE = re.compile(r"\n\s*\((?:depuis|from) ?:[^\n]*\)\s*$")            # place mention of the desk
 
@@ -60,11 +66,17 @@ def _is_human(entry):
     return bool(_text(content).strip())
 
 
-def dictations(folder):
-    """[(dictated text, reply text)] of every session file, without duplicates (resumed sessions repeat
-    their history, sometimes cut before the reply: the same dictation counts once, with its longest reply)."""
+def session_files(folders):
+    """*.jsonl of the folders, recursively (~/.claude/projects holds one folder per project), sorted."""
+    folders = [folders] if isinstance(folders, (str, Path)) else folders
+    return sorted({f for d in folders for f in Path(d).rglob("*.jsonl") if f.is_file()})
+
+
+def dictations(folders, files=None):
+    """[(dictated text, reply text)] of every session file (or of `files`), without duplicates (resumed sessions
+    repeat their history, sometimes cut before the reply: the same dictation counts once, with its longest reply)."""
     out = {}   # dictation (normalised) -> (text, reply): the copy with the longest reply wins
-    for f in sorted(Path(folder).glob("*.jsonl")):
+    for f in (files if files is not None else session_files(folders)):
         current, reply = None, []
         lines = f.read_text(encoding="utf-8", errors="replace").splitlines()
         for line in lines + [None]:
@@ -122,8 +134,8 @@ def pairs(dictated, reply, common):
             continue   # too short, or the dictation already says it
         if len(tw) == 1 and tw[0].casefold() in common and not _name_like(tw[0]):
             continue   # a name is what gets mangled, not an ordinary word ("Maestro" is in some dictionaries)
-        if len(tw) > 1 and not all(map(_name_like, tw)):
-            continue   # several words: a name ("Claude Code"), not a piece of sentence ("le Maestro")
+        if len(tw) > 1 and not any(map(_name_like, tw)):
+            continue   # several words: a name or a term with one ("Claude Code", "coût API"), not a piece of sentence
         targets.setdefault(ft, (t, tw))
     by_head = defaultdict(list)
     for ft, v in targets.items():
@@ -144,6 +156,8 @@ def pairs(dictated, reply, common):
                 core = ga[1:] if ga[0] == ta[0] else ga[:-1]
                 if not (len(core) == 1 and core[0] in common):
                     continue   # shared word: the shorter pair stands on its own ("Cloud Code" kept: "Cloud" alone is common)
+            if len(tw) > 1 and not all(map(_name_like, tw)) and set(ga) & set(ta):
+                continue   # a term with ordinary words: only when no word is shared ("Maïstro sur" -> "Maestro sur le": no)
             if ft != fg and _inflection(ft, fg):
                 continue
             r = 1.0 if ft == fg else difflib.SequenceMatcher(None, fg, ft).ratio()
@@ -156,14 +170,36 @@ def pairs(dictated, reply, common):
             if not any(t2 == t and g2 != g and _norm(g2) in _norm(g) for g2, t2 in found)}
 
 
-def candidates(folder, path=corrections.PATH, seuil=None):
+def _listed(path):
+    """{heard key: vers} of the list (empty if it is missing or unreadable)."""
+    try:
+        _, _, items = corrections._read_list(Path(path))
+    except (OSError, ValueError):
+        return {}
+    return {corrections._key(v): str(e.get("vers", "")) for e in items for v in corrections._variants(e)}
+
+
+def why_not(heard, meant, path, listed):
+    """Reason why this pair is not proposed: already in the list (whatever its target), or corrections.check
+    on its core (common word alone, refusals, length); None if it can be."""
+    c = corrections.core(heard, meant, path)
+    for h in dict.fromkeys((heard, c)):
+        k = corrections._key(h)
+        if k in listed:
+            return "already in the list" if corrections._key(listed[k]) == corrections._key(meant) \
+                else f"the list corrects it to \"{listed[k]}\""
+    return corrections.check(c, meant, path) or (corrections.check(heard, meant, path) if c != heard else None)
+
+
+def candidates(folder, path=corrections.PATH, seuil=None, files=None):
     """[{de, vers, n, exemples, why}] sorted by n: why = None (learnt) or the reason it is not."""
     seuil = seuil or corrections.SEUIL
     common = corrections.common_words(path)
+    listed = _listed(path)
     seen = defaultdict(list)      # (heard key, meant) -> [(heard as written, dictation)]
-    for dictated, reply in dictations(folder):
+    for dictated, reply in dictations(folder, files):
         for g, t in pairs(dictated, reply, common):
-            seen[(corrections._key(g), t)].append((g, dictated))
+            seen[(corrections._key(corrections.core(g, t, path)), t)].append((g, dictated))
     # one target per heard text: the most frequent wins, the others are reported as ambiguous
     best = {}
     for (k, t), hits in seen.items():
@@ -179,24 +215,88 @@ def candidates(folder, path=corrections.PATH, seuil=None):
         forms = [g for g, _ in hits]
         heard = max(set(forms), key=forms.count)
         why = None if best[k][0] == t else f"ambiguous: \"{heard}\" also -> \"{best[k][0]}\""
-        why = why or corrections.check(heard, t, path)
+        why = why or why_not(heard, t, path, listed)
         out.append({"de": heard, "vers": t, "n": n, "dictees": dicts, "why": why})
     return sorted(out, key=lambda c: (-c["n"], c["de"].casefold()))
 
 
+def default_sessions():
+    env = os.environ.get("MAESTRO_DICTEE_SESSIONS")
+    return [x for x in env.split(":") if x] if env else [str(Path.home() / ".claude" / "projects")]
+
+
+def state_path(path):
+    return Path(os.environ.get("MAESTRO_DICTEE_BACKFILL") or Path(path).with_name("dictee-backfill.json"))
+
+
+def nightly(folders, path):
+    """--new: the session files changed since the last run; every pair goes through corrections.propose
+    (which counts once per dictation and adds at the threshold). -> (files read, dictations, {status: n})."""
+    sp = state_path(path)
+    try:
+        state = json.loads(sp.read_text(encoding="utf-8"))
+        seen = state.get("files") if isinstance(state, dict) and isinstance(state.get("files"), dict) else {}
+    except (OSError, ValueError):
+        seen = {}
+    files, stamps = [], {}
+    for f in session_files(folders):
+        try:
+            st = f.stat()
+        except OSError:
+            continue
+        stamps[str(f)] = [st.st_mtime_ns, st.st_size]
+        if seen.get(str(f)) != stamps[str(f)]:
+            files.append(f)
+    common = corrections.common_words(path)
+    listed = _listed(path)
+    counts = defaultdict(int)
+    found = dictations(folders, files)
+    for dictated, reply in found:
+        for g, t in pairs(dictated, reply, common):
+            if why_not(g, t, path, listed):
+                counts["skipped"] += 1
+                continue
+            status, detail = corrections.propose(g, t, context=dictated, path=path)
+            counts[status] += 1
+            if status == "added":
+                listed = _listed(path)
+                print(f"  added: \"{g}\" → \"{t}\"")
+    text = json.dumps({"version": 1, "last": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+                       "files": stamps}, ensure_ascii=False, indent=1) + "\n"
+    mode = sp.stat().st_mode & 0o777 if sp.exists() else 0o644
+    corrections._write(sp, text, mode)
+    return len(files), len(found), dict(counts)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Backfill of the dictation corrections from the Producer's sessions.")
-    ap.add_argument("--sessions", required=True, help="folder of the Claude Code transcripts (*.jsonl)")
-    ap.add_argument("--dry-run", action="store_true", help="list what would be added, write nothing")
+    ap.add_argument("--sessions", action="append",
+                    help="folder of the Claude Code transcripts (*.jsonl, read recursively); repeatable "
+                         "(default: MAESTRO_DICTEE_SESSIONS, else ~/.claude/projects)")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true", help="list what would be added, write nothing")
+    mode.add_argument("--new", action="store_true",
+                      help="nightly: only the session files changed since the last run, every pair counted")
     ap.add_argument("--file", default=str(corrections.PATH), help=f"corrections file (default {corrections.PATH})")
     a = ap.parse_args(argv)
-    folder = Path(a.sessions)
-    if not folder.is_dir():
-        print(f"error: {folder} is not a folder", file=sys.stderr)
+    folders = [Path(x) for x in (a.sessions or default_sessions())]
+    missing = [str(f) for f in folders if not f.is_dir()]
+    if missing:
+        print(f"error: not a folder: {', '.join(missing)}", file=sys.stderr)
         return 1
-    found = dictations(folder)
-    cands = candidates(folder, a.file)
-    print(f"{len(found)} dictations read in {folder}; {len(cands)} pair(s) seen in {corrections.SEUIL}+ dictations")
+    if a.new:
+        try:
+            nfiles, ndict, counts = nightly(folders, a.file)
+        except (OSError, ValueError) as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 1
+        print(f"{nfiles} session file(s) changed, {ndict} dictation(s) read; "
+              + (", ".join(f"{k}: {v}" for k, v in sorted(counts.items())) or "no pair"))
+        return 0
+    found = dictations(folders)
+    cands = candidates(folders, a.file)
+    print(f"{len(found)} dictations read in {', '.join(map(str, folders))}; "
+          f"{len(cands)} pair(s) seen in {corrections.SEUIL}+ dictations")
     added = 0
     for c in cands:
         head = f"  {c['n']:>3} × \"{c['de']}\" → \"{c['vers']}\""

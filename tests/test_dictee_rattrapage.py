@@ -113,6 +113,44 @@ class Rattrapage(unittest.TestCase):
         self.assertIn("common word", got["Maïstro"])
         self.assertIsNone(got["data hub"])
 
+    def test_deja_dans_la_liste(self):
+        """Lot 0 on the host: the backfill proposed variants the list already had."""
+        data = json.loads(self.p.read_text(encoding="utf-8"))
+        data["corrections"].append({"de": ["Kalvor"], "vers": "Kalvort"})
+        data["corrections"].append({"de": ["data hub"], "vers": "Data Hub Inc"})
+        self.p.write_text(json.dumps(data), encoding="utf-8")
+        got = {c["de"]: c["why"] for c in backfill.candidates(self.sessions, self.p)}
+        self.assertEqual(got["Kalvor"], "already in the list")
+        self.assertIn("the list corrects it", got["data hub"])
+        self.assertIsNone(got["Maïstro"])
+
+    def test_noms_a_point_et_termes(self):
+        common = corrections.common_words(self.p)
+        self.assertEqual(backfill.pairs("relance le cloud MD", "Je relance le CLAUDE.md.", common),
+                         {("cloud MD", "CLAUDE.md")})
+        self.assertEqual(backfill.pairs("le coûts a pi monte", "Le coût API monte.", common),
+                         {("coûts a pi", "coût API")})   # a term with one capitalised word is a target
+
+    def test_nuit(self):
+        out = self.run_cli("--new")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn("added: 3", out.stdout)
+        state = json.loads((self.p.parent / "dictee-backfill.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(state["files"]), len(list(self.sessions.rglob("*.jsonl"))))
+        out = self.run_cli("--new")   # nothing changed since
+        self.assertIn("0 session file(s) changed", out.stdout)
+        sub = self.sessions / "autre-projet"
+        sub.mkdir()
+        lines = [user("[voice] le Zorbak est prêt"), assistant("Le Zorbac est prêt."),
+                 user("[voice] relance Maïstro"), assistant("Je relance Maestro.")]
+        (sub / "s.jsonl").write_text("\n".join(json.dumps(x) for x in lines), encoding="utf-8")
+        out = self.run_cli("--new")   # one new file, in a sub-folder: read; its pair counted once
+        self.assertIn("1 session file(s) changed, 2 dictation(s) read", out.stdout)
+        self.assertIn("counted: 1", out.stdout)
+        self.assertIn("skipped: 1", out.stdout)   # Maïstro: already in the list
+        cands = json.loads((self.p.parent / "dictee-candidats.json").read_text(encoding="utf-8"))["candidats"]
+        self.assertEqual([(c["de"], c["n"]) for c in cands], [("Soneto", 1), ("Zorbak", 1)])   # seen once: pending
+
     def run_cli(self, *args):
         return subprocess.run([sys.executable, str(ROOT / "voice" / "backfill.py"), "--sessions", str(self.sessions), *args],
                               capture_output=True, text=True, timeout=60, env=self.env)
@@ -137,7 +175,7 @@ class Rattrapage(unittest.TestCase):
         self.assertEqual(len(bak["corrections"]), 3)  # state before the last addition (one .bak per write)
         out = self.run_cli()   # run again: nothing new
         self.assertIn("added: 0", out.stdout)
-        self.assertIn("known", out.stdout)
+        self.assertIn("skipped (already in the list)", out.stdout)
         self.assertEqual(self.run_cli("--sessions", "/nonexistent").returncode, 1)
 
 

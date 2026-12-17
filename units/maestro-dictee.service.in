@@ -1,0 +1,17 @@
+# scope: user
+# module: voice
+# Nightly dictation learning: voice/backfill.py --new compares each dictation of the Producer's sessions changed
+# since the last run with the Producer's reply, and counts each corrected name (corrections.propose). No tokens.
+# Runs as the Producer's user (owner of ~/.claude/projects and of the list). Per-host values: @INSTANCE@/env/voice.env
+# (MAESTRO_DICTEE_SESSIONS, MAESTRO_DICTEE_CORRECTIONS...).
+[Unit]
+Description=MaestroDesk dictation learning from the Producer's sessions
+
+[Service]
+Type=oneshot
+Environment=MAESTRO_INSTANCE=@INSTANCE@
+EnvironmentFile=-@INSTANCE@/env/voice.env
+ExecStart=/usr/bin/python3 @HOME@/voice/backfill.py --new
+TimeoutStartSec=30min
+Nice=19
+IOSchedulingClass=idle
