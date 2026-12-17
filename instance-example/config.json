@@ -19,6 +19,8 @@
   "desk_url": "",
   "update_check_hours": 12,
   "follow_cost_guard": 150000,
+  "follow_cost_switch": 50000,
+  "follow_cost_max": 250000,
   "prompt_cache_ttl": 3600,
   "unreachable_fail_minutes": 10
 }

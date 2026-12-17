@@ -473,7 +473,8 @@ Each card uses the same fields: **Problem** · **Principle** · **Reference** ·
   - The same rule is injected for sub-agents, with "only for independent, voluminous parts; one rather than several".
   - The prompt cache is per model. A follow-up within the hour on a large context (> ~50k) that switches model
     gets a warning with the estimated extra cost. On a context ≥ `follow_cost_guard` (150k) that would lose the
-    cache (expired or another model), the Producer's follow-up is refused unless `confirm_cost=true`; the
+    cache (expired or another model), the Producer's follow-up is refused unless `confirm_cost=true`; same for a model
+    change within the hour on a context ≥ `follow_cost_switch` (50k) and for any context > `follow_cost_max` (250k); the
     dispatcher's own relaunches are not guarded.
   - Model and effort are validated before any side effect, because the CLI ignores an unknown effort and fails late
     on an unknown model.

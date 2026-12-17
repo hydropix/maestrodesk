@@ -173,7 +173,9 @@ def follow_up(task_id: str, message: str, model: str | None = None, effort: str 
     Cost guard: REFUSED (nothing launched) when the session's context is ≥ 150k tokens (setting follow_cost_guard)
     and the prompt cache would be lost — last call older than the cache lifetime (1 h), or another model: the first
     turn rewrites the whole context cold. The refusal gives the context, the reason and the estimated cost. Prefer a
-    new run_task with a summary; confirm_cost=True launches the follow_up anyway (keep the model to keep the cache)."""
+    new run_task with a summary; confirm_cost=True launches the follow_up anyway (keep the model to keep the cache).
+    Also REFUSED: a change of model within the cache lifetime on a context ≥ 50k tokens (setting follow_cost_switch;
+    the cache is per model), and any context > 250k tokens even with a warm cache (setting follow_cost_max)."""
     return _call("follow_up", dict(task_id=task_id, message=message,
                                    model=model, effort=effort, allow_high=allow_high, confirm_cost=confirm_cost))
 
