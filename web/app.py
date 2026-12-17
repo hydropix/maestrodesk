@@ -915,19 +915,7 @@ def task_detail(task_id):
         res["errors"] = (d / "err.log").read_text(encoding="utf-8", errors="replace")[-3000:]
     res["files"] = DOCS.annotate(task_id, files.public(files.extract((out or {}).get("result"))))
     res["slips"] = slips_view(d, meta)
-    res["usage"] = usage_view(d, meta, out)
     return res
-
-
-def usage_view(d, meta, out):
-    """Context, tokens and API-equivalent cost of the task (core.task_usage, docs/tasks.md#consumption); None
-    when unknown or with a dispatch older than the desk. Never breaks the window."""
-    try:
-        return dispatch.task_usage(d, meta, out)
-    except AttributeError:
-        return None
-    except Exception:  # noqa: BLE001 - a malformed out.json must not hide the task
-        return None
 
 
 def slips_view(d, meta):

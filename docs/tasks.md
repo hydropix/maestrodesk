@@ -45,28 +45,6 @@ strings, not translated; see the i18n page.
 - A worker that leaves processes behind after the report gets `leftover` (`[processes left on the PC]`); they are
   not killed blindly.
 
-## Usage gauges
-
-The task window of the desk shows, under the request, a "Usage" block: context, tokens and API-equivalent cost
-(`core.task_usage`, field `usage` of `GET /api/task/<id>`, `web/app.py` `usage_view`; drawing `app.js` `usageHtml`,
-light and dark colours `--tu-*` in `app.css`). Source: `out.json` only, nothing is read on the worker.
-
-| Figure | `result` line present (exact) | Running, cut, or no `result` (`approx: true`, shown with « ≈ ») |
-|---|---|---|
-| Context | Input + cache read + cache write of the last call of the main session (stream; `usage.iterations` for an old single-object `out.json`) | Same (exact) |
-| Context gauge | Scale = 1.2 × the largest follow-up threshold, in steps of 50k; ticks `follow_cost_switch`, `follow_cost_guard` ("heavy"), `follow_cost_max`; green below the guard, yellow below the max, red above. Model limit `contextWindow` of `modelUsage` | Model limit only with a `[1m]` model |
-| Main session tokens (input, output, cache read, cache write) | `result.usage` (this run only) | Sum of the main session's `assistant` events, one per message id (output undercounted by the stream) |
-| Sub-agent tokens | `modelUsage` (whole session, all models, sub-agents included) minus the parent's for a follow-up on the same session, minus main: exact, per kind | Total only, `task_notification` `usage.total_tokens`, once each sub-agent has finished; no kind, context, model or cost per sub-agent |
-| Cost | `total_cost_usd` minus the parent's (same session); includes the sub-agents | `cost` empty; `cost_main` = main tokens × `TOKEN_WEIGHT` × `INPUT_PRICE` (sub-agents not counted) |
-| Main / sub-agent cost | Derived: the main model's `costUSD` is split by the token weights (`TOKEN_WEIGHT`: output 5×, cache read 0.05×, cache write 1.25× / 1 h 2×), the rest goes to the sub-agents | — |
-
-A follow-up whose parent has no `result` line falls back to the right column (cumulative figures cannot be
-subtracted). `stream_usage` reads only the part of `out.json` appended since its previous call (`_USAGE_CACHE`).
-Tests: `tests/test_task_usage.py` (streams shaped like measured `claude -p` runs).
-
-Not verified: the drawing in a browser (Chromium suite, light and dark themes, phone width); real tasks with
-several sub-agents or a compaction.
-
 ## Cancellation
 
 Killing the host's `ssh` does **nothing** on a Windows PC: OpenSSH leaves the `cmd.exe` tree (claude and its

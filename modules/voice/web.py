@@ -58,9 +58,20 @@ def note(text, data, handler):
     return dictee.note(text, data.get("fixes"))
 
 
+def learn(data, handler):
+    """POST /api/m/voice/dictee/learn {text, fixes}: a dictated message sent elsewhere than to the Producer (meeting
+    window): same learning and journal as /api/send (dictee.learn). -> {"ok", "n": pairs found}."""
+    text, fixes = data.get("text"), data.get("fixes")
+    if not isinstance(text, str) or not 0 < len(text) <= 20000 or not isinstance(fixes, list):
+        raise ValueError(i18n.t("srv.longueur_invalide"))
+    sent = next((text[len(p):] for p in voice.PREFIXES if text.startswith(p)), text)
+    return {"ok": True, "n": len(dictee.learn(sent, fixes[:dictee.FIX_MAX * 5 + 20]))}
+
+
 def register(api):
     api.state("voice", voice.enabled)
     api.extend("memory", "dictee", dictee.public)
     api.route("POST", "/api/m/voice/dictate", dictate, raw=True)
     api.route("POST", "/api/m/voice/dictee/delete", delete)
+    api.route("POST", "/api/m/voice/dictee/learn", learn)
     api.on_send(note, order=10)  # before the place mention (app.unpaste strips from the end)

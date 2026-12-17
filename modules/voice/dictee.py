@@ -32,6 +32,9 @@ PATH = Path(os.environ.get("MAESTRO_DICTEE_CORRECTIONS",
                            str(Path.home() / ".dispatch" / "files" / "dictee-corrections.json")))
 STATS = Path(os.environ.get("MAESTRO_DICTEE_STATS", str(PATH.with_name("dictee-stats.json"))))
 REFUS = Path(os.environ.get("MAESTRO_DICTEE_REFUS", str(PATH.with_name("dictee-refus.json"))))  # same as voice/corrections.py
+# Private journal of the dictated messages: text heard and text sent (replayed by voice/backfill.py --journal)
+JOURNAL = Path(os.environ.get("MAESTRO_DICTEE_JOURNAL", str(PATH.with_name("dictee-retouches.jsonl"))))
+JOURNAL_MAX = 2 * 1024 * 1024   # beyond that, the older half is dropped
 MAX_BYTES = 16 * 1024 * 1024  # same safety limit as voice/corrections.py; no cap on entries
 LOCK = threading.Lock()
 FIX_MAX = 20     # replacements quoted at most in a note
@@ -254,20 +257,49 @@ def _corrections():
     return _corr or None
 
 
+def journal(said, sent, applied, pairs):
+    """One line {"t", "said", "sent", "applied", "pairs"} per dictated message in JOURNAL (mode 600, appended; past
+    JOURNAL_MAX the older half is dropped). Never raises for the send."""
+    line = json.dumps({"t": _now(), "said": said[:20000], "sent": sent[:20000], "applied": applied[:50],
+                       "pairs": [[h, m, st] for h, m, st in pairs]}, ensure_ascii=False) + "\n"
+    try:
+        with LOCK:
+            if JOURNAL.is_symlink():
+                raise OSError(i18n.t("m_voice.lien_symbolique_refuse"))
+            try:
+                size = JOURNAL.stat().st_size
+            except FileNotFoundError:
+                size = 0
+            if size + len(line.encode()) > JOURNAL_MAX:
+                keep = JOURNAL.read_bytes()[-(JOURNAL_MAX // 2):]
+                keep = keep[keep.find(b"\n") + 1:] if b"\n" in keep else b""
+                _write(JOURNAL, keep.decode("utf-8", "replace") + line, 0o600)
+            else:
+                fd = os.open(JOURNAL, os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
+                try:
+                    os.write(fd, line.encode())
+                finally:
+                    os.close(fd)
+    except OSError as e:
+        print(f"dictation: journal not written ({e})", file=_sys.stderr, flush=True)
+
+
 def learn(sent, fixes):
     """The Director's retouches of a dictated message before sending it (pop-up or field): the page sends,
     among the fixes, {"said": text received from the dictation} for each dictation. Each word group fixed by
     hand counts as one sighting (corrections.propose, context = the sent text: once per message); a correction
-    of the list the Director undid counts as "faux". -> [(heard, meant, status)]. Never raises for the send."""
+    of the list the Director undid counts as "faux". Each dictated message, retouched or not (direct send), is kept
+    in the private journal (journal). -> [(heard, meant, status)]. Never raises for the send."""
     said = [f["said"] for f in fixes or () if isinstance(f, dict) and isinstance(f.get("said"), str)] if isinstance(fixes, list) else []
     if not said or not sent:
-        return []
-    c = _corrections()
-    if c is None:
         return []
     dictated = " ".join(" ".join(x.split()) for x in said)[:20000]
     rules = [f for f in fixes if isinstance(f, dict) and isinstance(f.get("de"), str) and isinstance(f.get("vers"), str)]
     out = []
+    c = _corrections()
+    if c is None:
+        journal(dictated, sent, [f["vers"] for f in rules], out)
+        return []
     for de in c.wrong_fixes(sent, rules):
         try:
             with c._Lock(PATH):
@@ -281,6 +313,7 @@ def learn(sent, fixes):
         except (OSError, ValueError) as e:
             status = f"error: {e}"
         out.append((heard, meant, status))
+    journal(dictated, sent, [f["vers"] for f in rules], out)
     if out:
         print("dictation, retouches: " + "; ".join(f"{h!r} -> {m!r} {st}" for h, m, st in out), file=_sys.stderr, flush=True)
     return out

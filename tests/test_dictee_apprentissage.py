@@ -250,6 +250,53 @@ class Regroupement(Base):
         self.assertEqual(d.learn("le CLAUDE.md", [{"said": "le cloud MD"}]), [("cloud MD", "CLAUDE.md", "counted")])
 
 
+class Journal(Base):
+    """Lot 4: every dictated message (retouched or sent directly) is kept in the private journal, replayable."""
+
+    def lines(self):
+        f = self.dir / "dictee-retouches.jsonl"
+        return [json.loads(x) for x in f.read_text(encoding="utf-8").splitlines()] if f.exists() else []
+
+    def test_envoi_direct_et_retouche(self):
+        d = load_dictee(self.p)
+        d._corrections().SYSTEM_DICTS = ()
+        self.assertEqual(d.learn("relance Maïstro", [{"said": "relance Maïstro"}]), [])   # direct send: nothing to learn
+        d.learn("relance Maestro", [{"de": "home lab", "vers": "homelab"}, {"said": "relance Maïstro"}])
+        d.learn("tapé à la main", [])                                                     # not dictated: no line
+        got = self.lines()
+        self.assertEqual([(x["said"], x["sent"], x["pairs"]) for x in got],
+                         [("relance Maïstro", "relance Maïstro", []),
+                          ("relance Maïstro", "relance Maestro", [["Maïstro", "Maestro", "counted"]])])
+        self.assertEqual(got[1]["applied"], ["homelab"])
+        self.assertEqual((self.dir / "dictee-retouches.jsonl").stat().st_mode & 0o777, 0o600)
+
+    def test_taille_bornee(self):
+        d = load_dictee(self.p)
+        d.JOURNAL_MAX = 3000
+        for i in range(40):
+            d.journal(f"phrase {i} " + "x" * 50, "envoyé", [], [])
+        f = self.dir / "dictee-retouches.jsonl"
+        self.assertLessEqual(f.stat().st_size, 3000)
+        got = self.lines()   # every line whole, the latest kept
+        self.assertTrue(got[-1]["said"].startswith("phrase 39 "))
+        self.assertGreaterEqual(len(got), 8)
+
+    def test_rejeu(self):
+        d = load_dictee(self.p)
+        d._corrections().SYSTEM_DICTS = ()
+        corrections.SYSTEM_DICTS = ()
+        d.journal("lance cloud code", "lance Claude Code", [], [])     # known already
+        d.journal("le Zorbak tourne", "le Zorbac tourne", [], [])
+        d.journal("et le Zorbak", "et le Zorbac", [], [])
+        d.journal("pas du json", "", [], [])
+        sys.path.insert(0, str(ROOT / "voice"))
+        import backfill
+        n, counts = backfill.replay(self.dir / "dictee-retouches.jsonl", self.p)
+        self.assertEqual((n, counts), (3, {"known": 1, "counted": 1, "added": 1}))
+        self.assertEqual(backfill.replay(self.dir / "dictee-retouches.jsonl", self.p)[1], {"known": 3})  # once per message
+        self.assertEqual(self.data()["corrections"][-1]["de"], ["Zorbak"])
+
+
 class LigneDeCommande(Base):
     def run_cli(self, *args):
         return subprocess.run(CLI + list(args), capture_output=True, text=True, timeout=30, env=self.env)
