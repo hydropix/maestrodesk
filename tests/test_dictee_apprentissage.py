@@ -82,10 +82,10 @@ class Promotion(Base):
         self.assertEqual(self.propose("Maïstro", "Maestro", "x"), ("known", "Maestro"))
 
     def test_plusieurs_mots_et_mot_seul_rare(self):
-        self.propose("Open Project", "OpenProject", "a")
-        self.assertEqual(self.propose("open-project", "OpenProject", "b")[0], "added")
-        self.propose("Pixar", "Pixart", "a")
-        self.assertEqual(self.propose("Pixar", "Pixart", "b")[0], "added")  # rare single word: accepted
+        self.propose("Data Hub", "DataHub", "a")
+        self.assertEqual(self.propose("data-hub", "DataHub", "b")[0], "added")
+        self.propose("Kalvor", "Kalvort", "a")
+        self.assertEqual(self.propose("Kalvor", "Kalvort", "b")[0], "added")  # rare single word: accepted
 
     def test_variante_ajoutee_a_l_entree_existante(self):
         self.propose("clode code", "Claude Code", "a")
@@ -122,14 +122,14 @@ class Refus(Base):
         self.assertEqual(self.cands(), [])
 
     def test_mots_courants_de_l_instance(self):
-        (self.dir / "dictee-mots-courants.txt").write_text("# local\npixar  bidule\n", encoding="utf-8")
-        self.assertEqual(self.propose("Pixar", "Pixart", "a")[0], "refused")
-        self.assertEqual(self.propose("Pixar Studio", "Pixart Studio", "a")[0], "counted")
+        (self.dir / "dictee-mots-courants.txt").write_text("# local\nkalvor  bidule\n", encoding="utf-8")
+        self.assertEqual(self.propose("Kalvor", "Kalvort", "a")[0], "refused")
+        self.assertEqual(self.propose("Kalvor Studio", "Kalvort Studio", "a")[0], "counted")
 
     def test_refus_jamais_reajoute(self):
-        self.assertEqual(corrections.add_refus([("Pixar", "Pixart")], "refus", self.p), 1)
-        self.assertEqual(corrections.add_refus([("PIXAR", "")], "refus", self.p), 0)  # no duplicate
-        status, why = self.propose("pixar", "Pixart", "a")
+        self.assertEqual(corrections.add_refus([("Kalvor", "Kalvort")], "refus", self.p), 1)
+        self.assertEqual(corrections.add_refus([("KALVOR", "")], "refus", self.p), 0)  # no duplicate
+        status, why = self.propose("kalvor", "Kalvort", "a")
         self.assertEqual(status, "refused")
         self.assertIn("refus", why)
         self.assertEqual(self.p.read_bytes(), self.orig)
@@ -157,8 +157,8 @@ class Retouches(Base):
     def test_paires(self):
         ep = corrections.edit_pairs
         self.assertEqual(ep("relance Maïstro sur le serveur", "relance Maestro sur le serveur"), [("Maïstro", "Maestro")])
-        self.assertEqual(ep("le ticket Pixar dans open project", "le ticket Pixart dans OpenProject"),
-                         [("Pixar", "Pixart"), ("open project", "OpenProject")])
+        self.assertEqual(ep("le ticket Kalvor dans data hub", "le ticket Kalvort dans DataHub"),
+                         [("Kalvor", "Kalvort"), ("data hub", "DataHub")])
         self.assertEqual(ep("et haiku sonné", "et Haiku, Sonnet"), [("sonné", "Sonnet")])
         for a, b in (("les tâche du jour", "les tâches du jour"),       # plural
                      ("Claude Code est prêt", "claude code est prêt"),  # case only
@@ -188,6 +188,68 @@ class Retouches(Base):
         self.assertEqual(d.learn("x", "pas une liste"), [])
 
 
+class Regroupement(Base):
+    """Lots 1-2: variants of one mishearing count together (corrections.core), whole names in retouches."""
+
+    def test_noyau(self):
+        c = lambda h, m: corrections.core(h, m, self.p)
+        self.assertEqual(c("le cloud MD", "CLAUDE.md"), "cloud MD")
+        self.assertEqual(c("de Cloud MD", "CLAUDE.md"), "Cloud MD")
+        self.assertEqual(c("home lab", "homelab"), "home lab")          # the words make the name
+        self.assertEqual(c("Cloud Code", "Claude Code"), "Cloud Code")  # "code" belongs to the meant text
+        self.assertEqual(c("Maïstro est", "Maestro"), "Maïstro")
+        self.assertEqual(c("data hub", "DataHub"), "data hub")
+
+    def test_variantes_comptees_ensemble(self):
+        self.assertEqual(self.propose("Cloud MD", "CLAUDE.md", "a"), ("counted", 1))
+        self.assertEqual(self.propose("le cloud MD", "CLAUDE.md", "a"), ("counted", 1))   # same dictation
+        status, e = self.propose("de Cloud MD", "CLAUDE.md", "b")
+        self.assertEqual((status, e["de"], e["vers"]), ("added", ["Cloud MD"], "CLAUDE.md"))
+        self.assertEqual(corrections.Corrections(self.p)("le cloud md est à jour")[0], "le CLAUDE.md est à jour")
+        self.assertEqual(self.propose("le cloud", "Claude", "c")[0], "refused")   # a common word with an article
+
+    def test_mots_ordinaires_trois_dictees(self):
+        self.assertEqual(corrections.needed("coût API", self.p), corrections.SEUIL_PLAIN)
+        self.assertEqual(corrections.needed("Claude Code", self.p), corrections.SEUIL)
+        self.assertEqual(corrections.needed("homelab", self.p), corrections.SEUIL)
+        self.assertEqual(self.propose("coûts à pays", "coût API", "a"), ("counted", 1))
+        self.assertEqual(self.propose("coûts à pays", "coût API", "b"), ("counted", 2))
+        self.assertEqual(self.propose("coûts à pays", "coût API", "c")[0], "added")
+
+    def test_fusion_des_anciens_candidats(self):
+        rows = [{"de": "Cloud MD", "vers": "CLAUDE.md", "n": 1, "dictees": ["a"], "premier": "2026-12-16", "exemples": ["x"]},
+                {"de": "le cloud MD", "vers": "CLAUDE.md", "n": 1, "dictees": ["b"], "premier": "2026-12-15"},
+                {"de": "de Cloud MD", "vers": "CLAUDE.md", "n": 1, "dictees": ["b"], "premier": "2026-12-17"},
+                {"de": "Unifaille", "vers": "UnifiHome", "n": 1, "dictees": ["c"]}]
+        (self.dir / "dictee-candidats.json").write_text(json.dumps({"version": 1, "candidats": rows}), encoding="utf-8")
+        merged, promoted = corrections.merge_candidates(self.p)
+        self.assertEqual((merged, [(e["de"], e["vers"]) for e in promoted]), (2, [(["Cloud MD"], "CLAUDE.md")]))
+        self.assertEqual([r["de"] for r in self.cands()], ["Unifaille"])
+        self.assertEqual(corrections.merge_candidates(self.p), (0, []))   # a second run changes nothing
+
+    def test_fusion_sans_promotion(self):
+        rows = [{"de": "le Maïstro", "vers": "Maestro", "n": 1, "dictees": ["a"]},
+                {"de": "Maïstro", "vers": "Maestro", "n": 1, "dictees": ["a"]}]   # the same dictation
+        (self.dir / "dictee-candidats.json").write_text(json.dumps({"version": 1, "candidats": rows}), encoding="utf-8")
+        self.assertEqual(corrections.merge_candidates(self.p), (1, []))
+        self.assertEqual([(r["de"], r["n"]) for r in self.cands()], [("Maïstro", 1)])
+        self.assertEqual(self.propose("Maïstro", "Maestro", "b")[0], "added")
+
+    def test_retouche_nom_entier(self):
+        ep = lambda a, b: corrections.edit_pairs(a, b, path=self.p)
+        self.assertEqual(ep("lance Cloud Code vite", "lance Claude Code vite"), [("Cloud Code", "Claude Code")])
+        self.assertEqual(ep("le cloud code tourne", "le Claude Code tourne"), [("cloud code", "Claude Code")])
+        self.assertEqual(ep("on a modifié le cloud MD hier", "on a modifié le CLAUDE.md hier"), [("cloud MD", "CLAUDE.md")])
+        self.assertEqual(ep("les coûts à pays montent", "les coût API montent"), [("coûts à pays", "coût API")])
+        self.assertEqual(ep("le cloud code tourne", "le Claude code tourne"), [("cloud", "Claude")])  # "code" not a name part
+
+    def test_learn_nom_entier(self):
+        d = load_dictee(self.p)
+        d._corrections().SYSTEM_DICTS = ()
+        self.assertEqual(d.learn("lance Claude Code", [{"said": "lance cloud code"}]), [("cloud code", "Claude Code", "known")])
+        self.assertEqual(d.learn("le CLAUDE.md", [{"said": "le cloud MD"}]), [("cloud MD", "CLAUDE.md", "counted")])
+
+
 class LigneDeCommande(Base):
     def run_cli(self, *args):
         return subprocess.run(CLI + list(args), capture_output=True, text=True, timeout=30, env=self.env)
@@ -201,9 +263,9 @@ class LigneDeCommande(Base):
         out = self.run_cli("--propose", "Cloud", "Claude")
         self.assertEqual(out.returncode, 2)
         self.assertIn("common word", out.stderr)
-        out = self.run_cli("--refuse", "Pixar", "Pixart")
-        self.assertEqual((out.returncode, out.stdout.strip()), (0, '"Pixar": added to the refusals'))
-        self.assertEqual(self.run_cli("--propose", "Pixar", "Pixart").returncode, 2)
+        out = self.run_cli("--refuse", "Kalvor", "Kalvort")
+        self.assertEqual((out.returncode, out.stdout.strip()), (0, '"Kalvor": added to the refusals'))
+        self.assertEqual(self.run_cli("--propose", "Kalvor", "Kalvort").returncode, 2)
         self.assertEqual(self.run_cli("--faux", "Maïstro").returncode, 0)
         self.assertEqual(self.data()["corrections"][2]["faux"], 1)
         self.assertNotEqual(self.run_cli("--faux", "x", "--propose", "a", "b").returncode, 0)  # one action at a time
@@ -211,13 +273,13 @@ class LigneDeCommande(Base):
     def test_ecrivains_concurrents(self):
         """Ten processes at once (Maestro and the desk share the file lock): nothing lost, one entry."""
         with ThreadPoolExecutor(10) as ex:
-            outs = list(ex.map(lambda i: self.run_cli("--propose", "Open Project", "OpenProject", "--context", f"d{i}"),
+            outs = list(ex.map(lambda i: self.run_cli("--propose", "Data Hub", "DataHub", "--context", f"d{i}"),
                                range(10)))
         self.assertTrue(all(o.returncode == 0 for o in outs), [o.stderr for o in outs])
         self.assertEqual(sum("added to the list" in o.stdout for o in outs), 1)
         d = self.data()
-        self.assertEqual([e["vers"] for e in d["corrections"]], ["Claude Code", "homelab", "OpenProject"])
-        self.assertEqual(d["corrections"][2]["de"], ["Open Project"])
+        self.assertEqual([e["vers"] for e in d["corrections"]], ["Claude Code", "homelab", "DataHub"])
+        self.assertEqual(d["corrections"][2]["de"], ["Data Hub"])
 
 
 if __name__ == "__main__":

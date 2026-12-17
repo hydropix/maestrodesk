@@ -141,7 +141,7 @@ class Note(unittest.TestCase):
               {"de": "cloud code", "vers": "Claude Code"}, {"de": "home lab", "vers": "homelab"}, "bruit", {"de": 1}]
         text = "[voice] lance Claude\nCode sur le projet beta"
         self.assertEqual(self.d.note(text, fx), "[corrections : « Cloud Code » → « Claude Code » ; « bata » → « beta »]")
-        self.assertEqual(self.d.note("[voice] rien de tout ça, pixarts", fx), "")  # retouched: nothing
+        self.assertEqual(self.d.note("[voice] rien de tout ça, kalvorts", fx), "")  # retouched: nothing
         self.assertEqual(self.d.note(text, []), "")
         self.assertEqual(self.d.note(text, None), "")
         odd = self.d.note("[voice] a [b] c", [{"de": "x]\n[y «z»", "vers": "[b]"}])

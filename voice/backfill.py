@@ -4,7 +4,7 @@ Reads Claude Code transcripts (*.jsonl of a folder given on the command line), t
 (prefix "[voice] ", old forms "[dictated] ", "[dictée] ") and the Producer's reply to it, and looks for a
 mangled name the Producer wrote correctly in its reply: a group of 1 to 3 words of the dictation that the
 reply does not repeat, close in spelling (accents, case and separators ignored) to a group of the reply that
-the dictation does not contain: "Maïstro" -> "Maestro", "Pixar" -> "Pixart", "Open Project" -> "OpenProject".
+the dictation does not contain: "Maïstro" -> "Maestro", "Kalvor" -> "Kalvort", "Data Hub" -> "DataHub".
 
 A pair is kept when it comes back in at least corrections.SEUIL distinct dictations and passes the rules of
 corrections.check (common word alone, refusals, length). Then:
@@ -151,7 +151,7 @@ def pairs(dictated, reply, common):
                 best = ((r, -len(tw)), t)
         if best:
             found.add((g, best[1]))
-    # "Pixar est" -> "Pixart" when "Pixar" -> "Pixart" is there too: keep the shortest heard group
+    # "Kalvor est" -> "Kalvort" when "Kalvor" -> "Kalvort" is there too: keep the shortest heard group
     return {(g, t) for g, t in found
             if not any(t2 == t and g2 != g and _norm(g2) in _norm(g) for g2, t2 in found)}
 

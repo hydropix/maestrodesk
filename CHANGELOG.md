@@ -8,6 +8,11 @@ once releases start.
 
 ### Added
 
+- Dictation learning: variants of one mishearing count together (heard text reduced to its core, `le cloud MD` and
+  `de Cloud MD` → `cloud MD`); `corrections.py --merge-candidates` regroups the pending candidates once; a meant text
+  with an ordinary word (`coût API`) needs 3 dictations instead of 2; the Director's retouches learn the whole name
+  (`Cloud Code` → `Claude Code`, `cloud MD` → `CLAUDE.md`) instead of a refused common word
+  ([modules/voice/README.md](modules/voice/README.md#learnt-corrections)). Neutral names replace private examples in the docs and tests.
 - Tests: a test server that answers 401/403 (module test run without `tests/isolated.sh`, real `web_auth`) now fails at once with
   « isolation absente : lance via tests/isolated.sh » instead of retrying and ending on `app.py ne répond pas` (`tests/wait_desk.py`).
 - Worker hygiene rule 7: temporary files go only in `outputs/<task_id>/tmp/` (purged after 14 days), never at a

@@ -16,9 +16,13 @@ Each replacement can be traced (apply(..., trace)): the desk cites it to Maestro
 Command line (Maestro; .bak, atomic write, JSON re-checked, file lock shared with the desk):
   python3 ~/voice/corrections.py --faux "<variant heard>"              -> "faux" field + 1
   python3 ~/voice/corrections.py --propose "<heard>" "<meant>" [--context "<sentence>"]
-      -> one sighting in dictee-candidats.json; at SEUIL sightings in distinct dictations the
-         variant goes straight into the list ("auto": true), unless it is refused (dictee-refus.json:
-         entries the Director deleted never come back) or a common word alone
+      -> one sighting in dictee-candidats.json, on the core of the heard text (common words at its edges
+         dropped: "le cloud MD" and "de Cloud MD" count as "cloud MD"); at SEUIL sightings in distinct
+         dictations (SEUIL_PLAIN when the meant text is made of ordinary words) the variant goes straight
+         into the list ("auto": true), unless it is refused (dictee-refus.json: entries the Director
+         deleted never come back) or a common word alone
+  python3 ~/voice/corrections.py --merge-candidates   -> pending candidates regrouped on their core (once,
+         after an upgrade), promoted when they reach the threshold
   python3 ~/voice/corrections.py --refuse "<heard>" ["<meant>"]       -> never added automatically
 Standard library only.
 """
@@ -236,6 +240,7 @@ def bump_faux(variant, path=PATH, n=1):
 # ---------- Automatic learning: candidates, refusals, promotion (--propose, --refuse) ----------
 
 SEUIL = 2          # sightings in distinct dictations before a variant joins the list
+SEUIL_PLAIN = 3    # ... when the meant text has an ordinary word ("coût API"): more risk of a wrong fix
 MAX_WORDS = 4      # a variant longer than that is a rewritten sentence, not a mishearing
 MAX_LEN = 80
 MAX_CANDIDATES = 5000   # oldest pending candidates dropped beyond that
@@ -391,10 +396,123 @@ def check(heard, meant, path=PATH):
     if len(words) > MAX_WORDS or len(k) > MAX_LEN or len(v) > MAX_LEN:
         return f"too long (at most {MAX_WORDS} words, {MAX_LEN} characters): a rewritten sentence, not a mishearing"
     if len(words) == 1 and k in common_words(path):
-        return f"\"{heard.strip()}\" is a common word alone: it would cause false positives (give a variant of several words)"
+        return (f"\"{heard.strip()}\" is a common word alone (articles around it do not count): it would cause false "
+                "positives (give a variant of several words that belong to the name)")
     if refused(heard, path):
         return f"\"{heard.strip()}\" is in the refusals ({refus_path(path).name}): never added again automatically"
     return None
+
+
+def _name_word(w):
+    return any(c.isupper() or c.isdigit() for c in w)
+
+
+def needed(meant, path=PATH):
+    """Dictations needed before a variant is learnt: SEUIL for a name (each word has a capital or a digit,
+    or is not a common word), SEUIL_PLAIN when the meant text has an ordinary word ("coût API")."""
+    common = common_words(path)
+    words = _EDIT_WORDS.findall(meant or "")
+    return SEUIL if all(_name_word(w) or w.casefold() not in common for w in words) else SEUIL_PLAIN
+
+
+def core(heard, meant, path=PATH):
+    """The heard text without the common words at its edges that do not belong to the meant text
+    ("le cloud MD" -> "cloud MD" for "CLAUDE.md", "home lab" kept for "homelab"): a word is dropped when it
+    is common, is not a word of the meant text, and dropping it does not make the spelling less close."""
+    import difflib
+    words = " ".join(str(heard or "").split()).split(" ")
+    if len(words) < 2:
+        return " ".join(words)
+    common, target = common_words(path), fold(meant or "")
+    mine = {w.casefold() for w in _EDIT_WORDS.findall(meant or "")}
+    score = lambda ws: difflib.SequenceMatcher(None, fold(" ".join(ws)), target).ratio()
+    shrunk = True
+    while shrunk and len(words) > 1:
+        shrunk = False
+        for rest, w in ((words[1:], words[0]), (words[:-1], words[-1])):
+            k = w.casefold()
+            if k in common and k not in mine and score(rest) >= score(words):
+                words, shrunk = rest, True
+                break
+    return " ".join(words)
+
+
+def _row_key(r, path):
+    """(core key, meant key) of a candidate row, or None if it is not one."""
+    if not isinstance(r, dict) or not isinstance(r.get("de"), str) or not isinstance(r.get("vers"), str):
+        return None
+    return _key(core(r["de"], r["vers"], path)), _key(r["vers"])
+
+
+def _merge(rows, group, heard):
+    """One row for the rows of `group` (same core, same meant text): dictations joined, counts added (a
+    dictation seen in two rows counts once), examples kept; the others are removed from rows."""
+    first = group[0]
+    ids, n, seen_ids = [], 0, 0
+    for r in group:
+        rid = [x for x in r.get("dictees", []) if isinstance(x, str)] if isinstance(r.get("dictees"), list) else []
+        n += r["n"] if isinstance(r.get("n"), int) and r["n"] >= 0 else 0
+        seen_ids += len(rid)
+        ids += [x for x in rid if x not in ids]
+    n -= seen_ids - len(ids)   # the same dictation in two rows
+    ex = []
+    for r in group:
+        ex += [x for x in r.get("exemples", []) if isinstance(x, str) and x not in ex]
+    dates = [str(r.get(k)) for r in group for k in ("premier", "dernier") if r.get(k)]
+    first.update(de=first["de"] if _key(first["de"]) == _key(heard) else heard, n=max(n, len(ids)), dictees=ids[-10:])
+    if ex:
+        first["exemples"] = ex[-3:]
+    if dates:
+        first["premier"], first["dernier"] = min(dates), max(dates)
+    for r in group[1:]:
+        rows.remove(r)
+    return first
+
+
+def _read_list(path):
+    """(raw bytes or None, data, items) of the list; ValueError if it cannot be used."""
+    if path.is_symlink():
+        raise ValueError(f"{path} is a symbolic link: refused")
+    try:
+        raw = path.read_bytes()
+    except FileNotFoundError:
+        raw = None
+    if raw is not None and len(raw) > MAX_BYTES:
+        raise ValueError(f"file larger than {MAX_BYTES} bytes")
+    data = json.loads(raw) if raw is not None else {"version": 1, "corrections": []}
+    items = data.get("corrections") if isinstance(data, dict) else None
+    if not isinstance(items, list):
+        raise ValueError("object {\"corrections\": [...]} expected")
+    return raw, data, items
+
+
+def _in_list(items, k):
+    """The "vers" of the entry that already corrects this heard key, or None."""
+    for e in items:
+        if any(_key(v) == k for v in _variants(e)):
+            return e.get("vers") if isinstance(e.get("vers"), str) else ""
+    return None
+
+
+def _append(items, heard, meant):
+    """Promotion: the variant joins the entry that already goes to that text, or a new entry."""
+    entry = next((e for e in items if isinstance(e, dict) and isinstance(e.get("vers"), str)
+                  and e["vers"].strip() == meant), None)
+    if entry is not None:
+        entry["de"] = _variants(entry) + [heard]
+    else:
+        entry = {"de": [heard], "vers": meant, "ajoute": _today(), "auto": True}
+        items.append(entry)
+    return entry
+
+
+def _write_list(path, data, raw):
+    text = _dump(data)
+    json.loads(text)  # always valid JSON
+    mode = path.stat().st_mode & 0o777 if raw is not None else 0o644
+    if raw is not None:
+        _write(path.with_name(path.name + ".bak"), raw.decode("utf-8"), mode)
+    _write(path, text, mode)
 
 
 def _sighting(context):
@@ -405,9 +523,11 @@ def _sighting(context):
 
 
 def propose(heard, meant, context=None, path=PATH):
-    """One sighting of heard -> meant (Maestro corrected a dictated name from context).
+    """One sighting of heard -> meant (Maestro corrected a dictated name from context, or the Director retouched it).
+    The heard text is reduced to its core first (common words at its edges dropped, see core), and a pending
+    candidate with the same core and meant text takes the sighting (older rows of that core are merged into it).
     Counted in dictee-candidats.json, once per dictation (same --context, or same minute without it);
-    at SEUIL distinct dictations, the variant goes straight into the list. -> (status, detail):
+    at needed(meant) distinct dictations, the variant goes straight into the list. -> (status, detail):
       "refused"  rule broken (detail: reason), nothing written
       "known"    the list already corrects it that way
       "conflict" the list corrects it to another text (detail: that text): left to Maestro and the Director
@@ -415,33 +535,24 @@ def propose(heard, meant, context=None, path=PATH):
       "added"    written into the list (detail: the entry)"""
     path = Path(path)
     heard, meant = " ".join(str(heard).split()), " ".join(str(meant).split())
+    if heard and meant:
+        heard = core(heard, meant, path)
     why = check(heard, meant, path)
     if why:
         return "refused", why
     k = _key(heard)
     with _Lock(path):
-        if path.is_symlink():
-            raise ValueError(f"{path} is a symbolic link: refused")
-        try:
-            raw = path.read_bytes()
-        except FileNotFoundError:
-            raw = None
-        if raw is not None and len(raw) > MAX_BYTES:
-            raise ValueError(f"file larger than {MAX_BYTES} bytes")
-        data = json.loads(raw) if raw is not None else {"version": 1, "corrections": []}
-        items = data.get("corrections") if isinstance(data, dict) else None
-        if not isinstance(items, list):
-            raise ValueError("object {\"corrections\": [...]} expected")
-        for e in items:
-            if any(_key(v) == k for v in _variants(e)):
-                vers = e.get("vers") if isinstance(e.get("vers"), str) else ""
-                return ("known", vers) if _key(vers) == _key(meant) else ("conflict", vers)
+        raw, data, items = _read_list(path)
+        vers = _in_list(items, k)
+        if vers is not None:
+            return ("known", vers) if _key(vers) == _key(meant) else ("conflict", vers)
         cp = candidats_path(path)
         cand = _load(cp, "candidats")
         rows = cand["candidats"]
-        c = next((r for r in rows if isinstance(r, dict) and _key(str(r.get("de", ""))) == k
-                  and _key(str(r.get("vers", ""))) == _key(meant)), None)
-        if c is None:
+        group = [r for r in rows if _row_key(r, path) == (k, _key(meant))]
+        if group:
+            c = _merge(rows, group, heard)
+        else:
             c = {"de": heard, "vers": meant, "n": 0, "dictees": [], "premier": _today()}
             rows.append(c)
         ids = c["dictees"] if isinstance(c.get("dictees"), list) else []
@@ -456,33 +567,55 @@ def propose(heard, meant, context=None, path=PATH):
             ctx = " ".join(str(context).split())[:160]
             if ctx not in ex:
                 c["exemples"] = (ex + [ctx])[-3:]
-        if c["n"] < SEUIL:
+        if c["n"] < needed(meant, path):
             del rows[:-MAX_CANDIDATES]
             _save(cp, cand, "candidats")
             return "counted", c["n"]
-        # promotion: the variant joins the entry that already goes to that text, or a new entry
-        entry = next((e for e in items if isinstance(e, dict) and isinstance(e.get("vers"), str)
-                      and e["vers"].strip() == meant), None)
-        if entry is not None:
-            entry["de"] = _variants(entry) + [heard]
-        else:
-            entry = {"de": [heard], "vers": meant, "ajoute": _today(), "auto": True}
-            items.append(entry)
-        text = _dump(data)
-        json.loads(text)  # always valid JSON
-        mode = path.stat().st_mode & 0o777 if raw is not None else 0o644
-        if raw is not None:
-            _write(path.with_name(path.name + ".bak"), raw.decode("utf-8"), mode)
-        _write(path, text, mode)
+        entry = _append(items, heard, meant)
+        _write_list(path, data, raw)
         rows.remove(c)
         _save(cp, cand, "candidats")
         return "added", entry
 
 
+def merge_candidates(path=PATH):
+    """Pending candidates regrouped on their core (rows written before the grouping existed, see core):
+    rows of the same core and meant text become one, and a merged row that reaches needed() is promoted
+    (unless check() refuses it or the list already has it). -> (rows merged away, [promoted entries])."""
+    path = Path(path)
+    with _Lock(path):
+        raw, data, items = _read_list(path)
+        cp = candidats_path(path)
+        cand = _load(cp, "candidats")
+        rows = cand["candidats"]
+        groups = {}
+        for r in rows:
+            key = _row_key(r, path)
+            if key:
+                groups.setdefault(key, []).append(r)
+        merged, promoted = 0, []
+        for key, group in groups.items():
+            heard, meant = core(group[0]["de"], group[0]["vers"], path), group[0]["vers"]
+            if len(group) > 1 or _key(group[0]["de"]) != key[0]:
+                merged += len(group) - 1
+                c = _merge(rows, group, heard)
+            else:
+                c = group[0]
+            n = c.get("n") if isinstance(c.get("n"), int) else 0
+            if n >= needed(meant, path) and not check(heard, meant, path) and _in_list(items, key[0]) is None:
+                promoted.append(_append(items, heard, meant))
+                rows.remove(c)
+        if promoted:
+            _write_list(path, data, raw)
+        if merged or promoted or groups:
+            _save(cp, cand, "candidats")
+        return merged, promoted
+
+
 # ---------- The Director's retouches before sending a dictated message (desk, modules/voice/dictee.py) ----------
 
 EDIT_RATIO = 0.7   # spelling similarity of a retouched group (the Director's own fix: a little looser than backfill)
-_EDIT_WORDS = re.compile(r"\w+(?:['’]\w+)*")
+_EDIT_WORDS = re.compile(r"\w+(?:['’.]\w+)*")   # "CLAUDE.md", "v1.5": one word
 
 
 def fold(s):
@@ -498,20 +631,31 @@ def inflection(a, b):
     return long_.startswith(short) and long_[len(short):] in ("s", "x", "e", "es")
 
 
-def edit_pairs(dictated, sent, applied=()):
+def edit_pairs(dictated, sent, applied=(), path=PATH):
     """[(heard, meant)] the Director fixed by hand between the dictated text and the sent text: words replaced
     (1 to MAX_WORDS - 1 on each side), close in spelling (fold, EDIT_RATIO) or joined into one name
     ("home lab" -> "homelab"); not a case, accent or punctuation change, not a plural, not the undoing of a
-    correction of the list (`applied`: its "vers" texts, counted as "faux" instead, see wrong_fixes)."""
+    correction of the list (`applied`: its "vers" texts, counted as "faux" instead, see wrong_fixes).
+    A single common word replaced ("Cloud" -> "Claude") takes in the unchanged words around it that are part of
+    the name in the sent text (capital or digit: "Code"), so the whole name is learnt ("Cloud Code" -> "Claude Code")."""
     import difflib
     a = list(_EDIT_WORDS.finditer(dictated))
     b = list(_EDIT_WORDS.finditer(sent))
     undo = {_key(v) for v in applied if isinstance(v, str)}
     out = []
     sm = difflib.SequenceMatcher(None, [m.group(0).casefold() for m in a], [m.group(0).casefold() for m in b], autojunk=False)
+    common = None
     for op, i1, i2, j1, j2 in sm.get_opcodes():
         if op != "replace" or not (0 < i2 - i1 < MAX_WORDS and 0 < j2 - j1 < MAX_WORDS):
             continue
+        if i2 - i1 == 1:
+            common = common_words(path) if common is None else common
+            if a[i1].group(0).casefold() in common:
+                same = lambda x, y: x.group(0).casefold() == y.group(0).casefold() and _name_word(y.group(0))
+                while max(i2 - i1, j2 - j1) < MAX_WORDS - 1 and i2 < len(a) and j2 < len(b) and same(a[i2], b[j2]):
+                    i2, j2 = i2 + 1, j2 + 1
+                while max(i2 - i1, j2 - j1) < MAX_WORDS - 1 and i1 > 0 and j1 > 0 and same(a[i1 - 1], b[j1 - 1]):
+                    i1, j1 = i1 - 1, j1 - 1
         g = dictated[a[i1].start():a[i2 - 1].end()]
         t = sent[b[j1].start():b[j2 - 1].end()]
         fg, ft = fold(g), fold(t)
@@ -549,17 +693,24 @@ def main(argv=None):
     g.add_argument("--propose", nargs=2, metavar=("HEARD", "MEANT"),
                    help=f"one sighting of a mangled name corrected from context; added to the list at {SEUIL} distinct dictations")
     g.add_argument("--refuse", nargs="+", metavar="TEXT", help="HEARD [MEANT]: never add this variant automatically")
+    g.add_argument("--merge-candidates", action="store_true",
+                   help="regroup the pending candidates on their core (once, after an upgrade); promote those that reach the threshold")
     ap.add_argument("--context", help="with --propose: the dictated sentence (one count per dictation, kept as an example)")
     ap.add_argument("--file", default=str(PATH), help=f"corrections file (default {PATH})")
     a = ap.parse_args(argv)
     try:
+        if a.merge_candidates:
+            merged, promoted = merge_candidates(a.file)
+            print(f"candidates merged: {merged}; added to the list: {len(promoted)}"
+                  + "".join(f"\n  {e['de'][-1]!r} -> {e['vers']!r}" for e in promoted))
+            return 0
         if a.propose:
             status, detail = propose(*a.propose, context=a.context, path=a.file)
             h, m = a.propose
             msg = {"refused": f"not learnt: {detail}",
                    "known": f"\"{h}\" is already corrected to \"{detail}\"",
                    "conflict": f"\"{h}\" is already corrected to \"{detail}\", not to \"{m}\": nothing changed",
-                   "counted": f"\"{h}\" → \"{m}\": seen in {detail} dictation(s), added at {SEUIL}",
+                   "counted": f"\"{h}\" → \"{m}\": seen in {detail} dictation(s), added at {needed(m, a.file)}",
                    "added": f"\"{h}\" → \"{m}\": added to the list (backup {a.file}.bak)"}[status]
             print(msg, file=sys.stderr if status == "refused" else sys.stdout)
             return 2 if status == "refused" else 0

@@ -52,7 +52,7 @@ class Pure(unittest.TestCase):
             self.assertTrue((ROOT / "modules" / "run" / "static" / name).is_file(), name)
 
     def test_check_command(self):
-        run.check_command("schtasks /run /tn Pixart-Open")
+        run.check_command("schtasks /run /tn MyApp-Open")
         for bad in ("", "a\nb", "a\rb", "x" * (run.CMD_MAX + 1)):
             with self.assertRaises(run.RunError) as c:
                 run.check_command(bad)
