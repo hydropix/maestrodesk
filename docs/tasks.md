@@ -146,6 +146,7 @@ Tests: `tests/test_projet_obsolete.py`.
 | Task history | `prompt.txt`, `meta.json`, `exit` kept; 30 days after the end `out.json` shrinks to its `result` line and `err.log` to its last 8 KB | weekly purge |
 | Attachments | `~/.dispatch/uploads/` days older than 30 are deleted | desk + purge |
 | Free chats | A non-archived chat idle for 30 days is deleted; `work/` is capped at 500 MB | desk (hourly) |
+| Temporary files and folders | Only in `<outputs>/<task_id>/tmp/` (rule 7; purged with the task folder after 14 days, nothing to delete); never at the root of a workspace, of a version-control repository or of the system temp folder; a refused deletion is never worked around with another command | worker |
 | Heavy installs (models, caches) | Reported with size and place, deleted if the lead is dropped | worker |
 | Phantom changes after a check-in / commit | Byte-identical or unrelated pending files undone (`workspace_rule`, rule 5) | worker |
 | `git stash` | Never (rule 6): the stash is shared by all worktrees of a repository, another session may pop yours; set work aside with a commit on the branch | worker |

@@ -480,6 +480,17 @@ class Consignes(unittest.TestCase):
             self.assertIn("commune à tous les worktrees", rule)
         self.assertIn("never `git stash`", (ROOT / "prompts" / "worker" / "en.md").read_text(encoding="utf-8"))
 
+    def test_temp_dans_outputs_tmp(self):
+        """Lot W 2026-12-16: temp files only in outputs/<task_id>/tmp/, never a root, no deletion workaround."""
+        self.assertIn("/t/tmp/", core.hygiene_rule("t", True))
+        self.assertIn("\\t\\tmp\\", core.hygiene_rule("t", False))
+        for local in (True, False):
+            rule = core.hygiene_rule("t", local)
+            self.assertIn("7) les fichiers et dossiers temporaires vont uniquement dans", rule)
+            self.assertIn("ne contourne jamais un refus de suppression", rule)
+        self.assertIn("never work around a refused deletion",
+                      (ROOT / "prompts" / "worker" / "en.md").read_text(encoding="utf-8"))
+
     def test_memes_reperes_question_et_rapport(self):
         """Frictions 2026-12-08: report said 1/2/2b/3/4, the QUESTION: said A–E."""
         self.assertIn("mêmes repères (A, B…) que la question", core.WORKER_BRIEF)

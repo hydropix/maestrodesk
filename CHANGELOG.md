@@ -8,6 +8,8 @@ once releases start.
 
 ### Added
 
+- Worker hygiene rule 7: temporary files go only in `outputs/<task_id>/tmp/` (purged after 14 days), never at a
+  workspace, repository or system temp root; a refused deletion is not worked around ([docs/tasks.md](docs/tasks.md#hygiene)).
 - Quota budget calculator (`dispatch/quota_budget.py`, [docs/quota-budget.md](docs/quota-budget.md)): what each
   account can still spend in points of its 5 h window, combining both windows (5 h windows left before the weekly
   reset, weekly/5 h ratio learnt from `quota-history.jsonl`, default `quota_week_ratio` 0.11), committed load of

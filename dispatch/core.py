@@ -144,7 +144,7 @@ def hygiene_rule(task_id: str, local: bool) -> str:
     """File hygiene (the Director's policy, docs/tasks.md#hygiene): rules injected into every task."""
     out = f"{OUTPUTS}/{task_id}/" if local else f"{WIN_OUTPUTS}\\{task_id}\\"
     return "\n\n" + _P("hygiene_rule", out=out, out_note="" if local else _P("hygiene_remote_note"),
-                       keep_days=OUTPUTS_KEEP_DAYS)
+                       tmp=out + "tmp" + ("/" if local else "\\"), keep_days=OUTPUTS_KEEP_DAYS)
 
 
 # Unity projects (registry "unity": true): the editor can stay stuck on a modal window invisible over SSH
