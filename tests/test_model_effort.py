@@ -200,13 +200,13 @@ class Launch(unittest.TestCase):
 
     def test_garde_cout_cache_expire(self):
         first = core.run_task("p", "x").split()[1]
-        self.finish_big(first, ctx=300_000)
+        self.finish_big(first, ctx=200_000)
         self.age(first, 3700)
         msg = self.refused(first)
         self.assertIn("REFUSÉ — follow_up non lancé (garde-fou coût)", msg)
-        self.assertIn("contexte de 300k tokens", msg)
+        self.assertIn("contexte de 200k tokens", msg)
         self.assertIn("le cache de prompt a expiré (dernier appel il y a 61 min, cache de 60 min)", msg)
-        self.assertIn("≈ 2,40 $", msg)   # 300k × 2 × 4 $/M (cold write, Opus)
+        self.assertIn("≈ 1,60 $", msg)   # 200k × 2 × 4 $/M (cold write, Opus)
         self.assertIn("confirm_cost=true", msg)
         self.assertIn("run_task", msg)
         # Same model as before (alias) does not save it: the cache is expired anyway
@@ -268,7 +268,7 @@ class Launch(unittest.TestCase):
     def test_garde_cout_ancien_module_settings(self):
         """MCP server: core.py recompiled after a deploy, settings module still the old one (keys unknown)."""
         first = core.run_task("p", "x").split()[1]
-        self.finish_big(first, ctx=300_000)
+        self.finish_big(first, ctx=200_000)
         self.age(first, 3700)
         keys = {k: core.settings.BY_KEY[k] for k in ("follow_cost_guard", "follow_cost_switch", "follow_cost_max",
                                                      "prompt_cache_ttl")}
