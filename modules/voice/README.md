@@ -5,7 +5,8 @@ Desk dictation through a local speech-to-text service (Parakeet, `voice/` folder
 
 - `POST /api/m/voice/dictate`: PCM s16le mono 16 kHz → text, already passed through the correction list.
 - `/api/state` gains `voice` (true when the service address is set); `/api/memory` gains `dictee`, the
-  correction list (`vu` = real uses, `auto`), shown in the Memory window; `POST /api/m/voice/dictee/delete` removes one entry.
+  correction list (`vu` = real uses, `auto`), shown in the Memory window; `POST /api/m/voice/dictee/delete` removes one entry;
+  `POST /api/m/voice/dictee/learn {text, fixes}` learns from a dictated message sent to a meeting (below).
 - A dictated message (prefix `[voice] `) carries a hidden note `[corrections: …]` (`[corrections : …]` in French) for the Producer.
 - The dictation interface lives in the desk core (`web/static/app.js`) and shows only while this module is on:
   microphones, the Memory window's « Dictée » tab, the phone's audio-only composer (without the module, the phone
@@ -34,19 +35,22 @@ sessions). The Director deletes wrong entries in the « Dictée » tab; a delete
 | Writing | lock `dictee-corrections.json.lock` (`flock`) shared by the desk and the command; list: `.bak` then atomic write (`.tmp` + rename), permissions kept (new file: 0644), one entry per line, JSON re-checked. The voice service only reads, and reloads on change |
 | Producer | `maestro/.claude/settings.json`: `Bash(python3 ~/voice/corrections.py:*)` allowed; `Edit` of the refusals and candidates denied |
 
-**The Director's retouches** (no tokens): the page carries `{"said": <text received>}` among the fixes of a reviewed
-dictation (pop-up, then Validate or "To the input box" and Send; not the direct send, which has no review) up to
-`POST /api/send`; the module's `on_send` hook calls `dictee.learn(sent text, fixes)`, which loads `voice/corrections.py`
-from the engine (`../../voice`, or `MAESTRO_VOICE_CODE`; absent → nothing learnt, line in the journal):
+**The Director's retouches** (no tokens): the page carries `{"said": <text received>}` among the fixes of every
+dictation (reviewed in the pop-up, then Validate or "To the input box" and Send, and the direct send, which has no
+review: nothing to learn then, but the message is kept in the journal) up to `POST /api/send`; the module's `on_send`
+hook calls `dictee.learn(sent text, fixes)`. The meeting window, which does not go through `/api/send`, posts the same
+`{text, fixes}` to `POST /api/m/voice/dictee/learn` once its message is sent. `dictee.learn` loads `voice/corrections.py`
+from the engine (`../../voice`, or `MAESTRO_VOICE_CODE`; absent → nothing learnt, line in the desk's log):
 
 | Signal | Detail |
 |---|---|
 | Retouche | `corrections.edit_pairs`: word alignment (`difflib`) of the dictated and sent texts (a dotted name such as `CLAUDE.md` is one word); a replaced group of 1–3 words on each side; a single common word replaced takes in the unchanged neighbours that are part of the name in the sent text (capital or digit: `Cloud Code` → `Claude Code`, not `Cloud` → `Claude`); close in spelling (`EDIT_RATIO` 0.7 on folded texts) or joined into one name; not a case, accent or punctuation change, not a plural, not a rewritten passage → `corrections.propose(heard, meant, context = sent text)`: same threshold and rules as `--propose` |
 | Undone correction | `corrections.wrong_fixes`: a fix of the list whose `vers` is no longer in the sent text while its heard text is back → `faux` + 1 of that entry (never learnt the other way) |
-| Journal | `dictation, retouches: 'Maïstro' -> 'Maestro' counted` in the desk's journal |
+| Log | `dictation, retouches: 'Maïstro' -> 'Maestro' counted` in the desk's log (only when a pair is found) |
+| Private journal | `dictee-retouches.jsonl` next to the list (`MAESTRO_DICTEE_JOURNAL`), mode 600, private to the instance: one line per dictated message, retouched or not, `{"t", "said", "sent", "applied": [vers of the list's fixes], "pairs": [[heard, meant, status]]}`; past 2 MB (`JOURNAL_MAX`) the older half is dropped. Replay after a change of the rules: `python3 ~/voice/backfill.py --journal [<file>]` (each retouch through `edit_pairs` and `propose` again, once per message; prints `N dictated message(s) read; added: …, counted: …`) |
 
-Not covered: retouches of dictations sent by other fields (task follow-up, meeting, decisions), which do not go
-through `/api/send`.
+Covered: every field that sends to the Producer through `/api/send` (console, pop-up, decisions, to-do questions)
+and the meeting window. A correction made later, in the conversation, is learnt by the nightly backfill (below).
 
 « Dictée » tab: the « utilisée » column shows `vu`, the real uses (`dictee-stats.json`, counted by the desk at each
 dictation); the list's own `vu` field is no longer shown. An entry added automatically (`"auto": true`) has an
@@ -63,7 +67,7 @@ dictation); the list's own `vu` field is no longer shown. An entry added automat
 | Write | `--dry-run`: printed, nothing written. Otherwise each dictation goes through `corrections.propose` (same lock, `.bak`, atomic write): printed `added`, `conflict` or `refused`, `skipped (already in the list)` on a second run; last line `added: N` |
 | Nightly | `--new`, unit `maestro-dictee.timer` (user, module `voice`, 04:30, `Persistent`): only the session files whose size or modification date changed since the last run (state `dictee-backfill.json` next to the list, `MAESTRO_DICTEE_BACKFILL`); every pair, even seen once, that is not in the list nor refused goes through `corrections.propose`, which counts it once per dictation across nights and adds it at its threshold. One line: `N session file(s) changed, M dictation(s) read; added: …, counted: …, skipped: …`. Installed and enabled by `install.sh --voice`; after an upgrade by `deploy.sh`, enable it once: `systemctl --user enable --now maestro-dictee.timer` (user of the Producer) |
 
-Not verified: on the real host (the nightly timer and its default sessions folder, the command, the desk deletion writing the refusals, the system word lists, the
+Not verified: in a browser (the direct send carrying `{said}`, the meeting window posting to `dictee/learn`); on the real host (the journal, the nightly timer and its default sessions folder, the command, the desk deletion writing the refusals, the system word lists, the
 backfill on the real sessions).
 
 ## Settings
@@ -77,5 +81,6 @@ backfill on the real sessions).
 | Refusals, candidates, local common words | `MAESTRO_DICTEE_REFUS`, `MAESTRO_DICTEE_CANDIDATS`, `MAESTRO_DICTEE_COMMUNS` | `dictee-refus.json`, `dictee-candidats.json`, `dictee-mots-courants.txt` next to the list |
 | Sessions read by the backfill | `MAESTRO_DICTEE_SESSIONS` (folders separated by `:`, in `env/voice.env`) | `~/.claude/projects` |
 | Nightly backfill state | `MAESTRO_DICTEE_BACKFILL` | `dictee-backfill.json` next to the list |
+| Journal of the dictated messages (private) | `MAESTRO_DICTEE_JOURNAL` (desk and `backfill.py --journal`) | `dictee-retouches.jsonl` next to the list |
 
 The speech model (about 600 MB) is licensed CC BY 4.0: see `NOTICE`.

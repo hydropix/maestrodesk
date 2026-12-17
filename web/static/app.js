@@ -2020,10 +2020,14 @@ function openMeetWin(id, restore, auto) {
   el.querySelector('.mt-comp').addEventListener('submit', async (e) => {
     e.preventDefault();
     const t = mw.target;
-    const text = ta.value, was = t.prefix;
+    const text = ta.value, was = t.prefix, fixes = t.fixes;
     if (!text.trim()) return;
     ta.value = ''; autosize(ta);
-    if (await meetSay(id, was ? was + text.trim() : text)) { t.prefix = ''; t.fixes = []; } else { t.give(text); t.prefix = was; }
+    if (await meetSay(id, was ? was + text.trim() : text)) {
+      // dictated: the voice module learns the retouches and keeps the message in its journal (as /api/send does)
+      if (was && (fixes || []).some((f) => f && typeof f.said === 'string')) post('/api/m/voice/dictee/learn', { text: was + text.trim(), fixes }).catch(() => {});
+      t.prefix = ''; t.fixes = [];
+    } else { t.give(text); t.prefix = was; }
   });
   el.querySelector('.mt-acts').addEventListener('click', (e) => { const b = e.target.closest('[data-mt]'); if (b) meetAction(id, b.dataset.mt, b); });
   el.querySelector('.mt-add').addEventListener('click', (e) => { e.stopPropagation(); meetAddProject(id); });
@@ -5710,7 +5714,8 @@ async function dictateDirect(blob) {
     if (!said) throw new Error(i18n.t('ui.rien_na_ete_compris_rien_nest'));
     const prefix = d.message.slice(0, d.message.length - d.text.length) || '[voice] ';
     const c = CX, typed = c.msg.value.trim(), text = [typed, said].filter(Boolean).join(' ');
-    const fixes = (c.prefix ? c.fixes : []).concat(d.fixes || []);
+    // {said}: kept with the sent text in the voice module's private journal, even without retouch (dictee.learn)
+    const fixes = (c.prefix ? c.fixes : []).concat(d.fixes || [], [{ said: d.text }]);
     beep('send');
     c.msg.value = ''; c.prefix = ''; c.fixes = []; autosize(c.msg);
     dictDirect = false;
