@@ -15,7 +15,11 @@ corrections.check (common word alone, refusals, length); a variant the list alre
               (state dictee-backfill.json next to the list); every pair, even seen once, goes through
               corrections.propose, which keeps the count across nights (once per dictation)
 
-  python3 ~/voice/backfill.py [--sessions <folder>]... [--dry-run | --new] [--file <list>]
+  --journal [<file>]  replays the desk's private journal of dictated messages (modules/voice/dictee.py, default
+              dictee-retouches.jsonl next to the list): each retouch (text heard -> text sent) goes through
+              corrections.edit_pairs and corrections.propose again (once per message: run it after a change of the rules)
+
+  python3 ~/voice/backfill.py [--sessions <folder>]... [--dry-run | --new | --journal [<file>]] [--file <list>]
   (default folder: MAESTRO_DICTEE_SESSIONS, paths separated by ':', else ~/.claude/projects; read recursively)
 Standard library only, no tokens.
 """
@@ -268,6 +272,31 @@ def nightly(folders, path):
     return len(files), len(found), dict(counts)
 
 
+def journal_path(path):
+    return Path(os.environ.get("MAESTRO_DICTEE_JOURNAL") or Path(path).with_name("dictee-retouches.jsonl"))
+
+
+def replay(journal, path):
+    """--journal: every retouch of the desk's journal through corrections.edit_pairs, then corrections.propose
+    (context = the sent text: a message counts once, as when it was sent). -> (messages read, {status: n})."""
+    counts, n = defaultdict(int), 0
+    with open(journal, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            said, sent = (e.get("said"), e.get("sent")) if isinstance(e, dict) else (None, None)
+            if not isinstance(said, str) or not isinstance(sent, str) or not said or not sent:
+                continue
+            n += 1
+            applied = [x for x in e.get("applied", []) if isinstance(x, str)] if isinstance(e.get("applied"), list) else []
+            for h, m in corrections.edit_pairs(said, sent, applied, path=path):
+                status, _ = corrections.propose(h, m, context=sent, path=path)
+                counts[status] += 1
+    return n, dict(counts)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Backfill of the dictation corrections from the Producer's sessions.")
     ap.add_argument("--sessions", action="append",
@@ -277,8 +306,20 @@ def main(argv=None):
     mode.add_argument("--dry-run", action="store_true", help="list what would be added, write nothing")
     mode.add_argument("--new", action="store_true",
                       help="nightly: only the session files changed since the last run, every pair counted")
+    mode.add_argument("--journal", nargs="?", const="", metavar="FILE",
+                      help="replay the desk's journal of dictated messages (default dictee-retouches.jsonl next to the list)")
     ap.add_argument("--file", default=str(corrections.PATH), help=f"corrections file (default {corrections.PATH})")
     a = ap.parse_args(argv)
+    if a.journal is not None:
+        j = Path(a.journal) if a.journal else journal_path(a.file)
+        try:
+            n, counts = replay(j, a.file)
+        except (OSError, ValueError) as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 1
+        print(f"{n} dictated message(s) read in {j}; "
+              + (", ".join(f"{k}: {v}" for k, v in sorted(counts.items())) or "no retouch"))
+        return 0
     folders = [Path(x) for x in (a.sessions or default_sessions())]
     missing = [str(f) for f in folders if not f.is_dir()]
     if missing:
