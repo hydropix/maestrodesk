@@ -24,7 +24,7 @@ With the module off, a `run:` block is an ordinary code block with its Copy butt
 
 ````
 ```run:pc-studio
-schtasks /run /tn Pixart-Open
+schtasks /run /tn MyApp-Open
 ```
 ````
 

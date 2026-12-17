@@ -37,21 +37,21 @@ SESSION_A = [
     user("[voice] relance Maïstro sur le homelab\n\n[corrections : « home lab » → « homelab »]\n\n(depuis : PC bureau)"),
     *tool(),
     assistant("Je relance Maestro sur le homelab."),
-    user("[voice] le ticket Pixar est dans open project"),
-    assistant("Le ticket Pixart est dans OpenProject, je le lis."),
+    user("[voice] le ticket Kalvor est dans data hub"),
+    assistant("Le ticket Kalvort est dans DataHub, je le lis."),
     user("[voice] les tâche du jour"),
     assistant("Voici les tâches du jour."),
-    user("[voice] regarde open-loops et Pixar demain"),
-    assistant("Je regarde open loops, et Pixart demain."),
+    user("[voice] regarde open-loops et Kalvor demain"),
+    assistant("Je regarde open loops, et Kalvort demain."),
     user("message tapé : Maïstro"),               # not dictated
     assistant("Maestro, oui."),
     {"type": "user", "isSidechain": True, "message": {"content": "[voice] Maïstro sidechain"}},
 ]
 SESSION_B = [
     user("[dictée] est-ce que Maïstro a fini ?"),
-    assistant("Oui, Maestro a fini. La tâche OpenProject aussi."),
-    user("[voice] et pour open project, le son ?"),
-    assistant("Pour OpenProject, le son est bon."),
+    assistant("Oui, Maestro a fini. La tâche DataHub aussi."),
+    user("[voice] et pour data hub, le son ?"),
+    assistant("Pour DataHub, le son est bon."),
     user("[voice] et le Soneto"),           # seen once only: not learnt
     assistant("Et le Sonnet."),
 ]
@@ -91,9 +91,9 @@ class Rattrapage(unittest.TestCase):
 
     def test_paires(self):
         common = corrections.common_words(self.p)
-        self.assertEqual(backfill.pairs("le ticket Pixar est dans open project",
-                                        "Le ticket Pixart est dans OpenProject.", common),
-                         {("Pixar", "Pixart"), ("open project", "OpenProject")})
+        self.assertEqual(backfill.pairs("le ticket Kalvor est dans data hub",
+                                        "Le ticket Kalvort est dans DataHub.", common),
+                         {("Kalvor", "Kalvort"), ("data hub", "DataHub")})
         self.assertEqual(backfill.pairs("les tâche du jour", "Voici les tâches du jour.", common), set())
         self.assertEqual(backfill.pairs("regarde open-loops", "Je regarde open loops.", common), set())
         self.assertEqual(backfill.pairs("Maestro tourne", "MaestroDesk tourne.", common), set())
@@ -102,16 +102,16 @@ class Rattrapage(unittest.TestCase):
 
     def test_candidats(self):
         got = {(c["de"], c["vers"]): (c["n"], c["why"]) for c in backfill.candidates(self.sessions, self.p)}
-        self.assertEqual(got, {("Maïstro", "Maestro"): (2, None), ("Pixar", "Pixart"): (2, None),
-                               ("open project", "OpenProject"): (2, None)})
+        self.assertEqual(got, {("Maïstro", "Maestro"): (2, None), ("Kalvor", "Kalvort"): (2, None),
+                               ("data hub", "DataHub"): (2, None)})
 
     def test_refus_et_mots_courants(self):
-        corrections.add_refus([("Pixar", "Pixart")], "suppression", self.p)
+        corrections.add_refus([("Kalvor", "Kalvort")], "suppression", self.p)
         (self.p.parent / "dictee-mots-courants.txt").write_text("maïstro\n", encoding="utf-8")
         got = {c["de"]: c["why"] for c in backfill.candidates(self.sessions, self.p)}
-        self.assertIn("refus", got["Pixar"])
+        self.assertIn("refus", got["Kalvor"])
         self.assertIn("common word", got["Maïstro"])
-        self.assertIsNone(got["open project"])
+        self.assertIsNone(got["data hub"])
 
     def run_cli(self, *args):
         return subprocess.run([sys.executable, str(ROOT / "voice" / "backfill.py"), "--sessions", str(self.sessions), *args],
@@ -130,8 +130,8 @@ class Rattrapage(unittest.TestCase):
         self.assertIn("added: 3", out.stdout)
         data = json.loads(self.p.read_text(encoding="utf-8"))["corrections"]
         self.assertEqual({e["vers"]: e["de"] for e in data},
-                         {"Claude Code": ["Cloud Code"], "Maestro": ["Maïstro"], "Pixart": ["Pixar"],
-                          "OpenProject": ["open project"]})
+                         {"Claude Code": ["Cloud Code"], "Maestro": ["Maïstro"], "Kalvort": ["Kalvor"],
+                          "DataHub": ["data hub"]})
         self.assertTrue(all(e.get("auto") for e in data[1:]))
         bak = json.loads(self.p.with_name(self.p.name + ".bak").read_text(encoding="utf-8"))
         self.assertEqual(len(bak["corrections"]), 3)  # state before the last addition (one .bak per write)

@@ -149,8 +149,9 @@ before the {{user}} sees the text, zero tokens; the {{user}} audits it in the de
 deletes what is wrong). Each time you correct a mangled name in a dictated message from context, run
 **once for that message**: `python3 ~/voice/corrections.py --propose "<heard>" "<meant>" --context "<the
 dictated sentence>"`. The command keeps the count in a file (no need to remember it across sessions)
-and adds the variant to the list by itself at the second dictation; it refuses a common word alone
-(give a variant of several words) and anything the {{user}} deleted. Never add entries by hand.
+and adds the variant to the list by itself at the second dictation (third when the meant text has an
+ordinary word); give the heard text as dictated (articles at its edges are dropped by the command); it refuses
+a common word alone (give a variant of several words of the name) and anything the {{user}} deleted. Never add entries by hand.
 Dictated messages may end with a hidden `[corrections: …]` note: if a correction looks wrong in
 context, read the original word and run `python3 ~/voice/corrections.py --faux "<original word>"`; at
 the weekly consolidation, narrow (more specific multi-word variant) or remove entries whose `faux` is

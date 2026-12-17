@@ -275,7 +275,7 @@ def learn(sent, fixes):
             out.append((de, None, "faux"))
         except (OSError, ValueError, LookupError):
             pass
-    for heard, meant in c.edit_pairs(dictated, sent, [f["vers"] for f in rules]):
+    for heard, meant in c.edit_pairs(dictated, sent, [f["vers"] for f in rules], path=PATH):
         try:
             status, _ = c.propose(heard, meant, context=sent, path=PATH)
         except (OSError, ValueError) as e:
