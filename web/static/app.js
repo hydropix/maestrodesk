@@ -1664,7 +1664,7 @@ function modelLabel(d) {
 // thresholds, tokens of the main session and of the sub-agents by kind, API-equivalent cost; "≈" while estimated.
 const TU_KINDS = ['read', 'write', 'out']; // input tokens are negligible: in the totals, not drawn
 const tuLbl = (k) => k === 'read' ? i18n.t('ui.tu_cache_lu') : k === 'write' ? i18n.t('ui.tu_cache_ecrit') : i18n.t('ui.tu_sortie');
-const tuNum = (n) => n >= 1e6 ? (n / 1e6).toFixed(1).replace('.', DECSEP) + ' M' : n >= 1e3 ? Math.round(n / 1e3) + ' k' : String(Math.round(n || 0));
+const tuNum = (n) => n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, '').replace('.', DECSEP) + ' M' : n >= 1e3 ? Math.round(n / 1e3) + ' k' : String(Math.round(n || 0));
 const tuUsd = (c) => (c >= 100 ? String(Math.round(c)) : c.toFixed(2).replace('.', DECSEP)) + ' $';
 const tuTot = (t) => t ? (t.in || 0) + (t.out || 0) + (t.read || 0) + (t.write || 0) : 0;
 function tuBar(t, w) { // bar of one row, width w % of its lane: segments by kind, or one neutral segment (total only)

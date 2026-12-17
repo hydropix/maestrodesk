@@ -199,5 +199,32 @@ class TaskUsage(unittest.TestCase):
         self.assertEqual(u["context"], 2 + 30502 + 2522)
 
 
+class DeskView(unittest.TestCase):
+    """web/app.py usage_view: field `usage` of GET /api/task/<id>; never breaks the window."""
+    @classmethod
+    def setUpClass(cls):
+        os.environ.setdefault("DISPATCH_CODE", str(ROOT / "dispatch"))
+        try:
+            import sys
+            sys.path.insert(0, str(ROOT / "web"))
+            s = importlib.util.spec_from_file_location("app_task_usage_test", ROOT / "web" / "app.py")
+            cls.app = importlib.util.module_from_spec(s)
+            s.loader.exec_module(cls.app)
+        except ImportError as e:  # mcp absent outside the dispatch venv
+            raise unittest.SkipTest(str(e))
+
+    def test_usage_view(self):
+        d = core.TASKS / "t-web"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "out.json").write_text(RUN_OTHER_MODEL, encoding="utf-8")
+        meta = {"task_id": "t-web", "session_id": "s1"}
+        out = json.loads(RUN_OTHER_MODEL.splitlines()[-1])
+        u = self.app.usage_view(d, meta, out)
+        self.assertFalse(u["approx"])
+        self.assertAlmostEqual(u["cost"], 0.074077125)
+        json.dumps(u)  # served as JSON
+        self.assertIsNone(self.app.usage_view(d, meta, {"usage": "broken", "modelUsage": 3}) and None)
+
+
 if __name__ == "__main__":
     unittest.main()
