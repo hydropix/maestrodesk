@@ -1660,6 +1660,53 @@ function modelLabel(d) {
   if (!short && !d.effort) return '';
   return i18n.t('ui.modele_effort', short || i18n.t('ui.modele_du_pc'), d.effort || i18n.t('ui.du_pc'));
 }
+// Usage gauges of the task (core.task_usage, docs/tasks.md#usage-gauges): context against the follow-up
+// thresholds, tokens of the main session and of the sub-agents by kind, API-equivalent cost; "≈" while estimated.
+const TU_KINDS = ['read', 'write', 'out']; // input tokens are negligible: in the totals, not drawn
+const TU_LBL = { read: 'ui.tu_cache_lu', write: 'ui.tu_cache_ecrit', out: 'ui.tu_sortie' };
+const tuNum = (n) => n >= 1e6 ? (n / 1e6).toFixed(1).replace('.', DECSEP) + ' M' : n >= 1e3 ? Math.round(n / 1e3) + ' k' : String(Math.round(n || 0));
+const tuUsd = (c) => (c >= 100 ? String(Math.round(c)) : c.toFixed(2).replace('.', DECSEP)) + ' $';
+const tuTot = (t) => t ? (t.in || 0) + (t.out || 0) + (t.read || 0) + (t.write || 0) : 0;
+function tuBar(t, w) { // bar of one row, width w % of its lane: segments by kind, or one neutral segment (total only)
+  const segs = t ? TU_KINDS.map((k) => t[k] ? `<i class="tu-s tu-${k}" style="flex-grow:${t[k]}" title="${esc(i18n.t(TU_LBL[k]) + ' ' + tuNum(t[k]))}"></i>` : '').join('')
+    : '<i class="tu-s tu-all" style="flex-grow:1"></i>';
+  return `<span class="tu-bar" style="width:${Math.max(w, 1).toFixed(1)}%">${segs}</span>`;
+}
+function usageHtml(u) {
+  if (!u) return '';
+  const ax = u.approx ? '≈ ' : '', mk = u.marks || {}, ctx = u.context || 0;
+  const top = Math.max(mk.switch || 0, mk.guard || 0, mk.max || 0);
+  const scale = Math.ceil(Math.max(top * 1.2, ctx * 1.05, 50000) / 50000) * 50000, pc = (n) => Math.min(100, n / scale * 100);
+  const lvl = mk.max && ctx >= mk.max ? 'crit' : mk.guard && ctx >= mk.guard ? 'warn' : 'ok';
+  const ticks = [['switch', ''], ['guard', i18n.t('ui.tu_lourd')], ['max', i18n.t('ui.tu_max_suite')]].filter(([k]) => mk[k] > 0 && mk[k] < scale)
+    .map(([k, l]) => `<span class="tu-tick" style="left:${pc(mk[k]).toFixed(2)}%"><b>${tuNum(mk[k])}${l ? '<br>' + esc(l) : ''}</b></span>`).join('');
+  const g = mk.guard > 0 ? mk.guard : scale, m = mk.max > 0 ? Math.max(mk.max, g) : scale;
+  const zones = `<i class="tu-z ok" style="width:${pc(g)}%"></i><i class="tu-z warn" style="width:${pc(m) - pc(g)}%"></i><i class="tu-z crit" style="width:${100 - pc(m)}%"></i>`;
+  const cap = u.context_max ? ' · ' + i18n.t('ui.tu_plafond', tuNum(u.context_max), Math.round(ctx / u.context_max * 100)) : '';
+  const mt = tuTot(u.main), st = u.sub ? tuTot(u.sub) : u.sub_total || 0, hasSub = st > 0 || u.subagents > 0;
+  const wide = Math.max(mt, st, 1);
+  const row = (k, t, n, extra) => `<div class="tu-row"><span class="tu-k">${k}</span><span class="tu-lane">${tuBar(t, n / wide * 100)}<span class="tu-v">${ax}${tuNum(n)}${extra}</span></span></div>`;
+  const subLbl = u.subagents ? i18n.t('ui.tu_sous_agents_n', u.subagents) : i18n.t('ui.tu_sous_agents');
+  const tokens = row(i18n.t('ui.tu_principale'), u.main, mt, '') +
+    (hasSub ? row(subLbl, u.sub, st, u.sub ? '' : ' · ' + i18n.t('ui.tu_total_seul')) : '');
+  const legend = '<div class="tu-leg">' + TU_KINDS.map((k) => `<span><i class="tu-${k}"></i>${i18n.t(TU_LBL[k])}</span>`).join('') +
+    `<span class="tu-in">${i18n.t('ui.tu_entree', tuNum((u.main?.in || 0) + (u.sub?.in || 0)))}</span></div>`;
+  let cost = '';
+  if (u.cost != null) {
+    const split = u.cost_main != null && u.cost_sub != null && u.cost > 0 && u.cost_sub >= 0.005;
+    cost = `<div class="tu-h"><b>${i18n.t('ui.tu_cout')}</b><span class="tu-big">${tuUsd(u.cost)}</span></div>` +
+      (split ? `<div class="tu-split"><span class="tu-cm" style="flex-grow:${u.cost_main}">${i18n.t('ui.tu_cout_principale', tuUsd(u.cost_main))}</span>` +
+        `<span class="tu-cs" style="flex-grow:${u.cost_sub}">${i18n.t('ui.tu_cout_sous_agents', tuUsd(u.cost_sub))}</span></div>` : '');
+  } else if (u.cost_main != null) {
+    cost = `<div class="tu-h"><b>${i18n.t('ui.tu_cout')}</b><span class="tu-big">≈ ${tuUsd(u.cost_main)}</span></div>`;
+  }
+  return `<span class="lbl">${i18n.t('ui.tu_titre')}</span><div class="tu">` +
+    `<div class="tu-h"><b>${i18n.t('ui.tu_contexte')}</b><span>${tuNum(ctx)} · ${i18n.t('ui.tu_echelle', tuNum(scale))}${cap}</span></div>` +
+    `<div class="tu-ctx"><span class="tu-track"><i class="tu-fill ${lvl}" style="width:${pc(ctx).toFixed(2)}%"></i></span><span class="tu-zones">${zones}</span><span class="tu-ticks">${ticks}</span></div>` +
+    `<div class="tu-h"><b>${i18n.t('ui.tu_tokens')}</b><span>${ax}${i18n.t('ui.tu_au_total', tuNum(mt + st))}</span></div>` +
+    tokens + legend + cost +
+    (u.approx ? `<div class="tu-note">${i18n.t('ui.tu_estimation')}</div>` : '') + '</div>';
+}
 function renderTaskWin(id) {
   const tw = taskWins.get(id), d = tw?.data;
   if (!d) return;
@@ -1691,13 +1738,14 @@ function renderTaskWin(id) {
   const showAct = d.activity && d.activity.length && (running || !d.result);
   const dis = t ? t.dismissed : d.dismissed; // question filed with no follow-up (dispatch.dismiss_question)
   const blk = running && t && t.blocked ? t : null; // "Your turn" banner of the blocked task
-  const sig = JSON.stringify([d.state, d.prompt.length, d.result.length, d.activity, d.files, d.errors, dis, d.slips, blk && blk.blocked]);
+  const sig = JSON.stringify([d.state, d.prompt.length, d.result.length, d.activity, d.files, d.errors, dis, d.slips, blk && blk.blocked, d.usage]);
   const body = tw.el.querySelector('.twin-body');
   if (sig === tw.sig) return;
   tw.sig = sig;
   const atBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 40;
   body.innerHTML = (blkBand(blk) +
     `<span class="lbl">${i18n.t('ui.demande')}</span><div class="twin-prompt">${esc(d.prompt)}</div>` +
+    usageHtml(d.usage) +
     (showAct ? `<span class="lbl">${running ? i18n.t('ui.en_ce_moment_dernieres_actions') : i18n.t('ui.dernieres_actions')}</span>${activityHtml(d.activity)}` : '') +
     (running && !showAct ? ('<span class="lbl">' + i18n.t('ui.en_ce_moment') + '</span><div class="act-none">' + i18n.t('ui.pas_encore_daction_recue_du_pc') + '</div>') : '') +
     slipsHtml(d.slips) +

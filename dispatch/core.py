@@ -409,6 +409,222 @@ def last_context(d: Path) -> int:
     return 0
 
 
+# ---------- context, tokens and API-equivalent cost of a task (desk gauges, docs/tasks.md#consumption) ----------
+# Price of a token relative to an input token, the same for every model (Claude Code's list, checked 2026-12 against
+# modelUsage.costUSD): output 5x, cache read 0.05x, cache write 1.25x (5 min) / 2x (1 h).
+TOKEN_WEIGHT = {"in": 1.0, "out": 5.0, "read": 0.05, "w5m": 1.25, "w1h": 2.0}
+USAGE_KINDS = ("in", "out", "read", "write")
+# Incremental reading of out.json for the live figures: path -> (inode, offset, fingerprint, state). Only the part
+# appended since the previous call is read (a running task's out.json grows to tens of MB).
+_USAGE_CACHE: dict = {}
+USAGE_CACHE_MAX = 256
+USAGE_CHUNK = 1024 * 1024
+
+
+def _tok(u: dict, camel: bool = False) -> dict:
+    """{in, out, read, write, w1h} of an API `usage` (snake_case) or of a `modelUsage` entry (camelCase).
+    Cache writes without the 5 min / 1 h detail count as 1 h (the workers' Claude Code writes a 1 h cache)."""
+    def g(k):
+        v = u.get(k)
+        return int(v) if isinstance(v, (int, float)) else 0
+    if camel:
+        t = {"in": g("inputTokens"), "out": g("outputTokens"), "read": g("cacheReadInputTokens"),
+             "write": g("cacheCreationInputTokens")}
+        has = "cacheCreationEphemeral1hInputTokens" in u or "cacheCreationEphemeral5mInputTokens" in u
+        h = g("cacheCreationEphemeral1hInputTokens")
+    else:
+        t = {"in": g("input_tokens"), "out": g("output_tokens"), "read": g("cache_read_input_tokens"),
+             "write": g("cache_creation_input_tokens")}
+        cc = u.get("cache_creation") if isinstance(u.get("cache_creation"), dict) else {}
+        v = cc.get("ephemeral_1h_input_tokens")
+        has, h = bool(cc), (int(v) if isinstance(v, (int, float)) else 0)
+    t["w1h"] = h if has else t["write"]
+    return t
+
+
+def _tok_sum(items) -> dict:
+    s = {k: 0 for k in (*USAGE_KINDS, "w1h")}
+    for t in items:
+        for k in s:
+            s[k] += t.get(k, 0)
+    return s
+
+
+def _tok_minus(a: dict, b: dict) -> dict:
+    return {k: max(0, a.get(k, 0) - b.get(k, 0)) for k in (*USAGE_KINDS, "w1h")}
+
+
+def _tok_weight(t: dict) -> float:
+    """Cost of t in input-token equivalents."""
+    w = TOKEN_WEIGHT
+    return (t["in"] * w["in"] + t["out"] * w["out"] + t["read"] * w["read"] + t["w1h"] * w["w1h"]
+            + max(0, t["write"] - t["w1h"]) * w["w5m"])
+
+
+def _usage_line(st: dict, raw: bytes) -> None:
+    if b'"usage"' not in raw and b'"subtype"' not in raw:  # cheap filter: the key order of a line is not fixed
+        return
+    try:
+        e = json.loads(raw.decode("utf-8", errors="replace"))
+    except json.JSONDecodeError:
+        return
+    if not isinstance(e, dict):
+        return
+    if e.get("type") == "assistant" and not e.get("parent_tool_use_id"):
+        m = e.get("message") if isinstance(e.get("message"), dict) else {}
+        u = m.get("usage")
+        if isinstance(u, dict):
+            t = _tok(u)
+            mid = m.get("id") or f"_{len(st['msgs'])}"
+            prev = st["msgs"].get(mid)  # one event per content block, same id: keep the largest output
+            if prev is None or t["out"] >= prev["out"]:
+                st["msgs"][mid] = t
+            st["ctx"] = t["in"] + t["read"] + t["write"]
+    elif e.get("type") == "system":
+        sub = e.get("subtype")
+        if sub == "init" and not st["model"]:
+            st["model"] = str(e.get("model") or "")
+        elif sub == "task_started" and e.get("task_type", "local_agent") == "local_agent":
+            st["started"] += 1
+        elif sub == "task_notification":
+            u = e.get("usage") if isinstance(e.get("usage"), dict) else {}
+            n = u.get("total_tokens")
+            st["sub_total"] += int(n) if isinstance(n, (int, float)) else 0
+            st["ended"] += 1
+
+
+def stream_usage(d: Path) -> dict | None:
+    """Figures read from the stream-json flow of out.json (live, also for a task without a `result` line): context
+    at the last call of the main session, its tokens (sum of its calls, deduplicated per message id; output is
+    undercounted by the stream), sub-agents started / finished and their total tokens (task_notification, without
+    detail per kind), model of the init event. None without out.json. Only the part appended since the previous call
+    is read (_USAGE_CACHE)."""
+    out = d / "out.json"
+    key = str(out)
+    try:
+        f = out.open("rb")
+    except OSError:
+        _USAGE_CACHE.pop(key, None)
+        return None
+    with f:
+        fs = os.fstat(f.fileno())
+        size, ino = fs.st_size, fs.st_ino
+        st, pos = None, 0
+        c = _USAGE_CACHE.pop(key, None)
+        if c and c[0] == ino and c[1] <= size:
+            f.seek(max(0, c[1] - 64))
+            if f.read(min(64, c[1])) == c[2]:
+                pos, st = c[1], c[3]
+        if st is None:
+            pos, st = 0, {"msgs": {}, "ctx": 0, "model": "", "started": 0, "ended": 0, "sub_total": 0}
+        f.seek(pos)
+        carry = b""
+        while pos < size:
+            buf = f.read(min(USAGE_CHUNK, size - pos))
+            if not buf:
+                break
+            parts = (carry + buf).split(b"\n")
+            carry = parts.pop()
+            for raw in parts:
+                _usage_line(st, raw)
+            pos += len(buf)
+        end = pos - len(carry)  # the unterminated final line is read again next time
+        f.seek(max(0, end - 64))
+        _USAGE_CACHE[key] = (ino, end, f.read(min(64, end)), st)
+        while len(_USAGE_CACHE) > USAGE_CACHE_MAX:
+            _USAGE_CACHE.pop(next(iter(_USAGE_CACHE)))
+    return {"context": st["ctx"], "main": _tok_sum(st["msgs"].values()), "model": st["model"],
+            "sub_started": st["started"], "sub_ended": st["ended"], "sub_total": st["sub_total"]}
+
+
+def _model_usage(out: dict | None) -> dict:
+    mu = (out or {}).get("modelUsage")
+    return {k: v for k, v in mu.items() if isinstance(v, dict)} if isinstance(mu, dict) else {}
+
+
+def _parent_result(d: Path, meta: dict, out: dict) -> tuple[bool, dict | None]:
+    """(same session, parent's `result` with modelUsage) for a follow_up: modelUsage and total_cost_usd are
+    cumulative over a session (result.usage is not), so a follow-up subtracts its parent's. (False, None) when the
+    task does not continue its parent's session."""
+    pid = str(meta.get("parent") or "")
+    if not re.fullmatch(r"[\w-]{1,64}", pid):
+        return False, None
+    pd = TASKS / pid
+    try:
+        pout = read_output(pd)
+        psid = (pout or {}).get("session_id") or read_meta(pd).get("session_id")
+    except (OSError, ValueError):
+        return False, None
+    sid = out.get("session_id") or meta.get("session_id")
+    if not sid or psid != sid:
+        return False, None
+    return True, (pout if isinstance(pout, dict) and _model_usage(pout) else None)
+
+
+def task_usage(d: Path, meta: dict | None = None, out: dict | None = None) -> dict | None:
+    """Context, tokens and API-equivalent cost of a task, for the desk gauges (docs/tasks.md#consumption).
+    `result` line present: exact. main = result.usage (this run only); sub-agents = modelUsage (whole session,
+    sub-agents included) minus the parent's for a follow-up, minus main; cost = total_cost_usd (minus the parent's),
+    split between main and sub-agents by the token weights within the main model's costUSD.
+    Otherwise (running, cut, no `result`; or a follow-up whose parent has no `result`): approx=True, stream figures,
+    sub-agents as a total only (sub_total), cost of the main session only (cost_main, price table INPUT_PRICE).
+    None if nothing is known."""
+    if meta is None:
+        meta = read_meta(d)
+    if out is None:
+        out = read_output(d)
+    s = stream_usage(d)
+    r = out if isinstance(out, dict) and isinstance(out.get("usage"), dict) else None
+    if s is None and r is None:
+        return None
+    s = s or {"context": 0, "main": _tok_sum([]), "model": "", "sub_started": 0, "sub_ended": 0, "sub_total": 0}
+    model = (s["model"] or meta.get("model") or "").removesuffix("[1m]")
+    marks = {name: int(_setting(k, dflt) or 0) for name, k, dflt in
+             (("switch", "follow_cost_switch", 50_000), ("guard", "follow_cost_guard", 150_000),
+              ("max", "follow_cost_max", 250_000))}  # 0 = rule off
+    res = {"model": model, "context": s["context"], "context_max": 1_000_000 if "[1m]" in s["model"] else None,
+           "marks": marks, "subagents": max(s["sub_started"], s["sub_ended"]),
+           "approx": True, "main": None, "sub": None, "sub_total": s["sub_total"],
+           "cost": None, "cost_main": None, "cost_sub": None}
+    same, parent = _parent_result(d, meta, r) if r else (False, None)
+    if r and r["usage"].get("iterations") and not res["context"]:
+        it = r["usage"]["iterations"]
+        if isinstance(it, list) and isinstance(it[-1], dict):
+            t = _tok(it[-1])
+            res["context"] = t["in"] + t["read"] + t["write"]
+    if r and not (same and parent is None):
+        main = _tok(r["usage"])
+        mus, pmus = _model_usage(r), _model_usage(parent)
+        own = {k: _tok_minus(_tok(v, camel=True), _tok(pmus.get(k, {}), camel=True)) for k, v in mus.items()}
+        cost, pcost = r.get("total_cost_usd"), (parent or {}).get("total_cost_usd")
+        if isinstance(cost, (int, float)):
+            cost = max(0.0, cost - (pcost if isinstance(pcost, (int, float)) else 0))
+        else:
+            cost = None
+        mkey = next((k for k in own if k.removesuffix("[1m]") == model), None) or \
+            max(own, key=lambda k: _tok_weight(own[k]), default=None)
+        sub = _tok_minus(_tok_sum(own.values()), main) if own else None
+        cost_main = None
+        if mkey:
+            raw, praw = mus[mkey].get("costUSD"), pmus.get(mkey, {}).get("costUSD")
+            if isinstance(raw, (int, float)) and cost is not None:
+                mcost = max(0.0, raw - (praw if isinstance(praw, (int, float)) else 0))
+                w = _tok_weight(own[mkey])
+                cost_main = min(cost, mcost * min(1.0, _tok_weight(main) / w) if w else mcost)
+            cw = mus[mkey].get("contextWindow")
+            if isinstance(cw, (int, float)) and cw > 0:
+                res["context_max"] = int(cw)
+            res["model"] = res["model"] or mkey.removesuffix("[1m]")
+        res.update(approx=False, main={k: main[k] for k in USAGE_KINDS},
+                   sub={k: sub[k] for k in USAGE_KINDS} if sub else None, cost=cost, cost_main=cost_main,
+                   cost_sub=max(0.0, cost - cost_main) if cost is not None and cost_main is not None else None)
+        return res
+    main = _tok(r["usage"]) if r else s["main"]  # result.usage is this run's own, even without the parent's figures
+    price = INPUT_PRICE.get(model_family(model) or "opus", INPUT_PRICE["opus"])
+    res.update(main={k: main[k] for k in USAGE_KINDS}, cost_main=_tok_weight(main) * price / 1e6)
+    return res
+
+
 HEAVY_CONTEXT = 150_000  # context (tokens) from which a follow-up warns: each of its turns re-reads it
 
 

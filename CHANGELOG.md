@@ -8,6 +8,10 @@ once releases start.
 
 ### Added
 
+- Desk, task window: "Usage" gauges, with context against the follow-up thresholds, tokens of the main session and
+  of the sub-agents by kind, and the API-equivalent cost split between main and sub-agents. Figures are exact once the
+  task has its `result` line and marked « ≈ » while it runs (`core.task_usage`, field `usage` of `/api/task/<id>`,
+  [docs/tasks.md](docs/tasks.md#usage-gauges)).
 - Dictation learning: variants of one mishearing count together (heard text reduced to its core, `le cloud MD` and
   `de Cloud MD` → `cloud MD`); `corrections.py --merge-candidates` regroups the pending candidates once; a meant text
   with an ordinary word (`coût API`) needs 3 dictations instead of 2; the Director's retouches learn the whole name
