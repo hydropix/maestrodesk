@@ -180,6 +180,8 @@ class Install(unittest.TestCase):
         self.install("--voice", "--on-failure", "notify-failure@%n.service", "--remote-control", "")
         units = self.home / ".config/systemd/user"
         self.assertTrue((units / "maestro-voice.service").exists())
+        self.assertTrue((units / "maestro-dictee.timer").exists())   # nightly dictation learning, voice only
+        self.assertIn("backfill.py --new", (units / "maestro-dictee.service").read_text())
         web = (units / "maestro-web.service").read_text()
         self.assertIn("Environment=MAESTRO_STT_URL=http://127.0.0.1:8741", web)
         self.assertIn("OnFailure=notify-failure@%n.service", web)
@@ -189,6 +191,7 @@ class Install(unittest.TestCase):
         # Choices are remembered; turning voice off removes its unit
         self.install("--no-voice", "--no-start")
         self.assertFalse((units / "maestro-voice.service").exists())
+        self.assertFalse((units / "maestro-dictee.timer").exists())
         self.assertIn("OnFailure=notify-failure@%n.service", (units / "maestro-web.service").read_text())
 
     def test_refusals(self):
