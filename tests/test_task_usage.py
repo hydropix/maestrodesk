@@ -223,7 +223,10 @@ class DeskView(unittest.TestCase):
         self.assertFalse(u["approx"])
         self.assertAlmostEqual(u["cost"], 0.074077125)
         json.dumps(u)  # served as JSON
-        self.assertIsNone(self.app.usage_view(d, meta, {"usage": "broken", "modelUsage": 3}) and None)
+        for bad in ({"usage": "broken", "modelUsage": 3}, {"usage": {"input_tokens": "x"}, "modelUsage": {"m": "bad"},
+                                                             "total_cost_usd": "?"}):
+            v = self.app.usage_view(d, meta, bad)  # malformed result: no exception
+            self.assertTrue(v is None or isinstance(v, dict))
 
 
 if __name__ == "__main__":
