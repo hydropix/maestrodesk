@@ -108,6 +108,7 @@ of screen it is.
 | `maestro-health.timer` | timer | Daily account and connection check at 08:00 |
 | `maestro-loops.timer` | timer | Reminder of open decisions at 09:00 and 18:00 |
 | `maestro-hygiene.timer` | timer | Weekly disk hygiene, Sunday 10:00 |
+| `maestro-dictee.timer` | timer | Nightly dictation learning from the Producer's sessions, 04:30 (module `voice`, [details](../modules/voice/README.md#learnt-corrections)) |
 
 Templates are in `units/*.in`, rendered with the values of `install.conf` (`maestro units`). Installation
 modes and the list of units are in [install](install.md).
