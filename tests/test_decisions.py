@@ -19,6 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_layout as tl  # noqa: E402  (Cdp, free_port, CHROMIUM, VENV_PY)
+from wait_desk import wait_desk  # noqa: E402  (401/403: isolation absente)
 
 ROOT = tl.ROOT
 SHOTS = os.environ.get("MAESTRO_SHOTS")
@@ -57,12 +58,8 @@ class Server:
     def start(self):
         self.proc = subprocess.Popen([str(tl.VENV_PY), str(ROOT / "web" / "app.py")], env=self.env,
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        for _ in range(100):
-            try:
-                urllib.request.urlopen(self.base + "/api/presence", timeout=1)
-                return
-            except OSError:
-                time.sleep(0.1)
+        if wait_desk(self.base, on_refused=lambda: (self.proc.kill(), self.proc.wait())):
+            return
         self.proc.kill()  # never left running when its start fails
         self.proc.wait()
         raise RuntimeError("app.py ne répond pas")
