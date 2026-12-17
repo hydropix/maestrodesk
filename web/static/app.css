@@ -926,6 +926,12 @@ html:not(.phone) .win.min:not(.dwin) .win-bar.mt-bar{margin-bottom:-12px;padding
 .dic-ask{font:600 12px 'JetBrains Mono',monospace;color:var(--r3);white-space:nowrap}
 .dic-btn{height:30px;padding:0 12px;font-size:13px;border-radius:10px}
 .dic-yes{color:var(--r3)}
+.dic-check{margin-bottom:16px}
+.dic-check>summary{cursor:pointer;list-style:none}
+.dic-check>.mem-foot{margin:0 2px 8px}
+.dic-sus{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) 120px auto}
+.dic-sus .dic-vers{display:flex;align-items:center}
+.dic-in{flex:1;min-width:0;height:30px;padding:0 10px;border:1px solid var(--lbl);border-radius:9px;background:none;color:var(--txt-h);font-family:inherit;font-size:13px;font-weight:600}
 @container (max-width:560px){
   .dic-th{display:none}
   .dic-row,.dic-conf{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"de act" "vers act" "meta meta";gap:6px 10px;padding:10px 10px 10px 12px}

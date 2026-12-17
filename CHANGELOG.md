@@ -8,6 +8,11 @@ once releases start.
 
 ### Added
 
+- Dictation: « À vérifier » list at the top of the « Dictée » tab (`backfill.py --suspects`, each night): pending
+  candidates, retouches the learning refused, unknown words (with a host word list); Correct adds the entry
+  (`POST /api/m/voice/dictee/add`), Ignore writes a refusal (`/ignore`). Vocabulary of the instance
+  (`dictee-vocabulaire.txt`): terms taken as backfill targets even when the Producer does not repeat them
+  ([modules/voice/README.md](modules/voice/README.md#learnt-corrections)).
 - Desk, task window: "Usage" gauges, with context against the follow-up thresholds, tokens of the main session and
   of the sub-agents by kind, and the API-equivalent cost split between main and sub-agents. Figures are exact once the
   task has its `result` line and marked « ≈ » while it runs (`core.task_usage`, field `usage` of `/api/task/<id>`,

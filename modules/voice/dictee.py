@@ -35,6 +35,10 @@ REFUS = Path(os.environ.get("MAESTRO_DICTEE_REFUS", str(PATH.with_name("dictee-r
 # Private journal of the dictated messages: text heard and text sent (replayed by voice/backfill.py --journal)
 JOURNAL = Path(os.environ.get("MAESTRO_DICTEE_JOURNAL", str(PATH.with_name("dictee-retouches.jsonl"))))
 JOURNAL_MAX = 2 * 1024 * 1024   # beyond that, the older half is dropped
+# List to check, written each night by voice/backfill.py --suspects
+SUSPECTS = Path(os.environ.get("MAESTRO_DICTEE_SUSPECTS", str(PATH.with_name("dictee-suspects.json"))))
+SUSPECTS_SHOWN = 50
+_KEY = lambda v: " ".join(re.split(r"[\s\-‐‑]+", str(v).strip())).casefold()   # same as voice/corrections.py _key
 MAX_BYTES = 16 * 1024 * 1024  # same safety limit as voice/corrections.py; no cap on entries
 LOCK = threading.Lock()
 FIX_MAX = 20     # replacements quoted at most in a note
@@ -167,6 +171,31 @@ def public():
         out["since"] = _read(STATS).get("since")
     except (OSError, ValueError, AttributeError):
         out["since"] = None
+    out["suspects"] = _suspects({_KEY(v) for e in items if isinstance(e, dict) for v in _texts(e.get("de"))})
+    return out
+
+
+def _suspects(listed):
+    """The list to check (dictee-suspects.json), without what the list or the refusals now cover."""
+    try:
+        rows = _read(SUSPECTS).get("suspects")
+    except (OSError, ValueError, AttributeError):
+        return []
+    try:
+        refus = {_KEY(r["de"]) for r in _read(REFUS).get("refus", []) if isinstance(r, dict) and isinstance(r.get("de"), str)}
+    except (OSError, ValueError, AttributeError):
+        refus = set()
+    out = []
+    for r in rows if isinstance(rows, list) else []:
+        if not isinstance(r, dict) or not isinstance(r.get("de"), str) or not r["de"].strip():
+            continue
+        if _KEY(r["de"]) in listed or _KEY(r["de"]) in refus:
+            continue
+        out.append({"de": r["de"][:80], "vers": str(r.get("vers") or "")[:80],
+                    "n": r["n"] if isinstance(r.get("n"), int) and not isinstance(r.get("n"), bool) else 1,
+                    "source": str(r.get("source") or "")[:20], "exemples": [str(x)[:160] for x in _texts(r.get("exemples"))[:3]]})
+        if len(out) >= SUSPECTS_SHOWN:
+            break
     return out
 
 
@@ -183,7 +212,7 @@ class _FileLock:
         self.f.close()
 
 
-def _refuse(entry):
+def _refuse(entry, origin="suppression"):
     """The deleted entry's variants join the refusals ({"version": 1, "refus": [{de, vers, date, origine}]}):
     never added back automatically. Same format as voice/corrections.py add_refus."""
     try:
@@ -200,7 +229,7 @@ def _refuse(entry):
     for v in _texts(entry.get("de")):
         if key(v) and key(v) not in known:
             known.add(key(v))
-            data["refus"].append({"de": " ".join(v.split())[:80], "vers": vers, "date": today, "origine": "suppression"})
+            data["refus"].append({"de": " ".join(v.split())[:80], "vers": vers, "date": today, "origine": origin})
             added += 1
     if added:
         rows = ",\n".join("    " + json.dumps(r, ensure_ascii=False) for r in data["refus"])
@@ -235,6 +264,49 @@ def delete(index, vers, de):
         _write(PATH.with_name(PATH.name + ".bak"), raw.decode("utf-8", "replace"), mode)
         _write(PATH, text, mode)
     return e
+
+
+def add(de, vers):
+    """The Director corrects an entry of the list to check: (de -> vers) joins the list (the entry that already goes to
+    vers, or a new one without "auto"), .bak beside the file. ValueError if invalid or already corrected."""
+    de, vers = " ".join(str(de).split()), " ".join(str(vers).split())
+    if not de or not vers or len(de) > 80 or len(vers) > 80 or len(de.split()) > 4 or _KEY(de) == _KEY(vers):
+        raise ValueError(i18n.t("m_voice.correction_invalide"))
+    with LOCK, _FileLock():
+        try:
+            raw = PATH.read_bytes()
+            data = _read(PATH)
+        except FileNotFoundError:
+            raw, data = None, {"version": 1, "corrections": []}
+        items = data.get("corrections") if isinstance(data, dict) else None
+        if not isinstance(items, list):
+            raise ValueError(i18n.t("m_voice.objet_corrections_attendu"))
+        for e in items:
+            if isinstance(e, dict) and any(_KEY(v) == _KEY(de) for v in _texts(e.get("de"))):
+                raise ValueError(i18n.t("m_voice.deja_corrige", de, str(e.get("vers", ""))))
+        entry = next((e for e in items if isinstance(e, dict) and str(e.get("vers", "")).strip() == vers), None)
+        if entry is not None:
+            entry["de"] = _texts(entry.get("de")) + [de]
+        else:
+            entry = {"de": [de], "vers": vers, "ajoute": dt.date.today().isoformat()}
+            items.append(entry)
+        text = _dump(data)
+        json.loads(text)  # always valid JSON
+        mode = PATH.stat().st_mode & 0o777 if raw is not None else 0o644
+        if raw is not None:
+            _write(PATH.with_name(PATH.name + ".bak"), raw.decode("utf-8", "replace"), mode)
+        _write(PATH, text, mode)
+    return entry
+
+
+def ignore(de):
+    """The Director ignores an entry of the list to check: written to the refusals (origine "ignore"), so it is never
+    learnt nor shown again."""
+    de = " ".join(str(de).split())
+    if not de or len(de) > 80:
+        raise ValueError(i18n.t("m_voice.correction_invalide"))
+    with LOCK, _FileLock():
+        _refuse({"de": [de], "vers": ""}, "ignore")
 
 
 _corr = None

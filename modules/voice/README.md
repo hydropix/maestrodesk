@@ -6,7 +6,8 @@ Desk dictation through a local speech-to-text service (Parakeet, `voice/` folder
 - `POST /api/m/voice/dictate`: PCM s16le mono 16 kHz → text, already passed through the correction list.
 - `/api/state` gains `voice` (true when the service address is set); `/api/memory` gains `dictee`, the
   correction list (`vu` = real uses, `auto`), shown in the Memory window; `POST /api/m/voice/dictee/delete` removes one entry;
-  `POST /api/m/voice/dictee/learn {text, fixes}` learns from a dictated message sent to a meeting (below).
+  `POST /api/m/voice/dictee/learn {text, fixes}` learns from a dictated message sent to a meeting (below);
+  `POST /api/m/voice/dictee/add {de, vers}` and `POST /api/m/voice/dictee/ignore {de}` answer the list to check (below).
 - A dictated message (prefix `[voice] `) carries a hidden note `[corrections: …]` (`[corrections : …]` in French) for the Producer.
 - The dictation interface lives in the desk core (`web/static/app.js`) and shows only while this module is on:
   microphones, the Memory window's « Dictée » tab, the phone's audio-only composer (without the module, the phone
@@ -67,7 +68,29 @@ dictation); the list's own `vu` field is no longer shown. An entry added automat
 | Write | `--dry-run`: printed, nothing written. Otherwise each dictation goes through `corrections.propose` (same lock, `.bak`, atomic write): printed `added`, `conflict` or `refused`, `skipped (already in the list)` on a second run; last line `added: N` |
 | Nightly | `--new`, unit `maestro-dictee.timer` (user, module `voice`, 04:30, `Persistent`): only the session files whose size or modification date changed since the last run (state `dictee-backfill.json` next to the list, `MAESTRO_DICTEE_BACKFILL`); every pair, even seen once, that is not in the list nor refused goes through `corrections.propose`, which counts it once per dictation across nights and adds it at its threshold. One line: `N session file(s) changed, M dictation(s) read; added: …, counted: …, skipped: …`. Installed and enabled by `install.sh --voice`; after an upgrade by `deploy.sh`, enable it once: `systemctl --user enable --now maestro-dictee.timer` (user of the Producer) |
 
-Not verified: in a browser (the direct send carrying `{said}`, the meeting window posting to `dictee/learn`); on the real host (the journal, the nightly timer and its default sessions folder, the command, the desk deletion writing the refusals, the system word lists, the
+**List to check** (« À vérifier » at the top of the « Dictée » tab): what the automatic learning cannot decide, for the
+Director to settle in one click. Written each night by `backfill.py --suspects` (second command of
+`maestro-dictee.service`) into `dictee-suspects.json` next to the list (`MAESTRO_DICTEE_SUSPECTS`, mode 600), 100 at most,
+sorted by count; `/api/memory` shows 50, without what the list or the refusals now cover.
+
+| Source | Detail |
+|---|---|
+| `candidat` | a pending candidate (`dictee-candidats.json`), whatever its count, with its meant text as suggestion |
+| `retouche` | a group the Director retouched (private journal) that the learning refused: rewritten, too far in spelling (`et d'or` → `dehors`), common word |
+| `inconnu` | a word of 4+ letters missing from the word lists and from the Producer's reply, in 2+ dictations; only when the lists hold `OOV_MIN_DICT` (20,000) words (a host word list installed: `/usr/share/dict`, hunspell), else this source is off; suggestion = the closest vocabulary term |
+
+Correct (the input is prefilled with the suggestion; Enter = Correct): `dictee.add` adds `{"de": [heard], "vers": typed,
+"ajoute"}` (no `auto`), or the variant joins the entry that already goes to that text; refused if the heard text is already
+corrected, empty, over 80 characters or 4 words. Ignore: `dictee.ignore` writes the heard text to the refusals
+(`"origine": "ignore"`): never shown nor learnt again (a refusal also blocks a variant whose core differs).
+
+**Vocabulary of the instance** (`dictee-vocabulaire.txt` next to the list, `MAESTRO_DICTEE_VOCABULAIRE`; one term per line,
+`#` comments, 4 words and 80 characters at most): names of projects, machines and tools the dictation mangles. The
+backfill takes each term as a target even when the Producer's reply does not repeat it (same spelling rules as the
+reply's names); a meant text of the vocabulary needs `SEUIL` dictations (a name); the list to check suggests the closest
+term. Private to the instance: never in this repository.
+
+Not verified: in a browser (the « À vérifier » section, its Correct / Ignore buttons and the typed text kept across refreshes, the direct send carrying `{said}`, the meeting window posting to `dictee/learn`); on the real host (the journal, the nightly timer and its default sessions folder, the command, the desk deletion writing the refusals, the system word lists, the
 backfill on the real sessions).
 
 ## Settings
@@ -81,6 +104,8 @@ backfill on the real sessions).
 | Refusals, candidates, local common words | `MAESTRO_DICTEE_REFUS`, `MAESTRO_DICTEE_CANDIDATS`, `MAESTRO_DICTEE_COMMUNS` | `dictee-refus.json`, `dictee-candidats.json`, `dictee-mots-courants.txt` next to the list |
 | Sessions read by the backfill | `MAESTRO_DICTEE_SESSIONS` (folders separated by `:`, in `env/voice.env`) | `~/.claude/projects` |
 | Nightly backfill state | `MAESTRO_DICTEE_BACKFILL` | `dictee-backfill.json` next to the list |
+| List to check (private) | `MAESTRO_DICTEE_SUSPECTS` | `dictee-suspects.json` next to the list |
+| Vocabulary of the instance (private) | `MAESTRO_DICTEE_VOCABULAIRE` | `dictee-vocabulaire.txt` next to the list |
 | Journal of the dictated messages (private) | `MAESTRO_DICTEE_JOURNAL` (desk and `backfill.py --journal`) | `dictee-retouches.jsonl` next to the list |
 
 The speech model (about 600 MB) is licensed CC BY 4.0: see `NOTICE`.

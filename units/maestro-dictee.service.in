@@ -12,6 +12,8 @@ Type=oneshot
 Environment=MAESTRO_INSTANCE=@INSTANCE@
 EnvironmentFile=-@INSTANCE@/env/voice.env
 ExecStart=/usr/bin/python3 @HOME@/voice/backfill.py --new
+# Then the list to check of the « Dictée » tab (dictee-suspects.json)
+ExecStart=/usr/bin/python3 @HOME@/voice/backfill.py --suspects
 TimeoutStartSec=30min
 Nice=19
 IOSchedulingClass=idle
