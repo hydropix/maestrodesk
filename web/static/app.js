@@ -1663,12 +1663,12 @@ function modelLabel(d) {
 // Usage gauges of the task (core.task_usage, docs/tasks.md#usage-gauges): context against the follow-up
 // thresholds, tokens of the main session and of the sub-agents by kind, API-equivalent cost; "≈" while estimated.
 const TU_KINDS = ['read', 'write', 'out']; // input tokens are negligible: in the totals, not drawn
-const TU_LBL = { read: 'ui.tu_cache_lu', write: 'ui.tu_cache_ecrit', out: 'ui.tu_sortie' };
+const tuLbl = (k) => k === 'read' ? i18n.t('ui.tu_cache_lu') : k === 'write' ? i18n.t('ui.tu_cache_ecrit') : i18n.t('ui.tu_sortie');
 const tuNum = (n) => n >= 1e6 ? (n / 1e6).toFixed(1).replace('.', DECSEP) + ' M' : n >= 1e3 ? Math.round(n / 1e3) + ' k' : String(Math.round(n || 0));
 const tuUsd = (c) => (c >= 100 ? String(Math.round(c)) : c.toFixed(2).replace('.', DECSEP)) + ' $';
 const tuTot = (t) => t ? (t.in || 0) + (t.out || 0) + (t.read || 0) + (t.write || 0) : 0;
 function tuBar(t, w) { // bar of one row, width w % of its lane: segments by kind, or one neutral segment (total only)
-  const segs = t ? TU_KINDS.map((k) => t[k] ? `<i class="tu-s tu-${k}" style="flex-grow:${t[k]}" title="${esc(i18n.t(TU_LBL[k]) + ' ' + tuNum(t[k]))}"></i>` : '').join('')
+  const segs = t ? TU_KINDS.map((k) => t[k] ? `<i class="tu-s tu-${k}" style="flex-grow:${t[k]}" title="${esc(tuLbl(k) + ' ' + tuNum(t[k]))}"></i>` : '').join('')
     : '<i class="tu-s tu-all" style="flex-grow:1"></i>';
   return `<span class="tu-bar" style="width:${Math.max(w, 1).toFixed(1)}%">${segs}</span>`;
 }
@@ -1689,7 +1689,7 @@ function usageHtml(u) {
   const subLbl = u.subagents ? i18n.t('ui.tu_sous_agents_n', u.subagents) : i18n.t('ui.tu_sous_agents');
   const tokens = row(i18n.t('ui.tu_principale'), u.main, mt, '') +
     (hasSub ? row(subLbl, u.sub, st, u.sub ? '' : ' · ' + i18n.t('ui.tu_total_seul')) : '');
-  const legend = '<div class="tu-leg">' + TU_KINDS.map((k) => `<span><i class="tu-${k}"></i>${i18n.t(TU_LBL[k])}</span>`).join('') +
+  const legend = '<div class="tu-leg">' + TU_KINDS.map((k) => `<span><i class="tu-${k}"></i>${tuLbl(k)}</span>`).join('') +
     `<span class="tu-in">${i18n.t('ui.tu_entree', tuNum((u.main?.in || 0) + (u.sub?.in || 0)))}</span></div>`;
   let cost = '';
   if (u.cost != null) {
