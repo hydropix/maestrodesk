@@ -71,8 +71,10 @@ repeated. To tell noise, cost of the level changes (`switch_ms`, `zoom` against 
 
 ## Not verified
 
-- Browser behaviour (`tests/test_bureau_charge.py`, `tests/test_lod.py` Chromium part) and the bench: written on a
-  PC without Chromium, not yet run.
-- Gains in figures: to be measured with the bench before and after (homelab).
-- `tests/test_bureau_charge.py::test_deplacement_sans_bascule` (panning at zoom 0.25 / 0.3 / 0.5 over two readings
-  of `/api/state`: no change of level, no face removed, no window rewritten): written without Chromium, not yet run.
+- Zoom at 500 windows: the one-run drop (see Bench) is neither confirmed nor explained; repeated runs pending.
+- Floor hidden at the tile level: the shimmer it removes was not reproduced in a browser (headless captures wait
+  for the full raster); to be confirmed on the Director's screen.
+
+Run in CI with Chromium (2026-12-18): `tests/test_bureau_charge.py` (including the panning probe
+`test_deplacement_sans_bascule` and the floor), `tests/test_lod.py`. The bench itself has not been run since
+its fix.
