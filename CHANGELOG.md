@@ -23,6 +23,8 @@ once releases start.
 
 ### Fixed
 
+- Desk: at the tile level (zoom below 19 %) the dotted floor is hidden: its dots, scaled under the pixel,
+  made the background glitch while panning.
 - Desk: when zoomed far out, the screen-reader-only labels ("Message to the Producer", "The Producer is listening"
   and the others of class `.sr`) no longer show up at the far left of the plane; they are now clipped in place.
 - Tasks: a finished report is no longer marked "interrupted, announces a follow-up" for "will check", "encore en
