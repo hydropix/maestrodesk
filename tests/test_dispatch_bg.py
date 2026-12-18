@@ -100,6 +100,35 @@ class Detection(unittest.TestCase):
         d = make_task([init(), result("The build is still running, I'll report back.")])
         self.assertEqual(core.state_of(d), "interrupted")
 
+    def test_announced_continuation_true_positives(self):
+        for t in ("Tests lancés.\n\nI'll check back when the build finishes.",
+                  "Build started; I’ll continue once it completes.",
+                  "Le build tourne.\n\nJ'attends la fin des tests pour pousser.",
+                  "Les tests tournent ; je vais vérifier le résultat ensuite.",
+                  "Compilation en cours, je reviens vers toi dès qu'elle est finie.",
+                  "I'm still waiting for the CI run.",
+                  "Les tests tournent encore ; je reprendrai dès qu'ils seront finis.\n\nSous-agents : aucun",
+                  "Build lancé, je reviens quand il est fini.\n\nFICHIER: C:\\x\\log.txt\nSous-agents : aucun",
+                  "Build started; I'll report back.\n\nSubagents: none\n"):
+            self.assertIn("annonce une suite", core.interruption_cause({"result": {"result": t, "num_turns": 5}}), t)
+
+    def test_announced_continuation_false_positives(self):
+        # frictions 2026-12-17 (1217-075230-8ce3): finished reports flagged "interrupted"
+        for t in ("Done, pushed. The pre-commit hook will check the format on the next commit.",
+                  "Fixed. The dispatcher will continue to retry on its own; nothing left to do.",
+                  "Fait. Reste : la PR #12 du lot B est encore en cours (autre session).",
+                  "Livré. Le déploiement se fera une fois les tests terminés sur le homelab, par maestrodesk-homelab.",
+                  "Tests OK (412). The nightly job is still running on the host, not ours.",
+                  "Merged. Waiting for the Director's review is not needed.",
+                  "Fait. Je vérifie ensuite : non, déjà fait.\n\nCe qui reste : rien. Fichiers modifiés : core.py.",
+                  "Pushed. The CI will report on the PR; run 123 is green.",
+                  "I'll continue once the monitor reports.\n\nUpdate: the monitor reported, all 412 tests pass. Done.",
+                  "J'attends le build.\n\nBuild fini, tests OK, poussé. Reste : rien.\n\nSous-agents : aucun\n"
+                  "FICHIER: C:\\x\\log.txt"):
+            self.assertEqual(core.interruption_cause({"result": {"result": t, "num_turns": 5}}), "", t)
+        self.assertNotRegex("the hook will check it", core.CONTINUES)
+        self.assertNotRegex("we still check it", core.CONTINUES)
+
     def test_incident_2_zero_turn_resume_cut_mid_work(self):
         # 1206-223543-c6ae: orphan notifications -> `result` at 0 turns, then the real turn, cut off
         d = make_task([notif("b1n9r62oa", "stopped"), notif("bdis4jkra", "stopped"), init(),
@@ -163,6 +192,10 @@ class Launch(unittest.TestCase):
         sh = core.remote_command({"shell": "posix"}, "/p", args, core.WORKER_ENV)
         self.assertIn("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 claude", sh)
         self.assertIn("Monitor", core.BG_TOOLS)
+        self.assertIn("PublishPlugin", core.TASK_DENIED)  # frictions 2026-12-17: waits for a human "yes"
+        self.assertTrue(set(core.BG_TOOLS) <= set(core.TASK_DENIED))
+        self.assertIn("PublishPlugin", core.MEETING_DENIED)
+        self.assertIn('",".join(TASK_DENIED)', (ROOT / "dispatch" / "core.py").read_text(encoding="utf-8"))
         self.assertIn("premier plan", core.WORKER_BRIEF)
         self.assertIn("premier plan", core.FOLLOW_UP_BRIEF)
 

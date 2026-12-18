@@ -117,6 +117,9 @@ class BashGuard(unittest.TestCase):
             self.assertEqual(code, 2, cmd)
             self.assertIn("REFUSED", err)
             self.assertIn("run_in_background", err)
+            # frictions 2026-12-17: the registry update before `&&` was lost without saying so
+            self.assertIn("WHOLE command was cancelled", err)
+            self.assertIn("nothing in it ran", err)
 
     def test_autorise(self):
         for cmd in ("~/dispatch/wait-any.sh", "~/dispatch/wait-any.sh 30", "~/dispatch/wait-any.sh 2>&1",

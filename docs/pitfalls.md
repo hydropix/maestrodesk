@@ -51,6 +51,8 @@ building and running MaestroDesk; they are generic and carry no dates, machines 
 | Symptom | Method |
 |---|---|
 | `claude -p --output-format json` gives no usage and no credential expiry | Usage: `stream-json --verbose`, then `rate_limit_event.unifiedWindows`. Expiry: `refreshTokenExpiresAt` in the credentials file of the PC |
+| A `claude -p` task blocks on a tool that asks for a human "yes" (`PublishPlugin`): no one can answer it | Deny the tool to every task (`TASK_DENIED` in `dispatch/core.py`, `--disallowedTools`): the worker gets a clear refusal and reports; the action goes to the Director as a card |
+| A finished report is flagged "announces a follow-up": a regex without word boundaries (`I'?ll check` matched "wi**ll check**") and impersonal phrases ("still running", "encore en cours") in the last 300 characters | Match only first-person promises with `\b`, in the last paragraph; test true and false positives on real reports (`tests/test_dispatch_bg.py`) |
 | `claude -p` reports "OAuth session expired" | Sign in again with `claude auth login` on that PC (the CLI login is separate from the desktop app) |
 | `claude setup-token` or `CLAUDE_CODE_OAUTH_TOKEN` cannot start Remote Control | Use `claude auth login` for Remote Control |
 | The Producer seems interrupted after a `/mcp` Reconnect: a menu page was left open and Ctrl+b d detached tmux with it | Leave every menu with Esc until the input area is back, then detach; the desk shows a banner with **Close the menu** ([architecture](architecture.md#menu-left-open)) |

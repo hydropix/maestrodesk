@@ -68,6 +68,9 @@ OUTPUTS = HOME / "outputs"
 # and Monitor tool absent): environment variable + denied tools; the instruction only doubles it.
 WORKER_ENV = {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}
 BG_TOOLS = ["Monitor", "ScheduleWakeup", "CronCreate", "CronDelete", "RemoteTrigger"]
+# Tools a worker task may never use: they wait for a human "yes" that `claude -p` cannot give (the task would
+# block). PublishPlugin: publishing a plugin is done by the Director in an interactive session.
+TASK_DENIED = [*BG_TOOLS, "PublishPlugin"]
 # Model and effort per task (`claude --model` / `--effort`, 2.1.337): claude only warns about an unknown effort
 # (and ignores it) and rejects an unknown model only at the first API call: we validate before launching.
 MODEL_ALIASES = ("opus", "sonnet", "haiku", "fable")
@@ -731,14 +734,29 @@ def cost_guard(d: Path, prev: dict, model: str | None, now: float | None = None)
 BG_DONE = {"completed", "stopped", "failed", "killed", "cancelled", "error"}
 # After a `result`, these events = a new turn has started (the `result` was not the last one)
 NEW_TURN = ('"type":"assistant"', '"type":"user"', '"subtype":"init"')
-# Report that announces a follow-up instead of delivering it (end of the text only). Not "in
-# the background": reports often say "no background process" (false positives).
+# Report that announces a follow-up instead of delivering it: a first-person promise in the last paragraph only
+# (frictions 2026-12-17). Impersonal states are not promises: "the hook will check", "still running", "encore en
+# cours", "une fois les tests terminés" appear in finished reports (what remains, what others do). Not "in the
+# background": reports often say "no background process".
 CONTINUES = re.compile(
-    r"(I'?ll (continue|resume|report|get back|check)|I will (continue|resume|report)|once (the )?\w+ (reports?|finish|"
-    r"complete)|when (it|they|the \w+) (finish|complete)|(still|currently) running|waiting for (the )?\w+|"
-    r"keep (you )?posted|(je|j') ?(continuerai|reprendrai|reviens|attends|poursuivrai)|"
-    r"une fois (que |les |le |la )?\w+ (termin|fini)|(toujours|encore) en cours|"
-    r"dès qu'(il|elle|ils|elles) (aur|ser|finiss|termin))", re.I)
+    r"\b(I['’]?ll|I will|I'm going to|I am going to|let me) (now )?(continue|resume|report|get back|come back|"
+    r"check back|follow up|keep (you )?posted|wait|check)\b|\b(I'm|I am) (still )?waiting for\b|\bkeep you posted\b|"
+    r"\b(je|j['’]) ?(continuerai|reprendrai|reviens|reviendrai|attends|poursuivrai|relancerai|vérifierai|"
+    r"vais (continuer|reprendre|revenir|attendre|poursuivre|relancer|vérifier|surveiller))\b", re.I)
+
+
+# Lines the worker brief puts at the end of every report (prompts/worker/*.md): not the end of the text itself
+TRAILER = re.compile(r"\s*(Subagents|Sous-agents|FILE|FICHIER|RESUME|REPRISE)\s*:", re.I)
+
+
+def last_paragraph(text: str) -> str:
+    """Last non-empty paragraph (blocks separated by a blank line), trailer lines (`Subagents:`, `FILE:`…) left
+    out, its last 300 characters."""
+    lines = (text or "").splitlines()
+    while lines and (not lines[-1].strip() or TRAILER.match(lines[-1])):
+        lines.pop()
+    paras = [p.strip() for p in re.split(r"\n\s*\n", "\n".join(lines)) if p.strip()]
+    return paras[-1][-300:] if paras else ""
 
 
 def scan_stream(d: Path) -> dict:
@@ -797,7 +815,7 @@ def interruption_cause(info: dict) -> str:
         return i18n.t("core.reprise_sans_aucun_tour_0_tour")
     if not text:
         return i18n.t("core.compte_rendu_vide")
-    tail = text[-300:]
+    tail = last_paragraph(text)
     if not question_of(text) and (m := CONTINUES.search(tail)):
         return i18n.t("core.le_compte_rendu_annonce_une_suite", tail[max(0, m.start() - 60):m.end() + 40].strip())
     return ""
@@ -2131,7 +2149,7 @@ def launch(project: str, prompt: str, resume_session: str | None = None, parent:
     args += ["--resume", session_id] if resume_session else ["--session-id", session_id]
     if proj.get("allowed_tools"):
         args += ["--allowedTools", ",".join(proj["allowed_tools"])]
-    args += ["--disallowedTools", ",".join(BG_TOOLS)]
+    args += ["--disallowedTools", ",".join(TASK_DENIED)]
     stream = cfg.get("glisser", True) is not False  # injected messages (docs/tasks.md#injecting-a-message-into-a-running-task); false = roll back
     if stream:
         args += ["--input-format", "stream-json", "--replay-user-messages"]
@@ -2847,7 +2865,7 @@ MEETINGS = TASKS / "meetings"
 # discards the `allow` rules of the PC and repo settings (otherwise an allowed `Bash(git commit:*)` in
 # the project would go through) — and hence the project's CLAUDE.md too, which the instruction makes it read;
 # --strict-mcp-config: no MCP server (tools that could write elsewhere).
-MEETING_DENIED = ["Edit", "Write", "NotebookEdit", "ExitPlanMode", *BG_TOOLS]
+MEETING_DENIED = ["Edit", "Write", "NotebookEdit", "ExitPlanMode", *TASK_DENIED]
 MEETING_ALLOWED = ["WebSearch", "WebFetch"]
 MEETING_STATES = ("open", "concluding", "concluded", "ended")
 MEETING_TEXT_MAX = 20_000
