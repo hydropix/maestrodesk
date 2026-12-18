@@ -14,6 +14,7 @@ the **engine** with Claude Code. The Producer's own role is `prompts/producer.md
 | [docs/modules.md](docs/modules.md) | Optional modules: manifest, discovery, activation, desk API |
 | [docs/run.md](docs/run.md) | Module `run` (off by default): "Run on <machine>" on the Producer's `run:<machine>` blocks, server checks, SSH execution, timeout and stop, journal `run.jsonl`, GUI and interactive commands, risks |
 | [docs/tasks.md](docs/tasks.md) | Task lifecycle, cancellation, injected messages, blocked tasks, hygiene |
+| [docs/subagents.md](docs/subagents.md) | Sub-agents of a task (`--agents`: `collecte`, `execution`, `Explore`; `CLAUDE_CODE_SUBAGENT_MODEL`), delegation signals (reminder after a compaction or `nudge_turns` turns, long-chain advice in `follow_up`, stats in `tasks`) |
 | [docs/quota.md](docs/quota.md) | Quota caution rule: levels, twins, queue, hard limit |
 | [docs/quota-budget.md](docs/quota-budget.md) | Quota budget calculator: spendable 5 h points per account (both windows, learnt weekly/5 h ratio), task costs, `quota_mode`, tool `budget`, projection alerts |
 | [docs/desk-tools.md](docs/desk-tools.md) | Producer tools on the desk: `end_meeting` (guard 24 h / 30 min, `force`), `desk_view`, `box_arrange`, `desk_show` / `desk_close` / `desk_status` (queue `desk.json`, claimed then run by the browser), setting `desk_url` |

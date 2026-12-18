@@ -110,7 +110,7 @@ SETTINGS: tuple[Setting, ...] = (
             "(CLAUDE_CODE_SUBAGENT_MODEL of the task: general-purpose). Empty = the lead's model."),
     Setting("nudge_turns", int, 80, ("MAESTRO_NUDGE_TURNS",),
             "Main-session turns of a running task without any sub-agent after which maestro-events injects one "
-            "short reminder to delegate or to write progress notes (docs/tasks.md#delegation-signals). 0 = off."),
+            "short reminder to delegate or to write progress notes (docs/subagents.md#delegation-signals). 0 = off."),
     Setting("chain_follow_max", int, 10, ("MAESTRO_CHAIN_FOLLOW_MAX",),
             "Follow-ups in one chain from which the Producer's follow_up answer advises a fresh start with a "
             "brief (never refused). 0 = off."),

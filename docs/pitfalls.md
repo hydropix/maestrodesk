@@ -31,6 +31,8 @@ building and running MaestroDesk; they are generic and carry no dates, machines 
 |---|---|
 | `ssh` from the host to a Windows PC: `cmd.exe /c` and its children survive a killed `ssh` session under OpenSSH for Windows | Stop a task on the machine itself (a second connection that marks processes and their descendants), and verify before reporting "stopped" |
 | `claude -p` finished, but the task stays "running" for minutes: the result line is not written while `Stop` hooks run | `claude -p` waits for the `Stop` hooks before writing `result` (at most 600 s). Find heavy hooks (CPU, large transcript lines) with `Get-CimInstance Win32_Process` (`ParentProcessId`) |
+| A JSON argument (`--agents`) reaches the Windows program without its `"`: plain `"…"` quoting in `cmd.exe`, or Windows PowerShell 5.1 passing it to a native program | MSVCRT escaping (`\"`, backslashes before a quote doubled), also inside PowerShell quotes; keep the text free of `& \| < > ^ % !` |
+| `powershell -EncodedCommand` over SSH fails or is cut on a long script: base64 of UTF-16 grows the script 2.7 times and `cmd.exe` stops at 8 191 characters | Gzip the script and send a short bootstrap that inflates it and runs it with `iex`; exit code and inherited stdin survive |
 | A Windows script run over SSH with `ConvertFrom-Json` on a big transcript burns CPU minutes | Read only the last lines of big files, and only what the parser needs |
 | A `.ps1` written without BOM is read as ANSI by Windows PowerShell 5.1: accented letters become garbage | Save `.ps1` files as UTF-8 **with BOM** |
 | A `.ps1` downloaded from the internet is refused (not signed) | `Unblock-File <script>`, then run it again |

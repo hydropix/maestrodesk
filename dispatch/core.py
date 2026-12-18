@@ -128,7 +128,7 @@ MODEL_RULE = _P("model_rule")
 SUBAGENT_WHEN = _P("subagent_when")
 SUBAGENT_RULE = _P("subagent_rule")
 FOREGROUND_RULE = _P("foreground_rule")
-# Agents carried by dispatch to every task (`--agents`, docs/tasks.md#sub-agents-of-a-task): they rank above the
+# Agents carried by dispatch to every task (`--agents`, docs/subagents.md#sub-agents-of-a-task): they rank above the
 # project's `.claude/agents/` and leave the repositories untouched. `Explore` replaces the built-in one, which runs on
 # the lead's model whatever CLAUDE_CODE_SUBAGENT_MODEL says (checked on 2026-12-18 with claude 2.1.348). Texts read by
 # the models only, in short English: the JSON crosses cmd.exe (no & | < > ^ % !) and, on a kill_tree machine, is
@@ -2228,7 +2228,7 @@ def launch(project: str, prompt: str, resume_session: str | None = None, parent:
         args += ["--model", model]
     effort = effort or DEFAULT_EFFORT  # never the machine's default (the account's effortLevel): medium
     args += ["--effort", effort]
-    args += ["--agents", agents_arg(cfg)]  # docs/tasks.md#sub-agents-of-a-task
+    args += ["--agents", agents_arg(cfg)]  # docs/subagents.md#sub-agents-of-a-task
     wenv = worker_env(cfg)
 
     d = TASKS / task_id
@@ -2508,7 +2508,7 @@ def slip_flush(task_id: str) -> str | None:
     return text
 
 
-# ---------- delegation signals (docs/tasks.md#delegation-signals) ----------
+# ---------- delegation signals (docs/subagents.md#delegation-signals) ----------
 # A lead that never delegates fills its context until it is compacted (audit of 2026-12-18: chains of 14 to 33
 # follow-ups, up to 1 425 turns and 7 compactions, no sub-agent). maestro-events injects one short reminder into the
 # running task: at each new compaction, and after `nudge_turns` turns without a sub-agent (again every `nudge_turns`
