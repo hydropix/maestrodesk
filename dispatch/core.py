@@ -14,6 +14,7 @@ Machine `transport: "local"` = the host itself: task launched without SSH, in a
 """
 import base64
 import fcntl
+import gzip
 import importlib.util
 import json
 import os
@@ -127,6 +128,47 @@ MODEL_RULE = _P("model_rule")
 SUBAGENT_WHEN = _P("subagent_when")
 SUBAGENT_RULE = _P("subagent_rule")
 FOREGROUND_RULE = _P("foreground_rule")
+# Agents carried by dispatch to every task (`--agents`, docs/tasks.md#sub-agents-of-a-task): they rank above the
+# project's `.claude/agents/` and leave the repositories untouched. `Explore` replaces the built-in one, which runs on
+# the lead's model whatever CLAUDE_CODE_SUBAGENT_MODEL says (checked on 2026-12-18 with claude 2.1.348). Texts read by
+# the models only, in short English: the JSON crosses cmd.exe (no & | < > ^ % !) and, on a kill_tree machine, is
+# base64 of UTF-16 inside a command line of at most 8191 characters (test_dispatch_bg).
+READ_ONLY_DENIED = ["Edit", "Write", "NotebookEdit", "Agent"]
+AGENT_TEXTS = {
+    "collecte": ("Read-only fact collection: files, logs, commits, web.",
+                 "Read only. Do what the brief asks, nothing more. Reply with the conclusion only (facts, "
+                 "paths:lines, figures, what is missing), under 2000 tokens."),
+    "execution": ("Code batch with a well-defined plan (steps, files, done criterion).",
+                  "Follow the plan without widening it; stop and say so if it is unclear or wrong. Run the asked "
+                  "checks. Reply under 2000 tokens: done, files changed, checks, problems."),
+    "Explore": ("Read-only search in code and files.",
+                "Read only. Reply with the conclusion only (facts, paths:lines, short excerpts), under 2000 tokens."),
+}
+
+
+def worker_env(cfg: dict | None = None) -> dict:
+    """Environment of a task's claude: WORKER_ENV + CLAUDE_CODE_SUBAGENT_MODEL (setting subagent_model; a sub-agent
+    started without a model and without one in its definition: general-purpose)."""
+    sub = (settings.get("subagent_model", cfg) or "").strip()
+    return {**WORKER_ENV, **({"CLAUDE_CODE_SUBAGENT_MODEL": sub} if sub else {})}
+
+
+def worker_agents(cfg: dict | None = None) -> dict:
+    """Sub-agents defined for every task: `collecte` (Haiku, read only), `execution` (Sonnet), `Explore`
+    (read only, model of the setting subagent_model; without it, the lead's)."""
+    sub = (settings.get("subagent_model", cfg) or "").strip()
+    t = lambda k: {"description": AGENT_TEXTS[k][0], "prompt": AGENT_TEXTS[k][1]}  # noqa: E731
+    return {
+        "collecte": {**t("collecte"), "model": "haiku", "effort": "medium", "disallowedTools": READ_ONLY_DENIED},
+        "execution": {**t("execution"), "model": "sonnet", "effort": "medium"},
+        "Explore": {**t("Explore"), **({"model": sub} if sub else {}), "effort": "medium",
+                    "disallowedTools": READ_ONLY_DENIED},
+    }
+
+
+def agents_arg(cfg: dict | None = None) -> str:
+    """JSON of `--agents`: compact, ASCII only (the command line crosses SSH and Windows code pages)."""
+    return json.dumps(worker_agents(cfg), ensure_ascii=True, separators=(",", ":"))
 
 
 WIN_OUTPUTS = "%USERPROFILE%\\.dispatch\\outputs"  # deliverables folder on a Windows PC
@@ -1184,14 +1226,14 @@ def clean_env(extra: dict) -> dict:
     return {**{k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")}, "PATH": LOCAL_PATH, **extra}
 
 
-def launch_local(d: Path, task_id: str, cmd: list[str], cwd: str) -> dict:
+def launch_local(d: Path, task_id: str, cmd: list[str], cwd: str, wenv: dict | None = None) -> dict:
     """Wrapper in a transient systemd --user unit: outlives dispatch and the desk, escapes
     the caps of maestro.service (2 cores, 2 GB) and the read-only mode of maestro-web; stop =
     the whole control group. Fallback without a --user manager (lingering absent): detached sh."""
     unit = f"maestro-task-{task_id}.service"
     env = {"T": str(d), "GRACE": str(GRACE), "BG_WAIT": str(BG_WAIT), "PENDING_WAIT": str(PENDING_WAIT),
            "PATH": LOCAL_PATH, "UNIT_STOPS_ALL": "1",
-           **WORKER_ENV}
+           **(WORKER_ENV if wenv is None else wenv)}
     run = ["systemd-run", "--user", "--quiet", "--collect", "--expand-environment=no", f"--unit={unit}",
            i18n.t("core.description_maestro_tache", task_id), f"--working-directory={cwd}",
            "-p", "Nice=10", "-p", "TimeoutStopSec=15", *(f"--setenv={k}={v}" for k, v in env.items()),
@@ -1412,8 +1454,14 @@ def job_launcher(claude: str, path: str, args: list[str], env: dict) -> str:
         "$i=New-Object Diagnostics.ProcessStartInfo $c,$a;$i.UseShellExecute=$false;"
         "$p=[Diagnostics.Process]::Start($i);$p.WaitForExit();exit $p.ExitCode"
     )
+    # Gzipped script behind a short bootstrap: -EncodedCommand is base64 of UTF-16 (x2.7) and cmd.exe stops at 8191
+    # characters; JOB_CS and the JSON of --agents alone would come close (checked with Windows PowerShell 5.1)
+    z = base64.b64encode(gzip.compress(ps.encode("utf-8"), mtime=0)).decode()
+    boot = ("$z=New-Object IO.Compression.GZipStream((New-Object IO.MemoryStream(,[Convert]::FromBase64String("
+            f"'{z}'))),[IO.Compression.CompressionMode]::Decompress);"
+            "iex (New-Object IO.StreamReader($z,[Text.Encoding]::UTF8)).ReadToEnd()")
     return "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " + \
-        base64.b64encode(ps.encode("utf-16-le")).decode()
+        base64.b64encode(boot.encode("utf-16-le")).decode()
 
 
 def remote_command(machine: dict, path: str, args: list[str], env: dict | None = None) -> str:
@@ -1424,14 +1472,17 @@ def remote_command(machine: dict, path: str, args: list[str], env: dict | None =
     env = env or {}
     if shell in ("cmd", "powershell") and machine.get("kill_tree"):
         return job_launcher(claude, path, args, env)
-    if shell == "cmd":
-        q = lambda s: '"' + s + '"'
+    if shell == "cmd":  # an argument with " (JSON of --agents): MSVCRT escaping, checked through cmd.exe
+        q = lambda s: win_arg(s) if '"' in s else '"' + s + '"'
         sets = "".join(f'set "{k}={v}" && ' for k, v in env.items())
         return f"cd /d {q(path)} && {sets}{claude} " + " ".join(q(a) for a in args)
     if shell == "powershell":
         q = lambda s: "'" + s.replace("'", "''") + "'"
+        # Windows PowerShell 5.1 hands a native program its " unescaped: MSVCRT escaping inside the quotes
+        # (checked on 2026-12-18; PowerShell 7.3+ escapes by itself, not supported here)
+        qa = lambda s: q(win_arg(s)[1:-1]) if '"' in s else q(s)
         sets = "".join(f"$env:{k}={q(v)}; " for k, v in env.items())
-        return f"Set-Location {q(path)}; {sets}& {claude} " + " ".join(q(a) for a in args)
+        return f"Set-Location {q(path)}; {sets}& {claude} " + " ".join(qa(a) for a in args)
     sets = "".join(f"{k}={shlex.quote(v)} " for k, v in env.items())
     return f"cd {shlex.quote(path)} && {sets}{claude} " + " ".join(shlex.quote(a) for a in args)
 
@@ -2158,6 +2209,8 @@ def launch(project: str, prompt: str, resume_session: str | None = None, parent:
         args += ["--model", model]
     effort = effort or DEFAULT_EFFORT  # never the machine's default (the account's effortLevel): medium
     args += ["--effort", effort]
+    args += ["--agents", agents_arg(cfg)]  # docs/tasks.md#sub-agents-of-a-task
+    wenv = worker_env(cfg)
 
     d = TASKS / task_id
     d.mkdir(exist_ok=queued_dir)
@@ -2178,9 +2231,9 @@ def launch(project: str, prompt: str, resume_session: str | None = None, parent:
         (d / "inbox.jsonl").write_text(_inbox_line(brief + prompt), encoding="utf-8")
 
     if machine.get("transport") == "local":
-        run = launch_local(d, task_id, [machine.get("claude", "claude"), *args], proj["path"])
+        run = launch_local(d, task_id, [machine.get("claude", "claude"), *args], proj["path"], wenv)
     else:
-        remote = remote_command(machine, proj["path"], args, {TASK_MARK: task_id, **WORKER_ENV})  # mark: stop_remote
+        remote = remote_command(machine, proj["path"], args, {TASK_MARK: task_id, **wenv})  # mark: stop_remote
         cmd = ["ssh", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=30", machine["host"], remote]
         proc = subprocess.Popen(["sh", "-c", WRAPPER, "sh", *cmd], cwd=d, start_new_session=True,
                                 env={**os.environ, "T": str(d), "GRACE": str(GRACE), "BG_WAIT": str(BG_WAIT),
