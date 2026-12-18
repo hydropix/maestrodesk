@@ -15,11 +15,19 @@ PS = shutil.which("pwsh") or shutil.which("powershell")
 
 FAKE_CM = r'''
 $d = $env:FAKE_CM_DIR
-"$($args -join ' ')" | Add-Content -LiteralPath (Join-Path $d 'calls.log')
+"$($args -join ' ')" | Add-Content -LiteralPath (Join-Path $d 'calls.log') -Encoding UTF8
+# stdout as raw UTF-8 bytes, like cm: the script must decode it as UTF-8 whatever the console code page
+function Emit([string[]]$lines) {
+  $b = (New-Object System.Text.UTF8Encoding($false)).GetBytes((($lines -join "`n") + "`n"))
+  $o = [Console]::OpenStandardOutput(); $o.Write($b, 0, $b.Length); $o.Flush()
+}
 switch ($args[0]) {
   'status' {
     if ($args -contains '--header') { '/main@repo@server (cs:42 - head)'; exit 0 }
-    Get-Content -LiteralPath (Join-Path $d 'pending.txt'); exit 0
+    # group titles (as cm prints them) then the paths
+    $paths = @(Get-Content -LiteralPath (Join-Path $d 'pending.txt') -Encoding UTF8)
+    if ($paths.Count -gt 0) { Emit (@('Changed', 'Modifi' + [char]0xE9 + 's :') + $paths + @('', 'Added') ) }
+    exit 0
   }
   'cat' {
     $name = ($args[1] -replace '#cs:\d+$', '')
@@ -43,7 +51,11 @@ class PlasticCheckin(unittest.TestCase):
         (self.d / "base").mkdir()
         self.ws = self.d / "ws"
         self.ws.mkdir()
-        (self.d / "cm.ps1").write_text(FAKE_CM, encoding="utf-8")
+        (self.d / "cm.ps1").write_text(FAKE_CM, encoding="utf-8-sig")
+        self.cm = self.d / "cm.ps1"
+        if os.name == "nt":  # a real child process, so stdout bytes go through the console encoding like cm's
+            self.cm = self.d / "cm.cmd"
+            self.cm.write_text(f'@"{PS}" -NoProfile -ExecutionPolicy Bypass -File "{self.d / "cm.ps1"}" %*\r\nexit /b %ERRORLEVEL%\r\n')
         self.same = self.ws / "same.asset"
         self.diff = self.ws / "diff.cs"
         self.new = self.ws / "new.txt"
@@ -53,15 +65,24 @@ class PlasticCheckin(unittest.TestCase):
         (self.d / "base" / "diff.cs").write_bytes(b"old")
         self.new.write_bytes(b"added")  # absent from the changeset: kept
         self.gone = self.ws / "gone.txt"  # deleted on disk: kept
-        (self.d / "pending.txt").write_text("\n".join(map(str, [self.same, self.diff, self.new, self.gone])), encoding="utf-8")
+        self.acc_same = self.ws / "élève Ñ.asset"  # accented names: identical, then changed
+        self.acc_diff = self.ws / "café ü.cs"
+        self.acc_same.write_bytes(b"acc")
+        (self.d / "base" / self.acc_same.name).write_bytes(b"acc")
+        self.acc_diff.write_bytes(b"new")
+        (self.d / "base" / self.acc_diff.name).write_bytes(b"old")
+        self.write_pending([self.same, self.diff, self.new, self.gone, self.acc_same, self.acc_diff])
+
+    def write_pending(self, paths):
+        (self.d / "pending.txt").write_text("\n".join(map(str, paths)), encoding="utf-8")
 
     def tearDown(self):
         self.tmp.cleanup()
 
     def run_ps(self, *args):
-        env = dict(os.environ, PLASTIC_CM=str(self.d / "cm.ps1"), FAKE_CM_DIR=str(self.d))
+        env = dict(os.environ, PLASTIC_CM=str(self.cm), FAKE_CM_DIR=str(self.d))
         cmd = [PS, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(SCRIPT), "-Workspace", str(self.ws), "-Json", *args]
-        p = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=120)
+        p = subprocess.run(cmd, env=env, capture_output=True, text=True, encoding="utf-8", timeout=120)
         out = p.stdout.strip()
         return p.returncode, (json.loads(out[out.index("{"):]) if "{" in out else {}), p.stderr
 
@@ -82,8 +103,8 @@ class PlasticCheckin(unittest.TestCase):
         code, data, err = self.run_ps("-DryRun")
         self.assertEqual(code, 0, err)
         self.assertEqual(data["changeset"], "42")
-        self.assertEqual([Path(p).name for p in data["identical"]], ["same.asset"])
-        self.assertEqual(sorted(Path(p).name for p in data["toCheckin"]), ["diff.cs", "gone.txt", "new.txt"])
+        self.assertEqual(sorted(Path(p).name for p in data["toCheckin"]), ["café ü.cs", "diff.cs", "gone.txt", "new.txt"])
+        self.assertEqual([Path(p).name for p in data["identical"]], ["same.asset", "élève Ñ.asset"])
         self.assertFalse(any(c.startswith("checkin") for c in self.calls()))
 
     def test_checkin_by_paths_never_all(self):
@@ -96,6 +117,8 @@ class PlasticCheckin(unittest.TestCase):
         self.assertIn("diff.cs", ci[0])
         self.assertNotIn("same.asset", ci[0])
         self.assertIn("-c=Merge main", ci[0])
+        self.assertIn("café ü.cs", ci[0])  # accented path passed through
+        self.assertNotIn("élève", ci[0])
         self.assertEqual(data["stillPending"], 0)
         self.assertFalse(any(c.startswith("undo") for c in self.calls()))
 
@@ -105,6 +128,21 @@ class PlasticCheckin(unittest.TestCase):
         undo = [c for c in self.calls() if c.startswith("undo")]
         self.assertEqual(len(undo), 1)
         self.assertIn("same.asset", undo[0])
+
+    def test_group_titles_are_not_paths(self):
+        code, data, err = self.run_ps("-DryRun")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(data["pending"], 6)  # titles "Changed", "Added" and a translated one are dropped
+        self.assertFalse(any(Path(p).name in ("Changed", "Added") or "Modifi" in p for p in data["toCheckin"]))
+        self.assertFalse(any(c.startswith("cat Changed") or c.startswith("cat Added") for c in self.calls()))
+
+    def test_only_titles_means_nothing_to_check_in(self):
+        self.write_pending([])
+        (self.d / "pending.txt").write_text("Changed\nAdded\n", encoding="utf-8")
+        code, data, err = self.run_ps("-Comment", "m")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(data["message"], "nothing to check in")
+        self.assertFalse(any(c.startswith("checkin") for c in self.calls()))
 
     def test_too_many_paths(self):
         code, data, _ = self.run_ps("-Comment", "m", "-MaxCommandChars", "50")

@@ -71,6 +71,10 @@ once releases start.
   goes to `dictee-refus.json` and is never learnt again (`--refuse` adds one by hand). Shared file lock between the desk
   and the command ([voice module](modules/voice/README.md#learnt-corrections)).
 
+### Fixed
+
+- `tools/plastic-checkin/plastic-checkin.ps1`: the group titles `cm status` prints (`Changed`, `Added`, translated) were read as paths (exit 6, "no changes"); only absolute paths under the workspace are kept. `cm` output and the report are read and written as UTF-8, so accented file names go through. The test's fake `cm` now emits titles and accented paths.
+
 ### Removed
 
 - Desk: the pen on the background (right click or Ctrl + left click on the floor, eraser, "Clear the whole drawing"

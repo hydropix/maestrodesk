@@ -37,10 +37,28 @@ if (-not (Test-Path -LiteralPath $Workspace -PathType Container)) { Out-Result 2
 if (-not $DryRun -and -not $Comment -and -not $CommentFile) { Out-Result 2 @{ error = 'A -Comment or -CommentFile is required (except with -DryRun).' } }
 if ($CommentFile -and -not (Test-Path -LiteralPath $CommentFile)) { Out-Result 2 @{ error = "Comment file not found: $CommentFile" } }
 
+# UTF-8 everywhere: cm output is read as UTF-8 (accented paths), not in the console's OEM code page, and the
+# script's own output (paths in the report) is written as UTF-8 too.
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+try { [Console]::OutputEncoding = $utf8 } catch { }
+$OutputEncoding = $utf8
+
 function Invoke-Cm([string[]]$CmArgs) {
     $ErrorActionPreference = 'Continue'   # a failing cm writes to stderr: judge by the exit code only
     $out = & $cm @CmArgs 2>&1
-    return @{ code = $LASTEXITCODE; out = @($out | ForEach-Object { "$_" }) }
+    $code = $LASTEXITCODE
+    return @{ code = $code; out = @($out | ForEach-Object { "$_" }) }
+}
+
+# Keeps only the lines that are paths: absolute and under the workspace (allow-list). cm also prints group titles
+# ("Changed", "Added"... possibly translated); they are never paths of the workspace.
+function Select-WorkspacePath([string[]]$Lines, [string]$Root) {
+    $root = (Resolve-Path -LiteralPath $Root).ProviderPath.TrimEnd('\', '/')
+    foreach ($l in $Lines) {
+        $p = "$l".Trim()
+        if ($p -eq '' -or $p.IndexOfAny([IO.Path]::GetInvalidPathChars()) -ge 0 -or -not [IO.Path]::IsPathRooted($p)) { continue }
+        if ($p.StartsWith($root + '\', [StringComparison]::OrdinalIgnoreCase) -or $p.StartsWith($root + '/', [StringComparison]::OrdinalIgnoreCase) -or $p -ieq $root) { $p }
+    }
 }
 
 Push-Location -LiteralPath $Workspace
@@ -54,7 +72,7 @@ try {
     }
     $s = Invoke-Cm @('status', '--short', '--fullpaths', '--noheader', '--controlledchanged', '--changed')
     if ($s.code -ne 0) { Out-Result 6 @{ error = 'cm status failed'; detail = $s.out } }
-    $pending = @($s.out | Where-Object { $_.Trim() -ne '' } | ForEach-Object { $_.Trim() })
+    $pending = @(Select-WorkspacePath $s.out $Workspace)
 
     $keep = New-Object System.Collections.Generic.List[string]
     $identical = New-Object System.Collections.Generic.List[string]
@@ -90,6 +108,6 @@ try {
     $res['checkin'] = $c.out
     if ($c.code -ne 0) { $res['error'] = 'cm checkin failed'; Out-Result 6 $res }
     $after = Invoke-Cm @('status', '--short', '--fullpaths', '--noheader', '--controlledchanged', '--changed')
-    $res['stillPending'] = @($after.out | Where-Object { $_.Trim() -ne '' }).Count
+    $res['stillPending'] = @(Select-WorkspacePath $after.out $Workspace).Count
     Out-Result 0 $res
 } finally { Pop-Location }
