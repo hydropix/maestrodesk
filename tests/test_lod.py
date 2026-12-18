@@ -46,7 +46,8 @@ class TestLodStatique(unittest.TestCase):
         self.assertRegex((ROOT / "web" / "app.py").read_text(encoding="utf-8"), r'"/lod\.js": \("lod\.js"')
         css = (STATIC / "app.css").read_text(encoding="utf-8")
         for sel in ("#world:is(.lod-1,.lod-2) .win:not(:focus-within,.lod-keep,.fbox)>:not(.lod-face){visibility:hidden}",
-                    "#world.lod-2 .lod-face>*{display:none}"):
+                    "#world.lod-2 .lod-face>*{display:none}",
+                    "#world.lod-2 .floor{opacity:0;visibility:hidden;"):
             self.assertIn(sel, css)
         app = (STATIC / "app.js").read_text(encoding="utf-8")
         self.assertIn("lodLevel(V.z, lod)", app)

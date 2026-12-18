@@ -22,7 +22,7 @@ windows"), `web/static/lod.js`, `web/static/app.css` (rules `.lod-*`). Tests: `t
 |---|---|---|
 | 0 | above 0.37 | Full window |
 | 1 (frame) | 0.33 / 0.37 | Frame, large title (`.win-name`), state (`.twin-st`, its colour as a rim); light shadows |
-| 2 (tile) | 0.19 / 0.22 | Plain colour tile (state colour, otherwise by kind); no shadow |
+| 2 (tile) | 0.19 / 0.22 | Plain colour tile (state colour, otherwise by kind); no shadow; floor dots hidden (faded out in 0.25 s) |
 
 - Thresholds: `LOD` in `web/static/lod.js` (only place to change them); the gap between the two bounds of a level
   keeps a zoom hovering around it from flickering.

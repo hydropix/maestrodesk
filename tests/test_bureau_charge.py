@@ -139,10 +139,13 @@ class TestBureauCharge(unittest.TestCase):
         self.look(oid, 0.15)
         self.assertEqual(b.js(lv), [False, True])
         self.assertEqual(b.js(face)[2], "none")  # tile: no text
+        floor = "getComputedStyle(document.querySelector('#world > .floor')).visibility"
+        b.wait(f"{floor} === 'hidden'", 3)  # tile level: no floor dots (under the pixel, they shimmer while panning)
         self.look(oid, 1)
         self.assertEqual(b.js(lv), [False, False])
         self.assertEqual(b.js(vis), "visible")
         self.assertEqual(b.js(face)[0], "none")
+        self.assertEqual(b.js(floor), "visible")
         self.assertEqual(b.js(f"{sel}.querySelector('.win-body').scrollTop"), 400)
         # Focused window: stays full at frame level
         b.js(f"{sel}.querySelector('.win-open').focus()")
