@@ -135,9 +135,12 @@ class Config(Base):
         e = core.worker_env()
         self.assertEqual(e["CLAUDE_CODE_SUBAGENT_MODEL"], "sonnet")
         self.assertEqual(e["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"], "1")
-        with mock.patch.dict(os.environ, {"MAESTRO_SUBAGENT_MODEL": ""}):
-            self.assertNotIn("CLAUDE_CODE_SUBAGENT_MODEL", core.worker_env())
-            self.assertNotIn("model", core.worker_agents()["Explore"])
+        # an empty env variable counts as unset (settings.source): the empty value comes from the registry/instance
+        off = {"subagent_model": ""}
+        self.assertNotIn("CLAUDE_CODE_SUBAGENT_MODEL", core.worker_env(off))
+        self.assertNotIn("model", core.worker_agents(off)["Explore"])
+        with mock.patch.dict(os.environ, {"MAESTRO_SUBAGENT_MODEL": "haiku"}):
+            self.assertEqual(core.worker_env()["CLAUDE_CODE_SUBAGENT_MODEL"], "haiku")
 
     def test_worker_agents_definitions(self):
         a = core.worker_agents()
@@ -160,7 +163,7 @@ class Shells(Base):
         j = core.agents_arg()
         args = ["-p", "--agents", j]
         cmd = core.remote_command({"shell": "cmd"}, r"C:\proj", args, {})
-        rest = cmd.split(" --agents ", 1)[1]
+        rest = cmd.split('"--agents" ', 1)[1]
         val, tail = msvcrt_arg(rest)
         self.assertEqual(tail, "")
         self.assertEqual(json.loads(val), core.worker_agents())
