@@ -220,6 +220,10 @@ class Stream(Base):
         self.assertTrue(flag)
         row = next(r for r in core.tasks(only_active=False).splitlines() if d.name in r)
         self.assertIn(flag, row)
+        meta = core.read_meta(d)
+        core.write_meta(d, {**meta, "seen": True})  # finished and read: no whole out.json read for its row
+        row = next(r for r in core.tasks(only_active=False).splitlines() if d.name in r)
+        self.assertNotIn(flag, row)
 
 
 class Nudges(Base):
@@ -289,7 +293,9 @@ class Chains(Base):
     def test_chain_note(self):
         self.assertIn("10", core.chain_note(self.chain(11)))
         self.assertEqual(core.chain_note(self.chain(3)), "")
-        self.assertNotEqual(core.chain_note(self.chain(3, compactions=2)), "")
+        note = core.chain_note(self.chain(3, compactions=2))
+        self.assertIn("compactions : 2", note)
+        self.assertIn("suites : 2", note)
 
 
 class Prompts(Base):

@@ -2605,11 +2605,16 @@ def chain_note(task_id: str, cfg: dict | None = None) -> str:
     if fmax <= 0 and cmax <= 0:
         return ""
     chain = chain_of(task_id)
-    follows = len(chain) - 1
-    compactions = sum((stream_usage(d) or {}).get("compactions", 0) for d in chain)
-    if (fmax > 0 and follows >= fmax) or (cmax > 0 and compactions >= cmax):
-        return " " + i18n.t("core.chaine_longue_nouveau_depart", follows, compactions)
-    return ""
+    follows, compactions = len(chain) - 1, 0
+    if not (fmax > 0 and follows >= fmax):  # each out.json is read whole once: stop as soon as the answer is known
+        for d in reversed(chain):
+            compactions += (stream_usage(d) or {}).get("compactions", 0)
+            if cmax > 0 and compactions >= cmax:
+                break
+        else:
+            return ""
+    detail = i18n.t("core.suites_n", follows) + (", " + i18n.t("core.compactions_n", compactions) if compactions else "")
+    return " " + i18n.t("core.chaine_longue_nouveau_depart", detail)
 
 
 def subagent_flag(d: Path) -> str:
@@ -2946,7 +2951,8 @@ def tasks(only_active: bool = True, project: str | None = None) -> str:
         if meta.get("slip_followup"):
             flag += (" " + i18n.t("core.relance_des_messages_glisses_non_lus", meta['slip_followup']))
         flag += slips_flag(d, meta, st)
-        flag += subagent_flag(d)
+        if st in ("running", "blocked") or not meta.get("seen"):  # whole out.json read once: live or new rows only
+            flag += subagent_flag(d)
         flag += _settings(meta)
         rows.append(f"- {meta['task_id']} | {meta['project']} @ {meta['machine']} | {st}{flag} | "
                     f"{i18n.t('core.depuis_depart', meta['started'])} | {meta['prompt_preview'][:80]!r}")

@@ -46,7 +46,7 @@ ranks above the project's `.claude/agents/` and the user's `~/.claude/agents/` a
 | Reminder after a compaction | `maestro-events`, pass `nudge_pass` every 60 s | a new `compact_boundary` event in the task's `out.json` | message injected into the running task (`subagent_nudge_compact`): delegate, or write progress notes to a file and propose a fresh start |
 | Reminder after turns without a sub-agent | same | `nudge_turns` (default 80) main-session calls since the last sub-agent started (or since the start), then again every `nudge_turns` | message `subagent_nudge_turns`, same advice |
 | Long chain | answer of the Producer's `follow_up` (launched or queued) | the chain (links by `parent`) reaches `chain_follow_max` (10) follow-ups or `chain_compact_max` (2) compactions | one sentence advising a fresh `run_task` with a brief; never a refusal |
-| Sub-agent stats | `tasks` row | out.json exists | `[subagents: n (haiku 2, sonnet 1), compactions: k]`; models from the sub-agents' own messages |
+| Sub-agent stats | `tasks` row | running, blocked or unread task with an out.json (a read finished row is not re-read) | `[subagents: n (haiku 2, sonnet 1), compactions: k]`; models from the sub-agents' own messages |
 
 - A reminder is an injected message (`slip`, by `dispatch`, marked `auto` in `slips.jsonl`), only into an open mailbox
   of a task in the middle of a turn: never between turns (it would open a new one) and never into `after.jsonl`
@@ -61,10 +61,12 @@ Tests: `tests/test_subagents.py`.
 
 Not verified (as of 2026-12-18):
 - The `compact_boundary` event in a task's stream-json output (seen in transcripts, not provoked in `claude -p`).
+- `--agents` (with `effort`) on worker PCs running an older Claude Code than 2.1.348.
 - `--agents` on a real worker PC through SSH (`cmd`, `powershell`, `kill_tree`): the quoting and the gzipped
   launcher were checked locally through `cmd.exe` and Windows PowerShell 5.1 with a stub program; PowerShell 7.3+
   as the SSH shell is not supported by the `powershell` quoting.
 
-Checked with a real `claude -p` 2.1.348 (Windows): `collecte` ran on Haiku, the replaced `Explore` and
+Checked with a real `claude -p` 2.1.348 (Windows), fresh session, `--input-format stream-json --session-id` and
+`--resume`: `collecte` ran on Haiku, the replaced `Explore` and
   `general-purpose` on Sonnet, `effort` accepted; stream shapes `task_started` (`tool_use_id`, `subagent_type`) and
   sub-agent messages (`parent_tool_use_id`, `message.model`).
