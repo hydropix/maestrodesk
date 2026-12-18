@@ -8,6 +8,7 @@ once releases start.
 
 ### Added
 
+- `tools/safe-rm/safe-rm.ps1`: deletion on a worker PC only inside `.dispatch\outputs`, the user temp folder and task worktrees, never in or above a Plastic workspace or Unity project; paths resolved (`..`, links, junctions) before the check, one refused path = nothing deleted, links never followed. Allowed by one permission rule on the PC instead of `rm` ([tools/safe-rm/README.md](tools/safe-rm/README.md)).
 - Dictation: « À vérifier » list at the top of the « Dictée » tab (`backfill.py --suspects`, each night): pending
   candidates, retouches the learning refused, unknown words (with a host word list); Correct adds the entry
   (`POST /api/m/voice/dictee/add`), Ignore writes a refusal (`/ignore`). Vocabulary of the instance
