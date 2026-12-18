@@ -754,20 +754,20 @@ html:not(.phone) .win.min:not(.dwin) .win-bar.mt-bar{margin-bottom:-12px;padding
 @media (prefers-reduced-motion:reduce){.win.unseen::after{animation:none;opacity:.8}.win.arrive::before,.wave{display:none}}
 /* Level of detail by zoom (lod.js, docs/desk-scale.md): #world.lod-1 = frame, large title and state; lod-2 = plain
    tile. The content stays laid out (scroll positions, fields, dictation), it is only not painted; a focused window
-   or one with a dictation in progress (.lod-keep) stays full. Shadows lighter: the blurred ones cost most at low zoom. */
+   or one with a dictation in progress (.lod-keep) stays full, and so do boxes (.fbox: cards dragged, drop target). Shadows lighter: the blurred ones cost most at low zoom. */
 .lod-face{display:none}
-html:not(.phone) #world:is(.lod-1,.lod-2) .win:not(:focus-within,.lod-keep)>:not(.lod-face){visibility:hidden}
-html:not(.phone) #world:is(.lod-1,.lod-2) .win:not(:focus-within,.lod-keep)>.lod-face{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;justify-content:center;gap:18px;
+html:not(.phone) #world:is(.lod-1,.lod-2) .win:not(:focus-within,.lod-keep,.fbox)>:not(.lod-face){visibility:hidden}
+html:not(.phone) #world:is(.lod-1,.lod-2) .win:not(:focus-within,.lod-keep,.fbox)>.lod-face{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;justify-content:center;gap:18px;
   padding:28px 36px;box-sizing:border-box;border-radius:inherit;background:inherit;overflow:hidden;pointer-events:none;
   box-shadow:inset 0 0 0 4px var(--lod-c,transparent)}
-html:not(.phone) #world:is(.lod-1,.lod-2) .win.piwin:not(:focus-within,.lod-keep)>.lod-face{background:var(--paper);border-radius:6px}
-html:not(.phone) #world:is(.lod-1,.lod-2) .win.dwin:not(:focus-within,.lod-keep)>.lod-face{background:var(--dev-bg)}
+html:not(.phone) #world:is(.lod-1,.lod-2) .win.piwin:not(:focus-within,.lod-keep,.fbox)>.lod-face{background:var(--paper);border-radius:6px}
+html:not(.phone) #world:is(.lod-1,.lod-2) .win.dwin:not(:focus-within,.lod-keep,.fbox)>.lod-face{background:var(--dev-bg)}
 .lod-face b{font:700 52px/1.12 Inter,sans-serif;color:var(--txt-h);overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow-wrap:anywhere}
 .lod-face i{font:600 34px/1.2 Inter,sans-serif;font-style:normal;color:var(--lod-c,var(--txt2))}
 .lod-face i:empty{display:none}
 html:not(.phone) #world:is(.lod-1,.lod-2) :is(.dev,.mat){box-shadow:0 2px 8px rgba(0,0,0,.3)}
 html:not(.phone) #world.lod-2 :is(.dev,.mat){box-shadow:none}
-html:not(.phone) #world.lod-2 .win:not(:focus-within,.lod-keep)>.lod-face{background:var(--lod-c,var(--lod-tile,var(--g)));box-shadow:none}
+html:not(.phone) #world.lod-2 .win:not(:focus-within,.lod-keep,.fbox)>.lod-face{background:var(--lod-c,var(--lod-tile,var(--g)));box-shadow:none}
 html:not(.phone) #world.lod-2 .lod-face>*{display:none}
 :is(.win-sheet,.win-photo){--lod-tile:var(--sig)}
 .twin{--lod-tile:var(--t)}

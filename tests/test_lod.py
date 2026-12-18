@@ -45,7 +45,7 @@ class TestLodStatique(unittest.TestCase):
         self.assertLess(html.index("/lod.js"), html.index("/layout.js"), "lod.js avant layout.js (qui charge app.js)")
         self.assertRegex((ROOT / "web" / "app.py").read_text(encoding="utf-8"), r'"/lod\.js": \("lod\.js"')
         css = (STATIC / "app.css").read_text(encoding="utf-8")
-        for sel in ("#world:is(.lod-1,.lod-2) .win:not(:focus-within,.lod-keep)>:not(.lod-face){visibility:hidden}",
+        for sel in ("#world:is(.lod-1,.lod-2) .win:not(:focus-within,.lod-keep,.fbox)>:not(.lod-face){visibility:hidden}",
                     "#world.lod-2 .lod-face>*{display:none}"):
             self.assertIn(sel, css)
         app = (STATIC / "app.js").read_text(encoding="utf-8")

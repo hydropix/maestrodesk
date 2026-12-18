@@ -29,7 +29,10 @@ windows"), `web/static/lod.js`, `web/static/app.css` (rules `.lod-*`). Tests: `t
 - Class `lod-1` / `lod-2` on `#world`; each `.win` gets a `.lod-face` child (created on the first change of level,
   refreshed at each reading of `/api/state`). The other children get `visibility: hidden`: still laid out (scroll
   positions, fields, iframes, dictation untouched), not painted.
-- A focused window (`:focus-within`) or one with a dictation in progress (`.lod-keep`, `dictBusyIn`) stays full.
+- A focused window (`:focus-within`) or one with a dictation in progress (`.lod-keep`, `dictBusyIn`) stays full;
+  so do boxes (`.fbox`: cards dragged in and out, drop target) and the objects that are not windows (console, PC cards).
+- At frame level a window is still moved with the mouse (grabbed anywhere) and framed by a double-click; on touch,
+  the handle being hidden, zoom in first.
 - Not on the phone layout (`html.phone`).
 
 ## Mini-map

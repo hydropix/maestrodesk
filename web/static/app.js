@@ -330,7 +330,9 @@ function lodFace(el) {
   if (f.style.getPropertyValue('--lod-c') !== c) { if (c) f.style.setProperty('--lod-c', c); else f.style.removeProperty('--lod-c'); }
   el.classList.toggle('lod-keep', dictBusyIn(el));
 }
-function lodFaces() { if (lod) for (const el of objs.values()) if (el.classList.contains('win')) lodFace(el); }
+// Boxes stay full (cards dragged in and out at any zoom)
+const lodHas = (el) => el.classList.contains('win') && !el.classList.contains('fbox');
+function lodFaces() { if (lod) for (const el of objs.values()) if (lodHas(el)) lodFace(el); }
 
 // ---------- objets ----------
 const objs = new Map(); // id -> element
@@ -339,7 +341,7 @@ function register(id, el, def) {
   el.dataset.obj = id;
   objs.set(id, el);
   visObs?.observe(el); sizeObs?.observe(el);
-  if (lod && el.classList.contains('win')) queueMicrotask(() => { if (objs.get(id) === el) lodFace(el); });
+  if (lod && lodHas(el)) queueMicrotask(() => { if (objs.get(id) === el) lodFace(el); });
   if (!pos[id]) pos[id] = typeof def === 'function' ? def() : def; // function: position computed only if new
   if (!order.includes(id)) order.push(id);
   placeObj(id);
