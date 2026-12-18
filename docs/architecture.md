@@ -176,6 +176,7 @@ are relative to the service user's home.
 | `deploy.sh` | Deploys the clone to the installation by group (`web`, `voice`, `dispatch`, `hook`, `units`, `modules`), with checks, backup and `rollback` | run from the clone |
 | `setup-worker.ps1` | Prepares a Windows PC (administrator): OpenSSH, host key, firewall rule limited to the tailnet, checks `claude` | each worker PC |
 | `tools/unity-ensure/` | Optional helper for Unity editors on worker PCs (reference copy) | worker PCs |
+| `tools/safe-rm/` | Deletion limited to the allowed folders, for workers whose `rm` is refused (reference copy) | worker PCs |
 | `tools/mesure_couts.py` | Read-only cost estimate from task outputs and transcripts | host |
 | `instance-example/` | Template of the instance folder ([configuration](configuration.md#instance-folder)) | copied to the instance |
 | `tests/` | Test suite (unittest). Browser tests need Chromium; see [CONTRIBUTING](../CONTRIBUTING.md) | — |

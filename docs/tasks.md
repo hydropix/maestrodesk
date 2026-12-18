@@ -169,6 +169,7 @@ Tests: `tests/test_projet_obsolete.py`.
 | Attachments | `~/.dispatch/uploads/` days older than 30 are deleted | desk + purge |
 | Free chats | A non-archived chat idle for 30 days is deleted; `work/` is capped at 500 MB | desk (hourly) |
 | Temporary files and folders | Only in `<outputs>/<task_id>/tmp/` (rule 7; purged with the task folder after 14 days, nothing to delete); never at the root of a workspace, of a version-control repository or of the system temp folder; a refused deletion is never worked around with another command | worker |
+| Deletion on a PC whose Claude refuses `rm` | `tools/safe-rm/safe-rm.ps1`, only inside `.dispatch\outputs`, the user temp folder and task worktrees (`.claude\worktrees\<name>`); never in or above a Plastic workspace or Unity project; paths resolved (`..`, junctions) first; the PC's Claude settings allow this script only ([tools/safe-rm/README.md](../tools/safe-rm/README.md)) | worker |
 | Heavy installs (models, caches) | Reported with size and place, deleted if the lead is dropped | worker |
 | Phantom changes after a check-in / commit | Byte-identical or unrelated pending files undone (`workspace_rule`, rule 5) | worker |
 | `git stash` | Never (rule 6): the stash is shared by all worktrees of a repository, another session may pop yours; set work aside with a commit on the branch | worker |
