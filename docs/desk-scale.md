@@ -59,10 +59,20 @@ tests/isolated.sh ~/dispatch/.venv/bin/python tests/bench_fenetres.py --out /tmp
 git worktree remove /tmp/md-avant
 ```
 
-Options: `--sizes 50,100` (subset), `--idle 15` (seconds per idle measure).
+Options: `--sizes 50,100` (subset), `--idle 15` (seconds per idle measure), `--phases zoom,zoom_nolod` (gestures
+measured; `zoom_nolod` = the zoom gesture with the `LOD` thresholds at 0, no change of level), `--repeat 5` (runs per
+size, each on a fresh desk and browser: one run is noise). Every zoom starts at zoom 1 on the first window. For each
+zoom the output adds the longest frame, the frames that follow a change of level (`switch_ms`) and the main-thread
+split (script, style, layout).
+
+Zoom at 500 windows, one run (2026-12-18, dea2992 → b5b78d2): 32.6 → 13.6 frames/s, p95 83 → 833 ms; not yet
+repeated. To tell noise, cost of the level changes (`switch_ms`, `zoom` against `zoom_nolod`) and the rest apart:
+`--sizes 500 --phases zoom,zoom_nolod --repeat 5` on both commits.
 
 ## Not verified
 
 - Browser behaviour (`tests/test_bureau_charge.py`, `tests/test_lod.py` Chromium part) and the bench: written on a
   PC without Chromium, not yet run.
 - Gains in figures: to be measured with the bench before and after (homelab).
+- `tests/test_bureau_charge.py::test_deplacement_sans_bascule` (panning at zoom 0.25 / 0.3 / 0.5 over two readings
+  of `/api/state`: no change of level, no face removed, no window rewritten): written without Chromium, not yet run.

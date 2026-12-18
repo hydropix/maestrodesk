@@ -23,6 +23,9 @@ once releases start.
 
 ### Fixed
 
+- Desk bench `tests/bench_fenetres.py` runs again (`%` of its page script escaped); options `--phases` (with
+  `zoom_nolod`) and `--repeat`, frames after a change of level of detail; `test_placement` waits for the placed
+  window instead of a fixed pause.
 - Desk: when zoomed far out, the screen-reader-only labels ("Message to the Producer", "The Producer is listening"
   and the others of class `.sr`) no longer show up at the far left of the plane; they are now clipped in place.
 - Tasks: a finished report is no longer marked "interrupted, announces a follow-up" for "will check", "encore en
