@@ -120,7 +120,20 @@ class TestBureauCharge(unittest.TestCase):
         self.look(oid, 0.3)
         self.assertEqual(b.js(lv), [True, False])
         self.assertEqual(b.js(vis), "hidden")
-        self.assertEqual(b.js(face), ["flex", "long.md", "-webkit-box"])
+        # The title's computed `display` is not stable across Chromium versions (-webkit-box or flow-root):
+        # check the effect instead, a very long name stays within 4 lines (52px / 1.12) and is clipped.
+        got = b.js(face)
+        self.assertEqual(got[:2], ["flex", "long.md"])
+        self.assertIn(got[2], ("-webkit-box", "flow-root", "block"))
+        clamp = b.js(f"""(() => {{ const t = {sel}.querySelector(':scope > .lod-face').firstChild, old = t.textContent;
+            const cs = getComputedStyle(t);
+            t.textContent = 'verylongname '.repeat(200) + '.md';
+            const r = [cs.webkitLineClamp, cs.overflow, t.getBoundingClientRect().height, parseFloat(cs.lineHeight), t.scrollHeight > t.clientHeight];
+            t.textContent = old; return r; }})()""")
+        self.assertEqual(clamp[0], "4")
+        self.assertEqual(clamp[1], "hidden")
+        self.assertLessEqual(clamp[2], 4 * clamp[3] + 2)
+        self.assertTrue(clamp[4])  # the text is really clipped
         self.look(oid, 0.35)  # between the two bounds: stays at frame level
         self.assertEqual(b.js(lv), [True, False])
         self.look(oid, 0.15)
