@@ -19,7 +19,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File %USERPROFILE%\Tools\plastic-
 
 ## How it works
 1. Loaded changeset: `cm status --header` (first `cs:<n>`), or `-Changeset`.
-2. Pending changes: `cm status --short --fullpaths --noheader --controlledchanged --changed` (private files are never listed).
+2. Pending changes: `cm status --short --fullpaths --noheader --controlledchanged --changed` (private files are never listed). Only lines that are absolute paths under `-Workspace` are kept
+   (allow-list): the group titles `cm` prints (`Changed`, `Added`, translated or not) are dropped.
+   `cm` output is read as UTF-8 and the report is written as UTF-8 (accented file names).
 3. For each existing file: `cm cat "<file>#cs:<n>" --file=<temp>`, then size and SHA-256 compared. Identical: left out
    (`identical[]`); `-UndoIdentical` also runs one `cm undo` on them. Directories, added, deleted and moved items, and
    files absent from the changeset are kept (`toCheckin[]`).
@@ -33,5 +35,5 @@ Test: `tests/test_plastic_checkin.py` (real script, fake `cm` through `PLASTIC_C
 
 ## Not verified
 - Against a real Plastic server and merge: the format of `cm status --short --fullpaths` (one path per line) and of
-  `--header`, accented paths in the console code page, check-in of deleted / moved items by path, and `cm undo` on a
+  `--header`, the exact group titles, whether `cm` really writes UTF-8 on the console, check-in of deleted / moved items by path, and `cm undo` on a
   file pending in a merge. The server was unreachable from the PC where the script was written.
