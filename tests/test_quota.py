@@ -370,7 +370,7 @@ class Dispatch(unittest.TestCase):
         qid = self.queued_id(core.run_task("maestro-homelab", "# Titre\nfaire"))
         core.launch = self.orig
         orig_local, orig_dir = core.launch_local, core.check_dir
-        core.launch_local = lambda d, tid, cmd, cwd: {"pid": 1, "unit": "u"}
+        core.launch_local = lambda d, tid, cmd, cwd, wenv=None: {"pid": 1, "unit": "u"}
         core.check_dir = lambda m, p, create=False: ("ok", "")
         try:
             self.assertIn("partie sur homelab", core.start_queued(qid))
