@@ -75,6 +75,18 @@ class TestPlacement(unittest.TestCase):
         self.b.wait("!T", 5)
         time.sleep(0.15)
 
+    def steady(self, wid, timeout=10):
+        """Waits until window wid exists, no view animation runs and its rectangle is the same on two reads."""
+        rect = f"(() => objs.has({json.dumps(wid)}) && !T ? JSON.stringify(rectOf({json.dumps(wid)})) : '')()"
+        end, last = time.time() + timeout, None
+        while time.time() < end:
+            cur = self.b.js(rect)
+            if cur and cur == last:
+                return
+            last = cur
+            time.sleep(0.15)
+        self.fail(f"fenêtre {wid} pas stable en {timeout} s")
+
     def shot(self, name):
         if tr.SHOTS:
             time.sleep(0.5)
@@ -150,8 +162,9 @@ class TestPlacement(unittest.TestCase):
                 b.js("fit(rectOf('console'), 1, true); goView(V.x - (rectOf('console').w + 200) * V.z, V.y, V.z, true)")
                 b.js("openHistWin()"); self.settle()
                 self.put_center("hist")
-                b.js(f"openWin({json.dumps(md)}, false, true)"); time.sleep(0.3)
+                b.js(f"openWin({json.dumps(md)}, false, true)")
                 wid = b.js(f"winId({json.dumps(md)})")
+                self.steady(wid)  # under load a fixed pause ended before the placement (homelab, tests in parallel)
                 o = b.js(f"""(() => {{ const a = rectOf({json.dumps(wid)}), h = rectOf('hist'), c = worldAt(...center());
                     return [Math.min(a.x + a.w, h.x + h.w) - Math.max(a.x, h.x) > 0 && Math.min(a.y + a.h, h.y + h.h) - Math.max(a.y, h.y) > 0,
                             Math.abs(a.x + a.w / 2 - c[0]), Math.abs(a.y + a.h / 2 - c[1])]; }})()""")
