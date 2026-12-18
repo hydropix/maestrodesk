@@ -188,7 +188,7 @@ def run_size(root, n, idle):
         specs.sort(key=lambda s: s.get("id") or s["f"]["name"])  # mixed on the grid
         t0 = time.time()
         b.js("""((specs, cols) => { specs.forEach((s, i) => {
-  const x = (i % cols) * 1700, y = Math.floor(i / cols) * 1900;
+  const x = (i %% cols) * 1700, y = Math.floor(i / cols) * 1900;
   if (s.k === 'task') { pos['t:' + s.id] = [x, y]; openTaskWin(s.id, true); } else { pos[winId(s.f)] = [x, y]; openWin(s.f, true); }
 }); })(%s, %d)""" % (json.dumps(specs), cols))
         opened_ms = round((time.time() - t0) * 1000)
