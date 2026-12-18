@@ -8,6 +8,8 @@ once releases start.
 
 ### Fixed
 
+- Desk: when zoomed far out, the screen-reader-only labels ("Message to the Producer", "The Producer is listening"
+  and the others of class `.sr`) no longer show up at the far left of the plane; they are now clipped in place.
 - Tasks: a finished report is no longer marked "interrupted, announces a follow-up" for "will check", "encore en
   cours" or "une fois les tests terminés"; only a first-person promise in the last paragraph counts
   ([docs/tasks.md](docs/tasks.md#life-of-a-task)).
