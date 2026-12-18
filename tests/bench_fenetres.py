@@ -31,6 +31,9 @@ import test_layout as tl  # noqa: E402
 import test_reunions as tr  # noqa: E402
 
 PHASES = ("pan", "pan_map", "zoom", "pan_far")
+# zoom_nolod: the zoom gesture with the level-of-detail thresholds at 0 (no change of level): separates the cost
+# of the level changes from the rest
+EXTRA = ("zoom_nolod",)
 METRICS = ("ScriptDuration", "LayoutDuration", "RecalcStyleDuration", "TaskDuration")
 
 # Page side: fetch counter, scripted gestures sampled frame by frame
@@ -42,22 +45,32 @@ PAGE = r"""(() => {
     stopAnim();
     const W = vp.clientWidth, H = vp.clientHeight, x0 = V.x, y0 = V.y, z0 = V.z, ts = [];
     const cx = (W / 2 - x0) / z0, cy = (H / 2 - y0) / z0; // map point at the centre
+    // Level of detail at each frame (absent from an engine without lod.js: -1); zoom_nolod: thresholds at 0
+    const lv = () => (typeof lod === 'number' ? lod : -1), lods = [], saved = typeof LOD === 'object' ? JSON.stringify(LOD) : null;
+    if (kind === 'zoom_nolod' && saved) { LOD.frame = [0, 0]; LOD.tile = [0, 0]; }
     const t0 = performance.now();
     for (;;) {
-      const t = await frame(); ts.push(t);
+      const t = await frame(); ts.push(t); lods.push(lv());
       const p = (t - t0) / ms; if (p >= 1) break;
-      if (kind === 'zoom') {
+      if (kind.startsWith('zoom')) {
         const z = Math.exp(Math.log(z0) + (Math.log(0.15) - Math.log(z0)) * (p < 0.5 ? p * 2 : 2 - p * 2));
         V.z = z; V.x = W / 2 - cx * z; V.y = H / 2 - cy * z;
       } else { V.x = x0 - Math.sin(p * Math.PI) * W * 1.5; V.y = y0 - Math.sin(p * Math.PI * 2) * H * 0.5; }
       applyView();
     }
+    if (saved) Object.assign(LOD, JSON.parse(saved));
     V.x = x0; V.y = y0; V.z = z0; applyView();
-    const d = ts.slice(1).map((t, i) => t - ts[i]).sort((a, b) => a - b), q = (k) => d[Math.min(d.length - 1, Math.floor(d.length * k))];
+    const raw = ts.slice(1).map((t, i) => t - ts[i]);
+    // Frames that follow a change of level (the change is applied during the previous frame)
+    const switch_ms = raw.filter((x, i) => lods[i + 1] !== lods[i]).map((x) => +x.toFixed(1));
+    const d = raw.slice().sort((a, b) => a - b), q = (k) => d[Math.min(d.length - 1, Math.floor(d.length * k))];
     return { frames: d.length, fps: +(d.length / ((ts.at(-1) - ts[0]) / 1000)).toFixed(1), p50: +q(0.5).toFixed(1), p95: +q(0.95).toFixed(1),
-             long: d.filter((x) => x > 50).length };
+             long: d.filter((x) => x > 50).length, max: +d.at(-1).toFixed(1), switch_ms };
   };
 })()"""
+
+# View at zoom 1 on the first window (start of idle_near and of every zoom gesture)
+NEAR = "stopAnim(); { const r = rectOf(order.find((id) => id !== 'console' && wins[id])); V.z = 1; V.x = 800 - r.x - r.w / 2; V.y = 500 - r.y - 400; applyView(); }"
 
 
 def pdf_bytes(pages=3):
@@ -166,7 +179,7 @@ def req_rate(b, secs):
     return {"per_s": round(len(rows) / secs, 2), "by_path": kinds}
 
 
-def run_size(root, n, idle):
+def run_size(root, n, idle, phases=PHASES):
     desk = Desk(root)
     prof = tempfile.TemporaryDirectory(prefix="bench-cdp-")
     b = tl.Cdp(prof.name)
@@ -188,24 +201,27 @@ def run_size(root, n, idle):
         specs.sort(key=lambda s: s.get("id") or s["f"]["name"])  # mixed on the grid
         t0 = time.time()
         b.js("""((specs, cols) => { specs.forEach((s, i) => {
-  const x = (i % cols) * 1700, y = Math.floor(i / cols) * 1900;
+  const x = (i %% cols) * 1700, y = Math.floor(i / cols) * 1900;
   if (s.k === 'task') { pos['t:' + s.id] = [x, y]; openTaskWin(s.id, true); } else { pos[winId(s.f)] = [x, y]; openWin(s.f, true); }
 }); })(%s, %d)""" % (json.dumps(specs), cols))
         opened_ms = round((time.time() - t0) * 1000)
         time.sleep(8)  # documents loaded
         b.js(PAGE)
-        b.js("stopAnim(); { const r = rectOf(order.find((id) => id !== 'console' && wins[id])); V.z = 1; V.x = 800 - r.x - r.w / 2; V.y = 500 - r.y - 400; applyView(); }")
+        b.js(NEAR)
         time.sleep(1)
         res = {"n": n, "pdf": n_pdf, "tasks": n_task, "md": n_md, "open_ms": opened_ms}
         res["idle_near"] = req_rate(b, idle)
-        for ph in PHASES:
+        for ph in phases:
             if ph == "pan_map":
                 b.js("navOpen(true)")
+            if ph.startswith("zoom"):  # every zoom from the same view (zoom 1 on the first window)
+                b.js(NEAR)
+                time.sleep(1)
             if ph == "pan_far":
                 b.js("navOpen(false); stopAnim(); V.z = 0.15; V.x = 40; V.y = 40; applyView()")
                 time.sleep(1)
             m0 = metrics(b)
-            r = b.js(f"__bench('{ph}', {4000 if ph == 'zoom' else 3000})")
+            r = b.js(f"__bench('{ph}', {4000 if ph.startswith('zoom') else 3000})")
             m1 = metrics(b)
             r["main_ms"] = {k: round((m1.get(k, 0) - m0.get(k, 0)) * 1000) for k in METRICS}
             res[ph] = r
@@ -227,25 +243,35 @@ def run_size(root, n, idle):
         desk.close()
 
 
-def line(r):
-    f = lambda p: f"{r[p]['fps']:>5} {r[p]['p95']:>6} {r[p]['long']:>4} {r[p]['main_ms']['TaskDuration']:>6}"  # noqa: E731
-    return (f"{r['n']:>4} | {r['idle_near']['per_s']:>6} {r['idle_all']['per_s']:>6} | "
-            + " | ".join(f(p) for p in PHASES)
-            + f" | {r['memory']['js_heap_mb']:>6} {r['memory']['nodes']:>7} {r['memory']['rss_mb']:>6}")
+def line(r, phases=PHASES):
+    def f(p):
+        if p not in r:
+            return f"{'-':>5} {'-':>6} {'-':>4} {'-':>6}"
+        return f"{r[p]['fps']:>5} {r[p]['p95']:>6} {r[p]['long']:>4} {r[p]['main_ms']['TaskDuration']:>6}"
+    out = (f"{r['n']:>4} | {r['idle_near']['per_s']:>6} {r['idle_all']['per_s']:>6} | "
+           + " | ".join(f(p) for p in phases)
+           + f" | {r['memory']['js_heap_mb']:>6} {r['memory']['nodes']:>7} {r['memory']['rss_mb']:>6}")
+    # Zoom detail: longest frame, frames after a change of level, main-thread split (ms)
+    for p in (x for x in phases if x.startswith("zoom") and x in r):
+        m = r[p]["main_ms"]
+        out += (f"\n       {p}: max {r[p].get('max', '-')} ms, after a level change {r[p].get('switch_ms', '-')} ms;"
+                f" script {m['ScriptDuration']} style {m['RecalcStyleDuration']} layout {m['LayoutDuration']} ms")
+    return out
 
 
-HEAD = ("   N | req/s near / all | " + " | ".join(f"{p:<7} fps p95ms >50 mainms" for p in PHASES)
-        + " | heapMB   nodes  rssMB")
+def head(phases=PHASES):
+    return ("   N | req/s near / all | " + " | ".join(f"{p:<7} fps p95ms >50 mainms" for p in phases)
+            + " | heapMB   nodes  rssMB")
 
 
 def compare(a, b):
     A, B = json.loads(Path(a).read_text()), json.loads(Path(b).read_text())
-    print(f"A = {a} ({A.get('root')})\nB = {b} ({B.get('root')})\n{HEAD}")
-    for ra in A["runs"]:
-        rb = next((x for x in B["runs"] if x["n"] == ra["n"]), None)
-        print("A " + line(ra))
-        if rb:
-            print("B " + line(rb))
+    phases = A.get("phases") or PHASES
+    print(f"A = {a} ({A.get('root')})\nB = {b} ({B.get('root')})\n{head(phases)}")
+    for n in sorted({x["n"] for x in A["runs"]} | {x["n"] for x in B["runs"]}):
+        for tag, R in (("A", A), ("B", B)):
+            for r in (x for x in R["runs"] if x["n"] == n):
+                print(tag + " " + line(r, phases))
 
 
 def main():
@@ -253,6 +279,8 @@ def main():
     ap.add_argument("--root", type=Path, default=HERE.parent, help="engine whose desk is served")
     ap.add_argument("--sizes", default="50,100,200,500")
     ap.add_argument("--idle", type=float, default=15, help="seconds of each idle measure")
+    ap.add_argument("--phases", default=",".join(PHASES), help=f"gestures measured, among {', '.join(PHASES + EXTRA)}")
+    ap.add_argument("--repeat", type=int, default=1, help="runs per size (fresh desk and browser each)")
     ap.add_argument("--out", type=Path)
     ap.add_argument("--compare", nargs=2, metavar=("A.json", "B.json"))
     a = ap.parse_args()
@@ -260,13 +288,18 @@ def main():
         return compare(*a.compare)
     if not (tl.CHROMIUM and tl.VENV_PY.exists()):
         sys.exit("bench_fenetres: chromium and ~/dispatch/.venv required (and not MAESTRO_TESTS=rapide)")
+    phases = tuple(x for x in a.phases.split(",") if x)
+    bad = [x for x in phases if x not in PHASES + EXTRA]
+    if bad:
+        sys.exit(f"bench_fenetres: unknown phase {', '.join(bad)}")
     root = a.root.resolve()
-    out = {"root": str(root), "at": time.strftime("%Y-%m-%d %H:%M"), "runs": []}
-    print(HEAD, flush=True)
+    out = {"root": str(root), "at": time.strftime("%Y-%m-%d %H:%M"), "phases": list(phases), "runs": []}
+    print(head(phases), flush=True)
     for n in (int(x) for x in a.sizes.split(",")):
-        r = run_size(root, n, a.idle)
-        out["runs"].append(r)
-        print("  " + line(r), flush=True)
+        for _ in range(a.repeat):
+            r = run_size(root, n, a.idle, phases)
+            out["runs"].append(r)
+            print("  " + line(r, phases), flush=True)
         if a.out:
             a.out.write_text(json.dumps(out, indent=1))
     if a.out:

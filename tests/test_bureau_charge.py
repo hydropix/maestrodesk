@@ -162,6 +162,33 @@ class TestBureauCharge(unittest.TestCase):
         self.look("t:t-cadre", 1)
         b.wait(f"__f.filter((x) => x[1].includes('/api/task/t-cadre')).length > {n}", 3)
 
+    def test_deplacement_sans_bascule(self):
+        """Flicker probe (zoomed out, then panning): at a fixed zoom, panning over two readings of /api/state
+        changes no level of detail, removes no window face and rewrites no window (only its content may change)."""
+        b = self.b
+        up = self.upload("pan.md", ("# Pan\n\n" + "\n\n".join(f"Paragraph {i}." for i in range(80))).encode())
+        f = {k: up.get(k) for k in ("name", "ext", "kind", "rel", "path", "inline")}
+        b.js(f"openWin({json.dumps(f)}); stopAnim()")
+        oid = b.js(f"winId({json.dumps(f)})")
+        b.wait(f"!!objs.get({json.dumps(oid)})?.querySelector('.win-md')", 10)
+        self.task_win("t-pan")
+        for z in (0.25, 0.3, 0.5):
+            with self.subTest(zoom=z):
+                self.look(oid, z)
+                time.sleep(0.5)
+                b.js("""window.__mut = { lod: 0, faces: 0, wins: 0 };
+window.__mo?.disconnect(); window.__mo = new MutationObserver((ms) => { for (const m of ms) {
+  if (m.type === 'attributes' && m.target === world) __mut.lod++;
+  if (m.type !== 'childList') continue;
+  if ([...m.removedNodes].some((n) => n.classList?.contains('lod-face'))) __mut.faces++;
+  if (m.target.classList?.contains('win') && [...m.removedNodes].some((n) => !n.classList?.contains('lod-face'))) __mut.wins++;
+} }); __mo.observe(world, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+window.__panDone = (async () => { const t0 = performance.now(); stopAnim();
+  while (performance.now() - t0 < 5000) { await new Promise((r) => requestAnimationFrame(r)); panBy(Math.sin((performance.now() - t0) / 400) * 6, 2 * Math.cos((performance.now() - t0) / 700)); applyView(); } })()""")
+                b.js("__panDone")
+                got = b.js("__mo.disconnect(), __mut")
+                self.assertEqual(got, {"lod": 0, "faces": 0, "wins": 0})
+
     # ---------- mini-map ----------
     def test_minicarte_limitee(self):
         b = self.b
