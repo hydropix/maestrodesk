@@ -525,12 +525,22 @@ def _usage_line(st: dict, raw: bytes) -> None:
             if prev is None or t["out"] >= prev["out"]:
                 st["msgs"][mid] = t
             st["ctx"] = t["in"] + t["read"] + t["write"]
+    elif e.get("type") == "assistant":  # message of a sub-agent: its real model (call > definition > env > lead)
+        m = e.get("message") if isinstance(e.get("message"), dict) else {}
+        s = st["subs"].get(e.get("parent_tool_use_id"))
+        if s is not None and not s["model"]:
+            s["model"] = model_family(m.get("model")) or str(m.get("model") or "")
     elif e.get("type") == "system":
         sub = e.get("subtype")
         if sub == "init" and not st["model"]:
             st["model"] = str(e.get("model") or "")
         elif sub == "task_started" and e.get("task_type", "local_agent") == "local_agent":
             st["started"] += 1
+            st["sub_at"] = len(st["msgs"])
+            if e.get("tool_use_id"):
+                st["subs"][e["tool_use_id"]] = {"type": str(e.get("subagent_type") or ""), "model": ""}
+        elif sub == "compact_boundary":
+            st["compact"] += 1
         elif sub == "task_notification":
             u = e.get("usage") if isinstance(e.get("usage"), dict) else {}
             n = u.get("total_tokens")
@@ -542,7 +552,9 @@ def stream_usage(d: Path) -> dict | None:
     """Figures read from the stream-json flow of out.json (live, also for a task without a `result` line): context
     at the last call of the main session, its tokens (sum of its calls, deduplicated per message id; output is
     undercounted by the stream), sub-agents started / finished and their total tokens (task_notification, without
-    detail per kind), model of the init event. None without out.json. Only the part appended since the previous call
+    detail per kind), model of the init event; `turns` = calls of the main session, `turns_since_sub` = those since
+    the last sub-agent started (all of them without any), `compactions` (compact_boundary events), `sub_models` =
+    model family -> sub-agents (from their own messages; one still without a message is not counted). None without out.json. Only the part appended since the previous call
     is read (_USAGE_CACHE)."""
     out = d / "out.json"
     key = str(out)
@@ -561,7 +573,8 @@ def stream_usage(d: Path) -> dict | None:
             if f.read(min(64, c[1])) == c[2]:
                 pos, st = c[1], c[3]
         if st is None:
-            pos, st = 0, {"msgs": {}, "ctx": 0, "model": "", "started": 0, "ended": 0, "sub_total": 0}
+            pos, st = 0, {"msgs": {}, "ctx": 0, "model": "", "started": 0, "ended": 0, "sub_total": 0,
+                          "subs": {}, "sub_at": 0, "compact": 0}
         f.seek(pos)
         carry = b""
         while pos < size:
@@ -578,8 +591,14 @@ def stream_usage(d: Path) -> dict | None:
         _USAGE_CACHE[key] = (ino, end, f.read(min(64, end)), st)
         while len(_USAGE_CACHE) > USAGE_CACHE_MAX:
             _USAGE_CACHE.pop(next(iter(_USAGE_CACHE)))
+    models: dict = {}
+    for s in st["subs"].values():
+        if s["model"]:
+            models[s["model"]] = models.get(s["model"], 0) + 1
     return {"context": st["ctx"], "main": _tok_sum(st["msgs"].values()), "model": st["model"],
-            "sub_started": st["started"], "sub_ended": st["ended"], "sub_total": st["sub_total"]}
+            "sub_started": st["started"], "sub_ended": st["ended"], "sub_total": st["sub_total"],
+            "turns": len(st["msgs"]), "turns_since_sub": len(st["msgs"]) - st["sub_at"],
+            "compactions": st["compact"], "sub_models": models}
 
 
 def _model_usage(out: dict | None) -> dict:
@@ -2317,7 +2336,7 @@ def slip_text(slip: dict) -> str:
 def slips_of(d: Path, meta: dict | None = None) -> list[dict]:
     """Injected messages of a task with their state: pending (not read yet, the task is running), read (read_at),
     late (task finished without having read it: automatic relaunch to come), sent (relaunched: sent_to), dropped (task
-    cancelled)."""
+    cancelled, or dispatch's own reminder (`auto`) never read)."""
     slips = _jsonl(d / "slips.jsonl")
     if not slips:
         return []
@@ -2342,7 +2361,7 @@ def slips_of(d: Path, meta: dict | None = None) -> list[dict]:
         elif s.get("via") == "inbox" and (s.get("n") or 0) <= n_read:
             n = s["n"]
             s.update(state="read", read_at=reads[n - 1] if n <= len(reads) else None)
-        elif meta.get("cancelled"):
+        elif meta.get("cancelled") or (ended and s.get("auto")):
             s["state"] = "dropped"
         else:
             s["state"] = "late" if ended else "pending"
@@ -2405,11 +2424,12 @@ def live_task(task_id: str) -> str | None:
     return None
 
 
-def slip(task_id: str, text: str, by: str | None = None) -> dict:
+def slip(task_id: str, text: str, by: str | None = None, live_only: bool = False) -> dict:
     """Injects a message into the running task task_id: appended to its mailbox (read by claude as soon as its current
     action ends); task from before injected messages or mailbox already closed: kept in after.jsonl, relaunched as a
     follow_up at the end (slip_flush, maestro-events). Refusal (ValueError): frozen account, Producer's survival mode.
-    Returns {task, id, via}."""
+    live_only: mailbox closed = nothing written, via None; the message is marked `auto` and is dropped, never
+    relaunched, if the task ends without reading it (dispatch's own reminders). Returns {task, id, via}."""
     text = (text or "").replace("\r\n", "\n").strip()
     if not text or len(text) > SLIP_MAX:
         raise ValueError(i18n.t("core.message_vide_ou_trop_long_caracteres", SLIP_MAX))
@@ -2419,7 +2439,8 @@ def slip(task_id: str, text: str, by: str | None = None) -> dict:
     if meta.get("project") in cfg["projects"]:
         freeze_check(cfg, meta["project"])  # account freeze: nothing goes through
         survival_block(cfg, meta["project"])  # Producer's survival mode: nothing is injected
-    rec = {"id": uuid.uuid4().hex[:8], "at": time.time(), "by": by or _P("slip_by_default"), "text": text}
+    rec = {"id": uuid.uuid4().hex[:8], "at": time.time(), "by": by or _P("slip_by_default"), "text": text,
+           **({"auto": True} if live_only else {})}
     with _InboxLock(d):
         live = (d / "inbox.jsonl").exists() and not (d / "inbox.closed").exists() and not (d / "exit").exists()
         if live:
@@ -2428,6 +2449,8 @@ def slip(task_id: str, text: str, by: str | None = None) -> dict:
             rec["via"] = "inbox"
             with (d / "inbox.jsonl").open("a", encoding="utf-8") as f:
                 f.write(_inbox_line(slip_text(rec)))
+        elif live_only:
+            return {"task": task_id, "id": None, "via": None}
         else:
             rec["via"] = "after"
             with (d / "after.jsonl").open("a", encoding="utf-8") as f:
@@ -2483,6 +2506,122 @@ def slip_flush(task_id: str) -> str | None:
     if new:
         _mark_sent(d, [s["id"] for s in late], new)
     return text
+
+
+# ---------- delegation signals (docs/tasks.md#delegation-signals) ----------
+# A lead that never delegates fills its context until it is compacted (audit of 2026-12-18: chains of 14 to 33
+# follow-ups, up to 1 425 turns and 7 compactions, no sub-agent). maestro-events injects one short reminder into the
+# running task: at each new compaction, and after `nudge_turns` turns without a sub-agent (again every `nudge_turns`
+# turns). Only into a live mailbox: never an after.jsonl that would relaunch the session. Already sent: nudges.json.
+NUDGE_BY = "dispatch"
+
+
+def _nudge_marks(d: Path) -> dict:
+    try:
+        m = json.loads((d / "nudges.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return m if isinstance(m, dict) else {}
+
+
+def nudge_of(d: Path, cfg: dict | None = None) -> tuple[str, str, dict] | None:
+    """(kind compact|turns, text, new marks of nudges.json) of the reminder due for the task folder d, or None.
+    A compaction wins over the turns (one message) and restarts their count."""
+    u = stream_usage(d)
+    if not u:
+        return None
+    done = _nudge_marks(d)
+    marks = {**done}
+    if u["compactions"] > int(done.get("compact") or 0):
+        marks.update(compact=u["compactions"], turns_at=u["turns"])
+        return "compact", _P("subagent_nudge_compact").format(n=u["compactions"]), marks
+    every = int(settings.get("nudge_turns", cfg) or 0)
+    last_sub = u["turns"] - u["turns_since_sub"]
+    if every > 0 and u["turns"] - max(last_sub, int(done.get("turns_at") or 0)) >= every:
+        marks["turns_at"] = u["turns"]
+        return "turns", _P("subagent_nudge_turns").format(n=u["turns_since_sub"]), marks
+    return None
+
+
+def _turn_ended(d: Path) -> bool:
+    """Last useful line of out.json is a `result` (the turn is over; `ui_…` lines ignored, as in the WRAPPER)."""
+    try:
+        with (d / "out.json").open("rb") as f:
+            f.seek(max(0, f.seek(0, 2) - 65536))
+            lines = [x for x in f.read().splitlines() if x.strip() and b'"subtype":"ui_' not in x]
+    except OSError:
+        return True
+    return not lines or b'"type":"result"' in lines[-1]
+
+
+def nudge_sweep(cfg: dict | None = None) -> list[dict]:
+    """Delegation reminders of the running tasks whose mailbox is open (maestro-events). [{task, kind, via|error}]."""
+    cfg = cfg or load_config()
+    res = []
+    for d in TASKS.iterdir() if TASKS.is_dir() else ():
+        if (d / "exit").exists() or not (d / "inbox.jsonl").exists() or (d / "inbox.closed").exists():
+            continue
+        if not (d / "meta.json").exists() or _turn_ended(d):  # between turns: a message would open a new one
+            continue
+        try:
+            due = nudge_of(d, cfg)
+        except (OSError, ValueError, KeyError):
+            continue
+        if not due:
+            continue
+        kind, text, marks = due
+        try:
+            r = slip(d.name, text, by=NUDGE_BY, live_only=True)
+        except ValueError as e:  # frozen account, survival mode: nothing goes in, tried again later
+            res.append({"task": d.name, "kind": kind, "error": str(e)[:200]})
+            continue
+        if r["via"]:
+            (d / "nudges.json").write_text(json.dumps(marks), encoding="utf-8")
+        res.append({"task": d.name, "kind": kind, "via": r["via"]})
+    return res
+
+
+def chain_of(task_id: str, limit: int = 500) -> list[Path]:
+    """Folders of the chain ending with task_id (follow-ups linked by `parent`), oldest first."""
+    out, seen, tid = [], set(), task_id
+    while tid and tid not in seen and len(out) < limit:
+        seen.add(tid)
+        d = TASKS / tid
+        if not (d / "meta.json").exists():
+            break
+        out.append(d)
+        try:
+            tid = read_meta(d).get("parent")
+        except (OSError, ValueError):
+            break
+    return out[::-1]
+
+
+def chain_note(task_id: str, cfg: dict | None = None) -> str:
+    """Advice added to the follow_up answer once the chain ending with task_id (the new follow-up included) has
+    `chain_follow_max` follow-ups or `chain_compact_max` compactions: start afresh with a brief. Never a refusal."""
+    fmax = int(settings.get("chain_follow_max", cfg) or 0)
+    cmax = int(settings.get("chain_compact_max", cfg) or 0)
+    if fmax <= 0 and cmax <= 0:
+        return ""
+    chain = chain_of(task_id)
+    follows = len(chain) - 1
+    compactions = sum((stream_usage(d) or {}).get("compactions", 0) for d in chain)
+    if (fmax > 0 and follows >= fmax) or (cmax > 0 and compactions >= cmax):
+        return " " + i18n.t("core.chaine_longue_nouveau_depart", follows, compactions)
+    return ""
+
+
+def subagent_flag(d: Path) -> str:
+    """Sub-agents of a task for its `tasks` row: count, models, compactions; '' without out.json."""
+    u = stream_usage(d)
+    if not u:
+        return ""
+    models = ", ".join(f"{k} {v}" for k, v in sorted(u["sub_models"].items()))
+    text = i18n.t("core.sous_agents_n", u["sub_started"]) + (f" ({models})" if models else "")
+    if u["compactions"]:
+        text += ", " + i18n.t("core.compactions_n", u["compactions"])
+    return f" [{text}]"
 
 
 # ---------- tools ----------
@@ -2718,12 +2857,13 @@ def _follow(task_id: str, message: str, model: str | None = None, effort: str | 
             session = (read_output(task_dir(task_id)) or {}).get("session_id") or prev.get("session_id")
             qid = enqueue(cfg, "follow", prev["project"], message, r, model or prev.get("model"),
                           effort or prev.get("effort"), parent=task_id, session_id=session, extra=extra)
-            return warn + queue_text(qid, r) + cache, qid
+            return warn + queue_text(qid, r) + cache + chain_note(qid, cfg), qid
         note = r["note"]
     else:
         note = ""
     meta = resume(task_id, message, extra=extra, model=model, effort=effort, allow_high=allow_high)
-    return i18n.t("core.tache_lancee_suite_de_meme_session", warn, meta['task_id'], task_id, _settings(meta), note, cache), meta["task_id"]
+    return (i18n.t("core.tache_lancee_suite_de_meme_session", warn, meta['task_id'], task_id, _settings(meta), note, cache)
+            + chain_note(meta["task_id"], cfg)), meta["task_id"]
 
 
 def resume(task_id: str, message: str, extra: dict | None = None, model: str | None = None,
@@ -2806,6 +2946,7 @@ def tasks(only_active: bool = True, project: str | None = None) -> str:
         if meta.get("slip_followup"):
             flag += (" " + i18n.t("core.relance_des_messages_glisses_non_lus", meta['slip_followup']))
         flag += slips_flag(d, meta, st)
+        flag += subagent_flag(d)
         flag += _settings(meta)
         rows.append(f"- {meta['task_id']} | {meta['project']} @ {meta['machine']} | {st}{flag} | "
                     f"{i18n.t('core.depuis_depart', meta['started'])} | {meta['prompt_preview'][:80]!r}")
