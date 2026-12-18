@@ -89,6 +89,7 @@ class Desk:
         (t / "transcripts").mkdir()
         home = t / "dispatch"
         tr.setup_home(home)
+        (home / "uploads").mkdir(mode=0o700)  # created by the installer: absent from the fake home (503 on upload)
         (t / "transcripts" / "sess.jsonl").write_text("")
         port = tl.free_port()
         env = dict(os.environ, MAESTRO_MODULES=os.environ.get("MAESTRO_TEST_MODULES", "presence,voice"), DISPATCH_CODE=str(root / "dispatch"), DISPATCH_HOME=str(home),
