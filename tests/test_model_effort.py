@@ -448,7 +448,7 @@ class Consignes(unittest.TestCase):
                       "sans refaire le travail", "étapes, fichiers, critère de fin",
                       # frictions 2026-12-13: the lead's context, delegate reading and collecting, measurable report
                       "protège ton contexte", "relit à chaque tour", "lire ou collecter",
-                      "garde pour toi le raisonnement", "'Sous-agents :'",
+                      "Garde pour toi le raisonnement", "'Sous-agents :'",
                       # audit of 2026-12-18: agents given by dispatch, routing, condensed return
                       "`collecte`", "`execution`", "Opus", "2 000 tokens", "réellement lancé"):
             self.assertIn(words, core.SUBAGENT_RULE)
