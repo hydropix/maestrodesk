@@ -194,7 +194,7 @@ class TestCadrer(unittest.TestCase):
         mid = json.dumps(self.mid)
         sel = f'[data-obj={json.dumps(self.mid)}]'
         # Expected target: the same view as F (frameObj), computed then undone
-        b.js(f"goView(V.x, V.y, 0.3, true); toFront({mid})")
+        b.js(f"goView(V.x, V.y, 0.4, true); toFront({mid})")  # above the frame level (lod.js): the bar is drawn and hit
         v0 = b.js("[V.x, V.y, V.z]")
         b.js(f"frameObj({mid})"); self.settle()
         want = b.js("[V.x, V.y, V.z]")
