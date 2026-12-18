@@ -106,7 +106,10 @@ class Detection(unittest.TestCase):
                   "Le build tourne.\n\nJ'attends la fin des tests pour pousser.",
                   "Les tests tournent ; je vais vérifier le résultat ensuite.",
                   "Compilation en cours, je reviens vers toi dès qu'elle est finie.",
-                  "I'm still waiting for the CI run."):
+                  "I'm still waiting for the CI run.",
+                  "Les tests tournent encore ; je reprendrai dès qu'ils seront finis.\n\nSous-agents : aucun",
+                  "Build lancé, je reviens quand il est fini.\n\nFICHIER: C:\\x\\log.txt\nSous-agents : aucun",
+                  "Build started; I'll report back.\n\nSubagents: none\n"):
             self.assertIn("annonce une suite", core.interruption_cause({"result": {"result": t, "num_turns": 5}}), t)
 
     def test_announced_continuation_false_positives(self):
@@ -119,7 +122,9 @@ class Detection(unittest.TestCase):
                   "Merged. Waiting for the Director's review is not needed.",
                   "Fait. Je vérifie ensuite : non, déjà fait.\n\nCe qui reste : rien. Fichiers modifiés : core.py.",
                   "Pushed. The CI will report on the PR; run 123 is green.",
-                  "I'll continue once the monitor reports.\n\nUpdate: the monitor reported, all 412 tests pass. Done."):
+                  "I'll continue once the monitor reports.\n\nUpdate: the monitor reported, all 412 tests pass. Done.",
+                  "J'attends le build.\n\nBuild fini, tests OK, poussé. Reste : rien.\n\nSous-agents : aucun\n"
+                  "FICHIER: C:\\x\\log.txt"):
             self.assertEqual(core.interruption_cause({"result": {"result": t, "num_turns": 5}}), "", t)
         self.assertNotRegex("the hook will check it", core.CONTINUES)
         self.assertNotRegex("we still check it", core.CONTINUES)
@@ -189,6 +194,7 @@ class Launch(unittest.TestCase):
         self.assertIn("Monitor", core.BG_TOOLS)
         self.assertIn("PublishPlugin", core.TASK_DENIED)  # frictions 2026-12-17: waits for a human "yes"
         self.assertTrue(set(core.BG_TOOLS) <= set(core.TASK_DENIED))
+        self.assertIn("PublishPlugin", core.MEETING_DENIED)
         self.assertIn('",".join(TASK_DENIED)', (ROOT / "dispatch" / "core.py").read_text(encoding="utf-8"))
         self.assertIn("premier plan", core.WORKER_BRIEF)
         self.assertIn("premier plan", core.FOLLOW_UP_BRIEF)

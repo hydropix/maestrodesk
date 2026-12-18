@@ -28,7 +28,8 @@ strings, not translated; see the i18n page.
   --permission-mode <mode> [--allowedTools ...] --disallowedTools <TASK_DENIED>` with
   `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`. `TASK_DENIED` (`dispatch/core.py`) = the background tools (`Monitor`,
   `ScheduleWakeup`, `CronCreate`, `CronDelete`, `RemoteTrigger`) and `PublishPlugin`, which waits for a human "yes":
-  publishing a plugin is an action for the Director in an interactive session.
+  publishing a plugin is an action for the Director in an interactive session (meetings deny it too). Not verified:
+  a real worker trying `PublishPlugin` (the refusal is the CLI's, not tested here).
 - A detached `sh -c` wrapper writes `out.json` and `exit`; it survives a restart of the MCP server.
 - **A task ends at its final `result` line** (lines whose subtype starts with `ui_` are ignored), because a worker
   may leave a test server that keeps the SSH connection open. The wrapper waits 8 s without writes, then cuts the
@@ -36,7 +37,7 @@ strings, not translated; see the i18n page.
 - States: `cancelled`, `running` (no `exit`), `failed` (`exit` non-zero, no output or `is_error`), `interrupted`
   (apparent end with background work, an announced continuation, or zero turns; announced continuation =
   `CONTINUES`, a first-person promise such as "I'll continue", "je reprendrai", "je vais vérifier", searched only in
-  the last paragraph of the result: impersonal states like "still running", "encore en cours", "une fois les tests
+  the last paragraph of the result, trailer lines `Subagents:` / `FILE:` / `RESUME:` left out: impersonal states like "still running", "encore en cours", "une fois les tests
   terminés", "the hook will check" do not count), `needs_input` (the result holds a
   `QUESTION:`), `done`; plus `queued` ([quota](quota.md#queue)) and `blocked` (below). `failed` also covers a task
   stopped because its machine no longer answers ([below](#unreachable-machine)).

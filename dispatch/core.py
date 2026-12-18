@@ -745,9 +745,17 @@ CONTINUES = re.compile(
     r"vais (continuer|reprendre|revenir|attendre|poursuivre|relancer|vérifier|surveiller))\b", re.I)
 
 
+# Lines the worker brief puts at the end of every report (prompts/worker/*.md): not the end of the text itself
+TRAILER = re.compile(r"\s*(Subagents|Sous-agents|FILE|FICHIER|RESUME|REPRISE)\s*:", re.I)
+
+
 def last_paragraph(text: str) -> str:
-    """Last non-empty paragraph (blocks separated by a blank line), its last 300 characters."""
-    paras = [p.strip() for p in re.split(r"\n\s*\n", text or "") if p.strip()]
+    """Last non-empty paragraph (blocks separated by a blank line), trailer lines (`Subagents:`, `FILE:`…) left
+    out, its last 300 characters."""
+    lines = (text or "").splitlines()
+    while lines and (not lines[-1].strip() or TRAILER.match(lines[-1])):
+        lines.pop()
+    paras = [p.strip() for p in re.split(r"\n\s*\n", "\n".join(lines)) if p.strip()]
     return paras[-1][-300:] if paras else ""
 
 
@@ -2857,7 +2865,7 @@ MEETINGS = TASKS / "meetings"
 # discards the `allow` rules of the PC and repo settings (otherwise an allowed `Bash(git commit:*)` in
 # the project would go through) — and hence the project's CLAUDE.md too, which the instruction makes it read;
 # --strict-mcp-config: no MCP server (tools that could write elsewhere).
-MEETING_DENIED = ["Edit", "Write", "NotebookEdit", "ExitPlanMode", *BG_TOOLS]
+MEETING_DENIED = ["Edit", "Write", "NotebookEdit", "ExitPlanMode", *TASK_DENIED]
 MEETING_ALLOWED = ["WebSearch", "WebFetch"]
 MEETING_STATES = ("open", "concluding", "concluded", "ended")
 MEETING_TEXT_MAX = 20_000
