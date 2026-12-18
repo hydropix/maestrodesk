@@ -22,7 +22,7 @@ once releases start.
 
 ### Fixed
 
-- Desk: at the tile level (zoom below 19 %) the dotted floor is hidden: its dots, scaled under the pixel,
+- Desk: far out (zoom below 19 %) the dotted floor is hidden: its dots, scaled under the pixel,
   made the background glitch while panning.
 - Desk bench `tests/bench_fenetres.py` runs again (`%` of its page script escaped); options `--phases` (with
   `zoom_nolod`) and `--repeat`, frames after a change of level of detail; `test_placement` waits for the placed

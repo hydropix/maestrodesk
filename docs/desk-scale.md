@@ -62,16 +62,25 @@ size, each on a fresh desk and browser: one run is noise). Every zoom starts at 
 zoom the output adds the longest frame, the frames that follow a change of level (`switch_ms`) and the main-thread
 split (script, style, layout).
 
-Zoom at 500 windows, one run (2026-12-18, dea2992 → b5b78d2): 32.6 → 13.6 frames/s, p95 83 → 833 ms; not yet
-repeated. To tell noise, cost of the level changes (`switch_ms`, `zoom` against `zoom_nolod`) and the rest apart:
-`--sizes 500 --phases zoom,zoom_nolod --repeat 5` on both commits.
+Figures (2026-12-18, GitHub runner, 2 vCPU, software rendering; 2 runs each, `--sizes 50,150,500 --idle 10`):
+A = dea2992 (before #55), B = 9a7f45b (#55 with the visual levels of detail), C = this version (real content at
+every zoom). Frames/s, p95 in ms in brackets.
+
+| N | Requests/s idle near (A / B / C) | Zoom 1 → 0.15 → 1 (A / B / C) | Pan at 0.15 (A / B / C) |
+|---|---|---|---|
+| 50 | 4.5–5.1 / 0.9 / 0.9 | 59.8 (17) / 55.8 (17) / 54.3–54.8 (33) | 59.7 / 60 / 59.7 |
+| 150 | 10.7–11.1 / 0.9 / 0.9 | 48.3–48.5 (33–50) / 49.3–50.8 (17–33) / 41.8–43.3 (50–67) | 39.4–40.3 / 60 / 30.2–37 |
+| 500 | 32.1–32.2 / 0.8 / 0.8 | 42.3–45 (67) / 23.5–25 (133) / 34.6–36.5 (83) | 8.5 / 59.7 / 7.3–7.7 |
+
+- The zoom regression of B at 500 windows was real: each change of level took 420–570 ms (style recalculation
+  1.7–1.8 s over the gesture: `visibility` switched on every window subtree at once).
+- Without the visual levels (C), panning far out costs what it cost before #55 (all content painted); the drop of
+  requests (rereading out of sight) is kept.
 
 ## Not verified
 
-- Zoom at 500 windows: the one-run drop (see Bench) is neither confirmed nor explained; repeated runs pending.
-- Floor hidden at the tile level: the shimmer it removes was not reproduced in a browser (headless captures wait
-  for the full raster); to be confirmed on the Director's screen.
+- Floor hidden far out: the shimmer it removes was not reproduced in a browser (headless captures wait for the full
+  raster); to be confirmed on the Director's screen.
 
 Run in CI with Chromium (2026-12-18): `tests/test_bureau_charge.py` (including the panning probe
-`test_deplacement_sans_bascule` and the floor), `tests/test_lod.py`. The bench itself has not been run since
-its fix.
+`test_deplacement_sans_bascule`, the real content at every zoom and the floor), `tests/test_lod.py`, the bench.
