@@ -105,6 +105,19 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("prompt_cache_ttl", int, 3600, ("MAESTRO_PROMPT_CACHE_TTL",),
             "Lifetime (seconds) of the workers' prompt cache (Claude Code writes a 1 h cache): past it, a resumed "
             "session is re-read cold. Used by the follow_up cost warnings and by follow_cost_guard."),
+    Setting("subagent_model", str, "sonnet", ("MAESTRO_SUBAGENT_MODEL",),
+            "Model of a worker's sub-agents started without a model and without a model in their definition "
+            "(CLAUDE_CODE_SUBAGENT_MODEL of the task: general-purpose). Empty (registry or instance file; an empty "
+            "environment variable is ignored) = the lead's model."),
+    Setting("nudge_turns", int, 80, ("MAESTRO_NUDGE_TURNS",),
+            "Main-session turns of a running task without any sub-agent after which maestro-events injects one "
+            "short reminder to delegate or to write progress notes (docs/subagents.md#delegation-signals). 0 = off."),
+    Setting("chain_follow_max", int, 10, ("MAESTRO_CHAIN_FOLLOW_MAX",),
+            "Follow-ups in one chain from which the Producer's follow_up answer advises a fresh start with a "
+            "brief (never refused). 0 = off."),
+    Setting("chain_compact_max", int, 2, ("MAESTRO_CHAIN_COMPACT_MAX",),
+            "Context compactions in one chain from which the Producer's follow_up answer advises a fresh start "
+            "with a brief (never refused). 0 = off."),
     Setting("unreachable_fail_minutes", float, 10, ("MAESTRO_UNREACHABLE_FAIL_MINUTES",),
             "Minutes a worker PC may stay unreachable (metrics probe offline, SSH port closed) before maestro-events "
             "fails its running tasks (docs/tasks.md#unreachable-machine). A machine's own `unreachable_minutes` in "

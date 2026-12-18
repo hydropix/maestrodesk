@@ -70,6 +70,7 @@ QUIET_GPU = 10.0
 SEEN = os.environ.get("MAESTRO_EVENTS_SEEN", "30m")  # "director at|on": desk activity older than that → false
 SURVIVAL_EVERY = 30      # s between two hard-limit checks (survival mode, docs/quota.md)
 QUOTA_EVERY = 60         # s between two quota-level computations (push alert, docs/quota.md)
+NUDGE_EVERY = 60         # s between two delegation-reminder passes (docs/subagents.md#delegation-signals)
 RESET_TRUE = 1800        # s during which "reset …" stays true after an observed reset
 LOG_KEEP = 2000          # lines kept in events.jsonl
 DAYS = {"lun": 0, "mar": 1, "mer": 2, "jeu": 3, "ven": 4, "sam": 5, "dim": 6,
@@ -911,6 +912,10 @@ def tick(state, now=None, send=None, push=None):
     except Exception as e:  # noqa: BLE001
         log({"slip_error": repr(e)})
     try:
+        nudge_pass(state, now)
+    except Exception as e:  # noqa: BLE001
+        log({"nudge_error": repr(e)})
+    try:
         blocked_pass(state, now, push, w)
     except Exception as e:  # noqa: BLE001
         log({"blocked_error": repr(e)})
@@ -1055,6 +1060,17 @@ def blocked_pass(state, now, push=None, w=None):
 
 
 SLIP_RETRY = 120  # s between two relaunch attempts of the same task (freeze, unreachable machine…)
+
+
+def nudge_pass(state, now):
+    """Delegation reminders injected into running tasks (core.nudge_sweep), every NUDGE_EVERY s. Returns the sweep."""
+    if now - state.get("nudge_at", 0) < NUDGE_EVERY:
+        return []
+    state["nudge_at"] = now
+    res = core.nudge_sweep()
+    for r in res:
+        log({"nudge": r["task"], "kind": r["kind"], **({"error": r["error"]} if r.get("error") else {"via": r.get("via")})})
+    return res
 
 
 def slip_pass(state, now):

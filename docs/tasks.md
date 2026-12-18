@@ -1,6 +1,7 @@
 # Tasks: lifecycle, cancellation, injected messages, blocking, hygiene
 
-Parent: [architecture](architecture.md). Related: [quota](quota.md) · [events](events.md) ·
+Parent: [architecture](architecture.md). Sub-page: [sub-agents and delegation signals](subagents.md). Related:
+[quota](quota.md) · [events](events.md) ·
 [configuration](configuration.md). Code: `dispatch/server.py` (MCP shell), `dispatch/core.py` (logic),
 `dispatch/hygiene.py`. Marker lines (`QUESTION:`, `FILE:`, `WAIT:`, `RESUME:`, `[event]`; French forms `FICHIER:`, `ATTENTE:`, `REPRISE:`,
 `[événement]` are read too, see [i18n](i18n.md#protocol-markers)) are protocol
@@ -46,9 +47,10 @@ strings, not translated; see the i18n page.
   Reconnect.
 - Instructions injected into every task (`prompts/worker/<lang>.md`, slots, overridable by the instance): report,
   `QUESTION:` with options `A: …` and the **same labels** in the report; `WAIT:`; subagents (`subagent_rule`:
-  protect the lead's own context, delegate reading and collecting steps, keep reasoning and writing, model per the
-  subagent's work through `model_rule`, where collecting and extracting facts counts as research, i.e. Haiku; a
-  `Subagents:` line in the report with model and purpose of each); foreground; `FILE:`; hygiene (below).
+  protect the lead's own context, delegate reading and collecting to `collecte` and well-defined code batches to
+  `execution`, model per the subagent's work through `model_rule`, condensed return; a `Subagents:` line in the
+  report; agents, default model and delegation signals: [sub-agents](subagents.md)); foreground; `FILE:`; hygiene
+  (below).
 - A worker that leaves processes behind after the report gets `leftover` (`[processes left on the PC]`); they are
   not killed blindly.
 

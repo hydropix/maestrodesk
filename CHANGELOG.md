@@ -6,6 +6,16 @@ once releases start.
 
 ## [Unreleased]
 
+### Added
+
+- Tasks: every task gets the sub-agents `collecte` (Haiku, read only), `execution` (Sonnet) and a read-only
+  `Explore`, through `--agents`, and `CLAUDE_CODE_SUBAGENT_MODEL` (setting `subagent_model`, default `sonnet`); the
+  delegation rule is shorter and names them, and a follow-up's reminder recalls it
+  ([docs/subagents.md](docs/subagents.md)).
+- Tasks: `maestro-events` injects one reminder to delegate or write progress notes after a compaction or
+  `nudge_turns` turns without a sub-agent; `follow_up` advises a fresh start past `chain_follow_max` follow-ups or
+  `chain_compact_max` compactions; the `tasks` row shows sub-agents, their models and compactions.
+
 ### Fixed
 
 - Desk: when zoomed far out, the screen-reader-only labels ("Message to the Producer", "The Producer is listening"

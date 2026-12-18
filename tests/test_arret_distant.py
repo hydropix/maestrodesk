@@ -81,7 +81,8 @@ class Commande(unittest.TestCase):
             core.reach_check, core.check_dir, core.subprocess.Popen = saved
         remote = seen[0][-1]
         self.assertIn(f'set "MAESTRO_TASK={meta["task_id"]}" && ', remote)
-        self.assertIn('set "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1" && claude', remote)
+        self.assertIn('set "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1" && ', remote)
+        self.assertIn('set "CLAUDE_CODE_SUBAGENT_MODEL=sonnet" && claude', remote)
 
 
 class ArretLocalPosix(unittest.TestCase):
