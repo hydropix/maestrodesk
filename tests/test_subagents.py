@@ -172,7 +172,7 @@ class Shells(Base):
         self.assertEqual(json.loads(parts[parts.index("--agents") + 1]), core.worker_agents())
         ps = core.remote_command({"shell": "powershell"}, r"C:\proj", args, {})
         want = "'" + core.win_arg(j)[1:-1].replace("'", "''") + "'"
-        self.assertTrue(ps.endswith("--agents " + want))
+        self.assertTrue(ps.endswith("'--agents' " + want))
 
     def test_kill_tree_launcher(self):
         args = ["-p", "--allowedTools", "Bash(cargo build:*),Bash(git log:*)", "--model", OPUS,
