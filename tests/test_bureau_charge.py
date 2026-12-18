@@ -32,6 +32,7 @@ class TestBureauCharge(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.w = tr.Web()
+        (cls.w.home / "uploads").mkdir(mode=0o700, exist_ok=True)  # created by the installer: absent from the fake home (503)
 
     @classmethod
     def tearDownClass(cls):
