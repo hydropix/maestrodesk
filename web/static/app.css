@@ -769,6 +769,9 @@ html:not(.phone) #world:is(.lod-1,.lod-2) :is(.dev,.mat){box-shadow:0 2px 8px rg
 html:not(.phone) #world.lod-2 :is(.dev,.mat){box-shadow:none}
 html:not(.phone) #world.lod-2 .win:not(:focus-within,.lod-keep,.fbox)>.lod-face{background:var(--lod-c,var(--lod-tile,var(--g)));box-shadow:none}
 html:not(.phone) #world.lod-2 .lod-face>*{display:none}
+/* Tile level: the floor dots (40 px apart, 3.2 px) fall under the pixel and shimmer while panning: floor hidden */
+.floor{transition:opacity .25s,visibility 0s}
+#world.lod-2 .floor{opacity:0;visibility:hidden;transition:opacity .25s,visibility 0s .25s}
 :is(.win-sheet,.win-photo){--lod-tile:var(--sig)}
 .twin{--lod-tile:var(--t)}
 /* Running tasks of a PC: counter button, tooltip (HUD), task window */
