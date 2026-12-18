@@ -10,29 +10,26 @@ windows"), `web/static/lod.js`, `web/static/app.css` (rules `.lod-*`). Tests: `t
 
 | Fact | Value |
 |---|---|
-| In sight | Tab shown, object within the view + 25 % (`IntersectionObserver`, root `#vp`), window not folded, zoom above the frame level; a focused window or one with a dictation in progress counts as in sight. Phone layout: always in sight (one panel at a time) |
+| In sight | Tab shown, object within the view + 25 % (`IntersectionObserver`, root `#vp`), window not folded, zoom above the far level (0.19 / 0.22); a focused window or one with a dictation in progress counts as in sight. Phone layout: always in sight (one panel at a time) |
 | Not reread out of sight | The timers of the task (`/api/task/<id>`, 4 s), discussion (`/api/talk/<id>`, 1 s / 10 s), Memory (30 s) and Journal (60 s) windows skip a window out of sight and mark it stale (`stale`) |
-| Reread on return | A stale window is reread (forced) as soon as it is back in sight: scrolled into the view, unfolded, zoom back above the frame level, tab shown again |
+| Reread on return | A stale window is reread (forced) as soon as it is back in sight: scrolled into the view, unfolded, zoom back above the far level, tab shown again |
 | Not concerned | Meeting windows (live replies, plan notification), module windows (their own timers), `/api/state` (every 2 s, 15 s tab hidden), documents and PDF already loaded (stay in the page) |
 | Manual unloading | A window filed in a box is closed (only its card stays) |
 
-## Level of detail by zoom
+## Zoom levels
 
-| Level | Zoom (enter below / leave above) | Shown |
+Windows keep their real content at every zoom (Director, 2026-12-18): the visual levels of detail of #55 (frame with
+a large title below 0.33, colour tile below 0.19) were removed, they were unpleasant and did not cure the glitches.
+
+| Level | Zoom (enter below / leave above) | Effect |
 |---|---|---|
-| 0 | above 0.37 | Full window |
-| 1 (frame) | 0.33 / 0.37 | Frame, large title (`.win-name`), state (`.twin-st`, its colour as a rim); light shadows |
-| 2 (tile) | 0.19 / 0.22 | Plain colour tile (state colour, otherwise by kind); no shadow; floor dots hidden (faded out in 0.25 s) |
+| 0 (near) | above 0.37 | None |
+| 1 (middle) | 0.33 / 0.37 | None (class `lod-1` on `#world`, no rule) |
+| 2 (far) | 0.19 / 0.22 | Windows not reread by their timers (texts under ~3 px), reread when the zoom comes back; dotted floor hidden (faded out in 0.25 s, see [pitfalls](pitfalls.md)) |
 
 - Thresholds: `LOD` in `web/static/lod.js` (only place to change them); the gap between the two bounds of a level
   keeps a zoom hovering around it from flickering.
-- Class `lod-1` / `lod-2` on `#world`; each `.win` gets a `.lod-face` child (created on the first change of level,
-  refreshed at each reading of `/api/state`). The other children get `visibility: hidden`: still laid out (scroll
-  positions, fields, iframes, dictation untouched), not painted.
-- A focused window (`:focus-within`) or one with a dictation in progress (`.lod-keep`, `dictBusyIn`) stays full;
-  so do boxes (`.fbox`: cards dragged in and out, drop target) and the objects that are not windows (console, PC cards).
-- At frame level a window is still moved with the mouse (grabbed anywhere) and framed by a double-click; on touch,
-  the handle being hidden, zoom in first.
+- Class `lod-1` / `lod-2` on `#world`; the only rule on it is `#world.lod-2 .floor`.
 - Not on the phone layout (`html.phone`).
 
 ## Mini-map

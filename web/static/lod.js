@@ -1,6 +1,6 @@
 'use strict';
-/* Maestro — level of detail of the desk windows by zoom (docs/desk-scale.md).
-   0 = full window; 1 = frame, large title and state (content not painted); 2 = plain colour tile.
+/* Maestro — zoom level of the desk (docs/desk-scale.md). Windows keep their real content at every level.
+   0 = near; 1 = middle; 2 = far (windows not reread by their timers, dotted floor hidden).
    Each level is entered below its first bound and left above its second: the gap between them keeps a zoom
    that hovers around a threshold from flickering. Only constant to change to move the thresholds.
    Tested by tests/test_lod.py. */

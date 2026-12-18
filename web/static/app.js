@@ -250,7 +250,7 @@ function layoutStart() {
 
 // ---------- many windows (docs/desk-scale.md) ----------
 // In sight = in the view (+25 %, IntersectionObserver on #vp), tab shown, window not folded, zoom above the
-// frame level (lod.js). A window out of sight is not reread by its timer (marked stale) and is reread as soon
+// far level (lod.js: texts under ~3 px). Windows always show their real content: only the rereading stops. A window out of sight is not reread by its timer (marked stale) and is reread as soon
 // as it comes back in sight. Sizes kept by a ResizeObserver: the mini-map reads them without forcing a layout.
 const onView = new Set(); // ids of the objects in the view
 const stale = new Set(); // windows whose rereading was skipped out of sight
@@ -273,14 +273,14 @@ function untrack(id) {
   const el = objs.get(id); if (el) { visObs?.unobserve(el); sizeObs?.unobserve(el); }
   onView.delete(id); stale.delete(id); sizeOf.delete(id);
 }
-let lod = 0; // level of detail shown (lod.js): 0 full, 1 frame + title + state, 2 tile
-// Focused window, or dictation in progress in it: always full (never hidden under the Director's hands)
-const lodKept = (el) => el.matches(':focus-within') || el.classList.contains('lod-keep');
+let lod = 0; // zoom level (lod.js): 0 near, 1 middle, 2 far (rereading suspended, floor hidden)
+// Focused window, or dictation in progress in it: always reread
+const lodKept = (el) => el.matches(':focus-within') || dictBusyIn(el);
 function inSight(id) {
   if (document.hidden) return false;
   if (!visObs || isPhone()) return true; // phone: one panel at a time, nothing to spare
   const el = objs.get(id); if (!el) return false;
-  if ((wins[id]?.min || lod) && !lodKept(el)) return false;
+  if ((wins[id]?.min || lod >= 2) && !lodKept(el)) return false;
   return onView.has(id);
 }
 // Rereading of window id by its timer: false (and marked stale) if it is out of sight
@@ -307,32 +307,15 @@ function miniSoon() {
   const wait = MINI_MS - (performance.now() - miniAt);
   if (wait <= 0) { miniAt = performance.now(); drawMini(); } else miniT = setTimeout(() => { miniT = 0; miniAt = performance.now(); drawMini(); }, wait);
 }
-// Level of detail: class lod-1 / lod-2 on #world (app.css); each window gets a face (title, state, colour) drawn
-// over its content, which keeps its layout (scroll positions, fields, dictation) and is only not painted
+// Zoom level: class lod-1 / lod-2 on #world (app.css: floor hidden at lod-2); windows keep their real content at
+// every zoom (no face, no tile: Director 2026-12-18)
 function lodApply() {
   const lv = isPhone() ? 0 : lodLevel(V.z, lod);
   if (lv === lod) return;
   lod = lv;
   world.classList.toggle('lod-1', lv === 1); world.classList.toggle('lod-2', lv === 2);
-  if (lv) lodFaces(); else wakeAll();
+  if (lv < 2) wakeAll();
 }
-function lodFace(el) {
-  let f = el.querySelector(':scope > .lod-face');
-  if (!f) {
-    f = Object.assign(document.createElement('div'), { className: 'lod-face' }); f.setAttribute('aria-hidden', 'true');
-    f.append(document.createElement('b'), document.createElement('i'));
-    el.appendChild(f);
-  }
-  const st = el.querySelector('.twin-st');
-  setText(f.firstChild, (el.querySelector('.win-name')?.textContent || '').trim() || el.getAttribute('aria-label') || '');
-  setText(f.lastChild, (st?.textContent || '').trim());
-  const c = st?.style.color || '';
-  if (f.style.getPropertyValue('--lod-c') !== c) { if (c) f.style.setProperty('--lod-c', c); else f.style.removeProperty('--lod-c'); }
-  el.classList.toggle('lod-keep', dictBusyIn(el));
-}
-// Boxes stay full (cards dragged in and out at any zoom)
-const lodHas = (el) => el.classList.contains('win') && !el.classList.contains('fbox');
-function lodFaces() { if (lod) for (const el of objs.values()) if (lodHas(el)) lodFace(el); }
 
 // ---------- objets ----------
 const objs = new Map(); // id -> element
@@ -341,7 +324,6 @@ function register(id, el, def) {
   el.dataset.obj = id;
   objs.set(id, el);
   visObs?.observe(el); sizeObs?.observe(el);
-  if (lod && lodHas(el)) queueMicrotask(() => { if (objs.get(id) === el) lodFace(el); });
   if (!pos[id]) pos[id] = typeof def === 'function' ? def() : def; // function: position computed only if new
   if (!order.includes(id)) order.push(id);
   placeObj(id);
@@ -7279,7 +7261,7 @@ async function poll() {
     for (const id of meetWins.keys()) pollStep(() => { renderMeetIds(id); refreshMeetWin(id); });
     for (const id of talkWins.keys()) pollStep(() => refreshTalkWin(id));
     for (const id of repWins.keys()) pollStep(() => renderReportWin(id));
-    pollStep(renderBox); pollStep(docTick); pollStep(lodFaces);
+    pollStep(renderBox); pollStep(docTick);
     if (first) { first = false; pollStep(() => { layoutAdapt(); if (view) applyView(); else fit(bounds(), 1, true); layoutStart(); chatEl.scrollTop = chatEl.scrollHeight; }); }
     pollStep(autoDocs);
     pollStep(autoReports);
