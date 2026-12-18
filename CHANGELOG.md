@@ -6,6 +6,15 @@ once releases start.
 
 ## [Unreleased]
 
+### Fixed
+
+- Tasks: a finished report is no longer marked "interrupted, announces a follow-up" for "will check", "encore en
+  cours" or "une fois les tests terminés"; only a first-person promise in the last paragraph counts
+  ([docs/tasks.md](docs/tasks.md#life-of-a-task)).
+- Tasks: `PublishPlugin` is denied to worker tasks (it waited for a human "yes" and blocked the task).
+- Producer hook `bash-guard.sh`: refusing `wait-any.sh &` now says the whole command was cancelled, including what
+  came before it.
+
 ### Added
 
 - `tools/safe-rm/safe-rm.ps1`: deletion on a worker PC only inside `.dispatch\outputs`, the user temp folder and task worktrees, never in or above a Plastic workspace or Unity project; paths resolved (`..`, links, junctions) before the check, one refused path = nothing deleted, links never followed. Allowed by one permission rule on the PC instead of `rm` ([tools/safe-rm/README.md](tools/safe-rm/README.md)).
