@@ -183,6 +183,7 @@ STATIC_FILES = {
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/i18n.js": ("i18n.js", "text/javascript; charset=utf-8"),  # texts of the page, rendered (render_page)
     "/seuils.js": ("seuils.js", "text/javascript; charset=utf-8"),
+    "/lod.js": ("lod.js", "text/javascript; charset=utf-8"),
     "/layout.js": ("layout.js", "text/javascript; charset=utf-8"),
     "/theme.js": ("theme.js", "text/javascript; charset=utf-8"),
     "/logo.js": ("logo.js", "text/javascript; charset=utf-8"),

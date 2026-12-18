@@ -8,6 +8,11 @@ once releases start.
 
 ### Added
 
+- Desk with many windows: a window out of the view, folded or zoomed out below the frame level is no longer reread
+  by its timer and is reread when it comes back; below 33 % zoom windows show only a frame, a large title and their
+  state, below 19 % a colour tile (gap between thresholds, focused window and dictation kept full); the mini-map is
+  redrawn at most 10 times per second; bench `tests/bench_fenetres.py` ([docs/desk-scale.md](docs/desk-scale.md)).
+
 - Tasks: every task gets the sub-agents `collecte` (Haiku, read only), `execution` (Sonnet) and a read-only
   `Explore`, through `--agents`, and `CLAUDE_CODE_SUBAGENT_MODEL` (setting `subagent_model`, default `sonnet`); the
   delegation rule is shorter and names them, and a follow-up's reminder recalls it

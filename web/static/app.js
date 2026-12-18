@@ -248,12 +248,98 @@ function layoutStart() {
   if (BOOT.push || layMigrated) MaestroLayout.sync?.queue(s); else MaestroLayout.sync?.baseline(s);
 }
 
+// ---------- many windows (docs/desk-scale.md) ----------
+// In sight = in the view (+25 %, IntersectionObserver on #vp), tab shown, window not folded, zoom above the
+// frame level (lod.js). A window out of sight is not reread by its timer (marked stale) and is reread as soon
+// as it comes back in sight. Sizes kept by a ResizeObserver: the mini-map reads them without forcing a layout.
+const onView = new Set(); // ids of the objects in the view
+const stale = new Set(); // windows whose rereading was skipped out of sight
+const sizeOf = new Map(); // id -> [w, h] (px of the map)
+const visObs = typeof IntersectionObserver === 'function' ? new IntersectionObserver((es) => {
+  for (const e of es) {
+    const id = e.target.dataset.obj; if (!id || objs.get(id) !== e.target) continue;
+    if (e.isIntersecting) { onView.add(id); wake(id); } else onView.delete(id);
+  }
+}, { root: vp, rootMargin: '25%' }) : null;
+const sizeObs = typeof ResizeObserver === 'function' ? new ResizeObserver((es) => {
+  for (const e of es) {
+    const id = e.target.dataset.obj; if (!id || objs.get(id) !== e.target) continue;
+    const b = e.borderBoxSize?.[0];
+    sizeOf.set(id, b ? [b.inlineSize, b.blockSize] : [e.target.offsetWidth, e.target.offsetHeight]);
+  }
+  miniSoon();
+}) : null;
+function untrack(id) {
+  const el = objs.get(id); if (el) { visObs?.unobserve(el); sizeObs?.unobserve(el); }
+  onView.delete(id); stale.delete(id); sizeOf.delete(id);
+}
+let lod = 0; // level of detail shown (lod.js): 0 full, 1 frame + title + state, 2 tile
+// Focused window, or dictation in progress in it: always full (never hidden under the Director's hands)
+const lodKept = (el) => el.matches(':focus-within') || el.classList.contains('lod-keep');
+function inSight(id) {
+  if (document.hidden) return false;
+  if (!visObs || isPhone()) return true; // phone: one panel at a time, nothing to spare
+  const el = objs.get(id); if (!el) return false;
+  if ((wins[id]?.min || lod) && !lodKept(el)) return false;
+  return onView.has(id);
+}
+// Rereading of window id by its timer: false (and marked stale) if it is out of sight
+function mayRead(id) {
+  if (inSight(id)) return true;
+  stale.add(id);
+  return false;
+}
+function wake(id) {
+  if (!stale.has(id) || !inSight(id)) return;
+  stale.delete(id);
+  if (id.startsWith('t:')) refreshTaskWin(id.slice(2), true);
+  else if (id.startsWith(TALK_PFX)) refreshTalkWin(id.slice(TALK_PFX.length), true);
+  else if (id === MEM_ID) refreshMem();
+  else if (id === JR_ID) refreshJr();
+}
+const wakeAll = () => { for (const id of [...stale]) wake(id); };
+document.addEventListener('visibilitychange', () => { if (!document.hidden) wakeAll(); });
+// Mini-map: at most one drawing every MINI_MS while the view moves (the last one always comes)
+const MINI_MS = 100;
+let miniT = 0, miniAt = 0;
+function miniSoon() {
+  if (miniT) return;
+  const wait = MINI_MS - (performance.now() - miniAt);
+  if (wait <= 0) { miniAt = performance.now(); drawMini(); } else miniT = setTimeout(() => { miniT = 0; miniAt = performance.now(); drawMini(); }, wait);
+}
+// Level of detail: class lod-1 / lod-2 on #world (app.css); each window gets a face (title, state, colour) drawn
+// over its content, which keeps its layout (scroll positions, fields, dictation) and is only not painted
+function lodApply() {
+  const lv = isPhone() ? 0 : lodLevel(V.z, lod);
+  if (lv === lod) return;
+  lod = lv;
+  world.classList.toggle('lod-1', lv === 1); world.classList.toggle('lod-2', lv === 2);
+  if (lv) lodFaces(); else wakeAll();
+}
+function lodFace(el) {
+  let f = el.querySelector(':scope > .lod-face');
+  if (!f) {
+    f = Object.assign(document.createElement('div'), { className: 'lod-face' }); f.setAttribute('aria-hidden', 'true');
+    f.append(document.createElement('b'), document.createElement('i'));
+    el.appendChild(f);
+  }
+  const st = el.querySelector('.twin-st');
+  setText(f.firstChild, (el.querySelector('.win-name')?.textContent || '').trim() || el.getAttribute('aria-label') || '');
+  setText(f.lastChild, (st?.textContent || '').trim());
+  const c = st?.style.color || '';
+  if (f.style.getPropertyValue('--lod-c') !== c) { if (c) f.style.setProperty('--lod-c', c); else f.style.removeProperty('--lod-c'); }
+  el.classList.toggle('lod-keep', dictBusyIn(el));
+}
+function lodFaces() { if (lod) for (const el of objs.values()) if (el.classList.contains('win')) lodFace(el); }
+
 // ---------- objets ----------
 const objs = new Map(); // id -> element
 let tipFor = null; // machine whose running-tasks tooltip is open
 function register(id, el, def) {
   el.dataset.obj = id;
   objs.set(id, el);
+  visObs?.observe(el); sizeObs?.observe(el);
+  if (lod && el.classList.contains('win')) queueMicrotask(() => { if (objs.get(id) === el) lodFace(el); });
   if (!pos[id]) pos[id] = typeof def === 'function' ? def() : def; // function: position computed only if new
   if (!order.includes(id)) order.push(id);
   placeObj(id);
@@ -267,9 +353,11 @@ function placeObj(id) {
 function restack() { order = order.filter((id) => objs.has(id) || pos[id]); order.forEach((id, i) => { const el = objs.get(id); if (el) el.style.zIndex = i + 1; }); }
 function toFront(id) { order = order.filter((o) => o !== id).concat(id); restack(); }
 function rectOf(id) { const el = objs.get(id); return { x: pos[id][0], y: pos[id][1], w: el.offsetWidth, h: el.offsetHeight }; }
-function bounds() {
+// Same from the sizes kept by the ResizeObserver (no forced layout), offset* until the first measure
+function rectKept(id) { const s = sizeOf.get(id); return s ? { x: pos[id][0], y: pos[id][1], w: s[0], h: s[1] } : rectOf(id); }
+function bounds(rect = rectOf) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const id of objs.keys()) { const r = rectOf(id); x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.w); y1 = Math.max(y1, r.y + r.h); }
+  for (const id of objs.keys()) { const r = rect(id); x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.w); y1 = Math.max(y1, r.y + r.h); }
   if (x0 === Infinity) return { x: 0, y: 0, w: 1000, h: 800 };
   return { x: x0 - 60, y: y0 - 60, w: x1 - x0 + 120, h: y1 - y0 + 120 };
 }
@@ -289,8 +377,9 @@ restack();
 // ---------- vue ----------
 function applyView() {
   world.style.transform = `translate(${V.x}px,${V.y}px) scale(${V.z})`;
-  $('#nav-pct').textContent = Math.round(V.z * 100) + ' %';
-  drawMini();
+  setText($('#nav-pct'), Math.round(V.z * 100) + ' %');
+  lodApply();
+  miniSoon();
   if (tipFor) placeTip();
   save();
 }
@@ -524,14 +613,14 @@ let miniMap = null; // {b, k, ox, oy}
 function drawMini() {
   const mw = mini.clientWidth, mh = mini.clientHeight;
   if (!mw) return;
-  const b = bounds(), k = Math.min(mw / b.w, mh / b.h);
+  const b = bounds(rectKept), k = Math.min(mw / b.w, mh / b.h);
   const ox = (mw - b.w * k) / 2 - b.x * k, oy = (mh - b.h * k) / 2 - b.y * k;
   miniMap = { k, ox, oy };
   const box = (x, y, w, h, cls) => `<div class="${cls}" style="left:${(x * k + ox).toFixed(1)}px;top:${(y * k + oy).toFixed(1)}px;width:${(w * k).toFixed(1)}px;height:${(h * k).toFixed(1)}px"></div>`;
   let html = '';
   for (const id of order) {
     if (!objs.has(id)) continue;
-    const r = rectOf(id);
+    const r = rectKept(id);
     const cls = id === 'console' ? 'mm-console' : id === AD_ID || id === AF_ID ? 'mm-q' : id.startsWith('m:') ? 'mm-mat' : 'mm-obj';
     html += box(r.x, r.y, r.w, r.h, cls);
     if (id.startsWith('m:')) { const d = objs.get(id).querySelector('.dev'); html += box(r.x + d.offsetLeft, r.y + d.offsetTop, d.offsetWidth, d.offsetHeight, 'mm-obj'); }
@@ -1635,6 +1724,7 @@ async function refreshTaskWin(id, force) {
   if (!force) {
     if (d && d.state !== 'running' && (!t || t.state === d.state)) { renderTaskWin(id); return; } // finished: nothing more to reread
     if (Date.now() - tw.at < TASK_REFRESH) return;
+    if (!mayRead('t:' + id)) return; // out of sight: reread when it comes back (wake)
   }
   tw.busy = true;
   try {
@@ -2620,6 +2710,7 @@ async function refreshTalkWin(id, force) {
     const d = tw.data, s = talkById(id);
     const moved = s && d && (s.updated !== d.updated || s.busy !== d.busy || s.turns !== d.turns || s.archived !== d.archived || s.title !== d.title);
     if (!moved && Date.now() - tw.at < (d?.busy ? TALK_LIVE : TALK_IDLE)) return;
+    if (!mayRead(TALK_PFX + id)) return; // out of sight: reread when it comes back (wake)
   }
   tw.busy = true;
   try {
@@ -2927,11 +3018,11 @@ function openMemWin(restore) {
   mem.el = el; mem.sig = '';
   if (!restore) phOpen(MEM_ID);
   clearInterval(mem.timer);
-  mem.timer = setInterval(refreshMem, MEM_REFRESH);
+  mem.timer = setInterval(() => refreshMem(true), MEM_REFRESH);
   queueMicrotask(refreshMem);
 }
-async function refreshMem() {
-  if (!mem.el) return;
+async function refreshMem(tick) {
+  if (!mem.el || (tick === true && !mayRead(MEM_ID))) return; // timer: only in sight
   try {
     const r = await fetch('/api/memory', { cache: 'no-store' });
     const d = await r.json().catch(() => ({}));
@@ -3255,11 +3346,11 @@ function openJrWin(restore) {
   jr.el = el; jr.sig = ''; jr.q = '';
   if (!restore) phOpen(JR_ID);
   clearInterval(jr.timer);
-  jr.timer = setInterval(refreshJr, JR_POLL);
+  jr.timer = setInterval(() => refreshJr(true), JR_POLL);
   queueMicrotask(refreshJr);
 }
-async function refreshJr() {
-  if (!jr.el) return;
+async function refreshJr(tick) {
+  if (!jr.el || (tick === true && !mayRead(JR_ID))) return; // timer: only in sight
   const w = jrW(), seq = ++jr.seq;
   const qs = new URLSearchParams({ day: w.day || '' });
   if (jr.q) qs.set('q', jr.q);
@@ -3498,6 +3589,8 @@ function winRename(a, b, patch) {
   order = order.map((o) => (o === a ? b : o));
   phStack.forEach((x, i) => { if (x === a) phStack[i] = b; });
   el.dataset.obj = b;
+  for (const o of [visObs, sizeObs]) { o?.unobserve(el); o?.observe(el); } // observed again: its first report carries b
+  onView.delete(a); stale.delete(a); sizeOf.delete(a);
   drawMini(); save();
   return true;
 }
@@ -3520,7 +3613,7 @@ function closeWin(id, quiet) { // quiet: no saving (the caller takes care of it)
   if (wins[id]?.type === 'note') piWins.delete(id);
   if (id === 'pis') { pi.list.el = null; pi.list.sig = ''; } // PIS_ID (literal: closeWin may run before its declaration)
   if (MEMO_IDS.includes(id) && pos[id] && wins[id]) memo[id] = { x: pos[id][0], y: pos[id][1], w: wins[id].w, h: wins[id].h, s: [vp.clientWidth, vp.clientHeight] };
-  objs.get(id)?.remove(); objs.delete(id);
+  untrack(id); objs.get(id)?.remove(); objs.delete(id);
   delete pos[id]; delete wins[id];
   order = order.filter((o) => o !== id);
   if (id === peekId) { peekId = null; peekHov = null; }
@@ -5288,6 +5381,7 @@ function winMin(id, on) {
 function minSync(id) {
   const el = objs.get(id), on = !!wins[id]?.min, b = el?.querySelector('.win-min'); if (!el) return;
   el.classList.toggle('min', on);
+  if (!on) wake(id);
   if (!b) return;
   b.dataset.t ??= b.title;
   b.innerHTML = MIN_ICO(!on); b.setAttribute('aria-label', on ? i18n.t('ui.deplier') : i18n.t('ui.reduire')); b.title = on ? i18n.t('ui.deplier') : b.dataset.t;
@@ -7058,7 +7152,7 @@ function renderMachines() {
     if (i < left) yl += h + 40; else yr += h + 40;
     if (!objs.has(id)) register(id, el, def);
   });
-  for (const id of gone) { objs.get(id).remove(); objs.delete(id); }
+  for (const id of gone) { untrack(id); objs.get(id).remove(); objs.delete(id); }
   restack(); drawMini();
   if (tipFor) placeTip(); // anchor rebuilt with its card
 }
@@ -7183,7 +7277,7 @@ async function poll() {
     for (const id of meetWins.keys()) pollStep(() => { renderMeetIds(id); refreshMeetWin(id); });
     for (const id of talkWins.keys()) pollStep(() => refreshTalkWin(id));
     for (const id of repWins.keys()) pollStep(() => renderReportWin(id));
-    pollStep(renderBox); pollStep(docTick);
+    pollStep(renderBox); pollStep(docTick); pollStep(lodFaces);
     if (first) { first = false; pollStep(() => { layoutAdapt(); if (view) applyView(); else fit(bounds(), 1, true); layoutStart(); chatEl.scrollTop = chatEl.scrollHeight; }); }
     pollStep(autoDocs);
     pollStep(autoReports);
