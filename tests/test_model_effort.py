@@ -79,7 +79,7 @@ class Launch(unittest.TestCase):
         self.assertIn("--model haiku", self.remote())
         core.run_task("p", "x", model="opus")  # the task comes before the project
         self.assertIn("--model opus", self.remote())
-        self.assertNotIn("haiku", self.remote())
+        self.assertNotIn("--model haiku", self.remote())  # haiku stays in --agents (collecte)
 
     def test_valeurs_refusees_sans_rien_lancer(self):
         before = set(core.TASKS.iterdir())
@@ -445,10 +445,12 @@ class Consignes(unittest.TestCase):
         self.assertIn(core.SUBAGENT_RULE, brief)
         self.assertIn(core.MODEL_RULE, brief)
         for words in ("indépendantes et volumineuses", "pas ce que tu finis toi-même", "ni pour vérifier",
-                      "ne refais pas son travail", "étapes, fichiers, critère de fin",
+                      "sans refaire le travail", "étapes, fichiers, critère de fin",
                       # frictions 2026-12-13: the lead's context, delegate reading and collecting, measurable report
-                      "protège ton propre contexte", "se relit à chaque tour", "lire ou collecter",
-                      "garde pour toi le raisonnement", "pas à l'importance de la tâche", "'Sous-agents :'"):
+                      "protège ton contexte", "se relit à chaque tour", "lire ou collecter",
+                      "garde pour toi le raisonnement", "'Sous-agents :'",
+                      # audit of 2026-12-18: agents given by dispatch, routing, condensed return
+                      "`collecte`", "`execution`", "Opus", "2 000 tokens", "réellement lancé"):
             self.assertIn(words, core.SUBAGENT_RULE)
         for words in ("en parallèle quand c'est possible", "Vérifie toujours"):  # official audit of 2026-12-10
             self.assertNotIn(words, core.SUBAGENT_RULE)

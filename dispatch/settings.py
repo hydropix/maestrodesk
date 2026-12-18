@@ -107,7 +107,8 @@ SETTINGS: tuple[Setting, ...] = (
             "session is re-read cold. Used by the follow_up cost warnings and by follow_cost_guard."),
     Setting("subagent_model", str, "sonnet", ("MAESTRO_SUBAGENT_MODEL",),
             "Model of a worker's sub-agents started without a model and without a model in their definition "
-            "(CLAUDE_CODE_SUBAGENT_MODEL of the task: general-purpose). Empty = the lead's model."),
+            "(CLAUDE_CODE_SUBAGENT_MODEL of the task: general-purpose). Empty (registry or instance file; an empty "
+            "environment variable is ignored) = the lead's model."),
     Setting("nudge_turns", int, 80, ("MAESTRO_NUDGE_TURNS",),
             "Main-session turns of a running task without any sub-agent after which maestro-events injects one "
             "short reminder to delegate or to write progress notes (docs/subagents.md#delegation-signals). 0 = off."),
