@@ -8,10 +8,9 @@ once releases start.
 
 ### Added
 
-- Desk with many windows: a window out of the view, folded or zoomed out below the frame level is no longer reread
-  by its timer and is reread when it comes back; below 33 % zoom windows show only a frame, a large title and their
-  state, below 19 % a colour tile (gap between thresholds, focused window and dictation kept full); the mini-map is
-  redrawn at most 10 times per second; bench `tests/bench_fenetres.py` ([docs/desk-scale.md](docs/desk-scale.md)).
+- Desk with many windows: a window out of the view, folded or zoomed out below 19 % is no longer reread by its
+  timer and is reread when it comes back (windows keep their real content at every zoom); the mini-map is redrawn at
+  most 10 times per second; bench `tests/bench_fenetres.py` ([docs/desk-scale.md](docs/desk-scale.md)).
 
 - Tasks: every task gets the sub-agents `collecte` (Haiku, read only), `execution` (Sonnet) and a read-only
   `Explore`, through `--agents`, and `CLAUDE_CODE_SUBAGENT_MODEL` (setting `subagent_model`, default `sonnet`); the
@@ -23,7 +22,7 @@ once releases start.
 
 ### Fixed
 
-- Desk: at the tile level (zoom below 19 %) the dotted floor is hidden: its dots, scaled under the pixel,
+- Desk: far out (zoom below 19 %) the dotted floor is hidden: its dots, scaled under the pixel,
   made the background glitch while panning.
 - Desk bench `tests/bench_fenetres.py` runs again (`%` of its page script escaped); options `--phases` (with
   `zoom_nolod`) and `--repeat`, frames after a change of level of detail; `test_placement` waits for the placed

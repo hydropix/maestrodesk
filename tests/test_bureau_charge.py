@@ -1,8 +1,7 @@
 """Desk with many windows (docs/desk-scale.md), real desk in headless Chromium driven by CDP:
 - a window out of the view, or folded, is no longer reread by its timer, and is reread as soon as it comes back;
-- frame level (zoom < 0.33): content not painted, face with the title, a reread suspended; back at 1: content,
-  scroll position kept, reread resumed; hysteresis (0.35 stays at frame level), tile level (< 0.19);
-  a focused window stays full;
+- windows keep their real content at every zoom (no face, no tile), scroll position kept; far zoom (< 0.19):
+  rereading suspended and resumed at 1, dotted floor hidden; hysteresis of the zoom levels (0.35 stays middle);
 - mini-map: at most ~10 drawings per second while the view moves, the last one always drawn; sizes kept by the
   ResizeObserver.
 Run: ~/dispatch/.venv/bin/python -m unittest tests.test_bureau_charge"""
@@ -102,8 +101,9 @@ class TestBureauCharge(unittest.TestCase):
         b.js("winMin('t:t-pli', false)")
         b.wait(f"__f.filter((x) => x[1].includes('/api/task/t-pli')).length > {n}", 3)
 
-    # ---------- level of detail ----------
-    def test_niveaux_de_detail(self):
+    # ---------- zoom levels ----------
+    def test_contenu_reel_a_tout_zoom(self):
+        """Windows keep their real content at every zoom (no face, no tile); only the dotted floor is hidden far out."""
         b = self.b
         up = self.upload("long.md", ("# Long document\n\n" + "\n\n".join(f"Paragraph {i} of the long document." for i in range(300))).encode())
         f = {k: up.get(k) for k in ("name", "ext", "kind", "rel", "path", "inline")}
@@ -113,50 +113,28 @@ class TestBureauCharge(unittest.TestCase):
         self.look(oid, 1)
         sel = f"objs.get({json.dumps(oid)})"
         b.js(f"{sel}.querySelector('.win-body').scrollTop = 400")
-        vis = f"getComputedStyle({sel}.querySelector('.win-bar')).visibility"
-        face = f"(() => {{ const f = {sel}.querySelector(':scope > .lod-face'); return f ? [getComputedStyle(f).display, f.firstChild.textContent, getComputedStyle(f.firstChild).display] : null; }})()"
+        shown = f"""(() => {{ const el = {sel}; return [getComputedStyle(el.querySelector('.win-bar')).visibility,
+            getComputedStyle(el.querySelector('.win-md')).visibility, !!el.querySelector('.lod-face')]; }})()"""
         lv = "[world.classList.contains('lod-1'), world.classList.contains('lod-2')]"
-        self.assertEqual(b.js(lv), [False, False])
-        self.look(oid, 0.3)
-        self.assertEqual(b.js(lv), [True, False])
-        self.assertEqual(b.js(vis), "hidden")
-        # The title's computed `display` is not stable across Chromium versions (-webkit-box or flow-root):
-        # check the effect instead, a very long name stays within 4 lines (52px / 1.12) and is clipped.
-        got = b.js(face)
-        self.assertEqual(got[:2], ["flex", "long.md"])
-        self.assertIn(got[2], ("-webkit-box", "flow-root", "block"))
-        clamp = b.js(f"""(() => {{ const t = {sel}.querySelector(':scope > .lod-face').firstChild, old = t.textContent;
-            const cs = getComputedStyle(t);
-            t.textContent = 'verylongname '.repeat(200) + '.md';
-            const r = [cs.webkitLineClamp, cs.overflow, t.getBoundingClientRect().height, parseFloat(cs.lineHeight), t.scrollHeight > t.clientHeight];
-            t.textContent = old; return r; }})()""")
-        self.assertEqual(clamp[0], "4")
-        self.assertEqual(clamp[1], "hidden")
-        self.assertLessEqual(clamp[2], 4 * clamp[3] + 2)
-        self.assertTrue(clamp[4])  # the text is really clipped
-        self.look(oid, 0.35)  # between the two bounds: stays at frame level
-        self.assertEqual(b.js(lv), [True, False])
-        self.look(oid, 0.15)
-        self.assertEqual(b.js(lv), [False, True])
-        self.assertEqual(b.js(face)[2], "none")  # tile: no text
         floor = "getComputedStyle(document.querySelector('#world > .floor')).visibility"
-        b.wait(f"{floor} === 'hidden'", 3)  # tile level: no floor dots (under the pixel, they shimmer while panning)
-        self.look(oid, 1)
-        self.assertEqual(b.js(lv), [False, False])
-        self.assertEqual(b.js(vis), "visible")
-        self.assertEqual(b.js(face)[0], "none")
-        self.assertEqual(b.js(floor), "visible")
+        for z, want in ((1, [False, False]), (0.3, [True, False]), (0.15, [False, True]), (0.35, [True, False]), (1, [False, False])):
+            with self.subTest(zoom=z):
+                self.look(oid, z)
+                self.assertEqual(b.js(lv), want)
+                self.assertEqual(b.js(shown), ["visible", "visible", False])
+                if want[1]:
+                    b.wait(f"{floor} === 'hidden'", 3)  # far: no floor dots (under the pixel, they shimmer while panning)
+                else:
+                    b.wait(f"{floor} === 'visible'", 3)
         self.assertEqual(b.js(f"{sel}.querySelector('.win-body').scrollTop"), 400)
-        # Focused window: stays full at frame level
-        b.js(f"{sel}.querySelector('.win-open').focus()")
-        self.look(oid, 0.3)
-        self.assertEqual(b.js(vis), "visible")
-        self.assertEqual(b.js(face)[0], "none")
 
-    def test_niveau_cadre_suspend_la_relecture(self):
+    def test_zoom_lointain_suspend_la_relecture(self):
         b = self.b
         self.task_win("t-cadre")
-        self.look("t:t-cadre", 0.3)
+        self.look("t:t-cadre", 0.3)  # middle level: still reread (content shown, still legible enough)
+        n = self.reads("/api/task/t-cadre")
+        b.wait(f"__f.filter((x) => x[1].includes('/api/task/t-cadre')).length > {n}", 9)
+        self.look("t:t-cadre", 0.15)
         self.quiet("/api/task/t-cadre")
         n = self.reads("/api/task/t-cadre")
         self.look("t:t-cadre", 1)

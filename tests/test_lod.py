@@ -45,10 +45,10 @@ class TestLodStatique(unittest.TestCase):
         self.assertLess(html.index("/lod.js"), html.index("/layout.js"), "lod.js avant layout.js (qui charge app.js)")
         self.assertRegex((ROOT / "web" / "app.py").read_text(encoding="utf-8"), r'"/lod\.js": \("lod\.js"')
         css = (STATIC / "app.css").read_text(encoding="utf-8")
-        for sel in ("#world:is(.lod-1,.lod-2) .win:not(:focus-within,.lod-keep,.fbox)>:not(.lod-face){visibility:hidden}",
-                    "#world.lod-2 .lod-face>*{display:none}",
-                    "#world.lod-2 .floor{opacity:0;visibility:hidden;"):
-            self.assertIn(sel, css)
+        self.assertIn("#world.lod-2 .floor{opacity:0;visibility:hidden;", css)
+        # Windows keep their real content at every zoom (Director 2026-12-18): no face, no tile, nothing hidden
+        self.assertNotIn("lod-face", css)
+        self.assertNotRegex(css, r"\.lod-[12][^{]*\.win")
         app = (STATIC / "app.js").read_text(encoding="utf-8")
         self.assertIn("lodLevel(V.z, lod)", app)
 
