@@ -150,7 +150,10 @@ class BashGuard(unittest.TestCase):
         for cmd in ('echo "wait-any.sh &"', "echo wait-any.sh &", "echo 'run wait-any.sh &' && ls",
                     "printf '%s\\n' 'timeout 5 wait-any.sh'", 'git commit -m "guard: refuse wait-any.sh & and timeout"',
                     "ls && echo use timeout 5 wait-any.sh; pwd", "grep -n 'wait-any.sh &' docs/*.md",
-                    "timeout 5 ls; ~/dispatch/wait-any.sh", 'echo "unterminated wait-any &'):
+                    "timeout 5 ls; ~/dispatch/wait-any.sh", 'echo "unterminated wait-any &',
+                    # `&&` / `||` end the command of timeout; `-c` of grep is not a shell's
+                    "timeout 5 ls && ~/dispatch/wait-any.sh", "timeout 5 ls || ~/dispatch/wait-any.sh",
+                    "grep -c 'wait-any.sh &' log.txt"):
             self.assertEqual(self.run_hook(cmd)[0], 0, cmd)
         # the guard still sees what follows the quoted text
         self.assertEqual(self.run_hook('echo "x"; ~/dispatch/wait-any.sh &')[0], 2)
