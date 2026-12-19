@@ -36,6 +36,7 @@ class Coller(Base):
             td.loop("l1", "On publie la version 2 ?", recommendation="oui")]}), encoding="utf-8")
         self.prof = __import__("tempfile").TemporaryDirectory(prefix="coller-images-cdp-")
         self.b = tl.Cdp(self.prof.name, FAKE_MIC)
+        (Path(self.w.tmp.name) / "dispatch" / "uploads").mkdir(parents=True, exist_ok=True)
 
     def tearDown(self):
         self.b.close()

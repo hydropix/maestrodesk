@@ -78,7 +78,7 @@ class Store:
         day = dt.date.today().isoformat()
         folder = self.root / day
         try:
-            folder.mkdir(mode=0o700, exist_ok=True)
+            folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         except OSError as e:
             raise UploadError(503, i18n.t("srv.dossier_des_pieces_jointes_inaccessible", e))
         stem = name[: -len(ext) - 1]
