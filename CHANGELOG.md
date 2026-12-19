@@ -8,6 +8,9 @@ once releases start.
 
 ### Added
 
+- Tasks: one task at a time per Unity project (`"unity": true`, same machine and folder): a second `run_task` or
+  `follow_up` is queued behind the running one and starts when it ends, instead of waiting for its Play mode and
+  asking the Director ([docs/tasks.md](docs/tasks.md#one-task-at-a-time-per-unity-project)). Git projects unchanged.
 - Desk with many windows: a window out of the view, folded or zoomed out below 19 % is no longer reread by its
   timer and is reread when it comes back (windows keep their real content at every zoom); the mini-map is redrawn at
   most 10 times per second; bench `tests/bench_fenetres.py` ([docs/desk-scale.md](docs/desk-scale.md)).

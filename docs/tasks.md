@@ -149,6 +149,19 @@ refused (exit 3); 6 = `cm` failed; 7 = too many paths for one command line (one 
 Installed per user in `%USERPROFILE%\Tools\plastic-checkin\`; details in
 [tools/plastic-checkin/README.md](../tools/plastic-checkin/README.md).
 
+### One task at a time per Unity project
+
+A Unity project has one editor: two tasks on it got in each other's way (2026-12-18: the second waited for the end of
+the Play mode started by the first and asked the Director for it). `run_task` and `follow_up` on a `"unity": true`
+project whose folder (same machine, same path, case and slashes ignored, whatever the registry name) is held by a
+running task, or by a task queued earlier, are **queued** behind it (`core.unity_blocker`, checked first in
+`quota_route`): answer "WAITING: the Unity project is held by task X", `queued` block with `"wait": "unity"` and
+`"blocker"`, `tasks` shows `[waiting for the Unity project: task X]`. `maestro-events` starts it once the project is
+free, oldest first ([queue](quota.md#queue)); then the quota rule applies as usual. Such a task never holds the
+account's quota queue, and is never rerouted to a twin. A message slipped into a running task is unaffected. Git
+projects (no `unity`) still run in parallel (worktrees). Not covered: a direct message from the desk to a finished
+session (`resume`) starts at once. Test: `tests/test_unity_queue.py`.
+
 ## Obsolete projects
 
 | Item | Rule |
