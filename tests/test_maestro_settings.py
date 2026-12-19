@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SETTINGS = ROOT / "maestro" / ".claude" / "settings.json"
-from tests.producer_prompt import HAS_INSTANCE, SKIP_REASON, producer_text  # noqa: E402  (Producer prompt)
+from tests.producer_prompt import needs_instance, producer_text  # noqa: E402  (Producer prompt)
 
 # Written by Maestro according to its prompt (prompts/producer.md + instance)
 MUST_WRITE = [
@@ -162,7 +162,7 @@ class Settings(unittest.TestCase):
         self.assertIn("Bash(ssh:*)", perms["deny"])
         self.assertIn("Bash(scp:*)", perms["deny"])
 
-    @unittest.skipUnless(HAS_INSTANCE, SKIP_REASON)
+    @needs_instance
     def test_claude_md_files_listed(self):
         """The files that CLAUDE.md names as written by Maestro are covered by this test."""
         text = producer_text()

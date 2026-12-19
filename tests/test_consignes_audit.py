@@ -70,10 +70,10 @@ class Horloge(unittest.TestCase):
         self.assertRegex(out.splitlines()[0], r"^Maintenant : \d{4}-\d{2}-\d{2} \d{2}:\d{2} \(heure du homelab\)$")
 
 
-from tests.producer_prompt import HAS_INSTANCE, SKIP_REASON, producer_text  # noqa: E402
+from tests.producer_prompt import needs_instance, producer_text  # noqa: E402
 
 
-@unittest.skipUnless(HAS_INSTANCE, SKIP_REASON)
+@needs_instance
 class InstructionsProducer(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

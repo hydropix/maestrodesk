@@ -18,7 +18,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 ROOT = Path(__file__).resolve().parent.parent
-from tests.producer_prompt import HAS_INSTANCE, producer_text  # noqa: E402
+from tests.producer_prompt import HAS_INSTANCE, mark_instance_skip, producer_text  # noqa: E402
 TMP = tempfile.TemporaryDirectory(prefix="model-effort-test-")
 os.environ["DISPATCH_HOME"] = TMP.name
 spec = importlib.util.spec_from_file_location("core_model_effort", ROOT / "dispatch" / "core.py")
@@ -439,6 +439,8 @@ class Consignes(unittest.TestCase):
             para = next((b for b in claude_md.split("\n\n") if "`effort`" in b and "`low`" in b), "")
             self.assertRegex(para, r"(?is)(refuse|never|jamais).{0,40}`low`|`low`.{0,40}(refus|never|jamais)",
                              "prompt du Producer : la règle « low refusé » doit rester dite")
+        else:
+            mark_instance_skip("Consignes.test_regle_modele (Producer prompt part)")
 
     def test_sous_agents(self):
         brief = core.WORKER_BRIEF

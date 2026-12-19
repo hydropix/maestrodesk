@@ -80,6 +80,15 @@ else
 fi
 PY=$VENV
 [[ -x $PY ]] || PY=python3
+# Director's instance overlay (tests/producer_prompt.py): without it the Producer-prompt checks skip and the suite
+# still says OK (friction 2026-12-18). Said here and again under the total, with the count.
+INSTANCE_DIR=${MAESTRO_TEST_INSTANCE:-$ROOT/../maestrodesk-instance}
+NO_INSTANCE=0
+if [[ ! -f $INSTANCE_DIR/producer.md ]]; then
+  NO_INSTANCE=1
+  echo "tests/run.sh: warning, no instance overlay ($INSTANCE_DIR/producer.md missing; set MAESTRO_TEST_INSTANCE):" \
+    "the Producer-prompt checks (test_prompts.DirectorEquivalence and others) are skipped" >&2
+fi
 
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/maestro-tests-XXXXXX")
 mkdir "$TMP/tmp"
@@ -214,6 +223,12 @@ done
 echo
 echo "Total: ${#ORDER[@]} module(s), $TOTAL_T tests, $TOTAL_S skipped; duration $(fmt "$WALL") (sum of the modules $(fmt "$SUM"), -j $JOBS, mode $MODE)"
 ((${#FLAKY[@]})) && echo "FLAKY (passed only on the retry alone): ${FLAKY[*]}"
+if ((NO_INSTANCE)); then
+  INST_SKIP=$(for m in "${ORDER[@]}"; do cat "$TMP/$m.log"; done 2>/dev/null |
+    grep -E '^maestro-tests: instance absent, skipped: [0-9]+ ' | awk '{n += $5} END {print n + 0}')
+  echo "WARNING: $INST_SKIP test(s) skipped or cut short for lack of the instance overlay ($INSTANCE_DIR): \"OK\" does not cover" \
+    "the Producer's prompt. Set MAESTRO_TEST_INSTANCE to the instance checkout to run them."
+fi
 if ((${#FAILED[@]})); then
   echo "FAILED: ${FAILED[*]}"
   exit 1
