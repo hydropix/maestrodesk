@@ -1280,9 +1280,16 @@ html.phone .aside-btn{height:40px;padding:0 16px;font-size:15px}
 html.phone .as-in{font-size:16px}
 
 /* ---------- Meetings: PC card, meeting window, form ---------- */
+/* PC card: one line of tabs « Tâches » | « Réunions » (exclusive, none open by default) + « + Réunion » (mTabsHtml) */
+.m-tabs{display:flex;align-items:center;gap:4px;flex-wrap:nowrap;min-width:0;padding:2px 0 0}
+.m-tab{display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap;border:0;border-bottom:2px solid transparent;background:none;cursor:pointer;padding:4px 6px;font:600 12px 'JetBrains Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--lbl)}
+.m-tab:hover{color:var(--txt-h)}
+.m-tab[aria-selected=true]{color:var(--txt-h);border-bottom-color:var(--link)}
+.m-tab .m-hist-live{margin-left:0;display:inline-flex;align-items:center;gap:3px}
+.m-tab .m-hist-live .dot{width:6px;height:6px;border-radius:50%;background:currentColor}
+.m-meet-new{margin-left:auto;flex:none;white-space:nowrap}
+.m-tabp[hidden]{display:none}
 .m-meet{display:flex;flex-direction:column;gap:6px}
-.m-meet-h{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:2px 2px 0}
-.m-meet-h .lbl{font-size:12px}
 .m-meet .hist-list{display:flex;flex-direction:column;gap:6px}
 .m-meet .hist-it{padding:8px 12px;gap:10px;border-radius:10px}
 .m-meet .hist-it .rpile-t b{font-size:14px}

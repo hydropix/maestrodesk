@@ -1,7 +1,7 @@
 """History of the PC cards (web/app.py): beyond the 40 recent tasks, `older_tasks` completes
 each machine up to MACHINE_HIST, with a cache of finished tasks. Fake data in a temporary folder
 (DISPATCH_HOME), never the real ~/.dispatch.
-Browser: real mouse clicks (CDP Input) on a PC card of a test instance - "History" unfolds,
+Browser: real mouse clicks (CDP Input) on a PC card of a test instance - the "Tâches" tab unfolds,
 "See more" / "Collapse", task row, renaming, project key, and dragging the card still works.
 Run: ~/dispatch/.venv/bin/python -m unittest discover tests (the dispatch venv provides mcp)."""
 import os, sys  # noqa: E401
@@ -161,25 +161,36 @@ class TestFicheNavigateur(unittest.TestCase):
         b = self.b
         b.screen(1500, 950)
         b.goto(self.s.base + "/")
-        b.wait("!!document.querySelector('[data-mhist=\"labo\"]>summary')")
+        b.wait("!!document.querySelector('[data-obj=\"m:labo\"] .m-tab[data-mtab=tasks]')")
         b.js("window.__errs = []; addEventListener('error', (e) => window.__errs.push(String(e.message)))")
         b.js("centerOn('m:labo')")
         time.sleep(1.2)
-        hist = '[data-mhist="labo"]'
-        self.assertFalse(b.js(f"document.querySelector('{hist}').open"), "replié par défaut")
-        # History: click on the row -> unfolded; click again -> folded
-        mouse(b, *self.at(hist + ">summary"))
-        self.assertTrue(b.js(f"document.querySelector('{hist}').open"), "« Historique » ne se déplie pas")
+        hist, tab, mtab = '[data-mhist="labo"]', '[data-obj="m:labo"] .m-tab[data-mtab=tasks]', '[data-obj="m:labo"] .m-tab[data-mtab=meets]'
+        shown = lambda sel: b.js(f"!document.querySelector('{sel}').hidden")  # noqa: E731
+        self.assertFalse(shown(hist), "replié par défaut")
+        self.assertFalse(shown('[data-obj="m:labo"] .m-meet'), "replié par défaut")
+        # Tasks tab: click -> unfolded; click again -> folded
+        mouse(b, *self.at(tab))
+        self.assertTrue(shown(hist), "l'onglet « Tâches » ne se déplie pas")
+        self.assertEqual(b.js(f"document.querySelector('{tab}').getAttribute('aria-selected')"), "true")
         self.assertEqual(b.js(f"document.querySelectorAll('{hist} .hist-it').length"), 5)
-        mouse(b, *self.at(hist + ">summary"))
-        self.assertFalse(b.js(f"document.querySelector('{hist}').open"))
-        mouse(b, *self.at(hist + ">summary"))
+        mouse(b, *self.at(tab))
+        self.assertFalse(shown(hist))
+        # Exclusive tabs: Meetings open, then Tasks -> Meetings folded; the « + Réunion » button on the same line
+        mouse(b, *self.at(mtab))
+        self.assertTrue(shown('[data-obj="m:labo"] .m-meet'))
+        mid = lambda sel: b.js(f"(() => {{ const r = document.querySelector({json.dumps(sel)}).getBoundingClientRect(); return r.top + r.height / 2; }})()")  # noqa: E731
+        self.assertLess(abs(mid(tab) - mid('[data-meet-new="labo"]')), 12, "onglets et « + Réunion » sur une ligne")
+        mouse(b, *self.at(tab))
+        self.assertTrue(shown(hist))
+        self.assertFalse(shown('[data-obj="m:labo"] .m-meet'))
+        self.assertTrue(b.js("mhOpen.has('labo') && !meetOldOpen.has('tab:labo')"))
         # See more (3) then Collapse
         mouse(b, *self.at("[data-mhist-more=\"labo\"]"))
         b.wait(f"document.querySelectorAll('{hist} .hist-it').length === 8")
         mouse(b, *self.at("[data-mhist-less=\"labo\"]"))
         b.wait(f"document.querySelectorAll('{hist} .hist-it').length === 5")
-        self.assertTrue(b.js(f"document.querySelector('{hist}').open"), "reste déplié après le re-rendu")
+        self.assertTrue(shown(hist), "reste déplié après le re-rendu")
         # Task row -> task window
         tid = b.js(f"document.querySelector('{hist} .hist-it').dataset.openTask")
         mouse(b, *self.at(f'{hist} .hist-it[data-open-task="{tid}"]'))

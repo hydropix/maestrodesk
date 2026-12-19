@@ -525,7 +525,7 @@ class Navigateur(unittest.TestCase):
     def test_pc(self):
         b, w = self.b, self.w
         self.load()
-        self.assertIn("Aucune réunion sur ce PC", b.js("document.querySelector('.m-meet').innerText"))
+        self.assertIn("Aucune réunion sur ce PC", b.js("document.querySelector('.m-meet').textContent"))  # « Réunions » tab, folded
         # Opening from the PC card: form (project, subject, context)
         b.js("document.querySelector('[data-meet-new]').click()")
         b.wait("!!document.querySelector('.meet-new')")
@@ -553,11 +553,11 @@ class Navigateur(unittest.TestCase):
         b.wait("document.querySelector('.mwin .mt-body').innerText.includes('Bien reçu : « [voice] on garde les colonnes')", 30)  # answer of the session
         b.wait(idle, 30)
         self.assertEqual(b.js("window.__sent"), [])
-        # PC card: meeting in progress as a tile among the running tasks (once only, not in the Meetings section),
-        # in the history too
+        # PC card: meeting in progress as a tile among the running tasks (once only: not in the « Réunions » tab,
+        # nor in the « Tâches » tab, which lists tasks only since the tabs of 2026-12-19)
         b.wait(f"!!document.querySelector('.m-proj [data-meet=\"{mid}\"], .hero[data-meet=\"{mid}\"]')")
         self.assertFalse(b.js(f"!!document.querySelector('.m-meet [data-open-meet=\"{mid}\"]')"))
-        self.assertTrue(b.js(f"!!document.querySelector('.m-hist [data-open-meet=\"{mid}\"]')"))
+        self.assertFalse(b.js(f"!!document.querySelector('.m-hist [data-open-meet=\"{mid}\"]')"))
         self.shot("reunion-3-fenetre-et-fiche.png")
         # Suspend (close) then reopen from the card: the whole history comes back
         b.js("document.querySelector('.mwin .win-x').click()")
@@ -575,7 +575,8 @@ class Navigateur(unittest.TestCase):
         notes = wait_for(w.notices, timeout=20)
         self.assertIn(f"(réunion {mid}, PC labo)", notes[0])
         b.wait("document.querySelector('.mwin .mt-note').textContent.includes('remis au Producer')", 15)
-        b.js("document.querySelector('.m-meet-old').open = true")
+        b.js("document.querySelector('.m-tab[data-mtab=meets]').click()")
+        b.wait("!document.querySelector('.m-meet').hidden && meetOldOpen.has('tab:labo')")
         self.shot("reunion-4-conclue.png")
         self.assertEqual(b.js("window.__errs"), [])
 
@@ -647,7 +648,7 @@ class Navigateur(unittest.TestCase):
         b.wait(f"!!document.querySelector('.m-meet-arch {row}')", 15)
         self.assertFalse(b.js(f"!!document.querySelector('.m-meet-old')"))
         self.assertFalse(b.js("document.querySelector('.m-meet-arch').open"))
-        self.assertEqual(b.js("document.querySelector('.m-meet-arch summary').textContent.replace(/\\s+/g, ' ').trim()"), "Archives 1")
+        self.assertEqual(b.js("document.querySelector('.m-meet-arch summary').textContent.replace(/\\s+/g, ' ').trim()"), "Archivées 1")
         # Archive succeeded: the window closes at once; reopened from the archives
         b.wait("!document.querySelector('.mwin')", 5)
         b.js(f"document.querySelector('.m-meet-arch {row}').click()")

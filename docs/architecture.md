@@ -71,6 +71,11 @@ maestro-events (user service): `when` conditions of the registry → `[event]` m
   `play()` runs in the tap itself (iOS). The total is read before playback, one file at a time (`audProbe`,
   `preload="metadata"`: copies the file from the PC, like a video thumbnail). One sound at a time: a window's player
   pauses the shared one and the reverse. A format the browser cannot decode shows the reason under the chip.
+- PC card, bottom line (2026-12-19, `mTabsHtml` in `app.js`): two exclusive tabs and the « + Réunion » button.
+  « Tâches » = the machine's tasks (running, to read, finished; `D.tasks` + `D.older`, `MH_FIRST` / `MH_STEP` /
+  `MH_MAX` rows). « Réunions » = its concluded or finished meetings, then the archived ones in a folded « Archivées »
+  group; running meetings have their tile among the running tasks only. No tab open by default; a click on the open
+  tab folds it. Open tab saved in the layout (`open.mh` = Tasks, `open.mo` key `tab:<machine>` = Meetings).
 - A meeting's final plan arrives as `[meeting concluded] … FILE: …`. These markers are protocol strings: the
   engine writes them in the `lang` language and reads the English and the French forms (`FICHIER:`, `ATTENTE:`,
   `REPRISE:`, `[réunion conclue]`…) whatever the setting. See [i18n](i18n.md#protocol-markers).
@@ -196,6 +201,9 @@ are relative to the service user's home.
 - Sounds (2026-12-14): a real iPhone / Android (tap, lock screen), Safari (`ogg`, `opus` unsupported there), 24-bit or
   float WAV, a copy longer than `COPY_WAIT` (202, retry: a retried `play()` may need a second tap on iOS). Browser test
   `tests/test_audio.py` covers desktop and phone width in headless Chromium.
+- PC card tabs (2026-12-19): tab switching, the line fitting on a narrow card and the phone view have not run in a
+  browser (Chromium not allowed on the dev PC); the edited `test_historique_pc`, `test_reunions`, `test_cartes_pc` run on
+  the host.
 - Desk stability (2026-12-15): times patched in place (`tm` / `tmPatch`: PC cards, History, discussions list) and the
   stability measure (`window.__stab`, `?stab=1`) tested only by `tests/test_rendu_cible.py` (headless Chromium, not run
   on the dev PC); not yet watched on a real desk with running tasks. Task / meeting / discussion threads are still
