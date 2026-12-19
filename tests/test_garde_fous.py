@@ -102,7 +102,8 @@ class Reveil(unittest.TestCase):
 
 
 class BashGuard(unittest.TestCase):
-    """PreToolUse hook bash-guard.sh (frictions 2026-12-08): wait-any.sh started with a shell `&` is refused."""
+    """PreToolUse hook bash-guard.sh (frictions 2026-12-08, 2026-12-18): wait-any.sh started with a shell `&` or under
+    timeout / nohup / setsid is refused; quoted text (except `-c`) and echo / printf arguments do not count."""
     def run_hook(self, command, raw=None):
         r = subprocess.run(["sh", str(HOOKS / "bash-guard.sh")], capture_output=True, text=True, timeout=30,
                            input=raw if raw is not None else json.dumps(
@@ -120,6 +121,40 @@ class BashGuard(unittest.TestCase):
             # frictions 2026-12-17: the registry update before `&&` was lost without saying so
             self.assertIn("WHOLE command was cancelled", err)
             self.assertIn("nothing in it ran", err)
+
+    def test_refuse_sous_timeout_nohup_setsid(self):
+        """Frictions 2026-12-18: `timeout 5 … wait-any` was killed (exit 124) and the wake-up lost; same without `&`."""
+        for cmd, word in (("timeout 5 ~/dispatch/wait-any.sh", "timeout"), ("timeout 300 ~/dispatch/wait-any.sh 30", "timeout"),
+                          ("cd ~ && timeout -k 1 5 ~/dispatch/wait-any.sh", "timeout"),
+                          ("/usr/bin/timeout 5 ~/dispatch/wait-any.sh", "timeout"),
+                          ("timeout 5 bash -c '~/dispatch/wait-any.sh'", "timeout"),
+                          ("(timeout 5 ~/dispatch/wait-any.sh)", "timeout"),
+                          ("nohup ~/dispatch/wait-any.sh", "nohup"), ("setsid ~/dispatch/wait-any.sh", "setsid")):
+            code, err = self.run_hook(cmd)
+            self.assertEqual(code, 2, cmd)
+            self.assertIn(f"under `{word}`", err)
+            self.assertIn("WHOLE command was cancelled", err)
+            self.assertIn("run_in_background", err)
+            self.assertIn("without a time limit", err)
+
+    def test_refuse_dans_sh_c(self):
+        """The argument of `-c` is run by the shell: quoted, it still counts."""
+        for cmd in ("bash -c '~/dispatch/wait-any.sh &'", 'sh -c "~/dispatch/wait-any.sh 30 &"',
+                    "bash -lc '~/dispatch/wait-any.sh & echo ok'"):
+            code, err = self.run_hook(cmd)
+            self.assertEqual(code, 2, cmd)
+            self.assertIn("started with `&`", err)
+
+    def test_citation_et_echo_autorises(self):
+        """Frictions 2026-12-18: a mere mention of wait-any in echo or a quoted string was refused."""
+        for cmd in ('echo "wait-any.sh &"', "echo wait-any.sh &", "echo 'run wait-any.sh &' && ls",
+                    "printf '%s\\n' 'timeout 5 wait-any.sh'", 'git commit -m "guard: refuse wait-any.sh & and timeout"',
+                    "ls && echo use timeout 5 wait-any.sh; pwd", "grep -n 'wait-any.sh &' docs/*.md",
+                    "timeout 5 ls; ~/dispatch/wait-any.sh", 'echo "unterminated wait-any &'):
+            self.assertEqual(self.run_hook(cmd)[0], 0, cmd)
+        # the guard still sees what follows the quoted text
+        self.assertEqual(self.run_hook('echo "x"; ~/dispatch/wait-any.sh &')[0], 2)
+        self.assertEqual(self.run_hook('git add -A && git commit -m "wip" && ~/dispatch/wait-any.sh &')[0], 2)
 
     def test_autorise(self):
         for cmd in ("~/dispatch/wait-any.sh", "~/dispatch/wait-any.sh 30", "~/dispatch/wait-any.sh 2>&1",
