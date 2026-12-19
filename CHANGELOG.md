@@ -37,6 +37,9 @@ once releases start.
   cours" or "une fois les tests terminés"; only a first-person promise in the last paragraph counts
   ([docs/tasks.md](docs/tasks.md#life-of-a-task)).
 - Tasks: `PublishPlugin` is denied to worker tasks (it waited for a human "yes" and blocked the task).
+- Producer hook `bash-guard.sh`: also refuses `wait-any.sh` under `timeout` (killed, exit 124, wake-up lost),
+  `nohup` or `setsid`, and no longer reacts to wait-any quoted in a string or printed by `echo` / `printf` (the
+  argument of `sh -c` still counts).
 - Producer hook `bash-guard.sh`: refusing `wait-any.sh &` now says the whole command was cancelled, including what
   came before it.
 
