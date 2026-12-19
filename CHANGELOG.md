@@ -8,6 +8,9 @@ once releases start.
 
 ### Added
 
+- Desk: Ctrl+V of an image in the answer fields that go to the Producer ("To decide" answer, "To do" question and
+  drop reason), with a thumbnail under the field, sent like the console's attachments; module dictation kinds can
+  opt in with `pieces: true` ([attachments](docs/attachments.md)).
 - Tasks: one task at a time per Unity project (`"unity": true`, same machine and folder): a second `run_task` or
   `follow_up` is queued behind the running one and starts when it ends, instead of waiting for its Play mode and
   asking the Director ([docs/tasks.md](docs/tasks.md#one-task-at-a-time-per-unity-project)). Git projects unchanged.
