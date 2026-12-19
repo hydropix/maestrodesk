@@ -751,6 +751,7 @@
  "srv.disposition_non_enregistree": "disposition non enregistrée (",
  "srv.disposition_changee_par_un_autre_onglet": "disposition changée par un autre onglet",
  "srv.type_de_fichier_refuse_images_pdf": "type de fichier refusé : .{0} (images, PDF, texte ou code)",
+ "srv.trop_de_pieces_jointes": "au plus {0} pièces jointes par message",
  "srv.trop_de_fichiers_du_meme_nom": "trop de fichiers du même nom aujourd'hui",
  "srv.fichier_vide": "fichier vide",
  "srv.nom_de_piece_jointe_invalide": "nom de pièce jointe invalide",

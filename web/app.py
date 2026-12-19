@@ -1123,18 +1123,49 @@ FOLLOW_STATES = ("done", "needs_input", "failed", "interrupted")
 FOLLOW_LOCK = threading.Lock()
 
 
-def direct_follow_up(task_id, text):
+WORKER_ATTACH_MAX = 10  # like app.js PIECES_MAX
+
+
+def worker_attachments(machine_name, atts):
+    """Director's attachments for a worker (message to the lead, meeting): "date/name" of /api/upload, never a free
+    path, copied to the worker's PC (files.push_files, docs/attachments.md). Returns (one attachment line per file,
+    to add after the text; the folders on the PC). Nothing to copy: ("", [])."""
+    if not isinstance(atts, list):
+        raise ValueError(i18n.t("srv.liste_attendue", "attachments"))
+    if not atts:
+        return "", []
+    if len(atts) > WORKER_ATTACH_MAX:
+        raise ValueError(i18n.t("srv.trop_de_pieces_jointes", WORKER_ATTACH_MAX))
+    machine = dispatch.load_config()["machines"].get(machine_name)
+    if not machine:
+        raise ValueError(i18n.t("srv.machine_inconnue", machine_name))
+    items = []
+    for rel in atts:
+        p, e = UPLOADS.local(str(rel))
+        day, name = e["rel"].split("/", 1)
+        items.append((p, day, name))
+    pushed = files.push_files(machine, items, dispatch.OUTPUTS)
+    return "\n".join(i18n.marker("attachment", pc) for pc, _ in pushed), list(dict.fromkeys(d for _, d in pushed))
+
+
+def with_lines(text, lines):
+    return "\n".join(x for x in ((text or "").strip(), lines) if x)
+
+
+def direct_follow_up(task_id, text, attachments=None):
     """Director's message to the worker: dispatch follow_up (same session, linked task, visible to Maestro
     through `tasks`), marked direct in meta.json, if the task is finished or waiting for an answer; injected message
     (dispatch.slip) if the session is still running. Returns {task, mode: launch | slip[, via]}."""
     if not TASK_ID.fullmatch(task_id):
         raise ValueError(i18n.t("srv.identifiant_invalide"))
     text = text.replace("\r\n", "\n").strip()
-    if not text or len(text) > MAX_MESSAGE:
+    if not (text or attachments) or len(text) > MAX_MESSAGE:
         raise ValueError(i18n.t("core.message_vide_ou_trop_long"))
     with FOLLOW_LOCK:
         d = dispatch.task_dir(task_id)
         meta, st = dispatch.read_meta(d), dispatch.state_of(d)
+        if attachments:  # copied to the task's PC before anything is sent: a failure sends nothing
+            text = with_lines(text, worker_attachments(meta.get("machine", ""), attachments)[0])
         live = dispatch.live_task(task_id) if st != "queued" else None
         if live:  # the session is running (this task or a follow-up): injected message, read as soon as possible
             r = dispatch.slip(live, text, by=i18n.t("srv.le_director_bureau"))
@@ -2530,7 +2561,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/task/dismiss":
                 return self._json(200, dismiss_task(str(data.get("id", "")), str(data.get("note", ""))))
             if self.path == "/api/task/follow-up":
-                return self._json(200, {"ok": True, **direct_follow_up(str(data.get("id", "")), str(data.get("text", "")))})
+                return self._json(200, {"ok": True, **direct_follow_up(str(data.get("id", "")), str(data.get("text", "")), data.get("attachments") or [])})
             if self.path == "/api/send":
                 text = str(data.get("text", "")).replace("\r\n", "\n").strip()
                 if not text or len(text) > MAX_MESSAGE:
@@ -2572,7 +2603,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(404, {"error": i18n.t("srv.introuvable")})
             self._json(200, {"ok": True})
         except (layout.LayoutError, boxes.BoxError, desk.DeskError, answered.AnsweredError, todo.TodoError,
-                postits.PostitError) as e:
+                postits.PostitError, files.FileError, uploads.UploadError) as e:
             self._json(e.code, {"error": str(e), **getattr(e, "extra", {})})
         except Busy as e:
             self._json(429, {"error": str(e), "sent": False})
@@ -2648,15 +2679,25 @@ def meeting_post(action, data):
         extra = data.get("extra_projects") or []
         if not isinstance(extra, list):
             raise ValueError(i18n.t("srv.liste_attendue", "extra_projects"))
-        m = dispatch.meeting_open(str(data.get("project", "")), str(data.get("subject", "")),
-                                  str(data.get("context", "")), by="bureau", test=bool(data.get("test")),
-                                  extra_projects=[str(x) for x in extra][:10])
+        project, context = str(data.get("project", "")), str(data.get("context", ""))
+        lines, dirs = "", []
+        if data.get("attachments"):  # images of the context: copied to the project's PC, read through --add-dir
+            proj = dispatch.load_config()["projects"].get(project)
+            if not proj:
+                raise ValueError(i18n.t("core.projet_inconnu", project))
+            lines, dirs = worker_attachments(proj["machine"], data["attachments"])
+        m = dispatch.meeting_open(project, str(data.get("subject", "")),
+                                  with_lines(context, lines), by="bureau", test=bool(data.get("test")),
+                                  extra_projects=[str(x) for x in extra][:10], pj_dirs=dirs)
     elif action == "add_project":
         m = dispatch.meeting_add_project(mid, str(data.get("project", "")))
     elif action == "say":
         # Dictated text: [voice] prefix kept (the session guesses misheard words); the corrections
         # note stays reserved for Maestro
-        m = dispatch.meeting_say(mid, str(data.get("text", "")))
+        lines, dirs = "", []
+        if data.get("attachments"):  # copied to the meeting's PC first: a failure sends nothing
+            lines, dirs = worker_attachments(dispatch.read_meeting(dispatch.meeting_dir(mid)).get("machine", ""), data["attachments"])
+        m = dispatch.meeting_say(mid, with_lines(str(data.get("text", "")), lines), pj_dirs=dirs)
     elif action == "conclude":
         m = dispatch.meeting_conclude(mid)
     elif action == "stop":

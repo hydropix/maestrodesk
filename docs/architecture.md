@@ -136,7 +136,7 @@ are relative to the service user's home.
 | `.dispatch/engine.json` | Installed engine version: `commit`, `describe`, `branch`, `repo` (GitHub only), `at` (mode 600) — [update-check](update-check.md) | `maestro engine --install` |
 | `.dispatch/web/update.json` (fallback `.dispatch/files/update.json`) | Last answer of the update check (new commits on GitHub), keyed on (repo, commit, branch) | `web/update_check.py` |
 | `.dispatch/web/desk.json` (fallback `.dispatch/files/desk.json`), `.dispatch/desk.jsonl` | Queue of the Producer's commands to the desk (`{version, seq, cmds:[{id, at, ttl, action, kind, target, urgent, status, by}]}`, TTL 15 min) and journal of its actions on the desk (never purged) — [desk-tools](desk-tools.md) | `web/desk.py` (`POST /api/desk/*`); dispatch (`desk_log`) |
-| `.dispatch/uploads/AAAA-MM-JJ/` | Files the Director attaches to messages (mode 700, 30 days, 1 GB) | `web/uploads.py` |
+| `.dispatch/uploads/AAAA-MM-JJ/` | Files the Director attaches to messages (mode 700, 30 days, 1 GB; fields that take them: [attachments](attachments.md)) | `web/uploads.py` |
 | `.dispatch/push/` | Web Push keys (`vapid.pem`, mode 600) and `subscriptions.json` | `webpush.py` |
 | `.dispatch/outputs/<task_id>/` | Files delivered by a task (`FILE:`), purged after 14 days | workers, `hygiene.py` |
 | `.dispatch/events/` | `state.json`, `events.jsonl`, lock shared with the desk for tmux sends | `maestro-events` |

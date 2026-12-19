@@ -97,11 +97,11 @@ global name); `Maestro.modules.get(id)` returns `exports` (tests); also `.active
 | `menu({id, icon, label, sub, visible(D), click})` | Entry of the phone menu (`data-ph="mod:<module>:<id>"`) |
 | `onState(fn)` | `fn(D)` at each `/api/state` refresh |
 | `icon(name, paths)` | Icon (24 × 24 SVG paths) for `winTile(name)` and the phone menu |
-| `dictKind(name, spec)` | Kind of dictable field (`DICT_KINDS`, `data-dict`) |
+| `dictKind(name, spec)` | Kind of dictable field (`DICT_KINDS`, `data-dict`); `pieces: true`: Ctrl+V of an image in the field, sent by `send(text, input)` or read in `fieldPieces` ([attachments](attachments.md)) |
 | `t(key, ...args)`, `lang`, `locale` | Texts of the desk in the `lang` setting (the core's `i18n.t`, `web/static/i18n.js`: `{0}`, `{1}`… replaced, fr fallback, unknown key = the key itself and a console warning); `locale` = Intl locale for dates and numbers (`fr-FR`, `en-GB`). A module's own texts are its business: it may ship them in its script or reuse core keys (`ui.*`, `html.*` of `i18n/<lang>.json`) — see [i18n](i18n.md#desk) |
 | `id`, `api` | Module id and `/api/m/<id>` |
 | `D`, `wins`, `objs`, `pos`, `phStack`, `world`, `msgEl` | Live state of the page |
-| `esc`, `md`, `hhmm`, `whenFr`, `dur`, `toast`, `post`, `send`, `poll`, `save`, `copyText`, `cpBubble`, `autosize`, `isPhone`, `placeOf`, `lbOpen`, `register`, `winEnter`, `winPlace`, `memoSize`, `memoPlace`, `winTile`, `winMin`, `toFront`, `isVisible`, `centerOn`, `closeWin`, `drawMini`, `winRename`, `phOpen`, `phBack`, `phHome`, `dictKit`, `dictPrefixOf`, `dictClear`, `dictTarget`, `micClick`, `touchKb`, `MIN_BTN`, `MIC_SVG`, `MEET_LOCK`, `STATES`, `DICT_KINDS`, `active` | Core functions (`DESK` in `app.js`). `winRename(a, b, patch)` renames an open window (a draft that receives its id) |
+| `esc`, `md`, `hhmm`, `whenFr`, `dur`, `toast`, `post`, `send`, `poll`, `save`, `copyText`, `cpBubble`, `autosize`, `isPhone`, `placeOf`, `lbOpen`, `register`, `winEnter`, `winPlace`, `memoSize`, `memoPlace`, `winTile`, `winMin`, `toFront`, `isVisible`, `centerOn`, `closeWin`, `drawMini`, `winRename`, `phOpen`, `phBack`, `phHome`, `dictKit`, `dictPrefixOf`, `dictClear`, `dictTarget`, `micClick`, `touchKb`, `fieldPieces`, `MIN_BTN`, `MIC_SVG`, `MEET_LOCK`, `STATES`, `DICT_KINDS`, `active` | Core functions (`DESK` in `app.js`). `winRename(a, b, patch)` renames an open window (a draft that receives its id) |
 
 The shipped `voice` and `aside` modules have no script: their interface stays in the core, switched on by the
 module. Dictation (microphone buttons on fields, `#mic`, the Dictation tab of the Memory window, the audio bar

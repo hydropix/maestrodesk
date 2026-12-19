@@ -299,6 +299,9 @@ html.phone .dp-big,html.phone .dp-grip{display:none}
 .sugg[hidden]{display:none}
 .pj{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
 .pj[hidden]{display:none}
+/* pieces pasted into a dictation field (fld-pj, after its .field): own line under the field and its button */
+.fld-pj{flex-basis:100%;order:1;margin-top:8px}
+:is(.q-reply,.af-ask,.af-drop,.twin-ask form):has(>.fld-pj:not([hidden])){flex-wrap:wrap}
 .pj-it{position:relative;display:flex;align-items:center;gap:10px;max-width:280px;padding:6px 34px 6px 6px;border-radius:12px;background:var(--card-bg);box-shadow:var(--card-sh);font-size:13px}
 .pj-it img{width:64px;height:48px;object-fit:cover;border-radius:8px;background:var(--track);flex:none}
 .pj-it.busy{opacity:.6}

@@ -1876,11 +1876,12 @@ world.addEventListener('submit', async (e) => {
     return;
   }
   const ta = form.querySelector('textarea'), text = ta.value.trim();
-  if (!text) { btn.disabled = false; return; }
+  if (!text && !fpList(ta.id).length) { btn.disabled = false; return; }
   btn.textContent = i18n.t('ui.envoi');
   try {
-    const r = await post('/api/task/follow-up', { id, text: dictPrefixOf(ta).prefix + text }); // dictated: "[voice]" at the start
-    ta.value = ''; dictClear(ta);
+    const up = await fpUp(ta); // pasted images: copied to the task's PC by the desk, cited by their path there
+    const r = await post('/api/task/follow-up', { id, text: text ? dictPrefixOf(ta).prefix + text : '', ...up.att }); // dictated: "[voice]" at the start
+    ta.value = ''; dictClear(ta); fpDrop(ta.id, up.list); fpRender(ta);
     if (r.mode === 'slip') {
       toast(r.via === 'inbox' ? i18n.t('ui.message_glisse_au_lead_il_le')
         : i18n.t('ui.message_garde_relance_au_lead_des'));
@@ -2014,7 +2015,9 @@ function meetNew(machine, project) {
     try {
       const extra = [...form.querySelectorAll('.mn-extra input:checked')].map((x) => x.value);
       const cx = form.querySelector('#mn-ctx'), context = cx.value.trim() ? dictPrefixOf(cx).prefix + cx.value.trim() : ''; // dictated context: "[voice]" (the subject is a title)
-      const r = await post('/api/meeting/open', { project: sel.value, subject, context, ...(extra.length ? { extra_projects: extra } : {}) });
+      const up = await fpUp(cx); // images of the context: copied to the project's PC
+      const r = await post('/api/meeting/open', { project: sel.value, subject, context, ...(extra.length ? { extra_projects: extra } : {}), ...up.att });
+      fpDrop(cx.id, up.list);
       close(); autoMark('meet', [r.meeting.id]); // opened by the Director: no second automatic opening
       await poll(); openMeetWin(r.meeting.id);
     } catch (err) { toast(i18n.t('ui.reunion_non_ouverte_0', err.message)); btn.disabled = false; btn.textContent = i18n.t('ui.ouvrir_la_reunion'); }
@@ -2036,18 +2039,18 @@ const MIC_SVG = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" str
 // Dictation in a field (docs/modules.md#shipped-modules): same mic, Cancel and visualizer as the console, in a
 // .field[data-dict=<kind>] wrapper; the target is created on first click (dictTarget). dictField: reduced field (dict-s).
 const dictKit = (title) => `<canvas class="mic-viz" hidden aria-hidden="true"></canvas><button type="button" class="mic-cancel" hidden title="${i18n.t('html.annuler_la_dictee_rien_nest_envoye')}">${i18n.t('ui.annuler')}</button><button type="button" class="mic" data-state="idle" title="${title}" aria-label="${title}"${modActive('voice') ? '' : ' hidden'}>${MIC_SVG}</button>`; // no microphone without the voice module
-const dictField = (kind, input) => `<div class="field dict-s${input.startsWith('<textarea') ? ' dict-ml' : ''}" data-dict="${kind}">${input}${dictKit(DICT_KINDS[kind].micTitle)}</div>`;
+const dictField = (kind, input) => `<div class="field dict-s${input.startsWith('<textarea') ? ' dict-ml' : ''}" data-dict="${kind}">${input}${dictKit(DICT_KINDS[kind].micTitle)}</div>${DICT_KINDS[kind].pieces ? fpStrip(input) : ''}`;
 // Field kinds: to ("Dictate to the Producer", "Send to the Producer") or micTitle / okTitle; fill: Confirm puts the text in the
 // field without sending (form to finish); grow: height follows the text. "[voice]" prefix: applied by the
 // field's send handler when the text goes to Maestro, a worker or a session (dictPrefixOf).
 const DICT_KINDS = {
-  meet: { name: i18n.t('ui.le_lead'), to: i18n.t('ui.au_lead'), grow: true },
-  reply: { name: i18n.t('html.producer'), to: i18n.t('ui.au_producer') },
-  follow: { name: i18n.t('ui.le_lead'), to: i18n.t('ui.au_lead') },
+  meet: { name: i18n.t('ui.le_lead'), to: i18n.t('ui.au_lead'), grow: true, pieces: true }, // pieces: fpUp, copied to the PC by the desk
+  reply: { name: i18n.t('html.producer'), to: i18n.t('ui.au_producer'), pieces: true }, // to the Producer: send(text, input)
+  follow: { name: i18n.t('ui.le_lead'), to: i18n.t('ui.au_lead'), pieces: true },
   ask: { micTitle: i18n.t('ui.dicter_la_question_haiku_lit_la'), okTitle: i18n.t('ui.poser_la_question_entree') },
   aside: { micTitle: i18n.t('ui.dicter_la_question_de_laparte'), okTitle: i18n.t('ui.demander_entree') },
   subj: { micTitle: i18n.t('ui.dicter_le_sujet'), okTitle: i18n.t('ui.mettre_dans_le_champ_sujet_entree'), fill: true },
-  ctx: { micTitle: i18n.t('ui.dicter_le_contexte'), okTitle: i18n.t('ui.mettre_dans_le_champ_contexte_entree'), fill: true },
+  ctx: { micTitle: i18n.t('ui.dicter_le_contexte'), okTitle: i18n.t('ui.mettre_dans_le_champ_contexte_entree'), fill: true, pieces: true },
 };
 for (const k of Object.values(DICT_KINDS)) k.micTitle ||= (i18n.t('ui.dicter') + ' ') + k.to;
 function openMeetWin(id, restore, auto) {
@@ -2095,9 +2098,9 @@ function openMeetWin(id, restore, auto) {
     e.preventDefault();
     const t = mw.target;
     const text = ta.value, was = t.prefix, fixes = t.fixes;
-    if (!text.trim()) return;
+    if (!text.trim() && !fpList(ta.id).length) return;
     ta.value = ''; autosize(ta);
-    if (await meetSay(id, was ? was + text.trim() : text)) {
+    if (await meetSay(id, was && text.trim() ? was + text.trim() : text, ta)) {
       // dictated: the voice module learns the retouches and keeps the message in its journal (as /api/send does)
       if (was && (fixes || []).some((f) => f && typeof f.said === 'string')) post('/api/m/voice/dictee/learn', { text: was + text.trim(), fixes }).catch(() => {});
       t.prefix = ''; t.fixes = [];
@@ -2108,12 +2111,17 @@ function openMeetWin(id, restore, auto) {
   meetWins.set(id, mw);
   queueMicrotask(() => refreshMeetWin(id, true));
 }
-async function meetSay(id, text) {
-  const mw = meetWins.get(id);
+async function meetSay(id, text, inp) { // inp: the composer, its pasted images go with the text (fpUp)
+  const mw = meetWins.get(id), n = inp ? fpList(inp.id).length : 0;
   text = text.trim();
-  if (!text || !mw || mw.sending) return false;
+  if (!(text || n) || !mw || mw.sending) return false;
   mw.sending = true; mw.pendingText = text; mw.concludeErr = ''; renderMeetWin(id, true);
-  try { await post('/api/meeting/say', { id, text }); mw.pendingText = ''; await refreshMeetWin(id, true); return true; }
+  try {
+    const up = inp ? await fpUp(inp) : { list: [], att: {} };
+    await post('/api/meeting/say', { id, text, ...up.att });
+    if (inp) { fpDrop(inp.id, up.list); fpRender(inp); }
+    mw.pendingText = ''; await refreshMeetWin(id, true); return true;
+  }
   catch (e) { mw.pendingText = ''; renderMeetWin(id, true); toast(i18n.t('ui.message_non_envoye_au_lead_0', e.message)); return false; }
   finally { mw.sending = false; }
 }
@@ -2605,13 +2613,7 @@ function openTalkWin(id, restore) {
   el.querySelector('.dl-comp').addEventListener('submit', (e) => { e.preventDefault(); talkSay(id); });
   // Attachments: Ctrl+V (image or files, text keeps priority), drag-and-drop onto the window, paperclip
   const add = (fl) => { piecesAdd(tw.pieces, fl); renderTalkPieces(id); };
-  ta.addEventListener('paste', (e) => {
-    const cd = e.clipboardData; if (!cd || cd.types.includes('text/plain')) return;
-    const fl = [...cd.files];
-    if (!fl.length) for (const it of cd.items || []) if (it.kind === 'file') { const f = it.getAsFile(); if (f) fl.push(f); }
-    if (!fl.length) return;
-    e.preventDefault(); add(fl);
-  });
+  ta.addEventListener('paste', (e) => { const fl = clipFiles(e); if (fl) { e.preventDefault(); add(fl); } });
   el.querySelector('.dl-clip').addEventListener('click', () => file.click());
   file.addEventListener('change', () => { add(file.files); file.value = ''; ta.focus({ preventScroll: true }); });
   for (const t of ['dragenter', 'dragover']) el.addEventListener(t, (e) => { if (!hasFiles(e)) return; e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy'; el.classList.add('drop'); });
@@ -2634,10 +2636,7 @@ function renderTalkPieces(id) {
   const tw = talkWins.get(id); if (!tw) return;
   const box = tw.el.querySelector('.dl-pj');
   box.hidden = !tw.pieces.length;
-  box.innerHTML = tw.pieces.map((p) => `<div class="pj-it${p.busy ? ' busy' : ''}" title="${esc(p.name)}">` +
-    (p.url ? `<img alt="" src="${p.url}">` : `<span class="att-ico">${esc(p.ext.slice(0, 4).toUpperCase())}</span>`) +
-    `<span class="pj-t"><span class="att-name">${esc(p.name)}</span><span class="pj-s">${p.busy ? i18n.t('ui.envoi_2') : p.up ? i18n.t('ui.envoyee') : sizeTxt(p.file.size)}</span></span>` +
-    `<button type="button" class="pj-x" data-dl-pj="${p.id}" aria-label="${i18n.t('ui.retirer', esc(p.name))}" title="${i18n.t('ui.retirer_2')}"${tw.sending ? ' disabled' : ''}>×</button></div>`).join('');
+  box.innerHTML = pjHtml(tw.pieces, 'data-dl-pj', tw.sending);
 }
 // Send: attachments first (/api/upload, kept if the message fails), then /api/talk/say; failure → toast, text given back to the field
 async function talkSay(id) {
@@ -4875,7 +4874,7 @@ async function todoDrop(l, form) {
   const proj = l.project ? ' (' + l.project + ')' : '';
   b.disabled = true;
   const msg = i18n.t('ui.af_abandon_msg', l.id, proj, todoTitle(l)) + (v ? i18n.t('ui.af_abandon_pourquoi', v) : '');
-  if (!await send(dp.prefix + msg, false, dp.prefix ? dp.fixes : [])) { b.disabled = false; return; }
+  if (!await send(dp.prefix + msg, inp, dp.prefix ? dp.fixes : [])) { b.disabled = false; return; }
   dictClear(inp); inp.blur(); // a focused field freezes the pane (renderTodo): the next item must show
   const key = 'l:' + l.id;
   dec.sent[key] = Date.now(); save();
@@ -4901,8 +4900,8 @@ async function onTodoSubmit(e) {
   const inp = e.target.querySelector('input'), v = inp.value.trim(), dp = dictPrefixOf(inp);
   const l = todoItems().find((x) => x.id === e.target.closest('[data-af]')?.dataset.af);
   if (l && e.target.matches('.af-drop')) return todoDrop(l, e.target); // the why is optional
-  if (!v || !l) return;
-  if (await send(dp.prefix + i18n.t('ui.af_question_msg', l.id, l.project ? ' (' + l.project + ')' : '', v), false, dp.prefix ? dp.fixes : [])) { dictClear(inp); inp.blur(); af.ask = false; af.sig = ''; renderTodo(); }
+  if (!(v || fpList(inp.id).length) || !l) return;
+  if (await send(dp.prefix + i18n.t('ui.af_question_msg', l.id, l.project ? ' (' + l.project + ')' : '', v), inp, dp.prefix ? dp.fixes : [])) { dictClear(inp); inp.blur(); af.ask = false; af.sig = ''; renderTodo(); }
 }
 world.addEventListener('click', (e) => { if (e.target.closest('.afwin')) onTodoClick(e); });
 world.addEventListener('submit', (e) => { if (e.target.closest('.afwin')) onTodoSubmit(e); });
@@ -5514,15 +5513,17 @@ async function sentAfterAll(p) {
 // the caller gives the text back to the field with giveBack)
 // fixes: replacements from the corrections list made by dictation ([{de, vers}], see dictFixes), and {said} per reviewed dictation;
 // the desk cites to Maestro those still visible in the text, hidden from the Director
+// withPieces: true = the console's pieces; an input element = the pieces pasted into that dictation field (fieldPieces)
 async function send(text, withPieces, fixes) {
   text = text.trim();
-  const list = withPieces ? pieces.slice() : [];
+  const fid = withPieces instanceof Element ? withPieces.id : '', fld = fid ? () => { const i = fpEl(fid); if (i) fpRender(i); } : null;
+  const list = fid ? fpList(fid).slice() : withPieces === true ? pieces.slice() : [];
   if (!text && !list.length) return false;
   if (sending) { toast(i18n.t('ui.envoi_deja_en_cours_texte_remis')); return false; }
   sending = true;
   try {
     if (list.length) {
-      try { for (const p of list) if (!p.up) await uploadPiece(p); } catch (e) { toast(i18n.t('ui.piece_jointe_non_envoyee_d', e.message)); return false; }
+      try { for (const p of list) if (!p.up) await uploadPiece(p, fld || renderPieces); } catch (e) { toast(i18n.t('ui.piece_jointe_non_envoyee_d', e.message)); return false; }
       text = [text, ...list.map((p) => i18n.marker('attachment', p.up.path))].filter(Boolean).join('\n');
     }
     const p = { text, at: Date.now(), known: new Set(D ? D.chat.map((it) => it.id) : []), ok: false };
@@ -5539,9 +5540,9 @@ async function send(text, withPieces, fixes) {
       }
     }
     p.ok = true; p.okAt = Date.now(); p.checking = false; renderChat(true);
-    list.forEach(dropPiece);
+    if (fid) fpDrop(fid, list); else list.forEach(dropPiece);
     return true;
-  } finally { sending = false; renderPieces(); }
+  } finally { sending = false; renderPieces(); fld?.(); }
 }
 // Send failure: the text returns to the field, before anything the Director may have retyped in the meantime
 function giveBack(text) {
@@ -5590,10 +5591,7 @@ function dropPiece(p) {
 function renderPieces() {
   setTimeout(renderSugg); // an attachment hides the suggestion
   pjEl.hidden = !pieces.length;
-  pjEl.innerHTML = pieces.map((p) => `<div class="pj-it${p.busy ? ' busy' : ''}" title="${esc(p.name)}">` +
-    (p.url ? `<img alt="" src="${p.url}">` : `<span class="att-ico">${esc(p.ext.slice(0, 4).toUpperCase())}</span>`) +
-    `<span class="pj-t"><span class="att-name">${esc(p.name)}</span><span class="pj-s">${p.busy ? i18n.t('ui.envoi_2') : p.up ? i18n.t('ui.envoyee') : sizeTxt(p.file.size)}</span></span>` +
-    `<button type="button" class="pj-x" data-pj="${p.id}" aria-label="${i18n.t('ui.retirer', esc(p.name))}" title="${i18n.t('ui.retirer_2')}"${sending ? ' disabled' : ''}>×</button></div>`).join('');
+  pjEl.innerHTML = pjHtml(pieces, 'data-pj', sending);
 }
 // Send a piece to the homelab (POST /api/upload) → p.up = {rel, path, ...}; render: redraw of its strip
 async function uploadPiece(p, render = renderPieces) {
@@ -5613,12 +5611,70 @@ pjEl.addEventListener('click', (e) => {
 $('#pj-add').onclick = () => pjFile.click();
 pjFile.addEventListener('change', () => { addPieces(pjFile.files); pjFile.value = ''; msgEl.focus(); });
 // Ctrl+V of an image or files; if there is also text (spreadsheet, word processor), the text is what gets pasted
-msgEl.addEventListener('paste', (e) => {
-  const cd = e.clipboardData; if (!cd || cd.types.includes('text/plain')) return;
+// (clipFiles: null when the paste is text or holds no file; then the browser pastes as usual)
+function clipFiles(e) {
+  const cd = e.clipboardData; if (!cd || cd.types.includes('text/plain')) return null;
   const fl = [...cd.files];
   if (!fl.length) for (const it of cd.items || []) if (it.kind === 'file') { const f = it.getAsFile(); if (f) fl.push(f); }
-  if (!fl.length) return;
-  e.preventDefault(); addPieces(fl);
+  return fl.length ? fl : null;
+}
+msgEl.addEventListener('paste', (e) => { const fl = clipFiles(e); if (fl) { e.preventDefault(); addPieces(fl); } });
+// Strip of thumbnails of a piece list (console, discussion, dictation field): attr = data attribute of the × button
+const pjHtml = (list, attr, off) => list.map((p) => `<div class="pj-it${p.busy ? ' busy' : ''}" title="${esc(p.name)}">` +
+  (p.url ? `<img alt="" src="${p.url}">` : `<span class="att-ico">${esc(p.ext.slice(0, 4).toUpperCase())}</span>`) +
+  `<span class="pj-t"><span class="att-name">${esc(p.name)}</span><span class="pj-s">${p.busy ? i18n.t('ui.envoi_2') : p.up ? i18n.t('ui.envoyee') : sizeTxt(p.file.size)}</span></span>` +
+  `<button type="button" class="pj-x" ${attr}="${p.id}" aria-label="${i18n.t('ui.retirer', esc(p.name))}" title="${i18n.t('ui.retirer_2')}"${off ? ' disabled' : ''}>×</button></div>`).join('');
+// Ctrl+V of an image in a [data-dict] field whose kind takes pieces (DICT_KINDS[k].pieces; docs/architecture.md):
+// same pieces as the console (piecesAdd, uploadPiece, one attachment line each, sent by send(text, input)), kept
+// per field id across re-renders of the card (fieldPieces), strip .fld-pj under the field. A field with its own
+// paste handler (discussion, module) has already called preventDefault: left alone.
+const fieldPieces = new Map(); // input id → pieces
+let fieldSeq = 0;
+const fpList = (id) => fieldPieces.get(id) || [];
+function fpRender(inp) {
+  const list = fpList(inp.id), wrap = inp.closest('[data-dict]'); if (!wrap) return;
+  let box = wrap.nextElementSibling?.classList.contains('fld-pj') ? wrap.nextElementSibling : null;
+  if (!box && !list.length) return;
+  if (!box) { box = Object.assign(document.createElement('div'), { className: 'pj fld-pj' }); wrap.after(box); }
+  box.hidden = !list.length; box.dataset.fpj = inp.id;
+  box.innerHTML = pjHtml(list, 'data-fpj-x', sending);
+}
+// HTML of the strip at the render of a field (dictField): pieces pasted before a re-render stay in sight
+function fpStrip(input) {
+  const id = /\bid="([^"]+)"/.exec(input)?.[1], list = id ? fieldPieces.get(id) : null;
+  return list?.length ? `<div class="pj fld-pj" data-fpj="${esc(id)}">${pjHtml(list, 'data-fpj-x', sending)}</div>` : '';
+}
+function fpDrop(id, list) {
+  const all = fieldPieces.get(id); if (!all) return;
+  for (const p of list) { const i = all.indexOf(p); if (i >= 0) { all.splice(i, 1); if (p.url) URL.revokeObjectURL(p.url); } }
+  if (!all.length) fieldPieces.delete(id);
+}
+const fpEl = (id) => document.getElementById(id);
+// Pieces of a field that goes to a worker (follow, meet, ctx): uploaded, then their "date/name" go in the request
+// as `attachments`; the desk copies them to the PC (web/app.py worker_attachments). fpDrop(id, list) after success.
+async function fpUp(inp) {
+  const list = fpList(inp.id).slice();
+  for (const p of list) if (!p.up) await uploadPiece(p, () => fpRender(inp));
+  return { list, att: list.length ? { attachments: list.map((p) => p.up.rel) } : {} };
+}
+document.addEventListener('paste', (e) => {
+  if (e.defaultPrevented) return;
+  const inp = e.target.closest?.('[data-dict] input, [data-dict] textarea'); if (!inp) return;
+  if (!DICT_KINDS[inp.closest('[data-dict]').dataset.dict]?.pieces) return;
+  const fl = clipFiles(e); if (!fl) return;
+  e.preventDefault();
+  if (!inp.id) inp.id = 'fld-' + ++fieldSeq;
+  const list = fieldPieces.get(inp.id) || [];
+  piecesAdd(list, fl);
+  if (list.length) fieldPieces.set(inp.id, list);
+  fpRender(inp);
+});
+document.addEventListener('click', (e) => {
+  const x = e.target.closest('[data-fpj-x]'); if (!x || sending) return;
+  const id = x.closest('[data-fpj]')?.dataset.fpj, p = fpList(id).find((q) => q.id === +x.dataset.fpjX);
+  if (!p) return;
+  fpDrop(id, [p]);
+  const inp = fpEl(id); if (inp) { fpRender(inp); inp.focus({ preventScroll: true }); }
 });
 // Drag and drop onto the console; elsewhere, the browser would open the file in place of the desk
 const conEl = $('#o-console');
@@ -6719,11 +6775,11 @@ function decClosed(key, title, small) {
   renderPend();
 }
 const qRender = () => { sigs.questions = null; renderQuestions(); ad.sig = ''; renderAd(); };
-async function qSend(text, ids, c, fixes) {
+async function qSend(text, ids, c, fixes, inp = false) { // inp: answer field, its pasted pieces go with the text
   // this send answers the whole card: it leaves "To decide" at once (decLeave), back on failure
   const leave = c && c.secs.every((s) => qDone(s) || ids.some(([id]) => id === s.id)) ? [c.key] : [];
   if (leave.length) decLeave(leave);
-  if (!await send(text, false, fixes)) { if (leave.length) decBack(leave); return false; }
+  if (!await send(text, inp, fixes)) { if (leave.length) decBack(leave); return false; }
   for (const [id, a] of ids) { const s = c?.secs.find((x) => x.id === id); qAnswered.set(id, { a, sig: s ? qSig(s) : '' }); qPicks.delete(id); }
   if (c && c.secs.every((s) => qDone(s))) decAnswered(c.key, c.task);
   for (const k of leave) decSending.delete(k);
@@ -6809,8 +6865,8 @@ async function onQSubmit(e) {
   e.preventDefault();
   const inp = e.target.querySelector('input'), v = inp.value.trim(), d = dictPrefixOf(inp); // dictated answer: "[voice]" at the start
   const c = qCards[e.target.closest('[data-card]')?.dataset.card], s = c?.secs.find((x) => x.id === e.target.closest('[data-sec]').dataset.sec);
-  if (!v || !s) return;
-  if (await qSend(d.prefix + s.msg(v), [[s.id, v]], c, d.prefix ? d.fixes : [])) { dictClear(inp); return; }
+  if (!(v || fpList(inp.id).length) || !s) return;
+  if (await qSend(d.prefix + s.msg(v), [[s.id, v]], c, d.prefix ? d.fixes : [], inp)) { dictClear(inp); return; }
   // not sent: the card was rewritten when it came back; the typed answer returns to its field
   const back = [...document.querySelectorAll(`[data-card="${CSS.escape(c.key)}"] [data-sec="${CSS.escape(s.id)}"] .q-reply`)].find((f) => f.isConnected);
   const bi = back?.querySelector('input');
@@ -7725,7 +7781,7 @@ const DESK = {
   get D() { return D; }, wins, objs, pos, phStack, world, msgEl,
   $, esc, md, hhmm, whenFr, dur, toast, post, send, poll, save, copyText, cpBubble, autosize, isPhone, placeOf, lbOpen,
   register, winEnter, winPlace, memoSize, memoPlace, winTile, winMin, toFront, isVisible, centerOn, closeWin, drawMini, winRename,
-  phOpen, phBack, phHome, dictKit, dictPrefixOf, dictClear, dictTarget, micClick, touchKb,
+  phOpen, phBack, phHome, dictKit, dictPrefixOf, dictClear, dictTarget, micClick, touchKb, fieldPieces,
   MIN_BTN, MIC_SVG, MEET_LOCK, STATES, DICT_KINDS,
   active: modActive,
   // texts of the desk (i18n.js): desk.t with a key and arguments, language and Intl locale of the `lang` setting

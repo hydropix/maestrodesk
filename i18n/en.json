@@ -751,6 +751,7 @@
  "srv.disposition_non_enregistree": "layout not saved (",
  "srv.disposition_changee_par_un_autre_onglet": "layout changed by another tab",
  "srv.type_de_fichier_refuse_images_pdf": "file type refused: .{0} (images, PDF, text or code)",
+ "srv.trop_de_pieces_jointes": "at most {0} attachments per message",
  "srv.trop_de_fichiers_du_meme_nom": "too many files with the same name today",
  "srv.fichier_vide": "empty file",
  "srv.nom_de_piece_jointe_invalide": "invalid attachment name",
