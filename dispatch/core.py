@@ -3339,7 +3339,8 @@ def launch_turn(d: Path, m: dict, prompt: str, kind: str, text: str = "") -> dic
     td.mkdir()
     tid = f"{m['id']}-t{n:02d}"
     (td / "prompt.txt").write_text(prompt, encoding="utf-8")
-    args = meeting_args(proj, m["session_id"], resume=n > 1, add_dirs=[p for _, p in extra])
+    # + folders of the Director's images on the PC (pj_dirs, docs/attachments.md): dontAsk reads nothing outside
+    args = meeting_args(proj, m["session_id"], resume=n > 1, add_dirs=[p for _, p in extra] + list(m.get("pj_dirs") or []))
     if machine.get("transport") == "local":
         run = launch_local(td, tid, [machine.get("claude", "claude"), *args], proj["path"])
     else:
@@ -3362,7 +3363,7 @@ def _last_turn_state(d: Path, m: dict) -> str:
 
 
 def meeting_open(project: str, subject: str, context: str = "", by: str = "maestro", test: bool = False,
-                 extra_projects: list[str] | None = None) -> dict:
+                 extra_projects: list[str] | None = None, pj_dirs: list[str] | None = None) -> dict:
     """Opens a meeting: creates its folder and launches the first turn (reading the repo, first questions).
     extra_projects = associated projects of the same machine, also read (--add-dir)."""
     subject = " ".join((subject or "").split())[:200]
@@ -3391,7 +3392,7 @@ def meeting_open(project: str, subject: str, context: str = "", by: str = "maest
     m = {"id": mid, "project": project, "machine": proj["machine"], "subject": subject, "context": context,
          "state": "open", "by": by, "test": bool(test), "session_id": str(uuid.uuid4()),
          "created": time.strftime("%Y-%m-%d %H:%M:%S"), "turns": [], "plan": None, "notify": None,
-         "extra_projects": extra}
+         "extra_projects": extra, "pj_dirs": list(pj_dirs or [])}
     with meeting_lock(d):
         pairs = extra_dirs(cfg, m)
         prompt = MEETING_BRIEF.format(project=project) + (MEETING_EXTRA.format(dirs=dirs_text(pairs)) if pairs else "") + MEETING_START.format(
@@ -3401,8 +3402,9 @@ def meeting_open(project: str, subject: str, context: str = "", by: str = "maest
     return m
 
 
-def meeting_say(mid: str, text: str) -> dict:
-    """Message from the Director: new turn of the same session. Refused if the session is still answering."""
+def meeting_say(mid: str, text: str, pj_dirs: list[str] | None = None) -> dict:
+    """Message from the Director: new turn of the same session. Refused if the session is still answering.
+    pj_dirs: folders on the PC of the images cited in the text (web/app.py worker_attachments), read via --add-dir."""
     text = (text or "").replace("\r\n", "\n").strip()
     if not text or len(text) > MEETING_TEXT_MAX:
         raise ValueError(i18n.t("core.message_vide_ou_trop_long"))
@@ -3416,6 +3418,8 @@ def meeting_say(mid: str, text: str) -> dict:
             raise ValueError(i18n.t("core.la_session_repond_encore_attendre_sa"))
         note = ((i18n.t("srv.ta_reponse_precedente_a_ete_coupee") + "\n\n")
                 if prev in ("interrupted", "failed", "cancelled") else "")
+        if pj_dirs:
+            m["pj_dirs"] = list(dict.fromkeys([*(m.get("pj_dirs") or []), *pj_dirs]))
         launch_turn(d, m, note + text, "say", text)
         write_meeting(d, m)
         return m

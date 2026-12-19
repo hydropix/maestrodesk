@@ -15,16 +15,17 @@ Ctrl+V of an image (or files), drag and drop, paperclip. One set of pieces on th
 | console `#msg` | Producer console | Producer (host) | yes (also drop, paperclip), strip `#pj` | `send(text, true)`: upload, then one `[pièce jointe : <host path>]` line per piece after the text; the Producer reads the file |
 | `talk` | free discussion window | host session (`web/chats.py`) | yes (also drop, paperclip), strip `.dl-pj` | `/api/talk/say` `attachments: [rel]`, copied into the session's `work/pj/` |
 | `reply` | "To decide": answer (`q-reply`); "To do": question (`af-ask`) and why of a drop (`af-drop`) | Producer | yes, strip `.fld-pj` under the field | `send(text, input)`: same lines as the console |
-| `follow` | task window, message to the lead | worker PC (`/api/task/follow-up`) | no | none: no copy from the host to a PC |
-| `meet` | meeting window | worker PC (`/api/meeting/say`) | no | none |
-| `subj`, `ctx` | new meeting form | worker PC (`/api/meeting/open`) | no | none |
+| `follow` | task window, message to the lead | worker (`/api/task/follow-up`: resumed session or injected message) | yes, strip `.fld-pj` | `attachments: [rel]`; the desk copies them to the task's PC ([to a worker](#to-a-worker)), one `[pièce jointe : <PC path>]` line each after the text |
+| `meet` | meeting window | worker (`/api/meeting/say`) | yes, strip `.fld-pj` | same, PC of the meeting; the folder is added to the meeting's `--add-dir` |
+| `ctx` | new meeting form, context | worker (`/api/meeting/open`) | yes, strip `.fld-pj` | same, PC of the project |
+| `subj` | new meeting form, subject (a title) | worker | no | none |
 | `ask` | task window, "Where are you at?" | Haiku on the host, task activity only | no | none |
 | `aside` | aside (module `aside`) | `claude -p --tools ""` on the host | no | none: no file access |
 | module kinds (`desk.dictKind`) | module windows | the module's | the module's own handler, or `pieces: true` | `pieces: true`: `send(text, input)` to the Producer, or the module reads `fieldPieces` |
 
 ## Dictation fields that take pieces
 
-- `DICT_KINDS[kind].pieces = true` (core: `reply`; module: `desk.dictKind(name, {pieces: true, ...})`): a delegated
+- `DICT_KINDS[kind].pieces = true` (core: `reply`, `follow`, `meet`, `ctx`; module: `desk.dictKind(name, {pieces: true, ...})`): a delegated
   `paste` listener on `document` takes the files of `[data-dict] input, textarea` of that kind. A field whose own
   handler already called `preventDefault` (discussion, a module) is left alone.
 - Pieces are kept in `fieldPieces` by input id (an id `fld-<n>` is given to a field without one), so a re-render of
@@ -32,12 +33,31 @@ Ctrl+V of an image (or files), drag and drop, paperclip. One set of pieces on th
   `fpRender` redraws it in place; × (`data-fpj-x`) removes one.
 - `send(text, input)` uploads the field's pieces, cites them like the console's and drops them once the message is
   in the transcript; on failure they stay with the field. "To decide" and "To do" accept an image with no text.
+- Worker fields (`follow`, `meet`, `ctx`): `fpUp(input)` uploads them and gives `attachments: [rel]` for the
+  request; `fpDrop` once it succeeded. An image with no text is accepted.
+
+## To a worker
+
+`web/app.py` `worker_attachments(machine, rels)`, called by `direct_follow_up`, `meeting_post` `open` / `say` before
+anything is sent (a failed copy sends nothing: 503 unreachable, 502 odd answer; the page keeps text and pieces):
+
+| Step | Detail |
+|---|---|
+| Validation | Only `date/name` of `/api/upload` (`UPLOADS.local`), at most `WORKER_ATTACH_MAX` = 10; never a path from the browser |
+| Folder on the PC | `<.dispatch/outputs>/pj-<date of the upload>/<name>`: Windows `%USERPROFILE%\.dispatch\outputs\pj-…`, posix `~/.dispatch/outputs/pj-…`, host (`transport: local`) `~/.dispatch/outputs/pj-…` (plain copy) |
+| Copy (`files.push_files`) | One `ssh` creates the folders and prints their absolute path (PowerShell `-EncodedCommand` on Windows), then one `scp -s` (SFTP, no remote shell) per folder, `PUSH_TIMEOUT` = 60 s (synchronous request behind a proxy) |
+| Text | The Director's text, then one `[pièce jointe : <path on the PC>]` line per file; an image alone is accepted |
+| Meetings | `dontAsk` reads nothing outside the project ([pitfalls](pitfalls.md)): the folders go in `meeting.json` `pj_dirs` (`dispatch.meeting_open` / `meeting_say` `pj_dirs=`), added to `--add-dir` at every turn (`launch_turn`) |
+| Tasks | The project's permission mode (`auto` by default) decides whether the lead may read outside its folder |
+| Purge | Like a task's deliverables: host `hygiene.py`, Windows PCs `hygiene_win.ps1` (any child of `outputs`, 14 days after its newest file). Posix PCs: not purged (no hygiene there, like their deliverables) |
 
 ## Tests
 
 | Test | Covers |
 |---|---|
-| `tests/test_coller_images.py` | Chromium (skipped in `rapide`): text paste not intercepted, image → strip under the answer of "To decide", kept by a re-render, ×, send → `/api/upload` + attachment line with the real host path; message to the worker: paste left alone |
+| `tests/test_coller_images.py` | Chromium (skipped in `rapide`): text paste not intercepted, image → strip under the answer of "To decide", kept by a re-render, ×, send → `/api/upload` + attachment line with the real host path; message to the lead: `attachments` in the request |
+| `tests/test_pj_worker.py` | `push_files` (exact ssh / scp argv on Windows, posix with two days, local copy, unreachable PC, odd answer, bad day), `worker_attachments` through the message to the lead and the meetings (lines with the PC path, image alone, refusals, nothing sent when the copy fails) |
+| `tests/test_reunions.py` `test_dossiers_des_images` | `pj_dirs` in `--add-dir` at every turn, merged without duplicates |
 | `tests/test_discussions_ui.py` | Discussion pieces sent through `/api/upload` and copied into the session |
 
 ## Not verified
@@ -45,3 +65,5 @@ Ctrl+V of an image (or files), drag and drop, paperclip. One set of pieces on th
 - `tests/test_coller_images.py` and the shared `pjHtml` / `clipFiles` (console, discussion) have not run in a
   browser (no Chromium on the development PC, CI paused): to run on the host before the deploy.
 - A real Ctrl+V of a screenshot (system clipboard) in the "To do" fields, and the strip on a phone.
+- A real copy to a PC (ssh / `scp -s` upload to `/C:/…` on Windows OpenSSH, posix PC), and the lead actually reading
+  the image: in a task (permission mode `auto`) and in a meeting (`--add-dir` of `pj-<date>`).

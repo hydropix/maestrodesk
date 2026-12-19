@@ -1876,11 +1876,12 @@ world.addEventListener('submit', async (e) => {
     return;
   }
   const ta = form.querySelector('textarea'), text = ta.value.trim();
-  if (!text) { btn.disabled = false; return; }
+  if (!text && !fpList(ta.id).length) { btn.disabled = false; return; }
   btn.textContent = i18n.t('ui.envoi');
   try {
-    const r = await post('/api/task/follow-up', { id, text: dictPrefixOf(ta).prefix + text }); // dictated: "[voice]" at the start
-    ta.value = ''; dictClear(ta);
+    const up = await fpUp(ta); // pasted images: copied to the task's PC by the desk, cited by their path there
+    const r = await post('/api/task/follow-up', { id, text: text ? dictPrefixOf(ta).prefix + text : '', ...up.att }); // dictated: "[voice]" at the start
+    ta.value = ''; dictClear(ta); fpDrop(ta.id, up.list); fpRender(ta);
     if (r.mode === 'slip') {
       toast(r.via === 'inbox' ? i18n.t('ui.message_glisse_au_lead_il_le')
         : i18n.t('ui.message_garde_relance_au_lead_des'));
@@ -2014,7 +2015,9 @@ function meetNew(machine, project) {
     try {
       const extra = [...form.querySelectorAll('.mn-extra input:checked')].map((x) => x.value);
       const cx = form.querySelector('#mn-ctx'), context = cx.value.trim() ? dictPrefixOf(cx).prefix + cx.value.trim() : ''; // dictated context: "[voice]" (the subject is a title)
-      const r = await post('/api/meeting/open', { project: sel.value, subject, context, ...(extra.length ? { extra_projects: extra } : {}) });
+      const up = await fpUp(cx); // images of the context: copied to the project's PC
+      const r = await post('/api/meeting/open', { project: sel.value, subject, context, ...(extra.length ? { extra_projects: extra } : {}), ...up.att });
+      fpDrop(cx.id, up.list);
       close(); autoMark('meet', [r.meeting.id]); // opened by the Director: no second automatic opening
       await poll(); openMeetWin(r.meeting.id);
     } catch (err) { toast(i18n.t('ui.reunion_non_ouverte_0', err.message)); btn.disabled = false; btn.textContent = i18n.t('ui.ouvrir_la_reunion'); }
@@ -2041,13 +2044,13 @@ const dictField = (kind, input) => `<div class="field dict-s${input.startsWith('
 // field without sending (form to finish); grow: height follows the text. "[voice]" prefix: applied by the
 // field's send handler when the text goes to Maestro, a worker or a session (dictPrefixOf).
 const DICT_KINDS = {
-  meet: { name: i18n.t('ui.le_lead'), to: i18n.t('ui.au_lead'), grow: true },
+  meet: { name: i18n.t('ui.le_lead'), to: i18n.t('ui.au_lead'), grow: true, pieces: true }, // pieces: fpUp, copied to the PC by the desk
   reply: { name: i18n.t('html.producer'), to: i18n.t('ui.au_producer'), pieces: true }, // to the Producer: send(text, input)
-  follow: { name: i18n.t('ui.le_lead'), to: i18n.t('ui.au_lead') },
+  follow: { name: i18n.t('ui.le_lead'), to: i18n.t('ui.au_lead'), pieces: true },
   ask: { micTitle: i18n.t('ui.dicter_la_question_haiku_lit_la'), okTitle: i18n.t('ui.poser_la_question_entree') },
   aside: { micTitle: i18n.t('ui.dicter_la_question_de_laparte'), okTitle: i18n.t('ui.demander_entree') },
   subj: { micTitle: i18n.t('ui.dicter_le_sujet'), okTitle: i18n.t('ui.mettre_dans_le_champ_sujet_entree'), fill: true },
-  ctx: { micTitle: i18n.t('ui.dicter_le_contexte'), okTitle: i18n.t('ui.mettre_dans_le_champ_contexte_entree'), fill: true },
+  ctx: { micTitle: i18n.t('ui.dicter_le_contexte'), okTitle: i18n.t('ui.mettre_dans_le_champ_contexte_entree'), fill: true, pieces: true },
 };
 for (const k of Object.values(DICT_KINDS)) k.micTitle ||= (i18n.t('ui.dicter') + ' ') + k.to;
 function openMeetWin(id, restore, auto) {
@@ -2095,9 +2098,9 @@ function openMeetWin(id, restore, auto) {
     e.preventDefault();
     const t = mw.target;
     const text = ta.value, was = t.prefix, fixes = t.fixes;
-    if (!text.trim()) return;
+    if (!text.trim() && !fpList(ta.id).length) return;
     ta.value = ''; autosize(ta);
-    if (await meetSay(id, was ? was + text.trim() : text)) {
+    if (await meetSay(id, was && text.trim() ? was + text.trim() : text, ta)) {
       // dictated: the voice module learns the retouches and keeps the message in its journal (as /api/send does)
       if (was && (fixes || []).some((f) => f && typeof f.said === 'string')) post('/api/m/voice/dictee/learn', { text: was + text.trim(), fixes }).catch(() => {});
       t.prefix = ''; t.fixes = [];
@@ -2108,12 +2111,17 @@ function openMeetWin(id, restore, auto) {
   meetWins.set(id, mw);
   queueMicrotask(() => refreshMeetWin(id, true));
 }
-async function meetSay(id, text) {
-  const mw = meetWins.get(id);
+async function meetSay(id, text, inp) { // inp: the composer, its pasted images go with the text (fpUp)
+  const mw = meetWins.get(id), n = inp ? fpList(inp.id).length : 0;
   text = text.trim();
-  if (!text || !mw || mw.sending) return false;
+  if (!(text || n) || !mw || mw.sending) return false;
   mw.sending = true; mw.pendingText = text; mw.concludeErr = ''; renderMeetWin(id, true);
-  try { await post('/api/meeting/say', { id, text }); mw.pendingText = ''; await refreshMeetWin(id, true); return true; }
+  try {
+    const up = inp ? await fpUp(inp) : { list: [], att: {} };
+    await post('/api/meeting/say', { id, text, ...up.att });
+    if (inp) { fpDrop(inp.id, up.list); fpRender(inp); }
+    mw.pendingText = ''; await refreshMeetWin(id, true); return true;
+  }
   catch (e) { mw.pendingText = ''; renderMeetWin(id, true); toast(i18n.t('ui.message_non_envoye_au_lead_0', e.message)); return false; }
   finally { mw.sending = false; }
 }
@@ -5642,6 +5650,13 @@ function fpDrop(id, list) {
   if (!all.length) fieldPieces.delete(id);
 }
 const fpEl = (id) => document.getElementById(id);
+// Pieces of a field that goes to a worker (follow, meet, ctx): uploaded, then their "date/name" go in the request
+// as `attachments`; the desk copies them to the PC (web/app.py worker_attachments). fpDrop(id, list) after success.
+async function fpUp(inp) {
+  const list = fpList(inp.id).slice();
+  for (const p of list) if (!p.up) await uploadPiece(p, () => fpRender(inp));
+  return { list, att: list.length ? { attachments: list.map((p) => p.up.rel) } : {} };
+}
 document.addEventListener('paste', (e) => {
   if (e.defaultPrevented) return;
   const inp = e.target.closest?.('[data-dict] input, [data-dict] textarea'); if (!inp) return;

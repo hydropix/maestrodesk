@@ -2,7 +2,7 @@
 Headless Chromium via CDP, fake HOME (test_dictee_trace.Web: send to Maestro captured, /api/upload real, under the
 temporary DISPATCH_HOME): a synthetic paste event carrying a PNG file → thumbnail strip under the field, kept across
 a re-render, sent through /api/upload and cited by an attachment line after the answer; a text paste is left to the
-browser; a field whose recipient takes no image (message to the worker) is left alone.
+browser; message to the worker: the image goes as `attachments` (copied to the PC by the desk).
 Run: ~/dispatch/.venv/bin/python -m unittest tests.test_coller_images"""
 import json
 import re
@@ -91,17 +91,30 @@ class Coller(Base):
         self.assertEqual(b.js("fieldPieces.size"), 0)
         self.assertEqual(b.js("window.__errs"), [])
 
-    def test_champ_sans_image(self):
-        """Message to the worker (follow): no image recipient, the paste is left to the browser."""
+    def test_message_au_lead(self):
+        """Message to the worker (follow): image taken, uploaded, its "date/name" sent as `attachments` (the desk
+        copies it to the PC: tests/test_pj_worker.py); the request is intercepted in the page, nothing leaves."""
         b = self.b
         self.open(self.w.base, 1500, 950, False)
         b.js(PASTE)
+        b.js("""(() => { window.__posts = []; const f = window.fetch; window.fetch = (u, o) => {
+          if (u === '/api/task/follow-up') { window.__posts.push(JSON.parse(o.body));
+            return Promise.resolve(new Response(JSON.stringify({task: '0101-000000-test', mode: 'slip', via: 'inbox'}), {status: 200, headers: {'Content-Type': 'application/json'}})); }
+          return f(u, o); }; })()""")
         b.js("openTaskWin('0101-000000-test'); centerOn('t:0101-000000-test')")
-        b.wait("!!document.querySelector('[data-obj=\"t:0101-000000-test\"] .twin-f')")
-        b.js("document.querySelector('[data-obj=\"t:0101-000000-test\"] .twin-f').hidden = false")
-        self.assertFalse(b.js("__paste('[data-obj=\"t:0101-000000-test\"] .twin-f textarea', 'img')"))
-        self.assertFalse(b.js("!!document.querySelector('.fld-pj')"))
-
+        f = '[data-obj="t:0101-000000-test"] .twin-f'
+        b.wait(f"!!document.querySelector({json.dumps(f)})")
+        b.js(f"document.querySelector({json.dumps(f)}).hidden = false")
+        self.assertTrue(b.js(f"__paste({json.dumps(f + ' textarea')}, 'img')"))
+        b.wait(f"!!document.querySelector({json.dumps(f + ' .fld-pj .pj-it img')})")
+        b.js(f"document.querySelector({json.dumps(f)}).requestSubmit()")
+        b.wait("window.__posts.length === 1", 15)
+        body = b.js("window.__posts[0]")
+        self.assertEqual(body["text"], "")
+        self.assertEqual(len(body["attachments"]), 1)
+        self.assertTrue(re.fullmatch(r"\d{4}-\d{2}-\d{2}/capture\.png", body["attachments"][0]), body)
+        b.wait(f"!document.querySelector({json.dumps(f + ' .fld-pj .pj-it')})")
+        self.assertEqual(b.js("window.__errs"), [])
 
 if __name__ == "__main__":
     unittest.main()

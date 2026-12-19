@@ -175,6 +175,24 @@ class ProjetsAssocies(unittest.TestCase):
         with self.assertRaises(ValueError):
             core.meeting_add_project(mid, "lib")  # already there
 
+    def test_dossiers_des_images(self):
+        """Images pasted by the Director (docs/attachments.md): their folders on the PC are read via --add-dir at
+        every turn (dontAsk reads nothing outside the project), kept in meeting.json, without duplicates."""
+        m = core.meeting_open("proj", "Capture", by="bureau", pj_dirs=["/pc/outputs/pj-2026-12-19"])
+        mid, d = m["id"], core.MEETINGS / m["id"]
+        wait_for(lambda: core.turn_state(d / "t01") == "done")
+        a = turn_args(mid, 1)
+        self.assertEqual([a[i + 1] for i, x in enumerate(a) if x == "--add-dir"], ["/pc/outputs/pj-2026-12-19"])
+        core.meeting_say(mid, "et celle-ci", pj_dirs=["/pc/outputs/pj-2026-12-20", "/pc/outputs/pj-2026-12-19"])
+        wait_for(lambda: core.turn_state(d / "t02") == "done")
+        a = turn_args(mid, 2)
+        self.assertEqual([a[i + 1] for i, x in enumerate(a) if x == "--add-dir"],
+                         ["/pc/outputs/pj-2026-12-19", "/pc/outputs/pj-2026-12-20"])
+        core.meeting_say(mid, "sans image")
+        wait_for(lambda: core.turn_state(d / "t03") == "done")
+        self.assertEqual(turn_args(mid, 3).count("--add-dir"), 2)
+        core.meeting_end(mid)
+
     def test_ajout_en_cours_de_reunion(self):
         m = core.meeting_open("proj", "Ajout après coup", by="bureau")
         mid, d = m["id"], core.MEETINGS / m["id"]
