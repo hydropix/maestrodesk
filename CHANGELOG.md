@@ -22,6 +22,10 @@ once releases start.
 
 ### Fixed
 
+- Dispatch: a setting added to `settings.py` no longer raises `KeyError` in the Producer's tools after a
+  deploy: `settings.py`, `prompts.py` and `i18n.py` are reloaded when their file changes, like `core.py`, without
+  a Reconnect; with an old settings module, the sub-agent model still comes from the registry
+  ([docs/pitfalls.md](docs/pitfalls.md)).
 - Desk: far out (zoom below 19 %) the dotted floor is hidden: its dots, scaled under the pixel,
   made the background glitch while panning.
 - Desk bench `tests/bench_fenetres.py` runs again (`%` of its page script escaped); options `--phases` (with
