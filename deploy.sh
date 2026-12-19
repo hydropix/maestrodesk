@@ -601,7 +601,7 @@ after_steps() {  # repository paths copied; $RESTARTED = 1 if maestro-web has ju
       web/*) web=1 ;;
       voice/install.sh|voice/requirements.txt) voice=1 inst=1 ;;
       voice/*) voice=1 ;;
-      dispatch/core.py) hot=1 web=1 ev=1 ;;
+      dispatch/core.py|dispatch/settings.py|dispatch/prompts.py|dispatch/i18n.py) hot=1 web=1 ev=1 ;;
       dispatch/server.py) rc=1 web=1 ;;
       dispatch/open_loops.py) web=1 ev=1 ;;
       dispatch/webpush.py) web=1 ;;
@@ -618,7 +618,7 @@ after_steps() {  # repository paths copied; $RESTARTED = 1 if maestro-web has ju
   fi
   ((inst)) && say "  voice: run the installation again: cd ~/voice && sh install.sh"
   ((voice)) && say "  maestro-voice: sudo -n /usr/bin/systemctl restart maestro-voice.service"
-  ((hot)) && say "  core.py: hot-reloaded at the next tool call; check there is no \"new version in error\" warning"
+  ((hot)) && say "  core.py, settings.py, prompts.py, i18n.py: hot-reloaded at the next tool call; check there is no \"new version in error\" warning"
   ((ev)) && say "  maestro-events: systemctl --user restart maestro-events (check: ~/dispatch/.venv/bin/python ~/dispatch/events.py --check)"
   ((rc)) && say "  server.py: Reconnect dispatch (/mcp in tmux) — tell the Producer / the Director"
   ((hook)) && say "  hook: nothing, read again at the next SessionStart"

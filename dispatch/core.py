@@ -23,6 +23,7 @@ import shlex
 import signal
 import subprocess
 import sys
+import threading
 import time
 import unicodedata
 import uuid
@@ -34,18 +35,89 @@ TASKS = HOME / "tasks"
 TASKS.mkdir(parents=True, exist_ok=True)
 
 
-def _engine_module(name: str):
-    """Sibling module of the engine (dispatch/<name>.py), loaded once even when core.py is loaded by path."""
+ENGINE_DIR = Path(__file__).resolve().parent
+# Sibling modules re-read when their file changes (stateless: their caches are rebuilt). The MCP server recompiles
+# core.py on change but used to keep the siblings it imported first, until a Reconnect (KeyError on a new setting,
+# docs/pitfalls.md). `prompts` and `i18n` import `settings`: reloaded too when `settings` is replaced.
+SIBLING_DEPS = {"prompts": ("settings",), "i18n": ("settings",)}
+SIBLING_CHECK_S = 1.0  # at most one stat per sibling and per second
+
+
+def _stamp(path: Path):
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    return (st.st_mtime_ns, st.st_size)
+
+
+_SIBLING_LOCK = threading.RLock()
+
+
+def _engine_module(name: str, folder: Path | None = None):
+    """Sibling module of the engine (dispatch/<name>.py), shared through sys.modules even when core.py is loaded by
+    path, and executed again into a fresh module when its file changed since it was loaded (mtime + size) or when a
+    sibling it imports was replaced. A new version that fails keeps the old one (message on stderr)."""
     mod = sys.modules.get(name)
-    if mod is None:
-        spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parent / f"{name}.py")
-        mod = importlib.util.module_from_spec(spec)
-        sys.modules[name] = mod
-        spec.loader.exec_module(mod)
-    return mod
+    if mod is not None and time.monotonic() - getattr(mod, "_engine_checked", -1e9) < SIBLING_CHECK_S:
+        return mod  # fast path, no lock
+    with _SIBLING_LOCK:
+        return _sibling_load(name, folder or ENGINE_DIR)
 
 
-settings = _engine_module("settings")  # typed settings: registry > env > $MAESTRO_INSTANCE/config.json > default
+def _sibling_load(name: str, folder: Path):
+    path = folder / f"{name}.py"
+    mod = sys.modules.get(name)
+    now = time.monotonic()
+    if mod is not None:
+        if now - getattr(mod, "_engine_checked", -1e9) < SIBLING_CHECK_S:
+            return mod
+        f = getattr(mod, "__file__", None)
+        if f and Path(f).resolve() != path.resolve():
+            return mod  # same name from another folder (tests, tools): not ours to replace
+        deps = [_engine_module(d, folder) for d in SIBLING_DEPS.get(name, ())]
+        stamp = _stamp(path)
+        fresh = stamp is None or (getattr(mod, "_engine_stamp", None) == stamp
+                                   and all(getattr(mod, d, dm) is dm for d, dm in zip(SIBLING_DEPS.get(name, ()), deps)))
+        if fresh or getattr(mod, "_engine_failed", None) == stamp:
+            mod._engine_checked = now
+            return mod
+    else:
+        for d in SIBLING_DEPS.get(name, ()):
+            _engine_module(d, folder)
+        stamp = _stamp(path)
+    spec = importlib.util.spec_from_file_location(name, path)
+    new = importlib.util.module_from_spec(spec)
+    old, sys.modules[name] = mod, new
+    try:
+        spec.loader.exec_module(new)
+    except Exception as e:
+        if old is None:
+            sys.modules.pop(name, None)
+            raise
+        sys.modules[name] = old
+        old._engine_failed, old._engine_checked = stamp, now
+        print(f"dispatch: {name}.py failing, previous version kept: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+        return old
+    new._engine_stamp, new._engine_checked = stamp, now
+    return new
+
+
+class _Live:
+    """`settings.get(...)`, `prompts.render(...)`: each access reaches the current version of the sibling module."""
+    __slots__ = ("_name",)
+
+    def __init__(self, name: str):
+        object.__setattr__(self, "_name", name)
+
+    def __getattr__(self, attr):
+        return getattr(_engine_module(self._name), attr)
+
+    def __setattr__(self, attr, value):
+        setattr(_engine_module(self._name), attr, value)
+
+
+settings = _Live("settings")  # typed settings: registry > env > $MAESTRO_INSTANCE/config.json > default
 
 
 def producer_account(cfg: dict | None = None) -> str:
@@ -56,9 +128,14 @@ def producer_account(cfg: dict | None = None) -> str:
 MAESTRO_ACCOUNT = settings.get("maestro_account")  # value at import time, kept for older callers
 
 # Files produced (screenshots, PDFs, exports…): the web interface spots these lines to open them
-prompts = _engine_module("prompts")  # worker and meeting texts: prompts/worker/<lang>.md + instance slots (lot 4)
-i18n = _engine_module("i18n")  # texts of the engine: i18n/<lang>.json (lot 10a-py)
-_P = prompts.render
+prompts = _Live("prompts")  # worker and meeting texts: prompts/worker/<lang>.md + instance slots (lot 4)
+i18n = _Live("i18n")  # texts of the engine: i18n/<lang>.json (lot 10a-py)
+
+
+def _P(*a, **kw) -> str:
+    return prompts.render(*a, **kw)
+
+
 FILES_RULE = _P("files_rule")
 OUTPUTS = HOME / "outputs"
 
@@ -149,14 +226,14 @@ AGENT_TEXTS = {
 def worker_env(cfg: dict | None = None) -> dict:
     """Environment of a task's claude: WORKER_ENV + CLAUDE_CODE_SUBAGENT_MODEL (setting subagent_model; a sub-agent
     started without a model and without one in its definition: general-purpose)."""
-    sub = (settings.get("subagent_model", cfg) or "").strip()
+    sub = (_setting("subagent_model", "sonnet", cfg) or "").strip()
     return {**WORKER_ENV, **({"CLAUDE_CODE_SUBAGENT_MODEL": sub} if sub else {})}
 
 
 def worker_agents(cfg: dict | None = None) -> dict:
     """Sub-agents defined for every task: `collecte` (Haiku, read only), `execution` (Sonnet), `Explore`
     (read only, model of the setting subagent_model; without it, the lead's)."""
-    sub = (settings.get("subagent_model", cfg) or "").strip()
+    sub = (_setting("subagent_model", "sonnet", cfg) or "").strip()
     t = lambda k: {"description": AGENT_TEXTS[k][0], "prompt": AGENT_TEXTS[k][1]}  # noqa: E731
     return {
         "collecte": {**t("collecte"), "model": "haiku", "effort": "medium", "disallowedTools": READ_ONLY_DENIED},
@@ -408,13 +485,13 @@ CACHE_TAIL = 4 * 1024 * 1024  # end of out.json read to find the last call
 INPUT_PRICE = {"opus": 4.0, "sonnet": 2.0, "haiku": 0.1, "fable": 8.0}  # $/M input tokens (2026-11)
 
 
-def _setting(key: str, default):
-    """settings.get, or `default` when the loaded settings module does not know the key yet: the MCP server
-    recompiles core.py on change but keeps the settings module it imported first (until a Reconnect)."""
+def _setting(key: str, default, cfg: dict | None = None):
+    """settings.get(key, cfg); when the loaded settings module does not know the key (a new settings.py that fails
+    to load, a caller holding an old module): the registry value if `cfg` has one, else `default`."""
     try:
-        return settings.get(key)
+        return settings.get(key, cfg)
     except KeyError:
-        return default
+        return cfg[key] if cfg and key in cfg else default
 
 
 def cache_ttl() -> int:

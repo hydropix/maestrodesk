@@ -190,7 +190,7 @@ class Cablage(unittest.TestCase):
         for f in sorted([*(ROOT / "dispatch").glob("*.py"), *(ROOT / "web").glob("*.py"), *(ROOT / "modules").glob("*/*.py")]):
             text = f.read_text(encoding="utf-8")
             if "i18n.t(" in text and f.name != "i18n.py":
-                self.assertTrue("import i18n" in text or '_engine_module("i18n")' in text, f.name)
+                self.assertTrue("import i18n" in text or '_Live("i18n")' in text, f.name)
 
 
 @unittest.skipUnless(sys.platform != "win32", "core.py demande fcntl (Linux)")
