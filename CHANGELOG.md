@@ -44,7 +44,7 @@ once releases start.
 - Tasks: `PublishPlugin` is denied to worker tasks (it waited for a human "yes" and blocked the task).
 - Producer hook `bash-guard.sh`: also refuses `wait-any.sh` under `timeout` (killed, exit 124, wake-up lost),
   `nohup` or `setsid`, and no longer reacts to wait-any quoted in a string or printed by `echo` / `printf` (the
-  argument of `sh -c` still counts).
+  argument of a shell's `-c` still counts; `timeout 5 ls && wait-any.sh` is allowed).
 - Producer hook `bash-guard.sh`: refusing `wait-any.sh &` now says the whole command was cancelled, including what
   came before it.
 
