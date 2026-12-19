@@ -38,7 +38,9 @@ read the count of skipped tests in the output. Run the **full suite** before you
 desk (`web/`). A module that fails once is rerun alone: timing-sensitive browser tests can flake under load.
 
 Some tests that check the Producer's prompt read a private instance folder when `MAESTRO_TEST_INSTANCE` points to
-one; without it they skip.
+one (else `../maestrodesk-instance` next to the checkout); without it they skip and the suite still says `OK`.
+`tests/run.sh` then warns at the start and prints under the total how many were skipped (each such test is marked
+with `needs_instance` from `tests/producer_prompt.py`, which leaves a line the script counts).
 
 The suite is **isolated from a MaestroDesk installed on the same machine** (`tests/isolation.sh`): it runs with a
 temporary `HOME` (a folder under the real `~/.cache` holding only a link to `~/dispatch/.venv`, removed at the end),

@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-from tests.producer_prompt import HAS_INSTANCE, SKIP_REASON, producer_text  # noqa: E402
+from tests.producer_prompt import needs_instance, producer_text  # noqa: E402
 HOOKS = ROOT / "maestro" / ".claude" / "hooks"
 
 
@@ -188,7 +188,7 @@ class Alignement(unittest.TestCase):
                     f = ROOT / "maestro" / h["command"].replace("$HOME/maestro/", "")
                     self.assertTrue(f.is_file() and os.access(f, os.X_OK), (ev, f))
 
-    @unittest.skipUnless(HAS_INSTANCE, SKIP_REASON)
+    @needs_instance
     def test_prefixes_cites_dans_le_prompt(self):
         """Every message the code sends to the Producer must be explained in its prompt."""
         prompt = producer_text()

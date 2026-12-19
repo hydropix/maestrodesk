@@ -22,7 +22,8 @@ prompts = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(prompts)
 settings = prompts.settings
 
-PREP = Path(os.environ.get("MAESTRO_TEST_INSTANCE") or ROOT.parent / "maestrodesk-instance")
+sys.path.insert(0, str(ROOT))
+from tests.producer_prompt import PRIVATE_INSTANCE as PREP, needs_instance  # noqa: E402
 ENV_NAMES = [n for s in settings.SETTINGS for n in s.env] + ["MAESTRO_INSTANCE", "MAESTRO_PROMPTS"]
 FRENCH = re.compile(r"\b(?:le|la|les|des|une|est|pour|avec|tâche|sans|dans|quand)\b", re.I)
 TOKENS = re.compile(r"FICHIER:|\[c'est fait\]")
@@ -149,7 +150,7 @@ class Producer(Base):
             self.assertEqual(re.findall(r"^## .*$", text, re.M), heads)
 
 
-@unittest.skipUnless((PREP / "producer.md").exists(), "Director's instance folder absent ($MAESTRO_TEST_INSTANCE or ../maestrodesk-instance)")
+@needs_instance
 class DirectorEquivalence(Base):
     def setUp(self):
         super().setUp()

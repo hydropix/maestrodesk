@@ -22,6 +22,8 @@ once releases start.
 
 ### Fixed
 
+- Tests: `tests/run.sh` warns when the instance overlay is missing (`MAESTRO_TEST_INSTANCE`) and prints how many
+  Producer-prompt tests were skipped, instead of a bare `OK`.
 - Dispatch: a setting added to `settings.py` no longer raises `KeyError` in the Producer's tools after a
   deploy: `settings.py`, `prompts.py` and `i18n.py` are reloaded when their file changes, like `core.py`, without
   a Reconnect; with an old settings module, the sub-agent model still comes from the registry
