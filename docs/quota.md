@@ -75,7 +75,8 @@ State `queued` (listed as active); `cancel_task` removes it, `follow_up` on it i
 queued tasks every pass (15 s): oldest first, **at most one per account per pass**, a frozen account waits, and
 a task just started is not retried for 180 s. The start runs in its own scope (`systemd-run --user --scope
 --unit=maestro-queue-<id>`) so it is neither limited by nor killed with the events service. `"when": "task <id> ended"`
-works on queued tasks.
+works on queued tasks. The same queue holds tasks waiting for their Unity project ([tasks](tasks.md#one-task-at-a-time-per-unity-project)):
+skipped by the pass while the project is held, they do not count as "already queued" for their account.
 
 ## Alerts and hard limit
 

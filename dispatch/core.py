@@ -1881,6 +1881,40 @@ def queued_tasks() -> list[dict]:
     return sorted(res, key=lambda x: (x["at"], x["id"]))
 
 
+# One task at a time per Unity project (registry "unity": true; friction 2026-12-18: a second task waited for the end
+# of the Play mode started by the first and asked the Director for it). Same editor = same machine and same folder,
+# whatever the registry name. Git projects are not concerned (parallel work through worktrees).
+def _unity_key(p: dict) -> tuple | None:
+    if not p or not p.get("unity"):
+        return None
+    return (p.get("machine"), str(p.get("path") or "").replace("/", "\\").rstrip("\\").lower())
+
+
+def unity_blocker(cfg: dict, project: str, queued_id: str | None = None, queue: list | None = None) -> str | None:
+    """Task that holds the Unity project of `project`: one running on the same folder, else one queued before
+    `queued_id` (a new task: any queued one). None when the project is not a Unity project or is free."""
+    key = _unity_key(cfg["projects"].get(project))
+    if key is None:
+        return None
+    same = {name for name, p in cfg["projects"].items() if p.get("machine") == key[0]
+            and str(p.get("path") or "").replace("/", "\\").rstrip("\\").lower() == key[1]}
+    for d in sorted(TASKS.iterdir()):
+        if d.name == queued_id or (d / "exit").exists() or not (d / "meta.json").exists():
+            continue
+        try:
+            meta = read_meta(d)
+            if meta.get("project") in same and state_of(d) == "running":
+                return d.name
+        except (OSError, ValueError):
+            continue
+    queue = queued_tasks() if queue is None else queue
+    me = next((q for q in queue if q["id"] == queued_id), None)
+    for q in queue:
+        if q["id"] != queued_id and q["project"] in same and (me is None or (q["at"], q["id"]) < (me["at"], me["id"])):
+            return q["id"]
+    return None
+
+
 def _can_launch(level: str, n_running: int, kind: str, cap: int) -> bool:
     if level == "vert":
         return True
@@ -1904,6 +1938,13 @@ def quota_route(cfg: dict, project: str, kind: str = "run", queued_id: str | Non
     account = account_of(cfg, machine)
     res = {"action": "launch", "project": project, "account": account, "level": "vert", "note": "", "why": "",
            "text": ""}
+    try:
+        busy = unity_blocker(cfg, project, queued_id)
+    except Exception:  # noqa: BLE001  (never wrongly prevent work)
+        busy = None
+    if busy:  # Unity project held by another task: queued behind it, never rerouted (docs/tasks.md#unity-projects)
+        res.update(action="queue", wait="unity", blocker=busy, why=i18n.t("core.unity_projet_occupe", busy))
+        return res
     if not account:
         return res
     try:
@@ -1935,9 +1976,16 @@ def quota_route(cfg: dict, project: str, kind: str = "run", queued_id: str | Non
     def by_budget(acc):
         return mode == "budget" and bool(bud.get(acc, {}).get("known"))
 
+    def unity_waits(q):
+        try:
+            return bool(unity_blocker(cfg, q["project"], q["id"], queue))
+        except Exception:  # noqa: BLE001
+            return False
+
     def ahead(acc):
         return [q for q in queue if q["id"] != queued_id and (me is None or (q["at"], q["id"]) < (me["at"], me["id"]))
-                and account_of(cfg, cfg["projects"].get(q["project"], {}).get("machine", "")) == acc]
+                and account_of(cfg, cfg["projects"].get(q["project"], {}).get("machine", "")) == acc
+                and not unity_waits(q)]  # waiting for its Unity project: does not hold the account's queue
 
     def override(acc):
         return next((o for o in ovs if ol.account_matches(o["account"], acc)), None)
@@ -2038,13 +2086,17 @@ def enqueue(cfg: dict, kind: str, project: str, prompt: str, route: dict, model:
                    "session_id": session_id, "parent": parent, "started": time.strftime("%Y-%m-%d %H:%M:%S"),
                    "prompt_preview": prompt[:200], "seen": False, "model": model, "effort": effort,
                    "queued": {"at": at or time.time(), "kind": kind, "account": route.get("account"),
-                              "level": route.get("level"), "why": route.get("why")}, **(extra or {})})
+                              "level": route.get("level"), "why": route.get("why"),
+                              **({"wait": "unity", "blocker": route.get("blocker")} if route.get("wait") == "unity"
+                                 else {})}, **(extra or {})})
     return task_id
 
 
 def queue_text(task_id: str, route: dict) -> str:
     pos = next((i + 1 for i, q in enumerate(queued_tasks()) if q["id"] == task_id), "?")
     acc = route.get("account")
+    if route.get("wait") == "unity":
+        return i18n.t("core.tache_acceptee_en_attente_unity", task_id, route["blocker"], task_id)
     return (i18n.t("core.tache_acceptee_en_attente_de_quota", task_id, acc, route['why'], pos, task_id, route['text'], route['note']))
 
 
@@ -2101,6 +2153,8 @@ def dequeue(start=None, now: float | None = None) -> list[str]:
         acc = account_of(cfg, p["machine"]) if p else None
         if acc in blocked:
             continue
+        if p and unity_blocker(cfg, q["project"], q["id"], queue):
+            continue  # waits for its Unity project, without holding the other tasks of the account
         blocked.add(acc)
         if not p:
             continue
@@ -2116,6 +2170,11 @@ def dequeue(start=None, now: float | None = None) -> list[str]:
         r = quota_route(cfg, q["project"], q["kind"] or "run", queued_id=q["id"], model=spec.get("model"),
                         effort=spec.get("effort"))
         if r["action"] == "queue":
+            if q["meta"]["queued"].get("wait") == "unity":  # its Unity project is free, the quota now holds it
+                meta = read_meta(d)
+                meta["queued"] = {k: v for k, v in meta["queued"].items() if k not in ("wait", "blocker")}
+                meta["queued"]["why"] = r.get("why")
+                write_meta(d, meta)
             continue
         meta = read_meta(d)
         meta["queued"]["starting"] = now
@@ -3016,7 +3075,9 @@ def tasks(only_active: bool = True, project: str | None = None) -> str:
         if st == "needs_input" and meta.get("dismissed"):
             flag += (" " + i18n.t("core.question_classee_sans_suite"))
         if st == "queued":
-            flag += (" " + i18n.t("core.en_attente_de_quota", meta['queued'].get('why') or '?'))
+            flag += (" " + (i18n.t("core.en_attente_unity", meta['queued'].get('blocker') or '?')
+                            if meta['queued'].get('wait') == 'unity'
+                            else i18n.t("core.en_attente_de_quota", meta['queued'].get('why') or '?')))
         if meta.get("rerouted_from"):
             flag += (" " + i18n.t("core.reroutee_depuis_faute_de_quota", meta['rerouted_from']))
         if meta.get("survival_cut"):
@@ -3048,6 +3109,8 @@ def task_result(task_id: str, full: bool = False) -> str:
         return i18n.t("core.tache_encore_en_cours", task_id) + (
             i18n.t("core.bloquee_elle_reprend_seule_une_fois", blocked_text(b)) if b else ".")
     if st == "queued":
+        if meta['queued'].get('wait') == 'unity':
+            return i18n.t("core.tache_en_file_unity", task_id, meta['queued'].get('blocker') or '?')
         return i18n.t("core.tache_en_file_d_attente_de", task_id, meta['queued'].get('why') or '?')
     meta["seen"] = True
     write_meta(d, meta)
