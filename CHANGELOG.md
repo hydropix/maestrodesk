@@ -29,6 +29,12 @@ once releases start.
   `nudge_turns` turns without a sub-agent; `follow_up` advises a fresh start past `chain_follow_max` follow-ups or
   `chain_compact_max` compactions; the `tasks` row shows sub-agents, their models and compactions.
 
+### Changed
+
+- Desk, PC card: History, the meetings and the « + Réunion » button now share one line: two exclusive tabs,
+  « Tâches » (the machine's tasks; meetings left out) and « Réunions » (concluded meetings, archived ones folded
+  under « Archivées »), none open by default ([architecture](docs/architecture.md#flow)).
+
 ### Fixed
 
 - Tests: `tests/run.sh` warns when the instance overlay is missing (`MAESTRO_TEST_INSTANCE`) and prints how many

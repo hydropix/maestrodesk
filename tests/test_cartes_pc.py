@@ -267,9 +267,9 @@ class TestCartesPc(unittest.TestCase):
         self.assertIn("collisions du ponton", rows[0][1])
         self.assertIn("second lot", rows[2][1])
         self.assertIn("Plan du rapport", rows[3][1])
-        # Running meeting shown only once: its tile, no 2nd line in the "Réunions" section (Director, 2026-12-09)
+        # Running meeting shown only once: its tile, no 2nd line in the "Réunions" tab (Director, 2026-12-09)
         self.assertEqual(js("""document.querySelectorAll('[data-obj="m:actif"] .m-meet [data-open-meet="r1209-210000-aaaa"]').length"""), 0)
-        self.assertNotIn("en cours", self.text(self.card("actif", ".m-meet-h")))
+        self.assertEqual(js("""document.querySelectorAll('[data-obj="m:actif"] .m-hist [data-open-meet]').length"""), 0)  # « Tâches »: tasks only
         # "Waiting" card: only the running task (the two questions are not there)
         ids = js("""[...document.querySelectorAll('[data-obj="m:attente"] .machine .runs .prow')].map((e) => e.dataset.task)""")
         self.assertEqual(ids, ["1209-080006-0006"])

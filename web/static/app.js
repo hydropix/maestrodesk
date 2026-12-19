@@ -1955,17 +1955,16 @@ function meetRow(m) {
   return `<button type="button" class="rpile-it hist-it meet-it" data-open-meet="${esc(m.id)}" title="${i18n.t('ui.reunion_sur', esc(m.id), esc(m.project), esc(placeOf(m.machine)))}"><span class="led ${m.turn === 'running' && meetLive(m) ? 'mt-busy' : led}"></span>` +
     `<span class="rpile-t"><b>${esc(m.subject)}</b><small><span class="mt-proj">${meetIco('proj', 12)}${esc(meetProjects(m))}</span> · ${tm(esc(sub))}</small></span><span class="twin-st" style="color:${color}">${esc(label)}</span></button>`;
 }
-// "Meetings" section of the PC card: meetings in progress are absent (they have their tile among the running tasks, projRows;
-// Director 2026-12-09: no duplicate), concluded or finished ones collapsed, then "Archives"
-// collapsed (plan executed; open state: meetOldOpen, key "arch:<machine>", in the layout)
-function meetsHtml(m) {
-  const list = (D?.meetings || []).filter((x) => x.machine === m.name);
-  const old = list.filter((x) => !meetLive(x) && !x.archived), arch = list.filter((x) => !meetLive(x) && x.archived);
-  const grp = (key, title, rows, cls) => `<details class="mem-grp m-hist ${cls}" data-meet-old="${esc(key)}"${meetOldOpen.has(key) ? ' open' : ''}><summary>${title} <span class="mem-n">${rows.length}</span></summary><div class="hist-list">${rows.map(meetRow).join('')}</div></details>`;
-  return `<div class="m-meet"><div class="m-meet-h"><span class="lbl">${i18n.t('ui.reunions')}</span>` +
-    `<button type="button" class="key win-btn" data-meet-new="${esc(m.name)}" title="${i18n.t('ui.reunion_de_reflexion_avec_le_lead')}">${i18n.t('ui.reunion')}</button></div>` +
-    (old.length ? grp(m.name, i18n.t('ui.conclues_ou_terminees'), old, 'm-meet-old') : '') +
-    (arch.length ? grp('arch:' + m.name, i18n.t('ui.archives'), arch, 'm-meet-arch') : '') +
+// "Meetings" tab of the PC card: meetings in progress are absent (they have their tile among the running tasks, projRows;
+// Director 2026-12-09: no duplicate), concluded or finished ones listed, then the archived ones in a collapsed group
+// (open state: meetOldOpen, key "arch:<machine>", in the layout). Count: m.meetN (for the tab).
+function meetsHtml(m, hidden) {
+  const list = (D?.meetings || []).filter((x) => x.machine === m.name && !meetLive(x));
+  const old = list.filter((x) => !x.archived), arch = list.filter((x) => x.archived);
+  const key = 'arch:' + m.name;
+  return `<div class="m-meet m-tabp" id="mtp-meets-${esc(m.name)}" role="tabpanel"${hidden ? ' hidden' : ''}>` +
+    (old.length ? `<div class="hist-list m-meet-old">${old.map(meetRow).join('')}</div>` : '') +
+    (arch.length ? `<details class="mem-grp m-hist m-meet-arch" data-meet-old="${esc(key)}"${meetOldOpen.has(key) ? ' open' : ''}><summary>${i18n.t('ui.archivees')} <span class="mem-n">${arch.length}</span></summary><div class="hist-list">${arch.map(meetRow).join('')}</div></details>` : '') +
     (!list.length ? ('<div class="act-none">' + i18n.t('ui.aucune_reunion_sur_ce_pc') + '</div>') : '') + '</div>';
 }
 world.addEventListener('toggle', (e) => {
@@ -3494,32 +3493,45 @@ world.addEventListener('input', (e) => {
   jr.qTimer = setTimeout(() => { jr.q = e.target.value.trim(); jr.sig = ''; refreshJr(); }, 350);
 });
 
-// History of a PC card: tasks of the machine (all projects), from the 40 recent ones (D.tasks) then from the
-// older ones sent for it (D.older, MACHINE_HIST per machine on the server side). Collapsed by default
-// (open: mhOpen, per machine, in the layout); MH_FIRST rows, "See more" by MH_STEP, MH_MAX at most.
+// One line of tabs at the bottom of a PC card (Director 2026-12-19): « Tâches » | « Réunions » (exclusive, none open by
+// default: a click opens the tab, a 2nd click on it folds it) and the « + Réunion » button. Open tab per machine, in the
+// layout: mhOpen (Tasks) or meetOldOpen key "tab:<machine>" (Meetings); opening one closes the other.
+// Tasks tab: tasks of the machine (all projects), from the 40 recent ones (D.tasks) then from the older ones sent for it
+// (D.older, MACHINE_HIST per machine on the server side); meetings are in their own tab. MH_FIRST rows, "See more" by
+// MH_STEP, MH_MAX at most.
 const MH_FIRST = 5, MH_STEP = 10, MH_MAX = 20; // MH_MAX = MACHINE_HIST (app.py)
 const mhShown = {}; // machine -> displayed rows (page memory)
 const machineTasks = (name) => [...(D?.tasks || []), ...(D?.older || [])].filter((t) => t.machine === name).slice(0, MH_MAX);
-function mhistHtml(m) {
-  const list = [...machineTasks(m.name), ...(D?.meetings || []).filter((x) => x.machine === m.name).map((x) => ({ ...x, meet: true, age: meetAge(x) }))]
-    .sort((a, b) => (a.age || 0) - (b.age || 0)).slice(0, MH_MAX);
-  const n = Math.max(MH_FIRST, mhShown[m.name] || 0), live = list.filter((t) => (t.meet ? meetLive(t) : !archived(t))).length;
-  const head = `${i18n.t('ui.historique')} <span class="mem-n">${list.length}</span>` + (live ? `<span class="m-hist-live">${i18n.t('ui.en_cours_ou_a_lire', live)}</span>` : '');
-  const rows = !list.length ? ('<div class="act-none">' + i18n.t('ui.aucune_tache_ni_reunion_recente_sur') + '</div>')
-    : list.slice(0, n).map((t) => (t.meet ? meetRow(t) : histRow(t, true))).join('') +
+const mTab = (name) => (mhOpen.has(name) ? 'tasks' : meetOldOpen.has('tab:' + name) ? 'meets' : '');
+function mhistHtml(m, hidden) {
+  const list = machineTasks(m.name).sort((a, b) => (a.age || 0) - (b.age || 0));
+  const n = Math.max(MH_FIRST, mhShown[m.name] || 0);
+  const rows = !list.length ? ('<div class="act-none">' + i18n.t('ui.aucune_tache_recente_sur_ce_pc') + '</div>')
+    : list.slice(0, n).map((t) => histRow(t, true)).join('') +
       (list.length > n || n > MH_FIRST ? `<div class="m-hist-foot">${list.length > n ? `<button type="button" class="key win-btn" data-mhist-more="${esc(m.name)}">${i18n.t('ui.voir_plus', Math.min(MH_STEP, list.length - n))}</button>` : ''}` +
         (n > MH_FIRST ? `<button type="button" class="key win-btn" data-mhist-less="${esc(m.name)}">${i18n.t('ui.reduire')}</button>` : '') + '</div>' : '');
-  return `<details class="mem-grp m-hist" data-mhist="${esc(m.name)}"${mhOpen.has(m.name) ? ' open' : ''}><summary>${head}</summary><div class="hist-list">${rows}</div></details>`;
+  return `<div class="m-hist m-tabp" id="mtp-tasks-${esc(m.name)}" role="tabpanel" data-mhist="${esc(m.name)}"${hidden ? ' hidden' : ''}><div class="hist-list">${rows}</div></div>`;
 }
-world.addEventListener('toggle', (e) => {
-  const name = e.target.dataset?.mhist; if (name == null) return;
-  if (e.target.open === mhOpen.has(name)) return;
-  if (e.target.open) mhOpen.add(name); else mhOpen.delete(name);
-  save();
-}, true);
+function mTabsHtml(m) {
+  const tab = mTab(m.name), nm = esc(m.name);
+  const tasks = machineTasks(m.name), live = tasks.filter((t) => !archived(t)).length;
+  const meetN = (D?.meetings || []).filter((x) => x.machine === m.name && !meetLive(x)).length;
+  const btn = (k, label, count, extra = '') => `<button type="button" class="m-tab" role="tab" data-mtab="${k}" data-m="${nm}" aria-selected="${tab === k}" aria-controls="mtp-${k}-${nm}">${label} <span class="mem-n">${count}</span>${extra}</button>`;
+  return `<div class="m-tabs" role="tablist">` +
+    btn('tasks', i18n.t('ui.taches'), tasks.length, live ? `<span class="m-hist-live" title="${i18n.t('ui.en_cours_ou_a_lire', live)}"><span class="dot"></span>${live}</span>` : '') +
+    btn('meets', i18n.t('ui.reunions'), meetN) +
+    `<button type="button" class="key win-btn m-meet-new" data-meet-new="${nm}" title="${i18n.t('ui.reunion_de_reflexion_avec_le_lead')}">${i18n.t('ui.reunion')}</button></div>` +
+    mhistHtml(m, tab !== 'tasks') + meetsHtml(m, tab !== 'meets');
+}
 world.addEventListener('click', (e) => {
-  const s = e.target.closest('.m-hist>summary');
-  if (s && !isPhone()) { const o = s.closest('[data-obj]')?.dataset.obj; if (o) toFront(o); } // expanded: goes in front of the neighboring cards
+  const t = e.target.closest('.m-tab[data-mtab]');
+  if (t) {
+    const name = t.dataset.m, k = t.dataset.mtab, cur = mTab(name);
+    mhOpen.delete(name); meetOldOpen.delete('tab:' + name);
+    if (cur !== k) { if (k === 'tasks') mhOpen.add(name); else meetOldOpen.add('tab:' + name); }
+    if (cur !== k && !isPhone()) { const o = t.closest('[data-obj]')?.dataset.obj; if (o) toFront(o); } // opened: goes in front of the neighboring cards
+    save(); delete sigs.machines; renderMachines(); return;
+  }
   const b = e.target.closest('[data-mhist-more],[data-mhist-less]'); if (!b) return;
   const name = b.dataset.mhistMore ?? b.dataset.mhistLess, n = Math.max(MH_FIRST, mhShown[name] || 0);
   mhShown[name] = b.dataset.mhistMore != null ? n + MH_STEP : MH_FIRST;
@@ -7127,8 +7139,7 @@ function machineHtml(m) {
     </div>
     ${resHtml(R)}
     <div class="m-proj">${P.act.length ? `<div class="runs"><div class="lbl runs-h">${i18n.t('ui.en_cours_5')}</div>${P.act.map(rowHtml).join('')}</div>` : ''}${P.recent.map(recentHtml).join('')}${drawerHtml(m, P.idle)}</div>
-    ${mhistHtml(m)}
-    ${meetsHtml(m)}</div>`;
+    ${mTabsHtml(m)}</div>`;
 }
 // Engraved name of a PC: click = write to the Producer about it ("Sur ce PC (…), "), Shift + click = rename
 // (no double-click: the 1st click brings the view back to the input area)
