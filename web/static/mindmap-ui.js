@@ -677,8 +677,8 @@ const MMUI = (() => {
       if (e.target.closest('.mmap-fold')) { fold(); return; }
       const b = ctl(e.target), id = b?.closest('.mmap-node')?.dataset.n;
       if (!b || !id || !s.map.nodes[id]) return;
-      if (b.classList.contains('mmap-plus')) addNode(s, 'child', id, id === s.map.rootId ? b.dataset.side : undefined);
-      else { s.sel = id; s.multi.clear(); apply(s, MM().toggleCollapse(s.map, id, undefined, opt())); }
+      if (b.classList.contains('mmap-plus')) { addNode(s, 'child', id, id === s.map.rootId ? b.dataset.side : undefined); return; } // focus: its field
+      s.sel = id; s.multi.clear(); apply(s, MM().toggleCollapse(s.map, id, undefined, opt()));
       s.layer.focus({ preventScroll: true });
     });
     sc.addEventListener('dblclick', (e) => {
