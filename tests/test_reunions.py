@@ -559,9 +559,9 @@ class Navigateur(unittest.TestCase):
         b.wait("!!document.querySelector('.meet-new')")
         self.assertEqual(b.js("[...document.querySelectorAll('#mn-proj option')].map((o) => o.value)"), ["proj"])
         self.assertTrue(b.js("document.querySelector('.meet-new .mn-err').hidden"))
-        b.js("const f = window.fetch; window.fetch = (u, o) => u === '/api/meeting/open' ? Promise.resolve(new Response("
-             "JSON.stringify({error: 'refus de test'}), {status: 400, headers: {'Content-Type': 'application/json'}})) : f(u, o);"
-             "document.getElementById('mn-subj').value = 'Sujet'; document.querySelector('.meet-new [type=submit]').click()")
+        b.js("(() => { const f0 = window.fetch; window.fetch = (u, o) => u === '/api/meeting/open' ? Promise.resolve(new Response("
+             "JSON.stringify({error: 'refus de test'}), {status: 400, headers: {'Content-Type': 'application/json'}})) : f0(u, o);"
+             "document.getElementById('mn-subj').value = 'Sujet'; document.querySelector('.meet-new [type=submit]').click(); })()")
         b.wait("!document.querySelector('.meet-new .mn-err').hidden")
         self.assertIn("refus de test", b.js("document.querySelector('.meet-new .mn-err').textContent"))
         self.assertIn("refus de test", b.js("document.getElementById('toast').textContent"))
@@ -621,7 +621,7 @@ class Navigateur(unittest.TestCase):
         b.wait(f"!!document.querySelector('.m-meet-old [data-open-meet=\"{mid}\"]')", 15)
         self.assertTrue(b.js("document.querySelector('.mwin .mt-comp').hidden"))
         notes = wait_for(w.notices, timeout=20)
-        self.assertIn(f"(réunion {mid}, PC labo)", notes[0])
+        self.assertIn(f"(meeting {mid}, PC labo)", notes[0])  # text for the Producer: English (i18n.tp)
         b.wait("document.querySelector('.mwin .mt-note').textContent.includes('remis au Producer')", 15)
         b.js("document.querySelector('.m-tab[data-mtab=meets]').click()")
         b.wait("!document.querySelector('.m-meet').hidden && meetOldOpen.has('tab:labo')")
