@@ -232,6 +232,105 @@ class Couts(unittest.TestCase):
         self.assertEqual(len(qb.learn(CFG, "Prio", NOW + 16 * 60, HOME)["usd"]["opus"]), 5)
 
 
+def outside_rows(days=2, rate=3.0, start=None):
+    """Probes every 15 min over `days`, 5 h windows back to back, 5 h usage rising by `rate` pts/h outside tasks."""
+    start = (NOW - days * 86400) if start is None else start
+    rows = []
+    for k in range(int(days * 96)):
+        at = start + k * 900
+        w0 = start + ((at - start) // (5 * H)) * 5 * H
+        rows.append((at, rate * (at - w0) / H / 100, w0 + 5 * H, 0.5, NOW + 30 * 86400))
+    return rows
+
+
+class AdaptiveReserve(unittest.TestCase):
+    """Adaptive reserve of the Producer (docs/quota-budget.md#adaptive-reserve): consumption outside tasks per span,
+    curve with defaults, floor and max, budget in adaptive mode, share of a task before the 5 h reset."""
+
+    def test_mesure_hors_taches(self):
+        sp = qb.producer_spans(outside_rows(), [], None, None, 0.9)
+        self.assertAlmostEqual(sp["15"]["p"], 0.75, places=2)              # 3 pts/h
+        self.assertAlmostEqual(sp["60"]["p"], 3.0, places=2)
+        self.assertGreaterEqual(sp["60"]["n"], qb.RESERVE_MIN_SPANS)
+        self.assertAlmostEqual(sp["240"]["p"], 12.0, places=2)
+
+    def test_taches_retranchees(self):
+        """A task of 1 $ over 30 min at 2 pts/$: with the learnt conversion it is subtracted; without it, the spans
+        it overlaps are dropped."""
+        rows = outside_rows()
+        t0 = rows[40][0]
+        rows = [(at, u + (2.0 / 100) * min(1.0, max(0.0, (at - t0) / 1800)) if r5 == rows[40][2] else u, r5, u7, r7)
+                for at, u, r5, u7, r7 in rows]
+        tasks = [{"usd": 1.0, "start": t0, "end": t0 + 1800}]
+        sp = qb.producer_spans(rows, tasks, 2.0, None, 0.99)
+        self.assertAlmostEqual(sp["15"]["p"], 0.75, places=2)
+        sp = qb.producer_spans(rows, tasks, None, None, 0.99)
+        self.assertAlmostEqual(sp["15"]["p"], 0.75, places=2)
+        self.assertLess(sp["15"]["n"], qb.producer_spans(rows, tasks, 2.0, None, 0.99)["15"]["n"])
+        since = rows[-20][0]
+        self.assertLessEqual(qb.producer_spans(rows, [], None, since, 0.9)["15"]["n"], 19)
+
+    def test_courbe_plancher_et_max(self):
+        r = lambda m, learnt={}: qb.producer_reserve(learnt, "Prio", CFG, m)  # noqa: E731
+        self.assertEqual(r(15)["points"], 4)                               # 0.75 + 2 < floor 4
+        self.assertEqual(r(15)["source"], "default")
+        self.assertAlmostEqual(r(120)["points"], 0.05 * 120 + 2)           # 8
+        self.assertEqual(r(300)["points"], 15)                             # 0.05 × 300 + 2 = 17 > max 15
+        # 240 learnt at 4 but 120 by default at 6: non-decreasing → 6, then proportional beyond 240: 6 × 270 / 240
+        self.assertAlmostEqual(r(270, {"reserve": {"Prio": {"240": {"p": 4.0, "n": 30}}}})["need"], 6.75)
+        self.assertEqual(r(10000)["points"], 15)
+        learnt = {"reserve": {"Prio": {"15": {"p": 3.0, "n": 30}, "30": {"p": 2.0, "n": 30}}}}
+        got = r(30, learnt)
+        self.assertEqual(got["source"], "mixed")
+        self.assertEqual(dict(got["curve"])[30], 3.0)                      # made non-decreasing
+        self.assertAlmostEqual(got["points"], 5.0)
+        self.assertAlmostEqual(r(7.5, learnt)["need"], 1.5)                # proportional under 15 min
+        cfg = dict(CFG, quota_reserve_floor=1, quota_reserve_max=6)
+        self.assertEqual(qb.producer_reserve({}, "Prio", cfg, 300)["points"], 6)
+        self.assertEqual(qb.producer_reserve({}, "Prio", cfg, 0)["points"], 2)  # margin alone
+
+    def test_cas_du_20_12(self):
+        """77 %, reset in 15 min, Opus 8 pts over 45 min. Fixed: room 90 − 5 − 77 = 8. Adaptive: reserve 4 (floor),
+        room min(90, 96) − 77 = 13, 8 × 15 / 45 ≈ 2.7 before the reset → fits."""
+        learnt = {"ratios": {"Prio": {"r": 0.11, "high": 0.11, "n": 6}}}
+        pts = [pt(NOW - 60, 0.77, NOW + 15 * 60, 0.5, NOW + 3 * 86400)]
+        b = qb.account_budget("Prio", CFG, "Prio", pts, learnt, NOW)
+        self.assertEqual((b["reserve_mode"], b["reserve"]), ("fixed", 5))
+        self.assertAlmostEqual(b["room5"], 8)
+        self.assertEqual(b["reserve_adaptive"]["points"], 4)               # computed and shown while off
+        self.assertIn("Réserve adaptative du", qb.text(b))
+        self.assertIn("désactivée", qb.text(b))
+        self.assertAlmostEqual(qb.cost_before_reset(b, 8, 45), 8)
+        cfg = dict(CFG, quota_reserve_mode="adaptive")
+        b = qb.account_budget("Prio", cfg, "Prio", pts, learnt, NOW)
+        self.assertEqual((b["reserve_mode"], b["reserve"]), ("adaptive", 4))
+        self.assertAlmostEqual(b["room5"], 13)
+        self.assertAlmostEqual(qb.cost_before_reset(b, 8, 45), 8 / 3, places=1)
+        self.assertTrue(qb.fits(b, 8, 45))
+        self.assertTrue(qb.fits(b, 13, None))
+        self.assertFalse(qb.fits(b, 14, None))
+        pts = [pt(NOW - 60, 0.82, NOW + 3 * H, 0.5, NOW + 3 * 86400)]      # 3 h left: reserve 11, room 89 − 82 = 7
+        b = qb.account_budget("Prio", cfg, "Prio", pts, learnt, NOW)
+        self.assertAlmostEqual(b["reserve"], 11)
+        self.assertFalse(qb.fits(b, 8, 45))
+        sec = qb.account_budget("Sec", cfg, "Prio", pts, learnt, NOW)      # secondary account: no reserve
+        self.assertEqual((sec["reserve_mode"], sec["reserve"], sec["reserve_adaptive"]), ("fixed", 0, None))
+
+    def test_appris_et_duree(self):
+        (HOME / "quota-learn.json").unlink(missing_ok=True)
+        rows = [{"at": at, "account": acc, "five_hour": {"used": u, "resetsAt": r5},
+                 "seven_day": {"used": u7, "resetsAt": r7}}
+                for acc in ("Prio", "Sec") for at, u, r5, u7, r7 in outside_rows()]
+        write_history(rows)
+        got = qb.learn(CFG, "Prio", NOW, HOME, force=True)
+        self.assertIn("Prio", got["reserve"])
+        self.assertNotIn("Sec", got["reserve"])                            # secondary: no reserve learnt
+        self.assertAlmostEqual(got["reserve"]["Prio"]["60"]["p"], 3.0, places=2)
+        self.assertEqual(qb.estimate(got, "Prio", CFG, "opus")["minutes"], qb.DEFAULT_TASK_MINUTES)
+        self.assertEqual(qb.estimate({"minutes": {"opus": 20}}, "Prio", CFG, "opus")["minutes"], 20)
+        (HOME / "quota-learn.json").unlink(missing_ok=True)
+
+
 class Budgets(unittest.TestCase):
     def test_tous_les_comptes(self):
         r5 = NOW + 2 * H

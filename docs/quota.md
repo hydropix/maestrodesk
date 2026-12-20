@@ -43,7 +43,9 @@ are replaceable one by one (`null` = never). Points are percentage points; "ahea
 | secondary, 5 h | usage >= 98 | never | never |
 | secondary, 7 d | usage >= 98 | ahead >= 20 | ahead >= 10 |
 
-The slope is informative only; there is no projection in the level.
+The slope is informative only; there is no projection in the level. With `quota_reserve_mode` = `adaptive`, the
+ceiling and near-ceiling of the priority account's 5 h window give way to the
+[adaptive reserve](quota-budget.md#adaptive-reserve) (default `fixed`: this table applies as is).
 
 ## Effect on task launch
 
