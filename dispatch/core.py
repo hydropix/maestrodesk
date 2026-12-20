@@ -4057,7 +4057,7 @@ def desk_push(action: str, kind: str, target: str, urgent: bool = False, note: s
 
 def desk_show(kind: str, target: str, urgent: bool = False, note: str = "") -> str:
     """Shows the user a window of the desk. kind: meeting (meeting id) | task (id) | report (task id: its report) |
-    file ("h:<path under ~/.dispatch/files>" or "<date>/<name>" of an attachment) | postit (note id n…). urgent=false (default): quiet
+    file ("h:<path under ~/.dispatch/files>" or "<date>/<name>" of an attachment) | postit (note id n…) | mindmap (map id m…). urgent=false (default): quiet
     opening like an automatic one (the card goes into the box when the user is away or already has many cards, focus is
     never stolen); urgent=true: window brought to the front and centred, but never while the user is typing (the command
     waits). Read desk_view() first (already on screen? typing?). Max 10 commands / 10 min."""
@@ -4066,7 +4066,7 @@ def desk_show(kind: str, target: str, urgent: bool = False, note: str = "") -> s
 
 
 def desk_close(kind: str, target: str) -> str:
-    """Closes the window of a meeting / task / report / file / post-it on the user's desk (the meeting keeps running, only the
+    """Closes the window of a meeting / task / report / file / post-it / mind map on the user's desk (the meeting keeps running, only the
     window closes). Ignored if the user has the focus in it or is typing. To end a meeting: end_meeting."""
     cid = desk_push("close", kind, target)
     return i18n.t("core.desk_close_queued", cid, kind, target)
@@ -4130,8 +4130,80 @@ def postit(action: str, id: str = "", title: str = "", body: str = "") -> str:
     return i18n.t("core.postit_deleted", nid)
 
 
+MINDMAP_ACTIONS = ("list", "read", "new", "propose", "withdraw")
+
+
+def _mindmap_outline(m: dict) -> str:
+    nodes = m.get("nodes", {})
+    out = []
+
+    def walk(nid, depth):
+        n = nodes.get(nid)
+        if n:
+            out.append("  " * depth + f"- {n.get('text') or '…'} [{nid}]")
+            for c in n.get("children", []):
+                walk(c, depth + 1)
+    walk(m.get("rootId"), 0)
+    return "\n".join(out)
+
+
+def _mindmap_live(mid: str) -> dict:
+    import urllib.parse
+    try:
+        m = bureau_call("/api/mindmaps?id=" + urllib.parse.quote(mid)).get("map") or {}
+    except ValueError:
+        m = {}
+    if not m or m.get("gone"):
+        raise ValueError(i18n.t("core.mindmap_unknown", repr(mid)))
+    return m
+
+
+def mindmap(action: str, id: str = "", title: str = "", text: str = "", note: str = "", ops: str = "", pid: str = "") -> str:
+    """Mind maps of the user's desk (docs/mindmap.md). Never changes an existing map: it proposes, the user accepts or
+    refuses. action: list | read (id: indented list, each idea followed by [its id]) | new (title, text = indented list;
+    direct creation, returns the id m…) | propose (id, note = one sentence, ops = JSON list of add / rename / move / del) |
+    withdraw (id, pid: takes back one of its own proposals). Show one with desk_show("mindmap", id)."""
+    if action not in MINDMAP_ACTIONS:
+        raise ValueError(i18n.t("core.mindmap_action_unknown", ", ".join(MINDMAP_ACTIONS)))
+    if action == "list":
+        rows = [i18n.t("core.mindmap_row", s["id"], s.get("title") or "—", s.get("count", 0), s.get("pending", 0))
+                for s in bureau_call("/api/mindmaps").get("maps", []) if not s.get("gone")]
+        return "\n".join(rows) or i18n.t("core.mindmap_none")
+    if action == "new":
+        if not (title.strip() or text.strip()):
+            raise ValueError(i18n.t("core.mindmap_need", "title / text"))
+        res = bureau_call("/api/mindmaps", {"ops": [{"op": "new", "title": title, "text": text, "by": "producer"}]})
+        mid = res["ids"][0]
+        name = (res.get("map") or {}).get("nodes", {}).get((res.get("map") or {}).get("rootId"), {}).get("text") or title
+        desk_log(action="mindmap_new", kind="mindmap", target=mid, status="applied", detail=name[:80])
+        return i18n.t("core.mindmap_created", mid, name or "—")
+    m = _mindmap_live(id)
+    mid = m["id"]
+    if action == "read":
+        pend = "".join(f"\n[{p['pid']}] {p.get('note', '')}" for p in m.get("pending", []))
+        return _mindmap_outline(m) + (("\n\n" + i18n.t("core.mindmap_row", mid, "", len(m["nodes"]), len(m["pending"])) + pend) if pend else "")
+    if action == "propose":
+        if not note.strip() or not ops.strip():
+            raise ValueError(i18n.t("core.mindmap_need", "note, ops"))
+        try:
+            lst = json.loads(ops) if isinstance(ops, str) else ops
+        except ValueError as e:
+            raise ValueError(i18n.t("core.mindmap_ops_invalid", e)) from None
+        if not isinstance(lst, list):
+            raise ValueError(i18n.t("core.mindmap_ops_invalid", "not a list"))
+        res = bureau_call("/api/mindmaps", {"ops": [{"op": "propose", "id": mid, "note": note, "ops": lst, "by": "producer"}]})
+        pids = res.get("pids") or ["?"]
+        desk_log(action="mindmap_propose", kind="mindmap", target=mid, status="applied", detail=note[:80], pid=pids[0])
+        return i18n.t("core.mindmap_proposed", mid, pids[0])
+    if not pid.strip():
+        raise ValueError(i18n.t("core.mindmap_need", "pid"))
+    bureau_call("/api/mindmaps", {"ops": [{"op": "withdraw", "id": mid, "pid": pid.strip(), "by": "producer"}]})
+    desk_log(action="mindmap_withdraw", kind="mindmap", target=mid, status="applied", detail=pid.strip())
+    return i18n.t("core.mindmap_withdrawn", mid, pid.strip())
+
+
 # Functions callable by the shell's generic `extra` tool: the tools, plus those
 # added here without a dedicated MCP tool (a new dedicated tool requires a Reconnect).
 TOOLS = {f.__name__: f for f in (list_projects, register_machine, set_machine_account, register_project, run_task,
                                  follow_up, tasks, task_result, cancel_task, dismiss_question, open_meeting, meeting_add, meeting_archive,
-                                 meetings, end_meeting, desk_view, box_arrange, desk_show, desk_close, desk_status, postit, twins, budget, slip_flush)}
+                                 meetings, end_meeting, desk_view, box_arrange, desk_show, desk_close, desk_status, postit, mindmap, twins, budget, slip_flush)}

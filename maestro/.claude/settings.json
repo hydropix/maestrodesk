@@ -19,6 +19,7 @@
       "mcp__dispatch__desk_close",
       "mcp__dispatch__desk_status",
       "mcp__dispatch__postit",
+      "mcp__dispatch__mindmap",
       "Bash(~/dispatch/wait-any.sh:*)",
       "Bash(~/dispatch/.venv/bin/python ~/dispatch/events.py --check)",
       "Bash(python3 ~/voice/corrections.py:*)",

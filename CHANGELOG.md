@@ -8,6 +8,10 @@ once releases start.
 
 ### Added
 
+- Producer: tool `mindmap` (list / read / new / propose / withdraw; every operation sent with `by: "producer"`, it only
+  proposes on an existing map), server operation `withdraw` (the Producer takes back its own waiting proposals, 403
+  for anything else), journal `mindmap_new` / `mindmap_propose` / `mindmap_withdraw`, `desk_show("mindmap", id)`
+  ([docs/mindmap.md](docs/mindmap.md#producer-tool-mindmap)).
 - Desk: server side of the mind maps: `~/.dispatch/web/mindmaps.json`, `/api/mindmaps` (summaries, whole map with
   `?id=`, `save` of the whole map with `mt` + 409, Producer proposals `propose` / `accept` / `refuse` kept apart from
   the map), `mindmaps_rev`, card key `m:`, desk kind `mindmap`; the page and the Producer tool come next

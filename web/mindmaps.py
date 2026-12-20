@@ -491,6 +491,23 @@ class Store:
             d["maps"][i] = m
             out["pids"].append(pid)
             return True
+        if kind == "withdraw":
+            pid = str(op.get("pid", ""))
+            if not PID_RE.fullmatch(pid):
+                raise MindmapError(400, i18n.t("srv.mm_pid_invalide"))
+            i, m = self._find(mid)
+            if m is None:
+                return False
+            prop = next((p for p in m["pending"] if p["pid"] == pid), None)
+            if prop is None:
+                return False  # already accepted, refused or withdrawn
+            if op.get("by") != "producer" or prop.get("by") != "producer":
+                raise MindmapError(403, i18n.t("srv.mm_retrait_siennes"))
+            m = _copy(m)
+            m["pending"] = [p for p in m["pending"] if p["pid"] != pid]
+            self._bump(m, "pmt", now)
+            d["maps"][i] = m
+            return True
         if kind in ("accept", "refuse"):
             self._not_producer(op)
             pid = str(op.get("pid", ""))

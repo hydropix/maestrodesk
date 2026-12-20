@@ -293,6 +293,12 @@ class Journal:
             return i18n.t("srv.desk_j_postit_edit")
         if action == "postit_delete":
             return i18n.t("srv.desk_j_postit_delete")
+        if action == "mindmap_new":
+            return i18n.t("srv.desk_j_mindmap_new")
+        if action == "mindmap_propose":
+            return i18n.t("srv.desk_j_mindmap_propose")
+        if action == "mindmap_withdraw":
+            return i18n.t("srv.desk_j_mindmap_withdraw")
         return str(action or "?")
 
     @staticmethod

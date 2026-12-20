@@ -300,6 +300,16 @@ def postit(action: str, id: str = "", title: str = "", body: str = "") -> str:
 
 
 @mcp.tool()
+def mindmap(action: str, id: str = "", title: str = "", text: str = "", note: str = "", ops: str = "", pid: str = "") -> str:
+    """Mind maps of the user's desk. You never change an existing map: you propose, they accept or refuse. action: list
+    (id, title, ideas, proposals waiting) | read (id: indented list with each idea's id) | new (title, text = indented
+    list; direct creation, returns the id m…) | propose (id, note = one sentence, ops = JSON list of add / rename / move /
+    del, see docs/mindmap.md) | withdraw (id, pid: takes back one of your waiting proposals). Show one with
+    desk_show("mindmap", id). Logged."""
+    return _call("mindmap", dict(action=action, id=id, title=title, text=text, note=note, ops=ops, pid=pid))
+
+
+@mcp.tool()
 def extra(name: str = "", arguments: dict | None = None) -> str:
     """Fallback tool: calls by name a dispatch function that does not have its own tool (yet),
     or a tool with a new parameter. Without a name: lists the functions and their help.
