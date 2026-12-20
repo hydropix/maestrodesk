@@ -214,27 +214,30 @@ class TestRenduCible(unittest.TestCase):
         self.assertEqual(n, 0, "Journal réécrit à chaque relecture (now du serveur)")
 
     def test_reveil_etale_au_dezoom(self):
+        """Windows back in sight (zoom out): reread once the view stops, one at a time (wakeRun)."""
         b = self.b
         b.js("openJrWin(); openMemWin();")
         b.wait("!!jr.el && !!mem.el", 30)
+        # both windows in the view at zoom 1, nothing animating
+        b.js("""(() => { stopAnim(); V.z = 1; V.x = 0; V.y = 0; pos[JR_ID] = [100, 100]; pos[MEM_ID] = [700, 100];
+          placeObj(JR_ID); placeObj(MEM_ID); applyView(); })()""")
+        b.wait("onView.has(JR_ID) && onView.has(MEM_ID) && lod === 0 && !wins[JR_ID]?.min && !wins[MEM_ID]?.min", 10)
         r = b.js("""(async () => {
-          const calls = [], keep = [refreshJr, refreshMem, inSight];
-          refreshJr = () => calls.push(['jr', performance.now()]); refreshMem = () => calls.push(['mem', performance.now()]);
-          inSight = () => true; // both windows in sight whatever the view the openings left
+          const reads = [], f0 = window.fetch;
+          window.fetch = (u, ...o) => { const s = String(u); if (s.includes('/api/journal') || s.includes('/api/memory')) reads.push(performance.now()); return f0(u, ...o); };
           try {
-            stale.add(JR_ID); stale.add(MEM_ID); viewAt = performance.now(); const t0 = viewAt; // view moving, near zoom
+            stale.add(JR_ID); stale.add(MEM_ID); viewAt = performance.now(); // the view has just moved
             wake(JR_ID); wake(MEM_ID);
-            const during = calls.length;
-            await new Promise((ok) => setTimeout(ok, 150)); viewAt = performance.now(); // the view still moves: rereading waits
+            const during = reads.length;
+            await new Promise((ok) => setTimeout(ok, 150)); viewAt = performance.now(); // still moving: rereading waits
             const t1 = performance.now();
             await new Promise((ok) => setTimeout(ok, 1200));
-            return { during, n: calls.length, first: calls[0] && calls[0][1] - t1, gap: calls[1] && calls[1][1] - calls[0][1], t0 };
-          } finally { [refreshJr, refreshMem, inSight] = keep; } })()""")
+            return { during, n: reads.length, first: reads[0] - t1, gap: reads[1] - reads[0] };
+          } finally { window.fetch = f0; } })()""")
         self.assertEqual(r["during"], 0, "relecture pendant le geste")
-        self.assertEqual(r["n"], 2)
+        self.assertEqual(r["n"], 2, r)
         self.assertGreaterEqual(r["first"], 340, "attend que la vue s'arrête")
         self.assertGreaterEqual(r["gap"], 50, "une fenêtre à la fois")
-
 
 if __name__ == "__main__":
     unittest.main()
