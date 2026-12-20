@@ -260,6 +260,10 @@ CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';
 # ---------- conversation ----------
 
 LAUNCHED = re.compile(r"(?:Tâche|Task) (\S+) (?:lancée|started)")  # output of run_task / follow_up, in both languages (i18n)
+# run_task / follow_up accepted into the quota or Unity queue (core.tache_acceptee_en_attente_*): a task id, not a refusal
+QUEUED = re.compile(r"(?:Tâche|Task) (\S+) (?:acceptée|accepted)")
+# Wrappers around a refused tool call (MCP error, validation error): stripped from the reason shown on the card
+REFUSAL_WRAP = re.compile(r"</?tool_use_error>|^\s*(?:Error executing tool \S+:|Error:)\s*", re.M)
 # follow_up injected into the running task (dispatch.slip_reply, both languages): no new task, the card shows the message
 SLIPPED = re.compile(r"Message glissé dans la tâche (\S+) en cours|Tâche (\S+) en cours, lancée avant les messages glissés"
                      r"|Message injected into running task (\S+)|Task (\S+) is running, launched before injected messages")
@@ -485,8 +489,11 @@ class Transcript:
                         it = self.tasks_by_tool[b["tool_use_id"]]
                         if (m := SLIPPED.search(res)) and it.get("msg"):
                             it["slip"] = next(g for g in m.groups() if g)
-                        elif m := LAUNCHED.search(res):
+                        elif m := LAUNCHED.search(res) or QUEUED.search(res):
                             it["task_id"] = m.group(1)
+                        else:  # nothing started (cost_guard, validation error, denied call…): card "refused"
+                            why = next((ln.strip() for ln in REFUSAL_WRAP.sub("", res).splitlines() if ln.strip()), "")
+                            it["refused"] = why[:300] or "?"
                 if any(b.get("type") == "tool_result" for b in content):
                     self.busy = True
             for text in texts:

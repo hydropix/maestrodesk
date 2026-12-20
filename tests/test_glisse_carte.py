@@ -119,6 +119,35 @@ class SlipCard(unittest.TestCase):
         [c] = self.cards()
         self.assertFalse(c.get("slip"))
         self.assertIsNone(c["task_id"])
+        self.assertEqual(c["refused"], "REFUSED — account « Max perso » frozen until the 5h reset.")
+
+    def test_refused_cost_guard_and_errors(self):
+        """Ghost « Suite · » card: any reply that starts nothing marks the card refused (first line, no wrapper)."""
+        for i, (reply, why) in enumerate((
+                ("REFUSÉ — follow_up non lancé (garde-fou coût) : la session a un contexte de 400k tokens.\nDétail",
+                 "REFUSÉ — follow_up non lancé (garde-fou coût) : la session a un contexte de 400k tokens."),
+                ("Error executing tool follow_up: La tâche 1214-140000-aaaa tourne encore.",
+                 "La tâche 1214-140000-aaaa tourne encore."),
+                ("<tool_use_error>InputValidationError: message is required</tool_use_error>",
+                 "InputValidationError: message is required"),
+                ("", "?"))):
+            with self.subTest(i=i):
+                self.setUp()
+                self.call(f"tu6{i}", "mcp__dispatch__follow_up", {"task_id": TID, "message": "x"}, reply)
+                [c] = self.cards()
+                self.assertIsNone(c["task_id"])
+                self.assertEqual(c["refused"], why)
+
+    def test_queued_and_pending_not_refused(self):
+        self.call("tu7", "mcp__dispatch__run_task", {"project": "site", "prompt": "do X"},
+                  "Tâche 1214-152000-dddd acceptée, EN ATTENTE DE QUOTA (compte « a » : orange ; 1e de la file).")
+        self.call("tu8", "mcp__dispatch__follow_up", {"task_id": TID, "message": "y"},
+                  "Task 1214-152100-eeee accepted, WAITING: the Unity project is held by task 1214-150000-cafe.")
+        self.write(type="assistant", message={"role": "assistant", "stop_reason": "tool_use", "content": [
+            {"type": "tool_use", "id": "tu9", "name": "mcp__dispatch__run_task", "input": {"project": "site", "prompt": "z"}}]})
+        a, b, c = self.cards()
+        self.assertEqual((a["task_id"], b["task_id"]), ("1214-152000-dddd", "1214-152100-eeee"))
+        self.assertFalse(a.get("refused") or b.get("refused") or c.get("refused"), "no result yet: still running")
 
 
 if __name__ == "__main__":

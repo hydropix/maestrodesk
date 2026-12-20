@@ -1114,6 +1114,7 @@
  "ui.dur_d": "{0} d",
  "ui.copier": "Copy",
  "ui.etat_fait": "DONE",
+ "ui.etat_refuse": "REFUSED",
  "ui.etat_interrompue": "INTERRUPTED",
  "ui.en_attente_de_quota_0": "waiting for quota: {0}",
  "ui.reroutee_depuis_0": "rerouted from {0} (quota)",
