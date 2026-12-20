@@ -877,6 +877,8 @@
  "core.projet_inconnu": "Unknown project: {0}",
  "core.projet_obsolete_refus": "REFUSED — project {0} is marked obsolete ({1}): nothing is launched. Use the project that replaces it; remove the mark (register_project obsolete=\"\") only if the {user} asks for it.",
  "core.projet_obsolete_court": "OBSOLETE",
+ "core.projet_obsolete_bureau": "Project {0} is marked obsolete ({1}): nothing is opened.",
+ "core.projet_obsolete_remplacant": "Replacement project: {0}.",
  "core.projet_depot": "repository {0}",
  "core.sujet_de_la_reunion_manquant": "Meeting subject missing.",
  "core.dossier_du_projet_introuvable_sur": "project folder not found on {0}: {1}",

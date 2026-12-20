@@ -1819,11 +1819,30 @@ def obsolete_of(proj: dict) -> str | None:
     return notes if head.startswith("obsolete") else None
 
 
-def obsolete_check(cfg: dict, project: str) -> None:
-    """Refuses (ValueError) a task or a meeting on a project marked obsolete: nothing is launched."""
+def obsolete_successor(cfg: dict, project: str, why: str | None) -> str | None:
+    """Project that replaces an obsolete one, when its reason names it: a registered, non-obsolete project other than
+    `project` whose name appears as a whole word (letters, digits, "-", "_") in `why`; the longest name wins."""
+    text = (why or "").lower()
+    names = sorted((n for n, p in cfg["projects"].items() if n != project and obsolete_of(p) is None),
+                   key=len, reverse=True)
+    for n in names:
+        if re.search(r"(?<![\w-])" + re.escape(n.lower()) + r"(?![\w-])", text):
+            return n
+    return None
+
+
+def obsolete_check(cfg: dict, project: str, desk: bool = False) -> None:
+    """Refuses (ValueError) a task or a meeting on a project marked obsolete: nothing is launched. desk = text for the
+    Director (desk route) rather than for the Producer; both name the replacement project when the reason names it."""
     why = obsolete_of(cfg["projects"].get(project) or {})
-    if why is not None:
-        raise ValueError(i18n.t("core.projet_obsolete_refus", project, why or "—"))
+    if why is None:
+        return
+    succ = obsolete_successor(cfg, project, why)
+    if desk:
+        text = i18n.t("core.projet_obsolete_bureau", project, why or "—")
+    else:
+        text = i18n.t("core.projet_obsolete_refus", project, why or "—")
+    raise ValueError(text + (" " + i18n.t("core.projet_obsolete_remplacant", succ) if succ else ""))
 
 
 def twins_of(cfg: dict, project: str) -> list[str]:
@@ -3417,8 +3436,9 @@ def dirs_text(pairs: list[tuple[str, str]]) -> str:
     return "\n".join(f"- {name} : {path}" for name, path in pairs)
 
 
-def check_extra(cfg: dict, main: str, names: list[str], have: list[str] = ()) -> list[str]:
-    """Valid associated projects (registry, same machine as `main`, folder present), without duplicates."""
+def check_extra(cfg: dict, main: str, names: list[str], have: list[str] = (), desk: bool = False) -> list[str]:
+    """Valid associated projects (registry, not obsolete, same machine as `main`, folder present), without duplicates.
+    desk = refusal texts for the Director (obsolete_check)."""
     machine_name = cfg["projects"][main]["machine"]
     machine = cfg["machines"][machine_name]
     res = []
@@ -3429,7 +3449,7 @@ def check_extra(cfg: dict, main: str, names: list[str], have: list[str] = ()) ->
         p = cfg["projects"].get(name)
         if not p:
             raise ValueError(i18n.t("core.projet_inconnu", name))
-        obsolete_check(cfg, name)
+        obsolete_check(cfg, name, desk)
         if p["machine"] != machine_name:
             raise ValueError(i18n.t("core.est_sur_pas_sur_seuls_les", name, p['machine'], machine_name))
         state, detail = check_dir(machine, p["path"])
@@ -3496,7 +3516,7 @@ def meeting_open(project: str, subject: str, context: str = "", by: str = "maest
     cfg = load_config()
     if project not in cfg["projects"]:
         raise ValueError(i18n.t("core.projet_inconnu_projets", project, ', '.join(cfg['projects']) or i18n.t("core.aucun")))
-    obsolete_check(cfg, project)
+    obsolete_check(cfg, project, by == "bureau")  # desk: text for the Director (docs/tasks.md#obsolete-projects)
     proj = cfg["projects"][project]
     machine = cfg["machines"][proj["machine"]]
     reach_check(cfg, project)
@@ -3508,7 +3528,7 @@ def meeting_open(project: str, subject: str, context: str = "", by: str = "maest
         raise ValueError(i18n.t("core.dossier_du_projet_introuvable_sur", proj['machine'], proj['path']))
     if state == "error" and machine.get("transport") == "local":
         raise ValueError(i18n.t("core.dossier_du_projet_refuse_sur", proj['machine'], detail))
-    extra = check_extra(cfg, project, extra_projects or [])
+    extra = check_extra(cfg, project, extra_projects or [], desk=by == "bureau")
     mid = "r" + time.strftime("%m%d-%H%M%S-") + uuid.uuid4().hex[:4]
     d = MEETINGS / mid
     d.mkdir(parents=True)
@@ -3548,7 +3568,7 @@ def meeting_say(mid: str, text: str, pj_dirs: list[str] | None = None) -> dict:
         return m
 
 
-def meeting_add_project(mid: str, project: str) -> dict:
+def meeting_add_project(mid: str, project: str, by: str = "maestro") -> dict:
     """Adds an associated project (same machine) to an ongoing meeting: read from the next turn
     (--add-dir), announced at the top of that turn; the thread is kept (--resume)."""
     d = meeting_dir(mid)
@@ -3560,7 +3580,7 @@ def meeting_add_project(mid: str, project: str) -> dict:
         if m["project"] not in cfg["projects"]:
             raise ValueError(i18n.t("core.projet_inconnu", m['project']))
         have = m.get("extra_projects") or []
-        add = check_extra(cfg, m["project"], [project], have)
+        add = check_extra(cfg, m["project"], [project], have, desk=by == "bureau")
         if not add:
             raise ValueError(i18n.t("core.fait_deja_partie_de_la_reunion", project))
         m["extra_projects"] = have + add

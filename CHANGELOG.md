@@ -48,6 +48,10 @@ once releases start.
 
 ### Fixed
 
+- Desk: an obsolete project is no longer offered when opening a meeting, adding a project to it or in the PC card's
+  "At rest" drawer; the refusal names the replacement project when the reason does, and a desk error (meeting not
+  opened, project not added) now shows above the form and inside it, instead of under the form's backdrop
+  ([docs/tasks.md](docs/tasks.md#obsolete-projects)).
 - Dictation: the « À vérifier » list no longer flags words with an elision or a hyphen (« J'ai », « Peux-tu »,
   « n'est »): the source `inconnu` cuts the elision and splits on hyphens before the word lists, and suggests on the
   remaining part only ([voice module](modules/voice/README.md)).

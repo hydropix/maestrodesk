@@ -1290,7 +1290,10 @@ def machines(tasks):
                     st = "question"
                 elif t["state"] in ("done", "failed", "interrupted") and (not t["seen"] or (t["ended_ago"] or 1e9) < 3600):
                     st = t["state"]
-            projects.append({"name": pname, "state": st})
+            row = {"name": pname, "state": st}
+            if dispatch.obsolete_of(p) is not None:  # hidden from the desk's project choices (docs/tasks.md#obsolete-projects)
+                row["obsolete"] = True
+            projects.append(row)
         mine = [t for t in tasks if t["machine"] == name]
         last = mine[0] if mine else None
         res.append({"name": name, "place": m.get("place", ""), "account": m.get("account", ""),
@@ -2697,7 +2700,7 @@ def meeting_post(action, data):
                                   with_lines(context, lines), by="bureau", test=bool(data.get("test")),
                                   extra_projects=[str(x) for x in extra][:10], pj_dirs=dirs)
     elif action == "add_project":
-        m = dispatch.meeting_add_project(mid, str(data.get("project", "")))
+        m = dispatch.meeting_add_project(mid, str(data.get("project", "")), by="bureau")
     elif action == "say":
         # Dictated text: [voice] prefix kept (the session guesses misheard words); the corrections
         # note stays reserved for Maestro
