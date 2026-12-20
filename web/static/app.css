@@ -2145,6 +2145,36 @@ html.phone .mmap-phone{display:block;padding:0 16px 16px;color:var(--lbl);font-s
 .mmap-fold{position:absolute;transform:translateX(-50%);height:30px;padding:0 14px;font-size:13px;white-space:nowrap}
 .mmap-hint{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);z-index:20;padding:7px 14px;border-radius:12px;background:var(--hud-bg);color:var(--txt2);
   font:500 12px 'JetBrains Mono',monospace;pointer-events:none;white-space:nowrap}
+/* Proposals of the Producer: panel in #vp (top right), marks on the previewed map (dashed = added, struck = deleted,
+   ghost link = moved to that parent, struck label above = old text of a rename), × removes a change from the proposal */
+.mmap-props{position:absolute;right:16px;top:16px;z-index:25;display:flex;flex-direction:column;gap:8px;width:320px;max-height:calc(100% - 110px);overflow:auto;
+  padding:10px;border-radius:14px;background:var(--hud-bg);backdrop-filter:blur(8px);box-shadow:var(--hud-sh);color:var(--txt);font:13px/1.4 Inter,sans-serif}
+.mmap-props-h{padding:2px 4px;font:500 11px 'JetBrains Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--lbl)}
+.mmap-lot{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:10px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--lbl) 45%,transparent);cursor:pointer}
+.mmap-lot.cur{box-shadow:inset 0 0 0 2px var(--mmap-root);cursor:default}
+.mmap-lot-note{margin:0;font-size:14px;color:var(--txt);overflow-wrap:anywhere}
+.mmap-lot-n{font:500 11px/1.5 'JetBrains Mono',monospace;color:var(--lbl)}
+.mmap-lot-back{padding:0;border:0;background:none;color:var(--mmap-sel);font:inherit;text-decoration:underline;cursor:pointer}
+.mmap-lot-b{display:flex;flex-wrap:wrap;gap:6px}
+.mmap-lot-b .key{height:28px;padding:0 10px;font-size:12px}
+.mmap-lot-b .key.mmap-ok{box-shadow:inset 0 0 0 1.5px var(--mmap-root);color:var(--mmap-root)}
+.mmap-lot-b .key:disabled{opacity:.5;cursor:default}
+.mmap-node.p-add,.mmap-node.p-move{box-shadow:var(--mmap-sh)}
+.mmap-node.p-add::before,.mmap-node.p-move::before{content:'';position:absolute;inset:0;border-radius:inherit;border:2px dashed var(--mmc,var(--mmap-line));pointer-events:none}
+.mmap-node.p-move::before{border-color:var(--mmap-sel)}
+.mmap-node.p-del{opacity:.45}
+.mmap-node.p-del>.mmap-t{text-decoration:line-through}
+.mmap-was{position:absolute;left:0;bottom:100%;max-width:100%;margin-bottom:3px;padding:1px 6px;border-radius:6px;box-sizing:border-box;overflow:hidden;
+  background:var(--mmap-node);color:var(--mmap-node-txt);opacity:.75;font:400 12px/16px Inter,sans-serif;white-space:nowrap;text-overflow:ellipsis;text-decoration:line-through}
+.mmap-node.p-ren{box-shadow:var(--mmap-sh),inset 0 0 0 2px var(--mmap-sel)}
+.mmap-px{position:absolute;top:-9px;right:-9px;z-index:1;width:20px;height:20px;padding:0;border:0;border-radius:50%;cursor:pointer;
+  background:var(--mmap-node);color:var(--mmap-node-txt);font:600 13px/20px Inter,sans-serif;box-shadow:0 0 0 1.5px var(--mmap-line),0 2px 6px rgba(0,0,0,.35)}
+.mmap-px:hover{background:var(--mmap-no);color:#fff}
+.mmap-links path.p-add{stroke-dasharray:5 4}
+.mmap-links path.p-del{opacity:.4}
+.mmap-links path.mmap-pghost{stroke:var(--mmap-sel);stroke-dasharray:3 5;opacity:.9}
+.mmap-pv :is(.mmap-plus,.mmap-chev:not(.folded)){display:none}
+#world.lod-2 :is(.mmap-was,.mmap-px){display:none}
 /* Rest of the desk while a map is unfolded: HUD hidden (the toast stays), the veil takes the clicks */
 body.mmap-on .hud,body.mmap-on .aside-btn{visibility:hidden}
 .floor-menu button[hidden],.fm-mm[hidden]{display:none}

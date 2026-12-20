@@ -2,7 +2,8 @@
 
 Parent: [architecture](architecture.md). Sub-pages: [mindmap-page](mindmap-page.md) (page model `mindmap.js`: operations,
 layout, indented list, proposals, undo) · [mindmap-desk](mindmap-desk.md) (window `mindmap-ui.js`: card, unfolded map,
-keyboard, autosave). Related: [postits](postits.md) (the model copied here) · [desk-tools](desk-tools.md) · [deploy](deploy.md).
+keyboard, autosave) · [mindmap-proposals](mindmap-proposals.md) (proposals on the desk: panel, preview, accept /
+refuse). Related: [postits](postits.md) (the model copied here) · [desk-tools](desk-tools.md) · [deploy](deploy.md).
 
 A mind map is a tree of ideas on the desk, part of the core app (not a module). Folded, it is a card like the
 others: the root's text, « 12 idées », a badge « n proposition(s) ». It can be moved and filed in boxes. Unfolded,
@@ -14,7 +15,8 @@ phone editor in V1: the card shows « Ouvrir sur PC ».
 State as of 2026-12-20: the server side (store, API, desk kind, card key), the page model
 ([mindmap-page](mindmap-page.md)), the Producer tool and the basic desk window ([mindmap-desk](mindmap-desk.md):
 card, unfolded map, keyboard editing, autosave, drag and drop, multiple selection, context menu, branch colours,
-motion, level of detail) are in place; the proposals panel builds on the format frozen here.
+motion, level of detail) and the proposals panel ([mindmap-proposals](mindmap-proposals.md): preview, removal of
+single changes, accept as one undo step, refuse) are in place.
 
 ## Object
 
@@ -172,7 +174,7 @@ permission `mcp__dispatch__mindmap` in `maestro/.claude/settings.json`, line in 
 
 ## Not verified
 
-- Page side: see [mindmap-desk](mindmap-desk.md#not-verified) (its browser test has not run yet); proposals panel:
-  not written yet.
+- Page side: see [mindmap-desk](mindmap-desk.md#not-verified) and [mindmap-proposals](mindmap-proposals.md#not-verified)
+  (their browser tests have not run yet).
 - The Producer tool against the real Producer (MCP session, Reconnect) and `desk_show("mindmap", …)` shown by a real page: tested against the desk server only.
 - Write time on the host's disk (measured on a Windows PC only).
