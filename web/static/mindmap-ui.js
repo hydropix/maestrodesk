@@ -1,12 +1,16 @@
 'use strict';
 /* Maestro — mind maps on the desk (docs/mindmap-desk.md): folded card m:<id> (layout window, type 'mindmap'),
-   unfolded map drawn in #world above a darkened veil, keyboard editing, autosave with the `mt` check.
+   unfolded map drawn in #world in a desk window (chassis, inset screen, title bar with « Replier » and ×) above a darkened veil, keyboard editing, autosave with the `mt` check.
    Loaded before layout.js (which loads app.js): everything here runs at call time and uses the globals of app.js
    (vp, world, V, objs, wins, pos, register, closeWin, panBy, goView, toast, i18n...); app.js calls MMUI.init() before
    it restores the windows. Model: MindMap (mindmap.js). One global: MMUI. */
 const MMUI = (() => {
   const PFX = 'm:', SAVE_MS = 500, CARD_W = 240, CARD_H = 140, ZOOM_MIN = 0.5, ZOOM_MAX = 1;
   const TWEEN_MS = 180, OUT_MS = 200, DRAG_PX = 4, EDGE_PX = 28; // layout tween, fade out, drag threshold, auto-pan band
+  // Unfolded window (screen px): margin to the viewport, chassis padding, title bar height (.mmap-frame / .mmap-wbar in app.css)
+  const WIN_M = 20, WIN_PAD = 12, WIN_BAR = 46;
+  // Inset screen of the unfolded window, in viewport px: the map is framed, revealed and clipped to it
+  const scr = () => ({ x0: WIN_M + WIN_PAD, y0: WIN_M + WIN_BAR, x1: vp.clientWidth - WIN_M - WIN_PAD, y1: vp.clientHeight - WIN_M - WIN_PAD });
   const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const MM = () => MindMap;
   const st = {
@@ -167,16 +171,17 @@ const MMUI = (() => {
     };
     s.scene = document.createElement('div');
     s.scene.className = 'mmap-scene' + (calm() ? '' : ' mmap-enter');
-    s.scene.innerHTML = `<div class="mmap-veil"></div><div class="mmap-layer" tabindex="-1" role="tree" aria-multiselectable="true" aria-label="${esc(i18n.t('ui.mm_carte_aria'))}">` +
-      `<svg class="mmap-links" width="1" height="1" aria-hidden="true"></svg><div class="mmap-node mmap-meas" aria-hidden="true"></div><div class="mmap-drop" hidden></div>` +
-      `<button type="button" class="key win-btn mmap-fold" title="${esc(i18n.t('ui.mm_replier_t'))}">${i18n.t('ui.mm_replier')}</button></div>`;
+    s.scene.innerHTML = `<div class="mmap-veil"></div><div class="mmap-frame" aria-hidden="true"><div class="mmap-win"></div><div class="mmap-scr"></div></div><div class="mmap-layer" tabindex="-1" role="tree" aria-multiselectable="true" aria-label="${esc(i18n.t('ui.mm_carte_aria'))}">` +
+      `<svg class="mmap-links" width="1" height="1" aria-hidden="true"></svg><div class="mmap-node mmap-meas" aria-hidden="true"></div><div class="mmap-drop" hidden></div></div>`;
     s.veil = s.scene.firstChild; s.layer = s.scene.querySelector('.mmap-layer'); s.dropEl = s.scene.querySelector('.mmap-drop');
-    s.svg = s.scene.querySelector('.mmap-links'); s.meas = s.scene.querySelector('.mmap-meas');
+    s.svg = s.scene.querySelector('.mmap-links'); s.meas = s.scene.querySelector('.mmap-meas'); s.frame = s.scene.querySelector('.mmap-frame');
     s.layer.style.left = s.origin[0] + 'px'; s.layer.style.top = s.origin[1] + 'px';
     world.appendChild(s.scene);
     s.hint = document.createElement('div');
     s.hint.className = 'mmap-hint'; s.hint.textContent = i18n.t('ui.mm_aide');
     vp.appendChild(s.hint);
+    s.bar = winBar(s);
+    vp.appendChild(s.bar);
     sceneEvents(s);
     st.open = s;
     document.body.classList.add('mmap-on');
@@ -201,6 +206,7 @@ const MMUI = (() => {
     if (calm() || quick) s.scene.remove();
     else { s.scene.classList.remove('mmap-enter'); s.scene.classList.add('mmap-leave'); setTimeout(() => s.scene.remove(), OUT_MS); }
     s.hint.remove();
+    s.bar.remove();
     s.panel?.remove();
     document.body.classList.remove('mmap-on');
     objs.get(s.id)?.classList.remove('mmap-open');
@@ -208,12 +214,40 @@ const MMUI = (() => {
     if (!quick) goView(s.cam.x, s.cam.y, s.cam.z);
     renderCard(s.id);
   }
-  // Veil: covers exactly the screen whatever the zoom (called by applyView)
+  // Title bar of the unfolded window (in #vp, screen px): map icon, title, « Mind map · n idées », « Replier », ×
+  // (closes the card: closeWin folds first and sends the save). Its events never reach the desk
+  function winBar(s) {
+    const b = document.createElement('div');
+    b.className = 'win-bar mmap-wbar';
+    b.innerHTML = `<span class="wtile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${WIN_ICO.mm}</svg></span>` +
+      `<div class="win-t"><div class="win-name mmap-wname"></div><div class="lbl mmap-wsub"></div></div>` +
+      `<button type="button" class="key win-btn mmap-fold" title="${esc(i18n.t('ui.mm_replier_t'))}">${esc(i18n.t('ui.mm_replier'))}</button>` +
+      `<button type="button" class="key win-btn win-x mmap-wx" aria-label="${esc(i18n.t('ui.fermer'))}" title="${esc(i18n.t('ui.mm_fermer'))}">×</button>`;
+    for (const t of ['pointerdown', 'click', 'dblclick', 'contextmenu', 'auxclick']) b.addEventListener(t, (e) => {
+      e.stopPropagation();
+      if (t === 'contextmenu') e.preventDefault();
+      if (t !== 'click' || st.open !== s) return;
+      if (e.target.closest('.mmap-fold')) fold();
+      else if (e.target.closest('.mmap-wx')) close(s.id);
+    });
+    return b;
+  }
+  function barText(s, map) {
+    setText(s.bar.querySelector('.mmap-wname'), map.nodes[map.rootId]?.text || untitled());
+    setText(s.bar.querySelector('.mmap-wsub'), `${i18n.t('ui.mm_kicker')} · ${ideas(Object.keys(map.nodes).length)}`);
+  }
+  // Veil: covers exactly the screen whatever the zoom; window frame: fixed screen px (scaled by 1 / zoom); the map
+  // layer clipped to the inset screen (called by applyView)
   function view() {
     const s = st.open; if (!s) return;
-    const z = V.z, st2 = s.veil.style;
+    const z = V.z, st2 = s.veil.style, W = vp.clientWidth, H = vp.clientHeight;
     st2.left = (-V.x / z - 2) + 'px'; st2.top = (-V.y / z - 2) + 'px';
-    st2.width = (vp.clientWidth / z + 4) + 'px'; st2.height = (vp.clientHeight / z + 4) + 'px';
+    st2.width = (W / z + 4) + 'px'; st2.height = (H / z + 4) + 'px';
+    const f = s.frame.style;
+    f.left = ((WIN_M - V.x) / z) + 'px'; f.top = ((WIN_M - V.y) / z) + 'px';
+    f.width = (W - 2 * WIN_M) + 'px'; f.height = (H - 2 * WIN_M) + 'px'; f.transform = `scale(${1 / z})`;
+    const r = scr(), lx = (x) => ((x - V.x) / z - s.origin[0]).toFixed(1) + 'px', ly = (y) => ((y - V.y) / z - s.origin[1]).toFixed(1) + 'px';
+    s.layer.style.clipPath = `polygon(${lx(r.x0)} ${ly(r.y0)}, ${lx(r.x1)} ${ly(r.y0)}, ${lx(r.x1)} ${ly(r.y1)}, ${lx(r.x0)} ${ly(r.y1)})`;
   }
   // Opening camera: root and first level framed, never zoomed out below ZOOM_MIN (big maps: centred on the root)
   function camera(s) {
@@ -223,12 +257,12 @@ const MMUI = (() => {
       const p = L.pos[k]; if (p.depth > 1) continue;
       x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x + p.w); y1 = Math.max(y1, p.y + p.h);
     }
-    const W = vp.clientWidth, H = vp.clientHeight, pad = 60;
-    const fz = Math.min((W - 2 * pad) / (x1 - x0 || 1), (H - 2 * pad - 70) / (y1 - y0 || 1));
+    const r = scr(), W = r.x1 - r.x0, H = r.y1 - r.y0, pad = 50;
+    const fz = Math.min((W - 2 * pad) / (x1 - x0 || 1), (H - 2 * pad - 50) / (y1 - y0 || 1));
     const z = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, fz));
     const fits = fz >= ZOOM_MIN, rp = L.pos[s.map.rootId];
     const cx = s.origin[0] + (fits ? (x0 + x1) / 2 : rp.x + rp.w / 2), cy = s.origin[1] + (fits ? (y0 + y1) / 2 : rp.y + rp.h / 2);
-    goView(W / 2 - cx * z, (H - 70) / 2 - cy * z, z);
+    goView(r.x0 + W / 2 - cx * z, r.y0 + (H - 50) / 2 - cy * z, z);
   }
   // Node sizes: measured on a hidden node of the same style, main branches in their bold font (cache by style + text).
   // Fractional width rounded up + 1 px: offsetWidth rounds (71.48 -> 71) and the text would wrap out of its box
@@ -339,8 +373,7 @@ const MMUI = (() => {
     const hint = (pv ? i18n.t('ui.mm_p_aide') : i18n.t('ui.mm_aide'));
     if (s.hint.textContent !== hint) s.hint.textContent = hint;
     panel(s, pv);
-    const rp = L[map.rootId], fb = s.scene.querySelector('.mmap-fold');
-    fb.style.left = (rp.x + rp.w / 2) + 'px'; fb.style.top = (rp.y - 40) + 'px';
+    barText(s, map);
     if (s.edit) placeEdit(s);
     tween(s);
   }
@@ -398,10 +431,10 @@ const MMUI = (() => {
   // Selected node kept in view (keyboard moves): the camera follows only when it leaves the screen
   function reveal(s, id) {
     const p = s.lay?.pos[id]; if (!p) return;
-    const z = V.z, sx = (s.origin[0] + p.x) * z + V.x, sy = (s.origin[1] + p.y) * z + V.y, m = 40;
+    const z = V.z, sx = (s.origin[0] + p.x) * z + V.x, sy = (s.origin[1] + p.y) * z + V.y, m = 30, r = scr();
     let dx = 0, dy = 0;
-    if (sx < m) dx = m - sx; else if (sx + p.w * z > vp.clientWidth - m) dx = vp.clientWidth - m - (sx + p.w * z);
-    if (sy < m) dy = m - sy; else if (sy + p.h * z > vp.clientHeight - 90) dy = vp.clientHeight - 90 - (sy + p.h * z);
+    if (sx < r.x0 + m) dx = r.x0 + m - sx; else if (sx + p.w * z > r.x1 - m) dx = r.x1 - m - (sx + p.w * z);
+    if (sy < r.y0 + m) dy = r.y0 + m - sy; else if (sy + p.h * z > r.y1 - 60) dy = r.y1 - 60 - (sy + p.h * z);
     if (dx || dy) goView(V.x + dx, V.y + dy, z);
   }
   function select(s, id) { if (!s.map.nodes[id]) return; s.sel = id; s.multi.clear(); render(s); reveal(s, id); }

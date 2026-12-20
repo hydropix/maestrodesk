@@ -82,6 +82,21 @@ class Static(unittest.TestCase):
         self.assertEqual(re.findall(r"startsWith\('m:'\)", app), ["startsWith('m:')"], "seul isMach teste m:")
         self.assertIn("const isMach = (id) => id.startsWith('m:') && wins[id]?.type !== 'mindmap';", app)
 
+    def test_window_look(self):
+        """Unfolded map = a desk window (direction A): frame + title bar, desk materials, palette of desk tokens only."""
+        js = UI_JS.read_text(encoding="utf-8")
+        for k in ('class="mmap-frame"', 'class="mmap-win"', 'class="mmap-scr"', "win-bar mmap-wbar", "mmap-fold", "mmap-wx", "WIN_ICO.mm"):
+            self.assertIn(k, js)
+        self.assertIn("close(s.id)", js.split("function winBar(s)")[1].split("\n  }\n")[0], "× ferme la carte")
+        css = (STATIC / "app.css").read_text(encoding="utf-8")
+        mm = "\n".join(l for l in css.splitlines() if "mmap" in l)
+        pal = re.findall(r"--mmap-c(\d):([^;}]+)", mm)
+        self.assertEqual(sorted({k for k, _ in pal}), [str(i) for i in range(8)])
+        self.assertEqual([v for _, v in pal if not v.startswith("var(--")], [], "palette = couleurs du bureau, aucune teinte propre")
+        self.assertNotRegex(mm, r"var\(--(o|o2|o3|v|v2|v3|t|t3)\)", "ni orange, ni violet, ni turquoise")
+        for k in (".mmap-win{", "var(--dev-bg)", ".mmap-scr{", "var(--scr-bg)", "background:var(--card-bg)", "background:var(--key-bg)", ".mmap-node.mmap-d1::after{"):
+            self.assertIn(k, mm)
+
     def test_texts(self):
         cat = {n: json.loads((ROOT / "i18n" / f"{n}.json").read_text(encoding="utf-8")) for n in ("fr", "en")}
         used = set(re.findall(r"i18n\.t\('(ui\.mm_\w+)'", UI_JS.read_text(encoding="utf-8") + APP_JS.read_text(encoding="utf-8")))
@@ -295,6 +310,12 @@ class TestMindmapUi(unittest.TestCase):
         self.click(c[0], c[1], clicks=2)
         b.wait("!!MMUI.st.open", 5)
         self.assertEqual(self.nodes(), 21)
+        # desk window: title bar (root text, « Mind map · 21 idées ») and inset screen in screen px whatever the zoom
+        self.assertEqual(b.js("document.querySelector('.mmap-wbar .mmap-wname').textContent"), "Projet")
+        self.assertIn("21", b.js("document.querySelector('.mmap-wbar .mmap-wsub').textContent"))
+        fr = b.js("(() => { const r = document.querySelector('.mmap-scr').getBoundingClientRect(), v = vp.getBoundingClientRect(); return [r.left - v.left, r.top - v.top, v.right - r.right, v.bottom - r.bottom]; })()")
+        for a, e in zip(fr, [32, 66, 32, 32]):
+            self.assertAlmostEqual(a, e, delta=2)
         p = self.veil_free()
         self.click(p[0], p[1])
         b.wait("!MMUI.st.open", 3)
@@ -327,6 +348,17 @@ class TestMindmapUi(unittest.TestCase):
         b.js(f"MMUI.unfold('{wid}')")
         b.wait("!!MMUI.st.open", 5)
         self.assertEqual(self.nodes(), 21)
+        # 10. « Replier » of the title bar folds; × closes the card (the map stays on the server)
+        c = self.center(".mmap-wbar .mmap-fold")
+        self.click(c[0], c[1])
+        b.wait("!MMUI.st.open && !document.querySelector('.mmap-wbar')", 3)
+        b.wait("!T", 20)
+        b.js(f"MMUI.unfold('{wid}')")
+        b.wait("!!MMUI.st.open", 5)
+        c = self.center(".mmap-wbar .mmap-wx")
+        self.click(c[0], c[1])
+        b.wait(f"!MMUI.st.open && !objs.has('{wid}')", 5)
+        self.assertEqual(self.server(mid)["nodes"][self.server(mid)["rootId"]]["text"], "Version serveur")
         self.assertEqual(b.js("window.__errs"), [])
 
     def test_drag_fold_copy(self):

@@ -2048,22 +2048,29 @@ html.phone .pi-body.win-md{max-height:none}
 .pis-gone .key{flex:none;height:32px;padding:0 12px;font-size:13px}
 /* Mind maps (docs/mindmap-desk.md, web/static/mindmap-ui.js). Prefix .mmap- (.mm-* belongs to the mini-map). Folded:
    a small card of the desk (root text, « n idées », proposals badge). Unfolded: .mmap-scene in #world above every
-   window (z-index over restack's), a veil sized to the screen at each applyView, the nodes at the card's centre.
+   window (z-index over restack's), a veil sized to the screen at each applyView, a desk window drawn in screen px
+   (.mmap-frame: chassis --dev-bg, inset screen --scr-bg; title bar .mmap-wbar in #vp), the nodes at the card's centre.
+   Look = the desk's own materials (direction A « Fenêtre », 2026-12-20): ideas are cards (--card-bg), the root a key
+   (--key-bg), a main branch shows its tone as a LED; the palette tokens c0..c7 are desk colours, no hue of their own.
    Node box = MindMap.LAYOUT (padding 8/12 px, line 20 px, root 26 px, max 240 px): the layout measures .mmap-meas. */
-:root{--mmap-veil:rgba(10,10,12,.58);--mmap-node:var(--paper);--mmap-node-txt:var(--paper-txt);--mmap-root:#eceef1;--mmap-root-txt:#1c1d20;
-  --mmap-acc:var(--sig);--mmap-line:#7b7e86;--mmap-sel:var(--sig-t);--mmap-on:#16171a;
-  --mmap-c0:#8ea4cc;--mmap-c1:#4aa3df;--mmap-c2:#5bbf7a;--mmap-c3:#d7b33c;--mmap-c4:#dc5f5f;--mmap-c5:#e0628a;--mmap-c6:#a5b04a;--mmap-c7:#9aa0aa;
-  --mmap-sh:0 6px 16px rgba(0,0,0,.45);--mmap-ctl-sh:0 2px 6px rgba(0,0,0,.35);--mmap-no:#ff6b6b}
-[data-theme="light"]{--mmap-veil:rgba(70,52,28,.42);--mmap-root:#2b2621;--mmap-root-txt:#fffefb;--mmap-line:#9a9182;--mmap-on:#fff;
-  --mmap-c0:#4a5f82;--mmap-c1:#2f7fc0;--mmap-c2:#3a9a5a;--mmap-c3:#b08a14;--mmap-c4:#c43c3c;--mmap-c5:#c0406a;--mmap-c6:#6f7a1c;--mmap-c7:#6e7480;
-  --mmap-sh:0 6px 16px rgba(90,65,30,.25);--mmap-ctl-sh:0 2px 6px rgba(90,65,30,.25);--mmap-no:#b3261e}
-.win.mmap-card{min-width:0;min-height:0;padding:0;border-radius:14px;background:var(--paper);color:var(--paper-txt);box-shadow:var(--pi-sh)}
+:root{--mmap-veil:rgba(10,10,12,.58);--mmap-node:#2f3136;--mmap-node-txt:var(--txt-soft);--mmap-root:var(--lbl);
+  --mmap-acc:var(--sig);--mmap-line:var(--ico);--mmap-sel:var(--sig-t);--mmap-on:#16171a;
+  --mmap-c0:var(--sig);--mmap-c1:var(--tu-out);--mmap-c2:var(--ok-t);--mmap-c3:var(--ico);--mmap-c4:var(--sig-t);--mmap-c5:var(--tu-cm);--mmap-c6:var(--txt2);--mmap-c7:var(--grip-dot);
+  --mmap-sh:var(--card-sh);--mmap-ctl-sh:var(--key-sh);--mmap-no:var(--r)}
+[data-theme="light"]{--mmap-veil:rgba(70,52,28,.42);--mmap-node:#fffdf9;--mmap-on:#fff;--mmap-no:var(--r3)}
+/* Unfolded window: frame scaled by 1 / zoom (view()), so its sizes are screen px; WIN_M / WIN_PAD / WIN_BAR of mindmap-ui.js */
+.mmap-frame{position:absolute;transform-origin:0 0;pointer-events:none}
+.mmap-win{position:absolute;inset:0;border-radius:22px;background:var(--dev-bg);box-shadow:var(--dev-sh)}
+.mmap-scr{position:absolute;left:12px;right:12px;top:46px;bottom:12px;border-radius:14px;background:var(--scr-bg);box-shadow:var(--scr-sh)}
+.mmap-wbar{position:absolute;z-index:24;left:32px;right:32px;top:26px;height:34px;padding:0}
+.mmap-wbar .win-t .lbl{margin-top:2px}
+.win.mmap-card{min-width:0;min-height:0;padding:0;border-radius:22px}
 .mmap-bar{gap:6px;padding:10px 10px 4px 16px}
 .mmap-kick{font-size:10px}
-.mmap-card .win-bar .key.win-btn{width:28px;height:28px;padding:0;background:none;box-shadow:inset 0 0 0 1px var(--paper-rule);color:var(--txt2);font-size:17px}
+.mmap-card .win-bar .key.win-btn{width:28px;height:28px;padding:0;font-size:17px}
 .mmap-face{display:flex;flex-direction:column;gap:8px;padding:4px 16px 16px;cursor:grab;border-radius:0 0 14px 14px}
 .mmap-face:focus-visible{outline:2px solid var(--focus);outline-offset:-4px}
-.mmap-face b{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font:600 17px/1.3 'Space Grotesk',sans-serif;color:var(--paper-h);border-left:3px solid var(--mmap-acc);padding-left:9px}
+.mmap-face b{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font:600 17px/1.3 'Space Grotesk',sans-serif;color:var(--txt-h);border-left:3px solid var(--mmap-acc);padding-left:9px}
 .mmap-face small,.mmap-badge{font:500 11px 'JetBrains Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--lbl)}
 .mmap-badge{align-self:flex-start;padding:2px 8px;border-radius:9px;box-shadow:inset 0 0 0 1px var(--mmap-acc);color:var(--sig-t)}
 .mmap-badge[hidden]{display:none}
@@ -2075,27 +2082,28 @@ html.phone .mmap-phone{display:block;padding:0 16px 16px;color:var(--lbl);font-s
 .mmap-veil{position:absolute;background:var(--mmap-veil)}
 .mmap-layer{position:absolute;width:0;height:0;outline:none}
 .mmap-links{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
-.mmap-links path{fill:none;stroke-width:2;stroke-linecap:round}
-.mmap-node{position:absolute;box-sizing:border-box;max-width:240px;min-width:40px;padding:8px 12px;border-radius:10px;background:var(--mmap-node);color:var(--mmap-node-txt);
-  box-shadow:var(--mmap-sh),inset 0 0 0 1.5px var(--mmc,var(--mmap-line));font:14px/20px Inter,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;cursor:default;user-select:none}
-.mmap-node.mmap-root{padding:8px 12px;font:600 19px/26px 'Space Grotesk',sans-serif;background:var(--mmap-root);color:var(--mmap-root-txt);box-shadow:var(--mmap-sh)}
-.mmap-node.mmap-d1{font-weight:600;box-shadow:var(--mmap-sh),inset 0 0 0 2px var(--mmc,var(--mmap-line))}
-.mmap-node.sel{outline:2.5px solid var(--mmap-sel);outline-offset:3px}
+.mmap-links path{fill:none;stroke-width:2;stroke-linecap:round;stroke-opacity:.8}
+.mmap-node{position:absolute;box-sizing:border-box;max-width:240px;min-width:40px;padding:8px 12px;border-radius:12px;background:var(--card-bg);color:var(--mmap-node-txt);
+  box-shadow:var(--card-sh);font:14px/20px Inter,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;cursor:default;user-select:none}
+.mmap-node.mmap-root{padding:8px 16px;border-radius:14px;font:600 19px/26px 'Space Grotesk',sans-serif;background:var(--key-bg);color:var(--key-txt);box-shadow:var(--key-sh)}
+/* Main branch: bold, its tone as a LED (::after; ::before is the dashed frame of a proposal) */
+.mmap-node.mmap-d1{padding-left:28px;font-weight:600;color:var(--txt-h)}
+.mmap-node.mmap-d1::after{content:'';position:absolute;left:12px;top:14px;width:8px;height:8px;border-radius:50%;background:var(--mmc,var(--mmap-line));pointer-events:none}
+.mmap-node.sel{background:var(--card-bg-h);box-shadow:var(--card-sh),0 0 0 1.5px var(--mmap-sel),0 0 16px 3px var(--sig-halo)}
+.mmap-node.mmap-root.sel{background:var(--key-bg-h);box-shadow:var(--key-sh),0 0 0 1.5px var(--mmap-sel),0 0 16px 3px var(--sig-halo)}
 .mmap-meas{visibility:hidden;width:max-content;height:auto;pointer-events:none;left:0;top:0}
-.mmap-node.mmap-d1{background:color-mix(in srgb,var(--mmc,var(--mmap-line)) 16%,var(--mmap-node))}
 /* Node controls: « + » (hover: new child; root: one per side) and the chevron (folded: always, with the hidden count;
    unfolded: hover, folds). Outside the text span, which the overflow check of the tests reads */
-.mmap-plus,.mmap-chev{position:absolute;display:flex;align-items:center;justify-content:center;margin:0;border:0;cursor:pointer;opacity:0;transition:opacity .12s;color:var(--mmap-on);background:var(--mmc,var(--mmap-line));font:600 11px/1 'JetBrains Mono',monospace;box-shadow:var(--mmap-ctl-sh)}
+.mmap-plus,.mmap-chev{position:absolute;display:flex;align-items:center;justify-content:center;margin:0;border:0;cursor:pointer;opacity:0;transition:opacity .12s;color:var(--key-txt);background:var(--key-bg);font:600 11px/1 'JetBrains Mono',monospace;box-shadow:var(--key-sh)}
 .mmap-plus{right:-11px;bottom:-11px;width:22px;height:22px;padding:0;border-radius:50%;font-size:15px}
 .mmap-plus.left{right:auto;left:-11px}
 .mmap-chev{top:50%;right:-30px;transform:translateY(-50%);height:20px;min-width:20px;padding:0 6px;border-radius:10px;white-space:nowrap}
 .mmap-chev.left{right:auto;left:-30px}
 .mmap-chev.folded{opacity:1}
 .mmap-node:hover>.mmap-plus,.mmap-node:hover>.mmap-chev,.mmap-plus:focus-visible,.mmap-chev:focus-visible{opacity:1}
-.mmap-plus:hover,.mmap-chev:hover{filter:brightness(1.15)}
-.mmap-node.mmap-root>.mmap-plus{background:var(--mmap-root);color:var(--mmap-root-txt);box-shadow:0 0 0 2px var(--mmap-node),var(--mmap-ctl-sh)}
+.mmap-plus:hover,.mmap-chev:hover{background:var(--key-bg-h)}
 .mmap-node.editing>button,.mmap-dnd .mmap-plus,.mmap-dnd .mmap-chev:not(.folded){display:none}
-.mmap-node.cur{outline-style:double;outline-width:4px}
+.mmap-node.cur{box-shadow:var(--card-sh),0 0 0 1.5px var(--mmap-sel),0 0 0 5px var(--sig-rim)}
 /* Drag and drop: dragged nodes dimmed, ghost under the pointer, target frame / bar, red frame when refused */
 .mmap-dnd,.mmap-dnd .mmap-node{cursor:grabbing}
 .mmap-dnd.mmap-dnd-no,.mmap-dnd.mmap-dnd-no .mmap-node{cursor:not-allowed}
@@ -2110,7 +2118,7 @@ html.phone .mmap-phone{display:block;padding:0 16px 16px;color:var(--lbl);font-s
 .mmap-menu{position:absolute;z-index:30;display:flex;flex-direction:column;gap:2px;min-width:230px;padding:7px;border-radius:16px;background:var(--hud-bg);backdrop-filter:blur(8px);box-shadow:var(--hud-sh)}
 .mmap-mi{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:9px 14px;border:0;border-radius:11px;background:none;color:var(--txt-h);font:14px Inter,sans-serif;text-align:left;cursor:pointer}
 .mmap-mi kbd{font:500 11px 'JetBrains Mono',monospace;color:var(--lbl)}
-.mmap-mi:hover,.mmap-mi:focus-visible{outline:none;background:var(--dev-bg);box-shadow:inset 0 1px 0 var(--paper-rule),0 0 0 1.5px var(--lbl)}
+.mmap-mi:hover,.mmap-mi:focus-visible{outline:none;background:var(--track);color:var(--txt-h)}
 .mmap-mcol{display:flex;flex-direction:column;gap:7px;padding:9px 14px;color:var(--txt-h);font:14px Inter,sans-serif}
 .mmap-sws{display:flex;flex-wrap:wrap;gap:7px}
 .mmap-sw{width:22px;height:22px;padding:0;border:0;border-radius:50%;background:var(--sw);cursor:pointer}
@@ -2142,13 +2150,12 @@ html.phone .mmap-phone{display:block;padding:0 16px 16px;color:var(--lbl);font-s
 #world.lod-2 .mmap-links path{stroke-width:4}
 .mmap-edit{position:absolute;inset:0;box-sizing:border-box;width:100%;height:100%;margin:0;padding:inherit;border:0;border-radius:inherit;resize:none;overflow:hidden;
   background:transparent;color:inherit;font:inherit;line-height:inherit;white-space:pre-wrap;overflow-wrap:anywhere;outline:none;user-select:text}
-.mmap-node.editing{outline:2.5px solid var(--mmap-sel);outline-offset:3px}
-.mmap-fold{position:absolute;transform:translateX(-50%);height:30px;padding:0 14px;font-size:13px;white-space:nowrap}
-.mmap-hint{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);z-index:20;padding:7px 14px;border-radius:12px;background:var(--hud-bg);color:var(--txt2);
+.mmap-node.editing,.mmap-node.mmap-root.editing{background:var(--in-bg);color:var(--txt-h);box-shadow:var(--in-sh),0 0 0 1.5px var(--sig-rim)}
+.mmap-hint{position:absolute;left:50%;bottom:42px;transform:translateX(-50%);z-index:20;padding:7px 14px;border-radius:12px;background:var(--hud-bg);color:var(--txt2);
   font:500 12px 'JetBrains Mono',monospace;pointer-events:none;white-space:nowrap}
 /* Proposals of the Producer: panel in #vp (top right), marks on the previewed map (dashed = added, struck = deleted,
    ghost link = moved to that parent, struck label above = old text of a rename), × removes a change from the proposal */
-.mmap-props{position:absolute;right:16px;top:16px;z-index:25;display:flex;flex-direction:column;gap:8px;width:320px;max-height:calc(100% - 110px);overflow:auto;
+.mmap-props{position:absolute;right:44px;top:78px;z-index:25;display:flex;flex-direction:column;gap:8px;width:320px;max-height:calc(100% - 170px);overflow:auto;
   padding:10px;border-radius:14px;background:var(--hud-bg);backdrop-filter:blur(8px);box-shadow:var(--hud-sh);color:var(--txt);font:13px/1.4 Inter,sans-serif}
 .mmap-props-h{padding:2px 4px;font:500 11px 'JetBrains Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--lbl)}
 .mmap-lot{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:10px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--lbl) 45%,transparent);cursor:pointer}
