@@ -949,6 +949,7 @@ class AdaptiveReserveRoute(Dispatch):
         core.save_config(cfg)
         self.quota(0.76, 240)
         self.assertIn("EN ATTENTE DE QUOTA", core.run_task("beta", "x"))
+        self.cancel_all()
         self.quota(0.76, 10)                                       # 10 min left: goal ≈ 97, no lead → starts
         self.assertIn("lancée sur maison", core.run_task("beta", "x"))
 

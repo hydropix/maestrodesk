@@ -276,7 +276,8 @@ class AdaptiveReserve(unittest.TestCase):
         self.assertEqual(r(15)["source"], "default")
         self.assertAlmostEqual(r(120)["points"], 0.05 * 120 + 2)           # 8
         self.assertEqual(r(300)["points"], 15)                             # 0.05 × 300 + 2 = 17 > max 15
-        self.assertAlmostEqual(r(270, {"reserve": {"Prio": {"240": {"p": 4.0, "n": 30}}}})["need"], 4.5)
+        # 240 learnt at 4 but 120 by default at 6: non-decreasing → 6, then proportional beyond 240: 6 × 270 / 240
+        self.assertAlmostEqual(r(270, {"reserve": {"Prio": {"240": {"p": 4.0, "n": 30}}}})["need"], 6.75)
         self.assertEqual(r(10000)["points"], 15)
         learnt = {"reserve": {"Prio": {"15": {"p": 3.0, "n": 30}, "30": {"p": 2.0, "n": 30}}}}
         got = r(30, learnt)
