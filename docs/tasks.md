@@ -105,8 +105,11 @@ as title (2 lines; full text in the tooltip and in the task window on click), "I
 and the message state in small on the right (not read yet / read at HH:MM / unread · auto follow-up / unread ·
 followed up / never read; "injected" when not found). `Transcript` keeps the full message (`msg`, 4000 chars,
 normalized like `slip`); `slip_cards` (in `state()`) adds `slip_st` from `slips_view` (same text, closest in time)
-and drops `msg` from the other cards. Tests: `tests/test_glisse_carte.py` (server side; the card itself is not
-checked in a browser).
+and drops `msg` from the other cards. A `run_task` / `follow_up` whose result matches neither `SLIPPED`, `LAUNCHED`
+nor `QUEUED` (accepted into the quota or Unity queue) started nothing (`cost_guard`, validation error, frozen
+account, denied call): `Transcript` sets `refused` (first line of the result, MCP / `<tool_use_error>` wrapper
+removed, 300 chars) and the card shows « REFUSED » in grey with that reason, instead of « running » for ever.
+Tests: `tests/test_glisse_carte.py` (server side; the card itself is not checked in a browser).
 
 ## Blocked tasks
 

@@ -945,6 +945,7 @@ const prettyModel = (m) => { const r = /claude-(\w+)-(\d+)-(\d+)/.exec(m || '');
 const STATES = {
   running: [i18n.t('ui.en_cours'), 'var(--o3)', 'on'], needs_input: [i18n.t('ui.a_decider'), 'var(--sig-t)', 'led-s'], done: [i18n.t('ui.etat_fait'), 'var(--t3)', 'led-t'],
   blocked: [i18n.t('ui.bloquee'), 'var(--sig-t)', 'led-s'], failed: [i18n.t('ui.echec'), 'var(--r3)', 'led-r'], interrupted: [i18n.t('ui.etat_interrompue'), 'var(--r3)', 'led-r'], cancelled: [i18n.t('ui.annulee'), 'var(--lbl)', ''], queued: [i18n.t('ui.en_attente_de_quota'), 'var(--o3)', ''], answered: [i18n.t('ui.repondu'), 'var(--lbl)', ''], dismissed: [i18n.t('ui.classee'), 'var(--lbl)', ''],
+  refused: [i18n.t('ui.etat_refuse'), 'var(--lbl)', ''], // chat card of a run_task / follow_up that started nothing
 };
 // Quota queue and rerouting (dispatch, docs/quota.md)
 const quotaNote = (t) => [t.queued ? i18n.t('ui.en_attente_de_quota_0', t.queued) : '', t.rerouted ? i18n.t('ui.reroutee_depuis_0', t.rerouted) : '', t.waited ? i18n.t('ui.partie_apres_0', dur(t.waited)) : ''].filter(Boolean).join(' · ');
@@ -6383,11 +6384,11 @@ function renderChat(force) {
     }
     else if (it.k === 'task') {
       const t = tasks[it.task_id];
-      const [label, color, led] = STATES[t ? stateKey(t) : 'running'];
-      const pc = !t ? 15 : t.state === 'running' ? Math.min(90, 10 + t.duration / 6) : 100;
-      html += `<button type="button" class="card" data-task="${esc(it.task_id || '')}">
+      const [label, color, led] = STATES[t ? stateKey(t) : it.refused ? 'refused' : 'running'];
+      const pc = !t ? (it.refused ? 100 : 15) : t.state === 'running' ? Math.min(90, 10 + t.duration / 6) : 100;
+      html += `<button type="button" class="card" data-task="${esc(it.task_id || '')}"${it.refused ? ` title="${esc(it.refused)}"` : ''}>
         <div class="ring" style="background:conic-gradient(${color} 0 ${pc}%,var(--track) ${pc}% 100%)"><div></div></div>
-        <div style="flex:1;min-width:0"><div class="t1">${esc(t ? taskTitle(t) : it.project || '')}</div><div class="t2">${it.parent ? i18n.t('ui.suite_ze', esc(it.project || '')) : esc(it.project || '')}${t ? ' · ' + esc(placeOf(t.machine)) : ''}</div></div>
+        <div style="flex:1;min-width:0"><div class="t1">${esc(t ? taskTitle(t) : it.project || it.text || '')}</div><div class="t2">${it.parent ? i18n.t('ui.suite_ze', esc(it.project || it.parent)) : esc(it.project || '')}${t ? ' · ' + esc(placeOf(t.machine)) : it.refused ? ' · ' + esc(it.refused) : ''}</div></div>
         <span class="lbl" style="color:${color}">${label}${t && t.state === 'running' ? ' · ' + dur(t.duration) : ''}</span><span class="led ${led}"></span></button>`;
       if (t && t.files && t.files.length) html += attHtml(t.id, t.files, t.machine);
     }
