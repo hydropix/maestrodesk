@@ -273,8 +273,9 @@ class Cycle(unittest.TestCase):
         self.assertEqual(m["plan"], str(d / "plan.md"))
         self.assertTrue((d / "plan.md").read_text().startswith("# Plan : sujet factice"))
         notice = core.meeting_notice(m)
-        self.assertTrue(notice.startswith(f"[réunion conclue] proj — Sujet factice (réunion {mid}, PC labo)"))
-        self.assertIn(f"\nFICHIER: {d / 'plan.md'}", notice)
+        # read by the Producer only: English whatever `lang` (i18n.PRODUCER_LANG)
+        self.assertTrue(notice.startswith(f"[meeting concluded] proj — Sujet factice (meeting {mid}, PC labo)"))
+        self.assertIn(f"\nFILE: {d / 'plan.md'}", notice)
         with self.assertRaises(ValueError):
             core.meeting_say(mid, "après coup")
         self.assertIn(mid, core.meetings(only_open=False))
@@ -446,7 +447,7 @@ class Api(unittest.TestCase):
         notes = wait_for(w.notices, timeout=30)
         self.assertEqual(len(notes), 1)
         plan = self.w.home / "tasks" / "meetings" / mid / "plan.md"
-        self.assertEqual(notes[0], f"[réunion conclue] proj — Refonte import (réunion {mid}, PC labo)\nFICHIER: {plan}")
+        self.assertEqual(notes[0], f"[meeting concluded] proj — Refonte import (meeting {mid}, PC labo)\nFILE: {plan}")
         d = w.call(f"/api/meeting/{mid}")[1]
         self.assertEqual(d["state"], "concluded")
         self.assertTrue(d["notify"]["sent"])
@@ -463,7 +464,7 @@ class Api(unittest.TestCase):
         w.call("/api/meeting/conclude", {"id": mid})
         d = wait_for(lambda: (lambda x: x if x.get("notify") else None)(w.call(f"/api/meeting/{mid}")[1]), timeout=30)
         self.assertIn("test", d["notify"]["skipped"])
-        self.assertTrue(d["notify"]["text"].startswith("[réunion conclue] [TEST] proj — Essai"))
+        self.assertTrue(d["notify"]["text"].startswith("[meeting concluded] [TEST] proj — Essai"))
         self.assertEqual(w.notices(), [])
 
     def test_archiver(self):

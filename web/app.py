@@ -1859,7 +1859,7 @@ RESET_TYPING = 60       # s since the last keystroke (or dictation in progress):
 HANDOFF_TIMEOUT = 900   # s to write the note; beyond that, cleanup abandoned
 def handoff_prompt(why, path):
     """Handoff instruction sent to Maestro before a session cleanup (HANDOFF_TAG tag at the top)."""
-    return i18n.t("srv.consigne_de_passation", HANDOFF_TAG, why, path)
+    return i18n.tp("srv.consigne_de_passation", HANDOFF_TAG, why, path)
 
 
 # State of the request kept on disk (resumed at startup: a desk restart no longer loses

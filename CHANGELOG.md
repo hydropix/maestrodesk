@@ -34,6 +34,10 @@ once releases start.
 
 ### Changed
 
+- Texts pasted into the Producer's session that only it reads are English whatever `lang` (fewer tokens): the
+  session cleanup instruction (the handoff note `handoff.md` is now asked in English), the `[event]` messages of
+  `maestro-events` and the meeting conclusion; the markers keep the language of `lang`
+  ([docs/i18n.md](docs/i18n.md#producer-language)).
 - Desk, PC card: History, the meetings and the « + Réunion » button now share one line: two exclusive tabs,
   « Tâches » (the machine's tasks; meetings left out) and « Réunions » (concluded meetings, archived ones folded
   under « Archivées »), none open by default ([architecture](docs/architecture.md#flow)).

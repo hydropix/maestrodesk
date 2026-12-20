@@ -169,8 +169,8 @@ class LoopAtoms(Base):
         self.assertEqual(events.tick(state, now=t0 + 20, send=self.send), [])
         events.tick(state, now=t0 + events.GATHER + 1, send=self.send)
         self.assertEqual(len(self.sent), 1)
-        self.assertIn("[b] action attendue abandonnée", self.sent[0])
-        self.assertIn("ne lance pas la suite", self.sent[0])
+        self.assertIn("[b] awaited action abandoned", self.sent[0])  # English: read by the Producer only
+        self.assertIn("do not run the follow-up", self.sent[0])
 
     def test_done_never_met_still_wakes_once(self):
         registry(item("a", status="dropped", when=None), item("b", when={"all": ["loop a done", "hours 0-24"]}))

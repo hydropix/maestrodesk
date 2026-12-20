@@ -147,7 +147,8 @@ class AnglaisSansFrancais(unittest.TestCase):
 
 
 def t_calls():
-    """[(file, line, key, number of arguments | None if starred)] for each `i18n.t("<constant>", ...)` of the engine."""
+    """[(file, line, key, number of arguments | None if starred)] for each `i18n.t("<constant>", ...)` of the engine
+    (also `i18n.tp`, the Producer's language, and `i18n.variants`)."""
     out = []
     files = sorted([*(ROOT / "dispatch").glob("*.py"), *(ROOT / "web").glob("*.py"), *(ROOT / "modules").glob("*/*.py")])
     for f in files:
@@ -156,7 +157,7 @@ def t_calls():
         except SyntaxError:  # web/app.py requires Python 3.12 (nested f-strings)
             continue
         for n in ast.walk(tree):
-            if (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in ("t", "variants")
+            if (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in ("t", "tp", "variants")
                     and isinstance(n.func.value, ast.Name) and n.func.value.id == "i18n"):
                 a = n.args
                 if a and isinstance(a[0], ast.Constant) and isinstance(a[0].value, str):

@@ -6369,7 +6369,7 @@ function renderChat(force) {
     }
     else if (it.k === 'compact') html += `<div class="b-compact">${i18n.t('ui.conversation_resumee_automatiquement', hhmm(it.ts))}</div>`;
     else if (it.k === 'session') html += `<div class="b-compact">${i18n.t('ui.nouvelle_session', hhmm(it.ts))}</div>`;
-    else if (it.k === 'meeting') html += `<button type="button" class="b-compact b-meet"${it.meeting ? ` data-open-meet="${esc(it.meeting)}"` : ''} title="${esc(it.text)}">${i18n.t('ui.reunion_conclue', esc(it.text.split('\n')[0].replace(/\s*\(réunion [^)]*\)\s*$/, '')), hhmm(it.ts))}</button>`;
+    else if (it.k === 'meeting') html += `<button type="button" class="b-compact b-meet"${it.meeting ? ` data-open-meet="${esc(it.meeting)}"` : ''} title="${esc(it.text)}">${i18n.t('ui.reunion_conclue', esc(it.text.split('\n')[0].replace(/\s*\((?:réunion|meeting) [^)]*\)\s*$/, '')), hhmm(it.ts))}</button>`;
     else if (it.k === 'event') html += `<div class="b-compact" title="${esc(it.text)}">${i18n.t('ui.evenement_2', esc(evLine(it.text)), hhmm(it.ts))}</div>`;
     else if (it.k === 'handoff') html += `<div class="b-compact">${i18n.t('ui.note_de_passation_demandee', hhmm(it.ts))}</div>`;
     else if (it.k === 'interrupt') html += `<div class="b-compact">${i18n.t('ui.producer_interrompu_ze', hhmm(it.ts))}</div>`;

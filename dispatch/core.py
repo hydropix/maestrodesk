@@ -3654,7 +3654,7 @@ def meeting_settle(mid: str) -> dict:
 def meeting_notice(m: dict) -> str:
     """Message pasted into Maestro's session at the conclusion (the only message of the meeting that reaches it)."""
     test = "[TEST] " if m.get("test") else ""
-    return (i18n.t("core.reunion_conclue_reunion_pc_fichier", test, m['project'], m['subject'], m['id'], m['machine'], m['plan']))
+    return (i18n.tp("core.reunion_conclue_reunion_pc_fichier", test, m['project'], m['subject'], m['id'], m['machine'], m['plan']))
 
 
 def stream_view(td: Path, limit: int = 2 << 20) -> dict:
