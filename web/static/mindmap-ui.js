@@ -679,7 +679,7 @@ const MMUI = (() => {
   }
 
   // ---------- mouse on the unfolded map ----------
-  // Veil: drag = pan, click without moving = fold, right button: nothing (no floor menu). Wheel and middle button go
+  // Veil: drag = pan, click without moving = nothing (the open map is a window: only « Replier » / × fold it), right button: nothing (no floor menu). Wheel and middle button go
   // on to the desk (zoom, pan). Node: click selects (Ctrl / Shift: adds to the selection), drag moves it (or the
   // selection) to another place, double-click edits, right click opens its menu. « + » adds a child, the chevron
   // folds / unfolds. Never the desk's dblclick (See all).
@@ -734,8 +734,7 @@ const MMUI = (() => {
         return;
       }
       const d = s.drag; if (!d || d.pid !== e.pointerId) return;
-      s.drag = null;
-      if (e.type === 'pointerup' && !d.moved) fold();
+      s.drag = null; // a click without moving on the void does nothing (edit already validated at pointerdown)
     };
     sc.addEventListener('pointerup', end); sc.addEventListener('pointercancel', end);
     for (const t of ['click', 'contextmenu', 'auxclick']) sc.addEventListener(t, (e) => {

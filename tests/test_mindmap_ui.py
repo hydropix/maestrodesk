@@ -6,7 +6,7 @@
   floor menu « + Nouvelle mind map » → card + unfolded map with the root in edit mode; 20 ideas with the keyboard only;
   saved on the server; desk shortcuts never reached while unfolded; wheel zoom and drag pan applied to the map (veil
   still covering the screen); undo / redo; Escape folds (desk camera given back); double-click on the card unfolds,
-  a click without moving on the background folds; 409 (changed elsewhere: toast, server version shown); live re-read;
+  a click without moving on the background leaves the map open; 409 (changed elsewhere: toast, server version shown); live re-read;
   reload keeps the card and the map; no text out of its box; phone: card with « Ouvrir sur PC », no unfolding.
   Step 4 (test_drag_fold_copy, reduced motion): drag and drop to another parent, drop under itself refused (red frame,
   nothing moves), « + » on hover, chevron folds (hidden count) and unfolds, menu « Couleur », pasted list given back
@@ -304,7 +304,7 @@ class TestMindmapUi(unittest.TestCase):
         self.assertEqual(b.js("getComputedStyle(document.querySelector('.hud.nav')).visibility"), "visible")
         b.wait(f"document.querySelector(\"[data-obj='{wid}'] .mmap-count\").textContent.includes('21')", 5)
         self.assertEqual(b.js(f"document.querySelector(\"[data-obj='{wid}'] .mmap-name\").textContent"), "Projet")
-        # 7. Double-click on the card unfolds; a click without moving on the background folds
+        # 7. Double-click on the card unfolds; a click without moving on the background does not fold
         b.wait("!T", 20)
         c = b.js(f"(() => {{ const r = document.querySelector(\"[data-obj='{wid}'] .mmap-face\").getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }})()")
         self.click(c[0], c[1], clicks=2)
@@ -318,6 +318,14 @@ class TestMindmapUi(unittest.TestCase):
             self.assertAlmostEqual(a, e, delta=2)
         p = self.veil_free()
         self.click(p[0], p[1])
+        time.sleep(0.6)
+        self.assertTrue(b.js("!!MMUI.st.open"), "un clic dans le vide ne replie pas")
+        # outside the window (on the margin of the veil) neither
+        self.click(8, 8)
+        time.sleep(0.6)
+        self.assertTrue(b.js("!!MMUI.st.open"), "un clic hors de la fenêtre ne replie pas")
+        c = self.center(".mmap-wbar .mmap-fold")
+        self.click(c[0], c[1])
         b.wait("!MMUI.st.open", 3)
         b.wait("!T", 20)  # camera flying back: the card moves on the screen meanwhile
         # 8. Live re-read (another PC saves) and 409 (both change the map)

@@ -70,6 +70,9 @@ once releases start.
 
 ### Changed
 
+- Mind map: a click on the empty background (inside the window screen or outside the window) no longer folds the
+  open map; it only validates an edit in progress. Fold with « Replier », ×, or Escape. Dragging still pans.
+
 - Mind map: the unfolded map is a desk window (direction « A · Fenêtre »): chassis, inset screen, title bar with the
   map's title, « Mind map · n idées », « Replier » and ×; ideas are cards, the root a key, a main branch shows its
   tone as a LED, and the branch palette uses desk colours only (slate, sand, sage, greys). No settings to change
