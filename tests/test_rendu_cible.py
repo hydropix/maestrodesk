@@ -192,15 +192,19 @@ class TestRenduCible(unittest.TestCase):
           return recs.reduce((a, x) => a + [...x.removedNodes].filter((n) => n.nodeType === 1).length, 0); }})()""")
 
     def test_fenetre_tache_en_place(self):
-        b = self.b
-        b.js(f"openTaskWin({self.q!r})")
-        b.wait(f"!!taskWins.get({self.q!r})?.data && !!objs.get('t:' + {self.q!r}).querySelector('.twin-body .twin-prompt')")
-        b.js(f"(() => {{ const tw = taskWins.get({self.q!r}); tw.data = {{ ...tw.data, errors: 'x' }}; renderTaskWin({self.q!r}); }})()")
-        n = self.elems_removed(f"[data-obj='t:{self.q}'] .twin-body", f"""const tw = taskWins.get({self.q!r});
-          tw.data = {{ ...tw.data, errors: 'y' }}; renderTaskWin({self.q!r});
-          tw.data = {{ ...tw.data, errors: 'z' }}; renderTaskWin({self.q!r});""")
-        self.assertIn("z", self.b.js(f"objs.get('t:' + {self.q!r}).querySelector('.twin-err').textContent"))
+        b, q = self.b, self.q
+        b.js(f"openTaskWin({q!r})")
+        b.wait(f"!!taskWins.get({q!r}) && !!objs.get('t:' + {q!r})")
+        data = ("{ id: %r, state: 'done', title: 'T', project: 'appli', machine: 'pc1', prompt: 'Demande', result: 'Compte rendu', "
+                "activity: [], files: [], slips: [], usage: null, errors: E }") % q
+        dx, dy, dz = (data.replace("E", v) for v in ("'x'", "'y'", "'z'"))
+        b.js(f"(() => {{ const tw = taskWins.get({q!r}); tw.busy = true; tw.data = {dx}; tw.sig = ''; renderTaskWin({q!r}); }})()")
+        n = self.elems_removed(f"[data-obj='t:{q}'] .twin-body", f"""const tw = taskWins.get({q!r});
+          tw.data = {dy}; renderTaskWin({q!r});
+          tw.data = {dz}; renderTaskWin({q!r});""")
+        r = b.js(f"(() => {{ const t = objs.get('t:' + {q!r}).querySelector('.twin-err').textContent; taskWins.get({q!r}).busy = false; return t; }})()")
         self.assertEqual(n, 0, "fenêtre de tâche : corps réécrit au lieu d'être mis à jour")
+        self.assertEqual(r, "z")
 
     def test_journal_en_place(self):
         b = self.b
@@ -217,10 +221,10 @@ class TestRenduCible(unittest.TestCase):
           const calls = [], keep = [refreshJr, refreshMem];
           refreshJr = () => calls.push(['jr', performance.now()]); refreshMem = () => calls.push(['mem', performance.now()]);
           try {
-            stale.add(JR_ID); stale.add(MEM_ID); applyView(); const t0 = performance.now();
+            lod = 0; stale.add(JR_ID); stale.add(MEM_ID); viewAt = performance.now(); const t0 = viewAt; // view moving, near zoom
             wake(JR_ID); wake(MEM_ID);
             const during = calls.length;
-            await new Promise((ok) => setTimeout(ok, 150)); applyView(); // the view still moves: rereading waits
+            await new Promise((ok) => setTimeout(ok, 150)); viewAt = performance.now(); // the view still moves: rereading waits
             const t1 = performance.now();
             await new Promise((ok) => setTimeout(ok, 1200));
             return { during, n: calls.length, first: calls[0] && calls[0][1] - t1, gap: calls[1] && calls[1][1] - calls[0][1], t0 };

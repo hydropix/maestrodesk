@@ -4640,6 +4640,7 @@ const adOn = (c) => !adSkip.has(c.key) && !!adAns(c);
 // Picture row of a decision whose options carry pictures (card alone and chantier block): click = choose, "enlarge" =
 // viewer with ‹ › between the options; a picture that does not load leaves the label alone (qiBroken)
 const loopImg = (id, i) => `/api/loop/image?id=${encodeURIComponent(id)}&i=${i}`;
+const qiBroken = new Set(); // src of the pictures that failed: their card keeps qi-broken across in-place renders (domPatch)
 // Options with pictures. An option without a picture (others have one) is a text card in the same grid: no empty
 // frame, label + description + "recommended" inside the card, stretched to the height of the picture cards
 function qiRowHtml(s, pick, attr) {
@@ -4647,7 +4648,7 @@ function qiRowHtml(s, pick, attr) {
   const desc = (o) => (o.desc ? `<span class="qi-d">${inline(o.desc)}</span>` : '');
   return `<div class="qi-row">${s.opts.map((o) => {
     const a = ansOf(o), on = a === pick, head = `<span class="q-opt-k">${esc(o.key)}</span><span class="qi-l">${inline(o.label)}</span>`;
-    const cls = `qi-card${on ? ' on' : ''}${o.rec ? ' rec' : ''}${o.img ? '' : ' qi-txt'}`;
+    const cls = `qi-card${on ? ' on' : ''}${o.rec ? ' rec' : ''}${o.img ? (qiBroken.has(`${loopImg(s.loop, o.i)}&thumb=1`) ? ' qi-broken' : '') : ' qi-txt'}`;
     if (!o.img) {
       return `<div class="${cls}"><button type="button" class="qi-fig qi-tcard" ${attr}="${esc(a)}" aria-pressed="${on}" title="${esc(a)}">` +
         `<span class="qi-cap">${head}</span>${desc(o)}${rec(o)}<span class="qi-tick" aria-hidden="true">✓</span></button></div>`;
@@ -4663,7 +4664,7 @@ function qiZoom(s, i, proj) {
   const list = s.opts.filter((o) => o.img).map((o) => ({ url: loopImg(s.loop, o.i), name: ansOf(o), sub: proj || '', ext: 'png', kind: 'image', i: o.i }));
   lbOpen(list, Math.max(0, list.findIndex((x) => x.i === +i)));
 }
-document.addEventListener('error', (e) => { if (e.target.classList?.contains('qi-img')) e.target.closest('.qi-card')?.classList.add('qi-broken'); }, true);
+document.addEventListener('error', (e) => { if (e.target.classList?.contains('qi-img')) { qiBroken.add(e.target.getAttribute('src')); e.target.closest('.qi-card')?.classList.add('qi-broken'); } }, true);
 // Block of a decision in the chantier pane: tick, question, options as radios (recommended preselected) or pictures,
 // "Other…" with a free answer, details (task window)
 // scope: 'w' window, 'p' phone list — radio names unique per container (one document = one radio group per name:
@@ -6934,7 +6935,7 @@ async function onQSubmit(e) {
   // not sent: the card was rewritten when it came back; the typed answer returns to its field
   const back = [...document.querySelectorAll(`[data-card="${CSS.escape(c.key)}"] [data-sec="${CSS.escape(s.id)}"] .q-reply`)].find((f) => f.isConnected);
   const bi = back?.querySelector('input');
-  if (bi && bi !== inp) { back.hidden = false; bi.value = inp.value; bi.focus({ preventScroll: true }); }
+  if (bi) { back.hidden = false; if (bi !== inp) bi.value = inp.value; bi.focus({ preventScroll: true }); } // same field when the card was patched in place
 }
 $('#questions').addEventListener('click', onQClick); $('#questions').addEventListener('submit', onQSubmit);
 $('#questions').addEventListener('click', onAdClick); $('#questions').addEventListener('input', onAdInput);
