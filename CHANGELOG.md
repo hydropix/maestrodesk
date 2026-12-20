@@ -8,6 +8,9 @@ once releases start.
 
 ### Added
 
+- Desk: mind map page model `web/static/mindmap.js` (no window yet): tree operations, automatic layout with
+  fixed sides, indented list import / Markdown export, undo / redo, Producer proposals applied in one step with
+  the ops that depend on a removed one ignored ([docs/mindmap.md](docs/mindmap.md#page-model)).
 - Tasks: an injected message that carries the user's request says so to the worker (header `slip_wrap_user`):
   `follow_up(relay=true)` when the Producer passes on the user's answer or decision, and always for the user's
   messages from the desk; the Producer's own instructions keep the old header
