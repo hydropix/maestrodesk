@@ -336,7 +336,7 @@ class Entete(Base):
     """Header of the injected message: the user's request (relay / desk) or the Producer's own (docs/tasks.md)."""
 
     def live(self):
-        tid, d = new_task("VITE")
+        tid, d = new_task("VITE", session_id=f"entete-{_n}")  # own session: no other running task takes the message
         meta = core.read_meta(d)
         meta["pid"] = os.getpid()  # alive, no exit: running
         core.write_meta(d, meta)
@@ -382,7 +382,7 @@ class Entete(Base):
         self.assertTrue(old.startswith("[Message glissé par le Producer"))
         relay = core.slip_text({"at": 0, "by": "le Producer", "text": "T", "relay": True})
         self.assertIn("(l'utilisateur)", relay)
-        tid, d = new_task("VITE", stream=False)
+        tid, d = new_task("VITE", stream=False, session_id="entete-relance")
         (d / "out.json").write_text('{"type":"system","subtype":"init"}\n')
         meta = core.read_meta(d)
         meta["pid"] = os.getpid()
@@ -407,7 +407,7 @@ class Entete(Base):
 
     def test_entete_anglais(self):
         prompts = core.prompts
-        en = prompts.render("slip_wrap_user", lg="en", by=prompts.render("slip_by_relay", lg="en"), at="10:00", text="T")
+        en = prompts.render("slip_wrap_user", lg="en").format(by=prompts.render("slip_by_relay", lg="en"), at="10:00", text="T")
         self.assertTrue(en.startswith("[Message from the Director (the user) injected during your task (10:00), passed on "
                                       "by the Producer, who relays their decision or request. It is a request from the user"), en)
         self.assertIn("written by them on the desk", prompts.render("slip_by_desk", lg="en"))
