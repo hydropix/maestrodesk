@@ -23,6 +23,9 @@ real maps), the same map when nothing changes, or
 | `finishEdit(map, id, o)` | End of an edit: blanks folded to one space and trimmed (as the store); an empty leaf is deleted, an empty root or node with children becomes `o.untitled` (children kept) | `gone` |
 | `remove(map, id, o)` → `{map, removed}` | Deletes the node and its subtree | `root`, `gone` |
 | `move(map, id, parent, index?, side?, o)` | `index`: position among the new parent's children once the node is taken out | `root`, `cycle` (under itself or a descendant), `gone` |
+| `moveNodes(map, ids, parent, index?, side?, o)` | Several nodes as one operation: the top nodes of `ids` (`topLevel`), in tree order, from `index` on; `index` counts once **all** of them are taken out. Same place and side: the same map | `root`, `cycle`, `gone` |
+| `topLevel(map, ids)` | `ids` without the nodes whose ancestor is in `ids`, in tree order (preorder); unknown ids dropped | |
+| `dropTarget(map, pos, ids, x, y)` | Drop of a dragged selection at (`x`, `y`) in layout coordinates (`pos` of `layoutTree`): node under the point, its top quarter = `before`, bottom quarter = `after`, middle = `child` (last); the root = `child` on the side of the point. → `{mode, target, parentId, index, side}` for `moveNodes` | `none` (no node there), `cycle` (on a dragged node or under it, with `target`) |
 | `indent(map, id, o)` | Last child of its previous sibling (a main branch: previous on its side) | `root`, `first` |
 | `outdent(map, id, o)` | Sibling just after its parent; to the root level, keeps the side of its old parent | `root` (root or main branch) |
 | `reorder(map, id, delta, o)` | Moves among its siblings (`-1` up, `+1` down); a main branch among those of its side | `root`, `edge` |

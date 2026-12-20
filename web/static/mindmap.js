@@ -201,6 +201,48 @@ const MindMap = (() => {
     return {};
   });
 
+  // Selection reduced to its top nodes (a node whose ancestor is selected goes with it), in tree order (preorder)
+  function topLevel(map, ids) {
+    const want = new Set(ids.filter((k) => map.nodes[k])), out = [];
+    const walk = (id) => { if (want.has(id)) { out.push(id); return; } for (const k of map.nodes[id].children) walk(k); };
+    walk(map.rootId);
+    return out;
+  }
+  // Moves several nodes (top nodes of ids, tree order) under parentId from index on, as one operation: index counts
+  // among the parent's children once ALL of them are taken out (undefined: at the end); side for main branches.
+  // Nothing changes (same place, same side) -> the same map
+  const moveNodes = op(4, (m, c, ids, parentId, index, side) => {
+    const top = topLevel(m, ids);
+    if (!top.length || !m.nodes[parentId]) return { err: 'gone' };
+    if (top.includes(m.rootId)) return { err: 'root' };
+    if (top.some((id) => covers(m, id, parentId))) return { err: 'cycle' };
+    const was = top.map((id) => [m.nodes[id].parentId, m.nodes[id].side]), kids0 = m.nodes[parentId].children.join();
+    for (const id of top) detach(m, id);
+    top.forEach((id, k) => attach(m, id, parentId, index == null ? null : index + k, side));
+    if (m.nodes[parentId].children.join() === kids0 && top.every((id, k) => was[k][0] === parentId && was[k][1] === m.nodes[id].side)) return { same: true };
+    for (const id of top) stamp(m.nodes[id], c);
+    return {};
+  });
+  /* Where a dragged selection would land with the pointer at (x, y) (layout coordinates, pos of layoutTree): the
+     node under the pointer, its top quarter = before it, bottom quarter = after it, the middle = its last child; the
+     root: child, on the side of the pointer. -> {mode: 'child' | 'before' | 'after', target, parentId, index, side}
+     for moveNodes, or {err: 'none'} (no node there) / {err: 'cycle', target} (on itself or under itself) */
+  function dropTarget(map, pos, ids, x, y) {
+    const top = topLevel(map, ids);
+    let target = null;
+    for (const k in pos) { const p = pos[k]; if (x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h) { target = k; break; } }
+    if (!target) return { err: 'none' };
+    if (top.some((id) => covers(map, id, target))) return { err: 'cycle', target };
+    const p = pos[target], N = map.nodes;
+    if (target === map.rootId) return { mode: 'child', target, parentId: target, index: undefined, side: x < p.x + p.w / 2 ? 'left' : 'right' };
+    const r = (y - p.y) / (p.h || 1);
+    if (r > 0.25 && r < 0.75) return { mode: 'child', target, parentId: target, index: undefined, side: undefined };
+    const after = r >= 0.75, par = N[target].parentId, moved = new Set(top);
+    const kids = N[par].children.filter((k) => !moved.has(k));
+    return { mode: after ? 'after' : 'before', target, parentId: par, index: kids.indexOf(target) + (after ? 1 : 0),
+      side: par === map.rootId ? N[target].side || pos[target].side : undefined };
+  }
+
   // Colour of a node: its own, else the nearest ancestor's (main branch colour)
   function colorOf(map, id) {
     for (let n = map.nodes[id]; n; n = map.nodes[n.parentId]) if (n.color) return n.color;
@@ -406,6 +448,6 @@ const MindMap = (() => {
   }
 
   return { LIMITS, LAYOUT, PALETTE, newMap, addChild, addSibling, rename, finishEdit, remove, move, indent, outdent,
-    reorder, toggleCollapse, setColor, colorOf, layoutTree, estimate, parseOutline, fromOutline, insertOutline,
+    reorder, toggleCollapse, setColor, colorOf, topLevel, moveNodes, dropTarget, layoutTree, estimate, parseOutline, fromOutline, insertOutline,
     exportOutline, applyProposal, rejectProposal, history };
 })();
