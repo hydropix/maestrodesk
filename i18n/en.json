@@ -1926,7 +1926,7 @@
  "ui.mm_copie_1": "Copied as text: {0} idea",
  "ui.mm_copie_n": "Copied as text: {0} ideas",
  "ui.mm_copie_ko": "Copy refused by the browser: use Ctrl+C",
- "ui.mm_depot_non": "An idea cannot be dropped on itself or inside its own branch",
+ "ui.mm_depot_non": "An idea cannot be moved onto itself or into its own branch",
  "ui.mm_m_aria": "Idea actions",
  "ui.mm_m_modifier": "Edit",
  "ui.mm_m_enfant": "New child idea",
