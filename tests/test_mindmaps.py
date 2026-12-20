@@ -3,6 +3,7 @@ checks, limits, delete / undo / expiry, atomic batch, proposals: propose / accep
 operations / refuse, the Producer never changes a map), card key m: (boxes.KEY_RE, fiches.item_key), desk command
 kind `mindmap`, real app.py routes (/api/mindmaps, ?id=, /api/state mindmaps_rev, 403 without X-Maestro, body up to
 MAX_BODY, /api/desk/push target). No browser. Run: ~/dispatch/.venv/bin/python -m unittest tests.test_mindmaps"""
+import importlib.util
 import json
 import os
 import sys
@@ -21,6 +22,15 @@ import fiches  # noqa: E402
 import desk  # noqa: E402
 
 E = mindmaps.MindmapError
+
+TMP = tempfile.TemporaryDirectory(prefix="mindmaps-test-")
+HOME = Path(TMP.name) / "dispatch"
+HOME.mkdir()
+(HOME / "config.json").write_text(json.dumps({"machines": {}, "projects": {}}), encoding="utf-8")
+os.environ["DISPATCH_HOME"] = str(HOME)
+spec = importlib.util.spec_from_file_location("core_mindmaps", ROOT / "dispatch" / "core.py")
+core = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(core)
 
 
 class Clock:
@@ -404,6 +414,34 @@ class Proposals(Base):
             mindmaps.MAX_NODES = old
         self.assertEqual([(s["i"], s["reason"]) for s in acc["skipped"]], [(1, "limit")])
 
+    def test_withdraw(self):
+        mid, root = self.mid, self.r
+        add = [{"op": "add", "ref": "x1", "parent": root, "text": "n"}]
+        pid = self.propose(add)
+        pid2 = self.propose(add, by="director")
+        mt, pmt = self.map(mid)["mt"], self.map(mid)["pmt"]
+        for bad in ({"by": "director"}, {}):  # only the Producer withdraws
+            with self.assertRaises(E) as c:
+                self.s.change([{"op": "withdraw", "id": mid, "pid": pid, **bad}])
+            self.assertEqual(c.exception.code, 403)
+        with self.assertRaises(E) as c:  # a proposal that is not its own
+            self.s.change([{"op": "withdraw", "id": mid, "pid": pid2, "by": "producer"}])
+        self.assertEqual(c.exception.code, 403)
+        self.assertEqual(len(self.map(mid)["pending"]), 2)
+        with self.assertRaises(E) as c:
+            self.s.change([{"op": "withdraw", "id": mid, "pid": "../x", "by": "producer"}])
+        self.assertEqual(c.exception.code, 400)
+        self.clock.t += 5
+        self.s.change([{"op": "withdraw", "id": mid, "pid": pid, "by": "producer"}])
+        m = self.map(mid)
+        self.assertEqual([p["pid"] for p in m["pending"]], [pid2])
+        self.assertEqual(m["mt"], mt)
+        self.assertGreater(m["pmt"], pmt)
+        rev = self.s.rev()
+        self.s.change([{"op": "withdraw", "id": mid, "pid": pid, "by": "producer"}])  # already gone: no effect
+        self.s.change([{"op": "withdraw", "id": "m00000000", "pid": pid, "by": "producer"}])
+        self.assertEqual(self.s.rev(), rev)
+
 
 class Keys(unittest.TestCase):
     def test_card_key(self):
@@ -431,10 +469,87 @@ class Api(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.ws = tl.WebServer()
+        os.environ["MAESTRO_DESK_URL"] = cls.ws.base
 
     @classmethod
     def tearDownClass(cls):
         cls.ws.close()
+
+    def full(self, mid):
+        return self.ws.call(f"/api/mindmaps?id={mid}")[1]["map"]
+
+    def test_tool(self):
+        out = core.mindmap("new", title="Projet", text="- Idée A\n  - Sous A\n- Idée B")
+        mid = out.split()[1]
+        self.assertRegex(mid, r"^m[0-9a-f]{8}$")
+        m = self.full(mid)
+        self.assertEqual((m["by"], m["mby"]), ("producer", "producer"))
+        self.assertEqual(len(m["nodes"]), 4)
+        self.assertIn(mid, core.mindmap("list"))
+        txt = core.mindmap("read", mid)
+        self.assertIn("- Projet [", txt)
+        self.assertIn("  - Idée A [", txt)
+        self.assertIn("    - Sous A [", txt)
+        a = by_text(m, "Idée A")
+        self.assertIn(f"[{a}]", txt)
+        ops = json.dumps([{"op": "add", "ref": "r1", "parent": a, "text": "Neuve"}, {"op": "rename", "id": a, "text": "A2"}])
+        res = core.mindmap("propose", mid, note="Deux retouches", ops=ops)
+        pid = res.split()[1]
+        m2 = self.full(mid)
+        self.assertEqual(m2["mt"], m["mt"])  # the map itself is untouched
+        self.assertEqual(m2["nodes"], m["nodes"])
+        self.assertEqual([(p["pid"], p["by"]) for p in m2["pending"]], [(pid, "producer")])
+        self.assertIn(pid, core.mindmap("read", mid))
+        self.assertIn("1", next(x for x in core.mindmap("list").splitlines() if mid in x).split("|")[3])
+        # the server refuses an impossible proposal, the tool surfaces it
+        with self.assertRaises(ValueError):
+            core.mindmap("propose", mid, note="x", ops=json.dumps([{"op": "del", "id": m["rootId"]}]))
+        for bad in ("pas du json", "{}"):
+            with self.assertRaises(ValueError):
+                core.mindmap("propose", mid, note="x", ops=bad)
+        with self.assertRaises(ValueError):
+            core.mindmap("propose", mid, ops="[]")  # no note
+        # withdraw: its own proposals only, and the Director's proposal is out of reach
+        dpid = self.ws.call("/api/mindmaps", {"ops": [{"op": "propose", "id": mid, "note": "d", "by": "director",
+                                                       "ops": [{"op": "del", "id": a}]}]})[1]["pids"][0]
+        with self.assertRaises(ValueError):
+            core.mindmap("withdraw", mid, pid=dpid)
+        self.assertIn(pid, core.mindmap("withdraw", mid, pid=pid))
+        self.assertEqual([p["pid"] for p in self.full(mid)["pending"]], [dpid])
+        core.mindmap("withdraw", mid, pid=pid)  # again: nothing to withdraw, no error
+        # an existing map is never changed through the tool: the server answers 403 to the Producer's save / del
+        code, _ = self.ws.call("/api/mindmaps", {"ops": [{"op": "del", "id": mid, "by": "producer"}]})
+        self.assertEqual(code, 403)
+        for args in (("read", "m00000000"), ("propose", "m00000000"), ("withdraw", "m00000000"), ("burn", mid)):
+            with self.assertRaises(ValueError):
+                core.mindmap(args[0], args[1], note="x", ops="[]", pid="p000000")
+        with self.assertRaises(ValueError):
+            core.mindmap("new")  # nothing to create
+        self.ws.call("/api/mindmaps", {"ops": [{"op": "del", "id": mid}]})
+        self.assertNotIn(mid, core.mindmap("list"))
+        with self.assertRaises(ValueError):
+            core.mindmap("read", mid)
+        log = [json.loads(x) for x in core.DESK_LOG.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([j["action"] for j in log if j.get("target") == mid],
+                         ["mindmap_new", "mindmap_propose", "mindmap_withdraw", "mindmap_withdraw"][:3] + ["mindmap_withdraw"])
+
+    def test_tool_desk_show(self):
+        mid = core.mindmap("new", title="Montre-moi").split()[1]
+        self.assertIn("queued", core.desk_show("mindmap", mid))
+        self.assertIn(mid, [c["target"] for c in self.ws.call("/api/state")[1]["desk"]["pending"] if c["kind"] == "mindmap"])
+        self.assertTrue(core.desk_close("mindmap", mid))
+        with self.assertRaises(ValueError):
+            core.desk_show("mindmap", "m00000000")
+
+    def test_tool_desk_unreachable(self):
+        old = os.environ["MAESTRO_DESK_URL"]
+        os.environ["MAESTRO_DESK_URL"] = f"http://127.0.0.1:{tl.free_port()}"
+        try:
+            with self.assertRaises(ValueError) as c:
+                core.mindmap("list")
+            self.assertIn("127.0.0.1", str(c.exception))
+        finally:
+            os.environ["MAESTRO_DESK_URL"] = old
 
     def test_routes(self):
         ws = self.ws
@@ -480,6 +595,31 @@ class Api(unittest.TestCase):
         self.assertEqual(ws.call("/api/desk/push", {"action": "show", "kind": "mindmap", "target": "m00000000"})[0], 404)
         ws.call("/api/mindmaps", {"ops": [{"op": "del", "id": mid}]})
         self.assertEqual(ws.call("/api/desk/push", {"action": "show", "kind": "mindmap", "target": mid})[0], 404)
+
+
+class Wiring(unittest.TestCase):
+    def test_registered(self):
+        self.assertIn("mindmap", core.TOOLS)
+        self.assertIn("def mindmap(", (ROOT / "dispatch" / "server.py").read_text(encoding="utf-8"))
+        self.assertIn("mcp__dispatch__mindmap", (ROOT / "maestro" / ".claude" / "settings.json").read_text(encoding="utf-8"))
+        prompt = (ROOT / "prompts" / "producer.md").read_text(encoding="utf-8")
+        self.assertIn("mindmap(action", prompt)
+        self.assertIn("propose, never impose", prompt)
+        self.assertIn("mindmap", desk.KINDS)
+
+    def test_journal_labels(self):
+        src = (ROOT / "web" / "journal.py").read_text(encoding="utf-8")
+        for a in ("mindmap_new", "mindmap_propose", "mindmap_withdraw"):
+            self.assertIn(f'"srv.desk_j_{a}"', src)
+            for lang in ("fr", "en"):
+                self.assertIn(f'"srv.desk_j_{a}"', (ROOT / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
+
+    def test_i18n_core_keys(self):
+        fr, en = (json.loads((ROOT / "i18n" / f"{x}.json").read_text(encoding="utf-8")) for x in ("fr", "en"))
+        keys = [k for k in en if k.startswith("core.mindmap_") or k == "srv.mm_retrait_siennes"]
+        self.assertGreaterEqual(len(keys), 10)
+        for k in keys:
+            self.assertIn(k, fr)
 
 
 if __name__ == "__main__":
