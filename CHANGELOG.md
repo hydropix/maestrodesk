@@ -70,6 +70,11 @@ once releases start.
 
 ### Changed
 
+- Mind map: the unfolded map is a desk window (direction « A · Fenêtre »): chassis, inset screen, title bar with the
+  map's title, « Mind map · n idées », « Replier » and ×; ideas are cards, the root a key, a main branch shows its
+  tone as a LED, and the branch palette uses desk colours only (slate, sand, sage, greys). No settings to change
+  ([docs/mindmap-desk.md](docs/mindmap-desk.md#unfolded-map)).
+
 - Desk: unfolded mind maps are balanced: each side's main branches are centred on the root, above and below it, in
   their order (a change on one side never moves the root nor the other side). Design pass to match the desk: ink
   root, slate selection and accents, branch palette without orange, violet nor teal, warm veil in the light theme,
