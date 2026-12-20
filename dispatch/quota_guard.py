@@ -167,7 +167,7 @@ def window_state(points: list[dict], win: str, pol: dict, now: float) -> dict:
     cap = pol["cap"]
     pts = sorted((p["at"], *p[key]) for p in points if key in p)
     res = {"win": win, "level": "vert", "used": None, "resets": None, "goal": None, "ahead": None, "rate": None,
-           "cap": cap, "why": "", "known": False}
+           "cap": cap, "why": "", "known": False, "rule": ""}
     if not pts:
         res["why"] = i18n.t("quota.aucun_releve")
         return res
@@ -186,15 +186,31 @@ def window_state(points: list[dict], win: str, pol: dict, now: float) -> dict:
     if same:
         res["rate"] = max((u - uu) * 100 / ((at - t) / 60) for t, uu in (same[0], same[-1]))
     over = i18n.t("quota.objectif_points", _pct(used), _pct(goal), round(ahead))
+    # rule: which threshold set the level ("cap", "near": absolute, replaced by the adaptive reserve of the
+    # Producer, docs/quota-budget.md#adaptive-reserve; "ahead": lead over the goal)
     if used >= cap:
-        res["level"], res["why"] = "plafond", i18n.t("quota.plafond", _pct(used), _pct(cap))
+        res["level"], res["why"], res["rule"] = "plafond", i18n.t("quota.plafond", _pct(used), _pct(cap)), "cap"
     elif pol.get("near") is not None and used >= cap - pol["near"]:
         res["level"], res["why"] = "tendu", i18n.t("quota.proche_du_plafond", _pct(used), _pct(cap - pol['near']), _pct(cap))
+        res["rule"] = "near"
     elif pol.get("tendu") is not None and ahead >= pol["tendu"]:
-        res["level"], res["why"] = "tendu", over
+        res["level"], res["why"], res["rule"] = "tendu", over, "ahead"
     elif pol.get("prudence") is not None and ahead >= pol["prudence"]:
-        res["level"], res["why"] = "prudence", over
+        res["level"], res["why"], res["rule"] = "prudence", over, "ahead"
     return res
+
+
+def ahead_level(w: dict, pol: dict) -> str:
+    """Level of a window from its lead over the goal alone (the cap / near rules left aside): used when the adaptive
+    reserve replaces the ceiling of the Producer's 5 h window (docs/quota-budget.md#adaptive-reserve)."""
+    a = w.get("ahead")
+    if a is None:
+        return "vert"
+    if pol.get("tendu") is not None and a >= pol["tendu"]:
+        return "tendu"
+    if pol.get("prudence") is not None and a >= pol["prudence"]:
+        return "prudence"
+    return "vert"
 
 
 def account_state(account: str, points: list[dict], pol: dict, now: float) -> dict:

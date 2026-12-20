@@ -2009,6 +2009,24 @@ def quota_route(cfg: dict, project: str, kind: str = "run", queued_id: str | Non
     def override(acc):
         return next((o for o in ovs if ol.account_matches(o["account"], acc)), None)
 
+    def adaptive(acc):
+        """Levels mode with quota_reserve_mode=adaptive on the Producer's account (docs/quota-budget.md#adaptive-reserve):
+        its 5 h ceiling / near-ceiling level is replaced by the test of the adaptive reserve."""
+        b_ = bud.get(acc) or {}
+        st_ = sts.get(acc) or {}
+        return (not by_budget(acc) and b_.get("known") and b_.get("reserve_mode") == "adaptive" and st_.get("known")
+                and st_["windows"]["5h"].get("rule") in ("cap", "near"))
+
+    def level(acc, proj=project):
+        st_ = sts[acc]
+        if not adaptive(acc):
+            return st_["level"]
+        e = est(acc, proj)
+        w5 = st_["windows"]["5h"]
+        l5 = (qg.ahead_level(w5, qg.policy(acc, cfg, producer)["5h"])
+              if qb.fits(bud[acc], e["points"], e.get("minutes"), weekly=False) else w5["level"])
+        return max(l5, st_["windows"]["7d"]["level"], key=qg.LEVELS.index)
+
     def ok(acc, k, proj=project):
         if acc == producer and surv["blocked"]:  # hard limit (≥ 90%): nothing, even with an override
             return False
@@ -2018,8 +2036,9 @@ def quota_route(cfg: dict, project: str, kind: str = "run", queued_id: str | Non
         if ahead(acc):
             return False
         if by_budget(acc):
-            return bool(qb.fits(bud[acc], est(acc, proj)["points"]))
-        return _can_launch(st["level"], len(running.get(acc, [])), k, qg.CAP_PRUDENCE)
+            e = est(acc, proj)
+            return bool(qb.fits(bud[acc], e["points"], e.get("minutes")))
+        return _can_launch(level(acc, proj), len(running.get(acc, [])), k, qg.CAP_PRUDENCE)
 
     st = sts.get(account)
     known = bool(st and st["known"])
@@ -2034,6 +2053,8 @@ def quota_route(cfg: dict, project: str, kind: str = "run", queued_id: str | Non
             return res
         if ov and known and st["level"] != "vert":
             res["note"] = ("\n" + i18n.t("core.quota_passe_droit_du_director_fin", res['text'], ov['id'], ov['until']))
+        elif known and adaptive(account) and level(account) != st["level"]:  # let through by the adaptive reserve
+            res["note"] = "\n" + i18n.t("budget.reserve_passe", res['text'], qb.pts(b["reserve"]), qg.hm(b["resets5"]))
         elif known and st["level"] == "prudence":
             res["note"] = (("\n" + i18n.t("core.quota_prudence_sonnet_par_defaut_opus", res['text'], qg.CAP_PRUDENCE))
                            + ((" " + i18n.t("core.autres_comptes", i18n.t("quota.separateur").join(others))) if others else ""))
@@ -2055,8 +2076,11 @@ def quota_route(cfg: dict, project: str, kind: str = "run", queued_id: str | Non
         res["why"] = i18n.t("budget.file", qb.cost_txt(e).rstrip(" :"), qb.pts(b["available"]), qb.limit_txt(b["limit_now"]))
         if e["family"] != "sonnet":
             s = est(account, project, "sonnet")
-            if qb.fits(b, s["points"]):
+            if qb.fits(b, s["points"], s.get("minutes")):
                 res["sonnet"] = i18n.t("budget.file_sonnet", qb.pts(s["points"]))
+    elif known and adaptive(account) and level(account) in ("plafond", "tendu") and lvl in ("plafond", "tendu"):
+        res["why"] = (i18n.t("core.plafond_atteint") if lvl == "plafond" else i18n.t("core.tendu_pas_de_nouvelle_tache")
+                      ) + " " + i18n.t("budget.reserve_file", qb.pts(b["reserve"]), qg.hm(b["resets5"]))
     elif lvl == "plafond":
         res["why"] = i18n.t("core.plafond_atteint") + ((" " + i18n.t("core.reserve_du_producer")) if account == producer else "")
     elif lvl == "tendu":
