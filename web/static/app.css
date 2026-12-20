@@ -2046,3 +2046,50 @@ html.phone .pi-body.win-md{max-height:none}
 .pis-gone{cursor:default;opacity:.85}
 .pis-gone:hover{background:none}
 .pis-gone .key{flex:none;height:32px;padding:0 12px;font-size:13px}
+/* Mind maps (docs/mindmap-desk.md, web/static/mindmap-ui.js). Prefix .mmap- (.mm-* belongs to the mini-map). Folded:
+   a small card of the desk (root text, « n idées », proposals badge). Unfolded: .mmap-scene in #world above every
+   window (z-index over restack's), a veil sized to the screen at each applyView, the nodes at the card's centre.
+   Node box = MindMap.LAYOUT (padding 8/12 px, line 20 px, root 26 px, max 240 px): the layout measures .mmap-meas. */
+:root{--mmap-veil:rgba(0,0,0,.58);--mmap-node:#2a2b2f;--mmap-node-txt:#eceae4;--mmap-root:#f26a1f;--mmap-line:#7b7e86;--mmap-sel:#ffb27a;
+  --mmap-c0:#e8743b;--mmap-c1:#4aa3df;--mmap-c2:#5bbf7a;--mmap-c3:#d7b33c;--mmap-c4:#b07fe0;--mmap-c5:#e0628a;--mmap-c6:#3fbfb5;--mmap-c7:#9aa0aa;
+  --mmap-sh:0 6px 16px rgba(0,0,0,.45)}
+[data-theme="light"]{--mmap-veil:rgba(0,0,0,.5);--mmap-node:#fffefb;--mmap-node-txt:#1d1a16;--mmap-root:#d9561a;--mmap-line:#9a9182;--mmap-sel:#b4541a;
+  --mmap-c0:#d0601f;--mmap-c1:#2f7fc0;--mmap-c2:#3a9a5a;--mmap-c3:#b08a14;--mmap-c4:#8a57c0;--mmap-c5:#c0406a;--mmap-c6:#1f948b;--mmap-c7:#6e7480;
+  --mmap-sh:0 6px 16px rgba(90,65,30,.25)}
+.win.mmap-card{min-width:0;min-height:0;padding:0;border-radius:14px;background:var(--paper);color:var(--paper-txt);box-shadow:var(--pi-sh)}
+.mmap-bar{gap:6px;padding:10px 10px 4px 16px}
+.mmap-kick{font-size:10px}
+.mmap-card .win-bar .key.win-btn{width:28px;height:28px;padding:0;background:none;box-shadow:inset 0 0 0 1px var(--paper-rule);color:var(--txt2);font-size:17px}
+.mmap-face{display:flex;flex-direction:column;gap:8px;padding:4px 16px 16px;cursor:grab;border-radius:0 0 14px 14px}
+.mmap-face:focus-visible{outline:2px solid var(--focus);outline-offset:-4px}
+.mmap-face b{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font:600 17px/1.3 'Space Grotesk',sans-serif;color:var(--paper-h);border-left:3px solid var(--mmap-root);padding-left:9px}
+.mmap-face small,.mmap-badge{font:500 11px 'JetBrains Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--lbl)}
+.mmap-badge{align-self:flex-start;padding:2px 8px;border-radius:9px;box-shadow:inset 0 0 0 1px var(--mmap-root);color:var(--mmap-root)}
+.mmap-badge[hidden]{display:none}
+.mmap-phone{display:none}
+html.phone .mmap-phone{display:block;padding:0 16px 16px;color:var(--lbl);font-size:14px}
+.win.mmap-card.mmap-open{visibility:hidden}
+/* Unfolded map */
+.mmap-scene{position:absolute;left:0;top:0;width:0;height:0;z-index:1000000}
+.mmap-veil{position:absolute;background:var(--mmap-veil)}
+.mmap-layer{position:absolute;width:0;height:0;outline:none}
+.mmap-links{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.mmap-links path{fill:none;stroke-width:2;stroke-linecap:round}
+.mmap-node{position:absolute;box-sizing:border-box;max-width:240px;min-width:40px;padding:8px 12px;border-radius:10px;background:var(--mmap-node);color:var(--mmap-node-txt);
+  box-shadow:var(--mmap-sh),inset 0 0 0 1.5px var(--mmc,var(--mmap-line));font:14px/20px Inter,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;cursor:default;user-select:none}
+.mmap-node.mmap-root{padding:8px 12px;font:600 19px/26px 'Space Grotesk',sans-serif;background:var(--mmap-root);color:#fff;box-shadow:var(--mmap-sh)}
+.mmap-node.mmap-d1{font-weight:600;box-shadow:var(--mmap-sh),inset 0 0 0 2px var(--mmc,var(--mmap-line))}
+.mmap-node.sel{outline:2.5px solid var(--mmap-sel);outline-offset:3px}
+.mmap-meas{visibility:hidden;width:max-content;height:auto;pointer-events:none;left:-99999px;top:0}
+.mmap-more{position:absolute;top:50%;right:-30px;transform:translateY(-50%);min-width:22px;padding:1px 5px;border-radius:9px;background:var(--mmc,var(--mmap-line));color:#fff;font:600 11px/16px 'JetBrains Mono',monospace;text-align:center}
+.mmap-more.left{right:auto;left:-30px}
+.mmap-edit{position:absolute;inset:0;box-sizing:border-box;width:100%;height:100%;margin:0;padding:inherit;border:0;border-radius:inherit;resize:none;overflow:hidden;
+  background:transparent;color:inherit;font:inherit;line-height:inherit;white-space:pre-wrap;overflow-wrap:anywhere;outline:none;user-select:text}
+.mmap-node.editing{outline:2.5px solid var(--focus);outline-offset:3px}
+.mmap-fold{position:absolute;transform:translateX(-50%);height:30px;padding:0 14px;font-size:13px;white-space:nowrap}
+.mmap-hint{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);z-index:20;padding:7px 14px;border-radius:12px;background:var(--hud-bg);color:var(--txt2);
+  font:500 12px 'JetBrains Mono',monospace;pointer-events:none;white-space:nowrap}
+/* Rest of the desk while a map is unfolded: HUD hidden (the toast stays), the veil takes the clicks */
+body.mmap-on .hud{visibility:hidden}
+.floor-menu button[hidden],.fm-mm[hidden]{display:none}
+.fm-mm{display:flex;flex-direction:column;gap:6px}

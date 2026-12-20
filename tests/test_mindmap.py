@@ -77,7 +77,10 @@ T.indentOutdent = () => { const { m, o } = base(); let r = M.indent(m, 'k6', o);
   eq(M.outdent(m, 'k2', o).err, 'root'); eq(M.outdent(m, 'k1', o).err, 'root'); };
 T.reorder = () => { const { m, o } = base(); eq(kids(M.reorder(m, 'k6', -1, o).map, 'k2'), ['A2', 'A1']);
   eq(M.reorder(m, 'k5', -1, o).err, 'edge'); eq(kids(M.reorder(m, 'k2', 1, o).map, 'k1'), ['B', 'C', 'A'], 'among the right side');
-  eq(M.reorder(m, 'k3', 1, o).err, 'edge', 'alone on the left'); };
+  eq(M.reorder(m, 'k3', 1, o).err, 'edge', 'alone on the left');
+  let x = M.addChild(m, 'k2', 'A3', undefined, o).map; // three plain siblings: down by ONE step (was two: same array)
+  eq(kids(M.reorder(x, 'k5', 1, o).map, 'k2'), ['A2', 'A1', 'A3'], 'down one step'); eq(kids(M.reorder(x, 'k6', 1, o).map, 'k2'), ['A1', 'A3', 'A2']);
+  eq(kids(M.reorder(M.reorder(x, 'k5', 1, o).map, 'k5', -1, o).map, 'k2'), ['A1', 'A2', 'A3'], 'down then up'); };
 T.toggleCollapse = () => { const { m, o } = base(); let x = M.toggleCollapse(m, 'k2', undefined, o).map; eq(x.nodes.k2.collapsed, true);
   x = M.toggleCollapse(x, 'k2', undefined, o).map; ok(!('collapsed' in x.nodes.k2), 'open again');
   eq(M.toggleCollapse(m, 'k5', undefined, o).err, 'leaf'); eq(M.toggleCollapse(m, 'k1', undefined, o).err, 'root'); };

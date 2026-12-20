@@ -188,6 +188,7 @@ STATIC_FILES = {
     "/seuils.js": ("seuils.js", "text/javascript; charset=utf-8"),
     "/lod.js": ("lod.js", "text/javascript; charset=utf-8"),
     "/mindmap.js": ("mindmap.js", "text/javascript; charset=utf-8"),
+    "/mindmap-ui.js": ("mindmap-ui.js", "text/javascript; charset=utf-8"),
     "/layout.js": ("layout.js", "text/javascript; charset=utf-8"),
     "/theme.js": ("theme.js", "text/javascript; charset=utf-8"),
     "/logo.js": ("logo.js", "text/javascript; charset=utf-8"),
