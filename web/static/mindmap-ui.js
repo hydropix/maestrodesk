@@ -887,8 +887,9 @@ const MMUI = (() => {
   // Marks of a previewed node: classes, × (removes it from the proposal), old text of a rename
   function markNode(el, m) {
     const cls = !m ? '' : [m.add && 'p-add', m.ren != null && 'p-ren', m.move && 'p-move', (m.del || m.sub) && 'p-del'].filter(Boolean).join(' ');
-    if (el._pc === cls + (m?.ren ?? '')) return;
-    el._pc = cls + (m?.ren ?? '');
+    const sig = cls + '|' + (m?.key ?? '') + '|' + (m?.ren ?? ''); // key too: preview ids are renumbered at each preview
+    if (el._pc === sig) return;
+    el._pc = sig;
     for (const c of ['p-add', 'p-ren', 'p-move', 'p-del']) el.classList.toggle(c, cls.includes(c));
     let x = el.querySelector('.mmap-px');
     const own = m && (m.add || m.ren != null || m.move || m.del);

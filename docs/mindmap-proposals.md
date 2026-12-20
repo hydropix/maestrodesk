@@ -49,13 +49,13 @@ without the moves, the deletions and the skipped ops (the map drawn, `s.drawn`).
 
 | Module | Covers |
 |---|---|
-| `tests/test_mindmap_ui.py` `test_proposals` (Chromium, reduced motion) | Proposals injected through the API: badge, preview (dashed adds, struck delete, old text, ghost link, map unchanged), × of an add takes its child, « Rétablir », accept (server map, toast, panel gone), Ctrl+Z (one step, saved, proposal not back), two proposals live, op skipped after a delete on the page (count, toast), refuse. `MAESTRO_SHOTS`: `mindmap-propositions-sombre.png` |
+| `tests/test_mindmap_ui.py` `test_proposals` (Chromium, reduced motion) | Proposals injected through the API: badge, preview (dashed adds, struck delete, old text, ghost link, map unchanged), × on two sibling adds in turn, × of an add takes its child, « Rétablir », accept (server map, toast, panel gone), Ctrl+Z (one step, saved, proposal not back), two proposals live, op skipped after a delete on the page (count, toast), refuse. `MAESTRO_SHOTS`: `mindmap-propositions-sombre.png` |
 
 ## Not verified
 
 - `test_proposals` has **not run** in Chromium (no browser on the dev PC; to run: `tests/run.sh mindmap_ui`). The
   script was driven in jsdom with the desk stubbed and a fake store built on the model (preview marks, × and
-  cascade, « Rétablir », Escape / « Voir », save flushed before accept, a poll during the accept, accept, Ctrl+Z /
+  cascade, × on sibling adds one after the other, « Rétablir », Escape / « Voir », save flushed before accept, a poll during the accept, accept, Ctrl+Z /
   redo, live arrival, skipped op, refuse, 404).
 - Never seen: the look of the panel and of the marks (both themes, zoomed out), the panel over a large map (it may
   hide nodes on the right), keyboard use of the panel, a proposal on a folded branch (its nodes may stay hidden).

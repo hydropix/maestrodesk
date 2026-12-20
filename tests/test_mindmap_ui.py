@@ -439,7 +439,8 @@ class TestMindmapUi(unittest.TestCase):
         http(self.s.base, "/api/mindmaps", [{"op": "propose", "id": mid, "by": "producer", "note": "Structurer A", "ops": [
             {"op": "add", "ref": "n1", "parent": ids["A"], "text": "Nouvelle"}, {"op": "add", "ref": "n2", "parent": "n1", "text": "Sous-idée"},
             {"op": "rename", "id": ids["B"], "text": "B renommée"}, {"op": "move", "id": ids["A1"], "parent": ids["C"]},
-            {"op": "del", "id": ids["A2"]}]}])
+            {"op": "del", "id": ids["A2"]}, {"op": "add", "ref": "s1", "parent": ids["C"], "text": "Frère 1"},
+            {"op": "add", "ref": "s2", "parent": ids["C"], "text": "Frère 2"}]}])
         self.load(calm=True)
         b.js(f"MMUI.openCard('{mid}')")
         b.wait(f"objs.has('m:{mid}')", 5)
@@ -452,7 +453,7 @@ class TestMindmapUi(unittest.TestCase):
         b.wait("!T", 20)
         self.assertEqual(b.js("MMUI.st.open.pv"), self.server(mid)["pending"][0]["pid"], "prévisualisée à l'ouverture")
         self.assertEqual(b.js("document.querySelector('.mmap-props .mmap-lot.cur .mmap-lot-note').textContent"), "Structurer A")
-        self.assertEqual(b.js(f"[...document.querySelectorAll('{LIVE} .mmap-node.p-add .mmap-t')].map((e) => e.textContent).sort()"), ["Nouvelle", "Sous-idée"])
+        self.assertEqual(b.js(f"[...document.querySelectorAll('{LIVE} .mmap-node.p-add .mmap-t')].map((e) => e.textContent).sort()"), ["Frère 1", "Frère 2", "Nouvelle", "Sous-idée"])
         self.assertTrue(b.js(f"document.querySelector('{LIVE} [data-n=\"{ids['A2']}\"]').classList.contains('p-del')"), "suppression barrée")
         self.assertEqual(b.js(f"document.querySelector('{LIVE} [data-n=\"{ids['B']}\"] .mmap-was').textContent"), "B", "ancien texte barré")
         self.assertEqual(b.js(f"document.querySelector('{LIVE} [data-n=\"{ids['B']}\"] .mmap-t').textContent"), "B renommée")
@@ -460,14 +461,23 @@ class TestMindmapUi(unittest.TestCase):
         self.assertTrue(b.js(f"document.querySelector('{LIVE} [data-n=\"{ids['A1']}\"]').classList.contains('p-move')"))
         self.assertEqual(len(self.server(mid)["nodes"]), 6, "rien d'appliqué avant d'accepter")
         self.shot("mindmap-propositions-sombre.png")
-        # 3. × on an add: its child leaves with it; « Rétablir »; × on the child only
+        # 3. × on two sibling adds, one after the other (preview ids are renumbered: each × still names its own node)
+        for t in ("Frère 1", "Frère 2"):
+            c = self.center(f"{LIVE} [data-n=\"{self.drawn(t)}\"] .mmap-px")
+            self.click(c[0], c[1])
+            self.assertIsNone(self.drawn(t), t)
+        self.assertEqual(b.js(f"[...document.querySelectorAll('{LIVE} .mmap-node.p-add .mmap-t')].map((e) => e.textContent).sort()"), ["Nouvelle", "Sous-idée"])
+        # 3b. × on an add: its child leaves with it; « Rétablir »; × on the child only
         c = self.center(f"{LIVE} [data-n=\"{self.drawn('Nouvelle')}\"] .mmap-px")
         self.click(c[0], c[1])
         self.assertEqual(b.js(f"document.querySelectorAll('{LIVE} .mmap-node.p-add').length"), 0, "× retire aussi l'enfant proposé")
-        self.assertIn("retirée", b.js("document.querySelector('.mmap-lot.cur .mmap-lot-n').textContent"))
+        self.assertIn("3 retirées", b.js("document.querySelector('.mmap-lot.cur .mmap-lot-n').textContent"))
         c = self.center(".mmap-props .mmap-lot-back")
         self.click(c[0], c[1])
-        self.assertEqual(b.js(f"document.querySelectorAll('{LIVE} .mmap-node.p-add').length"), 2, "Rétablir")
+        self.assertEqual(b.js(f"document.querySelectorAll('{LIVE} .mmap-node.p-add').length"), 4, "Rétablir : tout revient")
+        for t in ("Frère 1", "Frère 2"):
+            c = self.center(f"{LIVE} [data-n=\"{self.drawn(t)}\"] .mmap-px")
+            self.click(c[0], c[1])
         c = self.center(f"{LIVE} [data-n=\"{self.drawn('Sous-idée')}\"] .mmap-px")
         self.click(c[0], c[1])
         self.assertEqual(b.js(f"[...document.querySelectorAll('{LIVE} .mmap-node.p-add .mmap-t')].map((e) => e.textContent)"), ["Nouvelle"])
