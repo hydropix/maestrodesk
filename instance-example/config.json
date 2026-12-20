@@ -29,5 +29,10 @@
   "unreachable_fail_minutes": 10,
   "quota_mode": "levels",
   "quota_week_ratio": 0.11,
-  "quota_producer_reserve": 5
+  "quota_producer_reserve": 5,
+  "quota_reserve_mode": "fixed",
+  "quota_reserve_floor": 4,
+  "quota_reserve_max": 15,
+  "quota_reserve_pct": 90,
+  "quota_reserve_days": 14
 }

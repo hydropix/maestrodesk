@@ -132,6 +132,21 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("quota_producer_reserve", float, 5, ("MAESTRO_QUOTA_PRODUCER_RESERVE",),
             "Points of the 5 h window of the Producer's account kept out of the task budget, below the hard limit's "
             "block threshold (quota_survival_start)."),
+    Setting("quota_reserve_mode", str, "fixed", ("MAESTRO_QUOTA_RESERVE_MODE",),
+            "Reserve of the Producer on its 5 h window (docs/quota-budget.md#adaptive-reserve): 'fixed' = the fixed "
+            "thresholds (ceiling 85 %, tight from 75 %; quota_producer_reserve in budget mode); 'adaptive' = the "
+            "Producer's measured consumption until the reset, plus a margin, between quota_reserve_floor and "
+            "quota_reserve_max. The adaptive reserve is computed and shown in both modes."),
+    Setting("quota_reserve_floor", float, 4, ("MAESTRO_QUOTA_RESERVE_FLOOR",),
+            "Smallest adaptive reserve of the Producer, in points of the 5 h window, even right before the reset."),
+    Setting("quota_reserve_max", float, 15, ("MAESTRO_QUOTA_RESERVE_MAX",),
+            "Largest adaptive reserve of the Producer, in points of the 5 h window (15 = never stricter than the fixed "
+            "ceiling of 85 %)."),
+    Setting("quota_reserve_pct", float, 90, ("MAESTRO_QUOTA_RESERVE_PCT",),
+            "Percentile (50–99.9) of the Producer's consumption outside tasks over a span that the adaptive reserve "
+            "covers."),
+    Setting("quota_reserve_days", float, 14, ("MAESTRO_QUOTA_RESERVE_DAYS",),
+            "Days of quota-history.jsonl over which the Producer's consumption outside tasks is measured."),
 )
 BY_KEY = {s.key: s for s in SETTINGS}
 CSV_LISTS = {"modules", "user_aliases"}  # list settings also accepted as a comma-separated string

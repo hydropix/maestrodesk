@@ -13,8 +13,8 @@ limit, freezes, overrides and the first-come queue apply in both modes.
 | Term | Value |
 |---|---|
 | `cap5`, `cap7` | priority account: block thresholds of the hard limit (`quota_survival_start`, `quota_survival_start_7d`; `0` → 100); secondary: ceiling of its level rule (98 / 98) |
-| `reserve` | priority account: `quota_producer_reserve` points of 5 h kept for the Producer (default 5); secondary: 0 |
-| `room5` | `cap5 − reserve − used5` |
+| `reserve` | priority account: `quota_producer_reserve` points of 5 h kept for the Producer (default 5), or the [adaptive reserve](#adaptive-reserve); secondary: 0 |
+| `room5` | `cap5 − reserve − used5`; adaptive: `min(cap5, 100 − reserve) − used5` |
 | `windows_left` | 5 h windows that start before the weekly reset: `ceil((reset7 − reset5) / 5 h)`, 0 if the weekly reset comes first |
 | `room7` | `(cap7 − used7) / r_high`, the weekly room in 5 h points |
 | `now` | `min(room5, room7)`: spendable before the 5 h reset; `limit_now` = the smaller term (`5h` or `7d`) |
@@ -62,6 +62,26 @@ Setting `quota_mode`: `levels` (default) or `budget`.
 
 The queue pass (`maestro-events`) uses the model and effort of `queue.json`: a queued task starts when its cost fits.
 
+## Adaptive reserve
+
+Setting `quota_reserve_mode`: `fixed` (default) or `adaptive` (Director 2026-12-20: a fixed 15 % blocks tasks 15 min
+before the reset, when the Producer can no longer spend it). Priority account, 5 h window only. Code:
+`producer_spans`, `producer_need`, `producer_reserve`, `cost_before_reset` in `dispatch/quota_budget.py`.
+
+| Term | Rule |
+|---|---|
+| Measure | spans of 15, 30, 60, 120, 300 min of `quota-history.jsonl` (`quota_reserve_days`, 14): two probes of one 5 h window, the second the first one ≥ S later and ≤ 1.5 S later; value = Δ5h − `a`·$ of the tasks over the span (learnt `a`; without it, only spans no task overlaps), brought back to S, ≥ 0 |
+| Curve | per span, P`quota_reserve_pct` (90) of the values, cached in `quota-learn.json` (`reserve`); a span with fewer than 20 values takes 0.05 pts/min × S (15 pts per 5 h, what the fixed ceiling assumes); non-decreasing, linear between spans, proportional under 15 min |
+| Reserve `R(T)` | `max(floor, min(max, curve(T) + 2))`, T = minutes until the 5 h reset (≤ 300); `quota_reserve_floor` 4, `quota_reserve_max` 15; margin 2 = probe every 15 min and 1 % rounding |
+| Task share `C_T` | estimated cost × `min(1, T / duration)`; duration = median of the family's finished tasks (≥ 5), else 45 min; the rest falls on the next window |
+| Test | `used5 + committed + C_T + R(T) ≤ 100` and `used5 + committed + C_T ≤ cap5` (block threshold, 90) |
+| Levels mode | a 5 h level set by the ceiling (85) or near-ceiling (75) is replaced by this test (green if it passes); a level set by the lead over the goal, the 7 d window, the queue, the hard limit and overrides are unchanged |
+| Budget mode | `reserve = R(T)`, `room5 = min(cap5, 100 − R(T)) − used5`, later windows `min(cap5, 100 − R(300))`, 5 h part of a task = `C_T`; weekly part unchanged |
+| Display | the `budget` tool gives the reserve until the reset, its state (active / off), the curve and its source (learnt / partly learnt / default) in both modes: read it before switching to `adaptive` |
+
+Example (20/12): 77 %, reset in 15 min, Opus 8 pts over 45 min: `R` = 4 (floor), `C_T` ≈ 2.7, 77 + 2.7 + 4 ≤ 100
+→ starts (fixed: tight, queued). 82 % with 3 h left: `R` = 11 (default curve), room 89 − 82 = 7 < 8 → queued.
+
 ## Tool
 
 `extra(name="budget", arguments={...})`, all optional: `account` (fragment), `project` (its account; class
@@ -81,5 +101,7 @@ level alerts (tight / ceiling) of the Producer's account; secondary accounts kee
 
 - On the host with real probes and tasks: learnt r, conversion `a` / `b`, P80 costs, projection alerts (tested with
   the fakes of the tests only).
+- Adaptive reserve: the curve learnt from the host's real probes, and the defaults (floor 4, P90, 14 days, 0.05
+  pts/min); to read with `extra(name="budget")` for a few days before `quota_reserve_mode=adaptive`.
 - Default task points and `quota_week_ratio` = 0.11: first values, to compare with `extra(name="budget")` in
   `levels` mode before switching to `budget`.

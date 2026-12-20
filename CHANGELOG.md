@@ -8,6 +8,12 @@ once releases start.
 
 ### Added
 
+- Quota: adaptive reserve of the Producer on its 5 h window (setting `quota_reserve_mode`, default `fixed`: no change
+  of behaviour). The consumption outside tasks is measured per span (15 min to 5 h, P90 over 14 days) from
+  `quota-history.jsonl`; reserve = expected consumption until the reset + 2 pts, between 4 and 15 pts; only the
+  part of a task spent before the reset counts. Shown by the `budget` tool in both modes; the 90 % / 95 % hard
+  limit is unchanged ([docs/quota-budget.md](docs/quota-budget.md#adaptive-reserve)).
+
 - Desk: mind maps on the desk (`web/static/mindmap-ui.js`): floor menu « + Nouvelle mind map », card `m:<id>`
   (moved, filed in boxes, closed and reopened from the floor menu; phone: « Ouvrir sur PC »), unfolded over a
   darkened desk and edited with the keyboard (Tab, Enter, F2, Delete, arrows, Space, Alt+arrows, undo / redo,

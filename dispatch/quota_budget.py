@@ -54,6 +54,16 @@ FAMILIES = ("fable", "opus", "sonnet", "haiku")
 COMMITTED_SHARE = 0.5         # a running task is counted as half of its estimated cost
 VELOCITY_SPANS = (30 * 60, 90 * 60)
 VELOCITY_MIN_GAP = 5 * 60
+# Adaptive reserve of the Producer (docs/quota-budget.md#adaptive-reserve, Director 2026-12-20)
+RESERVE_SPANS = (15, 30, 60, 120, 300)  # min: spans over which the consumption outside tasks is measured
+RESERVE_MIN_SPANS = 20                 # measured spans needed to trust the percentile of one span
+RESERVE_MARGIN = 2.0                   # pts: probe granularity (15 min) and 1 % rounding of the API
+DEFAULT_PRODUCER_RATE = 0.05           # pts/min when not learnt: 15 pts per 5 h, what the fixed ceiling assumes
+DEFAULT_RESERVE_FLOOR = 4.0
+DEFAULT_RESERVE_MAX = 15.0
+DEFAULT_RESERVE_PCT = 90.0
+DEFAULT_RESERVE_DAYS = 14.0
+DEFAULT_TASK_MINUTES = 45.0            # duration of a task whose family has no measured one
 
 
 # ---------- settings ----------
@@ -254,6 +264,12 @@ def task_rows(home: Path, cfg: dict, producer: str, now: float) -> list:
     return sorted(raw.values(), key=lambda t: t["end"])
 
 
+def _task_usd(tasks: list, t0: float, t1: float) -> float:
+    """$ of the tasks spent between t0 and t1 (each task's cost spread evenly over its duration)."""
+    return sum(t["usd"] * max(0.0, min(t1, t["end"]) - max(t0, t["start"])) / max(60.0, t["end"] - t["start"])
+               for t in tasks if t["end"] > t0 and t["start"] < t1)
+
+
 def conversion(rows: list, tasks: list) -> dict:
     """Points of 5 h per $ of task for one account: least squares Δ5h = a·$ + b·hours over the intervals between two
     probes of the same window (b = spending outside tasks: Producer, meetings, desk). Too few intervals → rough
@@ -266,8 +282,7 @@ def conversion(rows: list, tasks: list) -> dict:
         if dt <= 0 or dt > SLICE_MAX or abs(q[2] - p[2]) > qg.SLACK or q[1] < p[1]:
             continue
         y = (q[1] - p[1]) * 100
-        x = sum(t["usd"] * max(0.0, min(q[0], t["end"]) - max(p[0], t["start"])) / max(60.0, t["end"] - t["start"])
-                for t in tasks)
+        x = _task_usd(tasks, p[0], q[0])
         h = dt / 3600
         sxx, sxh, shh, sxy, shy, n = sxx + x * x, sxh + x * h, shh + h * h, sxy + x * y, shy + h * y, n + 1
         if x > 0:
@@ -284,9 +299,79 @@ def conversion(rows: list, tasks: list) -> dict:
     return {"a": sy_x / sx, "b": None, "n": n, "source": "rough"}
 
 
+# ---------- learning: adaptive reserve of the Producer ----------
+
+def producer_spans(rows: list, tasks: list, a: float | None, since: float | None, q: float) -> dict:
+    """Consumption outside tasks (Producer, meetings, desk) of one account over spans of RESERVE_SPANS minutes:
+    {"15": {"p": percentile q in 5 h points, "n": spans measured}, …}. A span of S minutes = two probes of the same
+    5 h window, the second being the first one at least S later and at most 1.5 S later; its value = Δ5h − a·$ of
+    the tasks over the span (a = learnt conversion; without it, only the spans that no task overlaps), brought back
+    to S minutes, at least 0. rows: (at, u5, r5, …) sorted by time."""
+    import bisect
+    rows = [r for r in rows if since is None or r[0] >= since]
+    ats = [r[0] for r in rows]
+    res = {}
+    for span in RESERVE_SPANS:
+        s, vals = span * 60, []
+        for i, p in enumerate(rows):
+            j = bisect.bisect_left(ats, p[0] + s, i + 1)
+            if j >= len(rows):
+                break
+            q2 = rows[j]
+            dt = q2[0] - p[0]
+            if dt > 1.5 * s or abs(q2[2] - p[2]) > qg.SLACK or q2[1] < p[1]:
+                continue
+            x = _task_usd(tasks, p[0], q2[0])
+            if x > 0 and not a:
+                continue
+            vals.append(max(0.0, (q2[1] - p[1]) * 100 - (a or 0.0) * x) * s / dt)
+        res[str(span)] = {"p": round(quantile(vals, q), 3), "n": len(vals)}
+    return res
+
+
+def producer_need(learnt: dict, account: str, minutes: float) -> dict:
+    """Expected consumption outside tasks of the account over the next `minutes` (at most 300): {"points",
+    "source": "learnt" | "mixed" | "default", "curve": [(span, pts)]}. A span with fewer than RESERVE_MIN_SPANS
+    measures takes DEFAULT_PRODUCER_RATE × span; the curve is made non-decreasing, interpolated linearly, and
+    proportional under 15 min."""
+    m = max(0.0, min(float(RESERVE_SPANS[-1]), minutes))
+    spans = ((learnt.get("reserve") or {}).get(account) or {})
+    curve, n_learnt, best = [], 0, 0.0
+    for span in RESERVE_SPANS:
+        e = spans.get(str(span)) or {}
+        if (e.get("n") or 0) >= RESERVE_MIN_SPANS and qg._num(e.get("p")) is not None:
+            v, n_learnt = float(e["p"]), n_learnt + 1
+        else:
+            v = DEFAULT_PRODUCER_RATE * span
+        best = max(best, v)
+        curve.append((span, best))
+    if m <= curve[0][0]:
+        need = curve[0][1] * m / curve[0][0]
+    else:
+        need = curve[-1][1]
+        for (s0, v0), (s1, v1) in zip(curve, curve[1:]):
+            if m <= s1:
+                need = v0 + (v1 - v0) * (m - s0) / (s1 - s0)
+                break
+    src = "learnt" if n_learnt == len(RESERVE_SPANS) else ("default" if not n_learnt else "mixed")
+    return {"points": need, "source": src, "curve": curve}
+
+
+def producer_reserve(learnt: dict, account: str, cfg: dict, minutes: float) -> dict:
+    """Adaptive reserve until the 5 h reset, `minutes` away: {"points" = max(floor, min(max, need + margin)),
+    "need", "source", "curve", "floor", "max", "pct"}."""
+    floor = max(0.0, setting("quota_reserve_floor", cfg, DEFAULT_RESERVE_FLOOR))
+    top = max(floor, setting("quota_reserve_max", cfg, DEFAULT_RESERVE_MAX))
+    nd = producer_need(learnt, account, minutes)
+    return {"points": max(floor, min(top, nd["points"] + RESERVE_MARGIN)), "need": nd["points"],
+            "source": nd["source"], "curve": nd["curve"], "floor": floor, "max": top,
+            "pct": setting("quota_reserve_pct", cfg, DEFAULT_RESERVE_PCT)}
+
+
 def learn(cfg: dict, producer: str, now: float | None = None, home: Path | None = None, force: bool = False) -> dict:
     """Learnt values, from the cache `quota-learn.json` if younger than LEARN_EVERY, else recomputed and written:
-    {"at", "ratios": {account: {r, high, n}}, "conv": {account: {a, b, n, source}}, "usd": {class: [$…]}}.
+    {"at", "ratios": {account: {r, high, n}}, "conv": {account: {a, b, n, source}}, "usd": {class: [$…]},
+    "reserve": {priority account: producer_spans()}, "minutes": {family: median duration of a task, min}}.
     Classes: "family|effort|project", "family|effort", "family"."""
     now = time.time() if now is None else now
     home = home or qg.HOME
@@ -300,17 +385,25 @@ def learn(cfg: dict, producer: str, now: float | None = None, home: Path | None 
             pass
     rows = history_rows(home)
     tasks = task_rows(home, cfg, producer, now)
-    ratios, conv, usd = {}, {}, {}
+    ratios, conv, usd, reserve, durs = {}, {}, {}, {}, {}
+    since = now - max(1.0, setting("quota_reserve_days", cfg, DEFAULT_RESERVE_DAYS)) * 86400
+    pct = min(99.9, max(50.0, setting("quota_reserve_pct", cfg, DEFAULT_RESERVE_PCT))) / 100
     for acc, rs in rows.items():
         ratios[acc] = learn_ratio(rs, _epoch(account_spec(acc, cfg).get("plan_since")))
-        c = conversion(rs, [t for t in tasks if t["account"] == acc])
+        own = [t for t in tasks if t["account"] == acc]
+        c = conversion(rs, own)
         if c:
             conv[acc] = c
+        if qg.policy(acc, cfg, producer)["role"] == "prioritaire":
+            reserve[acc] = producer_spans(rs, [t for t in own if t["end"] >= since],
+                                          c.get("a") if c.get("source") == "learnt" else None, since, pct)
     for t in tasks:
         for k in (f"{t['family']}|{t['effort']}|{t['project']}", f"{t['family']}|{t['effort']}", t["family"]):
             usd.setdefault(k, []).append(round(t["usd"], 4))
+        durs.setdefault(t["family"], []).append((t["end"] - t["start"]) / 60)
     usd = {k: v[-MAX_TASKS:] for k, v in usd.items()}
-    res = {"at": now, "ratios": ratios, "conv": conv, "usd": usd}
+    minutes = {f: round(quantile(v[-MAX_TASKS:], 0.5), 1) for f, v in durs.items() if len(v) >= MIN_TASKS}
+    res = {"at": now, "ratios": ratios, "conv": conv, "usd": usd, "reserve": reserve, "minutes": minutes}
     try:
         tmp = path.with_suffix(f".{os.getpid()}.tmp")  # MCP server and maestro-events may write at once
         tmp.write_text(json.dumps(res), encoding="utf-8")
@@ -325,8 +418,9 @@ def estimate(learnt: dict, account: str, cfg: dict, model: str | None, effort: s
     """Estimated cost of a task in 5 h points: {"points" (P80), "median", "family", "effort", "n", "source":
     "learnt" | "default"}. Learnt: P80 of the past $ costs of the most precise class with ≥ MIN_TASKS tasks
     (family|effort|project, family|effort, family) × the account's learnt conversion (not a rough one); else the
-    default points."""
+    default points. "minutes": median duration of a task of the family (DEFAULT_TASK_MINUTES if not measured)."""
     f, e = family(model), (effort or "medium")
+    dur = float((learnt.get("minutes") or {}).get(f) or DEFAULT_TASK_MINUTES)
     conv = (learnt.get("conv") or {}).get(account) or {}
     a = conv.get("a") if conv.get("source") == "learnt" else None  # rough = upper bound: default points instead
     usd = learnt.get("usd") or {}
@@ -335,13 +429,13 @@ def estimate(learnt: dict, account: str, cfg: dict, model: str | None, effort: s
             xs = usd.get(k) or []
             if len(xs) >= MIN_TASKS:
                 return {"points": quantile(xs, 0.8) * a, "median": quantile(xs, 0.5) * a, "family": f, "effort": e,
-                        "n": len(xs), "source": "learnt"}
+                        "n": len(xs), "source": "learnt", "minutes": dur}
     table = dict(DEFAULT_TASK_POINTS)
     over = cfg.get("quota_task_points")
     if isinstance(over, dict):
         table.update({k: float(v) for k, v in over.items() if qg._num(v) is not None})
     pts = table.get(f, table[""])
-    return {"points": pts, "median": pts, "family": f, "effort": e, "n": 0, "source": "default"}
+    return {"points": pts, "median": pts, "family": f, "effort": e, "n": 0, "source": "default", "minutes": dur}
 
 
 # ---------- budget ----------
@@ -381,7 +475,11 @@ def account_budget(account: str, cfg: dict, producer: str, points: list, learnt:
     cap7, reserve, ratio, windows_left, room5, room7, now (spendable before the 5 h reset), limit_now ("5h" | "7d"),
     total (spendable before the weekly reset), limit_total, committed, available (now − committed), velocity (5 h
     points per minute), proj5 (5 h usage at its reset), proj7 (weekly usage at its reset if the velocity holds, at
-    most every window saturated), proj7_5h (weekly usage at the end of the current 5 h window)}. Points are points of the 5 h window."""
+    most every window saturated), proj7_5h (weekly usage at the end of the current 5 h window), minutes_left (until
+    the 5 h reset), reserve_mode ("fixed" | "adaptive"), reserve_adaptive (producer_reserve() until the reset, priority
+    account; None otherwise), window_room (what a whole later 5 h window leaves to tasks)}. Points are points of the 5
+    h window. Adaptive mode (priority account): reserve = the adaptive one and room5 = min(cap5, 100 − reserve) −
+    used5, so that the Producer keeps its reserve up to 100 % and a task never starts past the block threshold."""
     pol = qg.policy(account, cfg, producer)
     w5 = qg.window_state(points, "5h", pol["5h"], now)
     w7 = qg.window_state(points, "7d", pol["7d"], now)
@@ -391,7 +489,18 @@ def account_budget(account: str, cfg: dict, producer: str, points: list, learnt:
     c = caps(account, cfg, producer)
     rt = ratio(account, cfg, learnt)
     used5, resets5 = w5["used"], w5["resets"] or now + H5
-    eff5 = max(0.0, c["cap5"] - c["reserve"])
+    left = max(0.0, (resets5 - now) / 60)
+    mode = "fixed"
+    adapt = full = None
+    eff5 = effn = max(0.0, c["cap5"] - c["reserve"])
+    if c["role"] == "prioritaire":  # adaptive reserve: always computed (shown), used when quota_reserve_mode=adaptive
+        adapt = producer_reserve(learnt, account, cfg, left)
+        full = producer_reserve(learnt, account, cfg, H5 / 60)
+        if setting("quota_reserve_mode", cfg, "fixed") == "adaptive":
+            mode = "adaptive"
+            c["reserve"] = adapt["points"]
+            eff5 = max(0.0, min(c["cap5"], 100.0 - adapt["points"]))
+            effn = max(0.0, min(c["cap5"], 100.0 - full["points"]))
     room5 = max(0.0, eff5 - used5)
     used7 = resets7 = None
     room7, n = math.inf, None
@@ -399,7 +508,7 @@ def account_budget(account: str, cfg: dict, producer: str, points: list, learnt:
     if w7["known"]:
         used7, resets7 = w7["used"], w7["resets"] or now + D7
         n = math.ceil((resets7 - resets5) / H5) if resets7 > resets5 else 0
-        total5 = room5 + n * eff5
+        total5 = room5 + n * effn
         room7 = max(0.0, c["cap7"] - used7) / rt["high"]
     committed = sum(COMMITTED_SHARE * estimate(learnt, account, cfg, m, e, p)["points"] for m, e, p in (running or []))
     v = velocity(points, now)
@@ -416,7 +525,8 @@ def account_budget(account: str, cfg: dict, producer: str, points: list, learnt:
                cap5=c["cap5"], cap7=c["cap7"], reserve=c["reserve"], ratio=rt, windows_left=n, room5=room5,
                room7=room7, now=nowb, limit_now="5h" if room5 <= room7 else "7d", total=total,
                limit_total="5h" if total5 <= room7 else "7d", committed=committed,
-               available=max(0.0, nowb - committed), velocity=v, proj5=proj5, proj7=proj7, proj7_5h=proj7_5h)
+               available=max(0.0, nowb - committed), velocity=v, proj5=proj5, proj7=proj7, proj7_5h=proj7_5h,
+               minutes_left=left, reserve_mode=mode, reserve_adaptive=adapt, window_room=effn)
     return res
 
 
@@ -443,15 +553,26 @@ def budgets(cfg: dict, producer: str, now: float | None = None, home: Path | Non
     return res
 
 
-def fits(b: dict, cost: float) -> bool | None:
-    """Does a task of `cost` points fit in the budget now? None if the budget is unknown. The 5 h part of the cost
-    is capped at one window (cap5 − reserve): a task estimated above a whole window still starts once the window is
-    empty and nothing else is committed, instead of blocking the queue for good. The weekly part is strict: such a
-    task waits for the weekly reset."""
+def cost_before_reset(b: dict, cost: float, minutes: float | None) -> float:
+    """5 h part of a task's cost: adaptive mode = the share spent before the 5 h reset (cost × min(1, minutes left /
+    task duration)), the rest falls on the next window; fixed mode = the whole cost. Capped at one window
+    (window_room): a task estimated above a whole window still starts once the window is empty and nothing else is
+    committed, instead of blocking the queue for good."""
+    c5 = cost
+    if b.get("reserve_mode") == "adaptive" and minutes and minutes > 0:
+        c5 = cost * min(1.0, b["minutes_left"] / minutes)
+    return min(c5, b.get("window_room", max(0.0, b["cap5"] - b["reserve"])))
+
+
+def fits(b: dict, cost: float, minutes: float | None = None, weekly: bool = True) -> bool | None:
+    """Does a task of `cost` points (lasting `minutes`) fit in the budget now? None if the budget is unknown. 5 h
+    part: cost_before_reset ≤ room5 − committed. Weekly part (weekly=False: not tested, the levels decide it) strict:
+    such a task waits for the weekly reset."""
     if not b.get("known"):
         return None
-    c5 = min(cost, max(0.0, b["cap5"] - b["reserve"]))
-    return c5 <= b["room5"] - b["committed"] + 1e-9 and cost <= b["room7"] - b["committed"] + 1e-9
+    c5 = cost_before_reset(b, cost, minutes)
+    return c5 <= b["room5"] - b["committed"] + 1e-9 and (
+        not weekly or cost <= b["room7"] - b["committed"] + 1e-9)
 
 
 # ---------- texts ----------
@@ -484,6 +605,17 @@ def cost_txt(est: dict) -> str:
     return i18n.t("budget.cout", who, pts(est["points"]), src)
 
 
+def reserve_txt(b: dict) -> str:
+    """« Réserve adaptative du Producer (désactivée) : 4 pts d'ici le reset 15:10 (…) ; courbe P90 … »."""
+    r = b["reserve_adaptive"]
+    state = i18n.t("budget.reserve_active") if b.get("reserve_mode") == "adaptive" else i18n.t("budget.reserve_off")
+    src = (i18n.t("budget.reserve_apprise") if r["source"] == "learnt" else
+           i18n.t("budget.reserve_mixte") if r["source"] == "mixed" else i18n.t("budget.reserve_defaut"))
+    curve = " · ".join(f"{s} min {_num_txt(v, 1)}" for s, v in r["curve"])
+    return i18n.t("budget.reserve", state, pts(r["points"]), qg.hm(b["resets5"]), _num_txt(r["need"], 1),
+                  pts(r["floor"]), pts(r["max"]), round(r["pct"]), curve, src)
+
+
 def short_text(b: dict) -> str:
     """One line: « Budget X : 42 pts de 5 h d'ici 16:00 (limite : hebdo) »."""
     if not b.get("known"):
@@ -509,10 +641,12 @@ def text(b: dict, est: dict | None = None, sonnet: dict | None = None) -> str:
     if b["velocity"] is not None:
         p7 = i18n.t("budget.proj7", qg._pct(b["proj7"]), qg.hm(b["resets7"])) if b["proj7"] is not None else ""
         lines.append(i18n.t("budget.vitesse", _num_txt(b["velocity"], 1), qg._pct(b["proj5"]), qg.hm(b["resets5"]), p7))
+    if b.get("reserve_adaptive"):
+        lines.append(reserve_txt(b))
     if est:
-        ok = fits(b, est["points"])
+        ok = fits(b, est["points"], est.get("minutes"))
         line = cost_txt(est) + " " + (i18n.t("budget.passe") if ok else i18n.t("budget.passe_pas"))
-        if not ok and sonnet and fits(b, sonnet["points"]):
+        if not ok and sonnet and fits(b, sonnet["points"], sonnet.get("minutes")):
             line += " " + i18n.t("budget.avec_sonnet", pts(sonnet["points"]))
         lines.append(line)
     return "\n".join(lines)

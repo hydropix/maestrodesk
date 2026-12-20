@@ -889,9 +889,68 @@ class BudgetMode(Dispatch):
         self.assertIn("lancée sur maison", core.run_task("beta", "x"))
 
 
+class AdaptiveReserveRoute(Dispatch):
+    """quota_reserve_mode = "adaptive" in levels mode (docs/quota-budget.md#adaptive-reserve): the 5 h ceiling and
+    near-ceiling of the Producer's account give way to the adaptive reserve; the hard limit does not."""
+
+    def setUp(self):
+        super().setUp()
+        (HOME / "quota-learn.json").unlink(missing_ok=True)
+
+    def quota(self, u5, minutes_left):
+        (HOME / "quota.json").write_text(json.dumps({"accounts": {"Personal": {
+            "five_hour": {"used": u5, "resets": time.time() + minutes_left * 60},
+            "seven_day": {"used": 0.5, "resets": NOW + 3 * 86400}, "at": time.time() - 60, "via": "x"}}}),
+            encoding="utf-8")
+        (HOME / "quota-history.jsonl").write_text("", encoding="utf-8")
+
+    def adaptive(self):
+        cfg = core.load_config()
+        cfg["quota_reserve_mode"] = "adaptive"
+        core.save_config(cfg)
+
+    def cancel_all(self):
+        for d in (HOME / "tasks").iterdir():
+            core.cancel_task(d.name)
+
+    def test_cas_du_20_12(self):
+        """77 %, reset in 15 min: fixed → queued (tight); adaptive → launched (reserve 4 pts)."""
+        self.quota(0.77, 15)
+        self.assertIn("EN ATTENTE DE QUOTA", core.run_task("beta", "x"))
+        self.cancel_all()
+        self.adaptive()
+        res = core.run_task("beta", "x")
+        self.assertIn("lancée sur maison", res)
+        self.assertIn("Réserve adaptative du", res)
+        self.assertIn("4 pts gardés", res)
+
+    def test_loin_du_reset_en_file(self):
+        """82 %, reset in 3 h: reserve 11, room 89 − 82 = 7 < 8 → queued, the reason names the reserve."""
+        self.adaptive()
+        self.quota(0.82, 180)
+        res = core.run_task("beta", "x")
+        self.assertIn("EN ATTENTE DE QUOTA", res)
+        self.assertIn("réserve adaptative du", res)
+
+    def test_limite_dure_inchangee(self):
+        """92 % ≥ 90 %: nothing starts, even 5 min before the reset."""
+        self.adaptive()
+        self.quota(0.92, 5)
+        res = core.run_task("beta", "x")
+        self.assertIn("EN ATTENTE DE QUOTA", res)
+        self.assertNotIn("lancée", res)
+
+    def test_regle_d_avance_inchangee(self):
+        """Tight by lead over the goal (not by the ceiling): the adaptive reserve does not apply."""
+        self.adaptive()
+        self.quota(0.40, 290)                                      # goal ≈ 3 %, ahead ≈ 37 ≥ 20
+        self.assertIn("EN ATTENTE DE QUOTA", core.run_task("beta", "x"))
+
+
 for _n in [n for n in vars(Dispatch) if n.startswith("test_")]:
     setattr(Survie, _n, None)  # Survival inherits the Dispatch tools, not its tests
     setattr(BudgetMode, _n, None)
+    setattr(AdaptiveReserveRoute, _n, None)
 for _n in [n for n in vars(Survie) if n.startswith("test_")]:
     setattr(SurvieHebdo, _n, None)  # the 7 d class keeps only its own tests
 
