@@ -25,9 +25,12 @@ classes `.mmap-*` (`.mm-*` belongs to the mini-map), tokens `--mmap-*` in both t
 | Item | Behaviour |
 |---|---|
 | Scene | `.mmap-scene` in `#world` (`z-index` 1 000 000, above `restack`'s): `.mmap-veil` (black 58 % / 50 % light) resized at each `applyView` (`MMUI.view()`) to cover exactly the screen, and `.mmap-layer` at the card's centre with the links (`svg`) and the nodes. Nodes follow zoom and pan with the desk (no zoom of their own). The card is hidden meanwhile, `body.mmap-on` hides the HUD (the toast stays) |
-| Layout | `MindMap.layoutTree` with the real measure: a hidden `.mmap-node.mmap-meas` (same box as the nodes: padding 8 / 12 px, line 20 px, root 26 px, max 240 px), cached by text |
+| Layout | `MindMap.layoutTree` with the real measure: a hidden `.mmap-node.mmap-meas` (same box as the nodes: padding 8 / 12 px, line 20 px, root 26 px, max 240 px), main branches measured bold (`mmap-d1`, `depth` given by `layoutTree`), fractional width (`getComputedStyle`) rounded up + 1 px (otherwise a text wraps out of its box), cached by style and text |
 | Camera | At opening: root + first level framed, zoom between 0.5 and 1 (a first level too big: centred on the root at 0.5). Keyboard moves bring the selected node back on screen only when it leaves it. Folding gives back the desk view of before (`goView`); the desk selection is untouched |
-| Mouse | Veil: drag = pan (3 px threshold, `panBy`), click without moving = fold, right button = nothing (no floor menu). Wheel and middle button go on to the desk (zoom, pan). Node: click selects, double-click edits. « Replier » button above the root. Never the desk's double-click (« Tout voir ») |
+| Mouse | Veil: drag = pan (3 px threshold, `panBy`), click without moving = fold, right button = nothing (no floor menu). Wheel and middle button go on to the desk (zoom, pan). Node: click selects, Ctrl / Shift + click adds to or removes from the selection, drag moves ([below](#drag-and-drop)), double-click edits, right click opens [its menu](#context-menu). « Replier » button above the root. Never the desk's double-click (« Tout voir ») |
+| Selection | `sel` = the focused node (arrows, edit, new nodes); `multi` = a multiple selection (Ctrl / Shift + click; a plain click, an arrow or Escape brings it back to one node). Delete, Space, colour, copy and drag act on its top nodes (`MindMap.topLevel`), one undo step. Selected nodes are outlined, the focused one doubly |
+| Node controls | « + » (22 px circle on the outer bottom corner, shown on hover; the root has one per side): new child, edited. Chevron on the outer edge of a node with children: folded = always shown, `› n` with the count of hidden ideas; unfolded = on hover, folds. Neither takes the focus, neither starts an edit on double-click |
+| Colours | Each main branch has its colour (palette token given by the model when it becomes a main branch; one without colour, from an accepted proposal, shows `PALETTE[i % 8]` by its rank under the root); its descendants inherit it (border, link). Main branches are filled with a 16 % tint |
 | Fold | Escape (outside an edit), click without moving on the veil, « Replier », × of the card, `closeWin`: edit validated, pending save sent; the next unfold waits for its answer (otherwise it would start from a stale `mt` and get 409) |
 
 ### Keyboard
@@ -47,10 +50,41 @@ no listener of the desk runs (`document`, `world`). Only Ctrl + / − / 0 (desk 
 | Delete, Backspace | Deletes the node and its subtree (not the root), selects the next sibling, else the previous, else the parent | Text |
 | ← → | Spatial: towards the outside of its side = first child, towards the root = parent; from the root: first main branch of that side | Caret |
 | ↑ ↓ | Previous / next sibling (main branches: same side) | Caret |
-| Space | Folds / unfolds the branch (`+n` badge) | Space |
+| Space | Folds / unfolds the branch (chevron `› n`; selection: all its nodes with children, like the first one) | Space |
 | Alt+↑ / Alt+↓ | Moves among its siblings | |
 | Ctrl+Z, Ctrl+Shift+Z (Ctrl+Y) | Undo, redo (`MindMap.history`, 100 steps) | Native undo of the field |
-| Ctrl+C / Ctrl+V | Copies the branch as an indented list / pastes a list under the node (`exportOutline`, `insertOutline`): `copy` / `paste` events, no `navigator.clipboard` (plain http) | Text |
+| Ctrl+C / Ctrl+V | Copies the branch (multiple selection: each top node's branch) as an indented list / pastes a list under the node (`exportOutline`, `insertOutline`): `copy` / `paste` events, no `navigator.clipboard` (plain http) | Text |
+| Shift+F10, ContextMenu | Opens the menu at the focused node | |
+| Escape (selection, menu, drag) | Multiple selection: back to one node; menu: closes it; drag: cancels it (nothing moves) | |
+
+### Drag and drop
+
+Pointer down on a node (not the root) and 4 px of movement: the node, or the whole selection when it is part of it,
+is dimmed and a ghost follows the pointer (count badge for several). Target = `MindMap.dropTarget` on the last layout
+([mindmap-page](mindmap-page.md#operations)): node under the pointer, top quarter = before it, bottom quarter = after
+it (bar between the siblings), middle = last child (frame around it); on the root, the side of the pointer. Back on a
+dragged node: no mark, nothing happens. Under a dragged node: red frame, cursor « not allowed », and the drop only shows the toast « Impossible de déposer
+une idée sur elle-même ou dans sa propre branche ». Drop = `moveNodes` (one undo step, saved); same place = nothing.
+Near the screen edge (28 px) the map pans. The live re-read waits until the drop.
+
+### Context menu
+
+`.mmap-menu` in `#vp` (above the scene) at the pointer, kept on screen; acts on the selection. Items: Modifier (F2),
+Nouvelle idée enfant (Tab), Nouvelle idée sœur (Entrée; not on the root), Plier / Déplier la branche (Espace; when a
+node has children), Couleur (8 palette swatches + « Couleur de la branche » = own colour removed; not on the root),
+Copier en texte (Ctrl+C), Supprimer (Suppr; not on the root). Several nodes selected: colour, fold, copy, delete only.
+Keys: arrows / Tab move, Enter / Space press, Escape closes; a click beside it only closes it. « Copier en texte »
+runs `document.execCommand('copy')` inside the click (user gesture) and fills the `copy` event with the list; toast
+« Copié en texte : n idées », or « Copie refusée par le navigateur : utilisez Ctrl+C » when the browser refuses.
+
+### Motion and level of detail
+
+| Item | Behaviour |
+|---|---|
+| Layout changes | Nodes and their links move together from where they are drawn (rAF tween 180 ms, ease-out); a new node starts from its parent and pops in (`mmap-in`), a removed or folded one fades out (`mmap-out`, 200 ms, no pointer events). Sizes are never tweened |
+| Opening / closing | The map grows out of its card, the veil fades in (`mmap-enter`); folding fades it out (`mmap-leave`: no pointer events, removed 200 ms later) |
+| Reduced motion | `prefers-reduced-motion: reduce`: no tween, no animation, removals at once |
+| Zoomed out | Levels of `lod.js` on `#world` (`lod-1` below 0.33, `lod-2` below 0.19, with hysteresis): no shadows nor controls; `lod-1`: texts of the root and main branches only; `lod-2`: the root's text only, nodes filled with their colour, thicker links. Sizes and layout unchanged |
 
 ### Edit
 
@@ -88,16 +122,21 @@ no listener of the desk runs (`document`, `world`). Only Ctrl + / − / 0 (desk 
 
 | Module | Covers |
 |---|---|
-| `tests/test_mindmap_ui.py` | Static (in `rapide`): served, script order, one global, hooks, texts. Chromium: floor menu → card + unfolded map, 20 ideas with the keyboard only, saved, desk listeners never reached (F types), undo / redo / delete, wheel zoom and drag pan on the map, Escape folds and gives the camera back, double-click on the card / click on the veil, live re-read, 409, reload; phone card |
-| `tests/test_mindmap.py` | The model (`reorder` by one step among plain siblings included) |
+| `tests/test_mindmap_ui.py` | Static (in `rapide`): served, script order, one global, hooks, texts. Chromium: floor menu → card + unfolded map, 20 ideas with the keyboard only, no text out of its box, saved, desk listeners never reached (F types), undo / redo / delete, wheel zoom and drag pan on the map, Escape folds and gives the camera back, double-click on the card / click on the veil, live re-read, 409, reload; `test_drag_fold_copy` (reduced motion): drag to another parent, drop under itself refused, « + » on hover, chevron folds (count) / unfolds, menu colour, pasted list given back by « Copier en texte »; phone card. `MAESTRO_SHOTS=<folder>`: `mindmap-*.png` (unfolded map, folded branch, menu, folded card; dark and light) |
+| `tests/test_mindmap.py` | The model (`reorder` by one step among plain siblings included; `topLevel`, `moveNodes`, `dropTarget`) |
 
 ## Not verified
 
-- `tests/test_mindmap_ui.py` Chromium part: written, **never run** (no browser on the dev PC; to run on a host with
-  Chromium: `tests/run.sh mindmap_ui`). The logic of `mindmap-ui.js` was checked once in jsdom with the desk
-  stubbed (keys, 20 ideas, undo, empty node, paste / copy, serial saves, 409, veil click), not the real page.
-- Look of the card and of the unfolded map (both themes), text measuring against the layout, the hint bar, focus
-  rings: not seen by a human.
+- `tests/test_mindmap_ui.py` Chromium part: run once on a host with Chromium (step 3), which found texts wrapping
+  out of their box (width rounded by `offsetWidth`, main branches measured in normal weight). The fix (fractional
+  width + 1 px, bold measure at depth 1) and the "no node overflows" check of `test_pc` have **not run** in Chromium
+  yet (no browser on the dev PC; to run: `tests/run.sh mindmap_ui`).
+- Step 4 (drag and drop, multiple selection, « + », chevron, menu, colours, tween and animations, level of detail):
+  its Chromium test `test_drag_fold_copy` and the screenshots have **not run**; the script was only driven once in
+  jsdom with the desk stubbed (chevron, « + », drag to a parent, refused drop, undo, multiple selection, menu colour
+  and copy, delete, save, fold), with and without reduced motion. Never seen: the tween, the animations, the drop
+  marks, the menu, the zoomed-out levels, touch dragging.
+- Look of the card and of the unfolded map (both themes), the hint bar, focus rings: not seen by a human.
 - IME composition starting on a selected node (the first character may be lost), touch pan on a PC with a touch
   screen, two PCs editing the same map at once (409 path only in the test).
 - Reaching a map: on the phone only through a box or `desk_show` (no phone menu entry, the phone keeps its own layout);

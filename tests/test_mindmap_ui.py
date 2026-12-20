@@ -7,11 +7,17 @@
   saved on the server; desk shortcuts never reached while unfolded; wheel zoom and drag pan applied to the map (veil
   still covering the screen); undo / redo; Escape folds (desk camera given back); double-click on the card unfolds,
   a click without moving on the background folds; 409 (changed elsewhere: toast, server version shown); live re-read;
-  reload keeps the card and the map; phone: card with « Ouvrir sur PC », no unfolding.
+  reload keeps the card and the map; no text out of its box; phone: card with « Ouvrir sur PC », no unfolding.
+  Step 4 (test_drag_fold_copy, reduced motion): drag and drop to another parent, drop under itself refused (red frame,
+  nothing moves), « + » on hover, chevron folds (hidden count) and unfolds, menu « Couleur », pasted list given back
+  by « Copier en texte ».
+Screenshots: MAESTRO_SHOTS=<folder> records mindmap-*.png (unfolded map with a folded branch, its menu, folded card;
+dark and light).
 Run: ~/dispatch/.venv/bin/python -m unittest tests.test_mindmap_ui"""
 import os, sys  # noqa: E401
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lang_fr  # noqa: E402,F401  (French texts checked: MAESTRO_LANG=fr)
+import base64
 import json
 import re
 import tempfile
@@ -27,6 +33,8 @@ ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "web" / "static"
 UI_JS = STATIC / "mindmap-ui.js"
 APP_JS = STATIC / "app.js"
+SHOTS = os.environ.get("MAESTRO_SHOTS")
+LIVE = "#world .mmap-scene:not(.mmap-leave)"  # the open map (a folded one fades out for 200 ms)
 
 # key -> (code, windowsVirtualKeyCode)
 KEYS = {"Enter": ("Enter", 13), "Tab": ("Tab", 9), "Escape": ("Escape", 27), "Delete": ("Delete", 46), "F2": ("F2", 113),
@@ -95,10 +103,13 @@ class TestMindmapUi(unittest.TestCase):
         self.prof.cleanup()
         self.s.close()
 
-    def load(self, w=1600, h=1000, mobile=False):
+    def load(self, w=1600, h=1000, mobile=False, theme="dark", calm=False):
         b = self.b
         b.page("Page.enable")
         b.page("Page.addScriptToEvaluateOnNewDocument", source="window.__errs = []; addEventListener('error', (e) => window.__errs.push(String(e.message)))")
+        b.page("Page.addScriptToEvaluateOnNewDocument", source=f"localStorage.setItem('maestro-theme', '{theme}')")
+        if calm:  # no tween nor fade: positions read at once
+            b.page("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "reduce"}])
         b.screen(w, h, mobile)
         if mobile:
             b.page("Emulation.setTouchEmulationEnabled", enabled=True, maxTouchPoints=5)
@@ -138,6 +149,15 @@ class TestMindmapUi(unittest.TestCase):
                 self.b.page("Input.dispatchMouseEvent", type=t, x=x, y=y, button="left", buttons=1 if t == "mousePressed" else 0, clickCount=n)
         time.sleep(0.3)
 
+    def shot(self, name, sel=None):
+        if not SHOTS:
+            return
+        time.sleep(0.5)
+        if sel:
+            self.b.js(f"(() => {{ const id = document.querySelector({json.dumps(sel)}).dataset.obj; fit(rectOf(id), 1, true); }})()")
+            time.sleep(0.6)
+        Path(SHOTS, name).write_bytes(base64.b64decode(self.b.page("Page.captureScreenshot", format="png")["data"]))
+
     def nodes(self):
         return self.b.js("MMUI.st.open ? Object.keys(MMUI.st.open.map.nodes).length : -1")
 
@@ -157,7 +177,22 @@ class TestMindmapUi(unittest.TestCase):
         return self.b.js("(() => { for (let y = 120; y < 900; y += 37) for (let x = 60; x < 1540; x += 41) { const e = document.elementFromPoint(x, y); if (e && e.classList.contains('mmap-veil')) return [x, y]; } return null; })()")
 
     def root_rect(self):
-        return self.b.js("(() => { const r = document.querySelector('.mmap-node.mmap-root').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()")
+        return self.b.js(f"(() => {{ const r = document.querySelector('{LIVE} .mmap-node.mmap-root').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }})()")
+
+    def nid(self, text):
+        return self.b.js(f"(() => {{ const m = MMUI.st.open.map; return Object.keys(m.nodes).find((k) => m.nodes[k].text === {json.dumps(text)}) || null; }})()")
+
+    def at(self, text, sel="", fy=0.5):
+        """Screen point in the node of that text (sel: one of its parts, e.g. ' .mmap-chev'); fy: height fraction."""
+        r = self.b.js(f"(() => {{ const e = document.querySelector('{LIVE} [data-n=\"{self.nid(text)}\"]{sel}'); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }})()")
+        self.assertTrue(r, f"{text}{sel} absent")
+        return [r[0] + r[2] / 2, r[1] + r[3] * fy]
+
+    def parent(self, text):
+        return self.b.js(f"(() => {{ const m = MMUI.st.open.map, p = m.nodes[{json.dumps(self.nid(text))}].parentId; return p ? m.nodes[p].text : null; }})()")
+
+    def saved(self):
+        self.b.wait("(() => { const s = MMUI.st.open; return !s.dirty && !s.saving; })()", 5)
 
     def test_pc(self):
         b = self.b
@@ -191,8 +226,12 @@ class TestMindmapUi(unittest.TestCase):
             for i in range(1, 4):
                 self.key("Enter"); self.type(f"Idée {br}.{i}"); self.key("Enter")
         self.assertEqual(self.nodes(), 21)
-        self.assertEqual(b.js("document.querySelectorAll('.mmap-node:not(.mmap-meas)').length"), 21)
+        self.assertEqual(b.js("document.querySelectorAll('.mmap-node:not(.mmap-meas):not(.mmap-out)').length"), 21)
         self.assertEqual(b.js("MMUI.st.open.map.nodes[MMUI.st.open.map.rootId].children.map((k) => MMUI.st.open.map.nodes[k].side).join()"), "right,left,right,left")
+        # no text out of its box: short texts on one line, inside the node (bold main branches included); only the text
+        # span is looked at (badges and buttons of the node sit outside it on purpose)
+        over = b.js("[...document.querySelectorAll('.mmap-node:not(.mmap-meas):not(.mmap-out)')].filter((el) => { const t = el.querySelector('.mmap-t'), r = el.getBoundingClientRect(), q = t.getBoundingClientRect(); return t.getClientRects().length > 1 || q.left < r.left - 1 || q.right > r.right + 1 || q.top < r.top - 1 || q.bottom > r.bottom + 1; }).map((el) => el.querySelector('.mmap-t').textContent)")
+        self.assertEqual(over, [], "texte sorti de sa boîte")
         b.wait(f"(() => {{ const s = MMUI.st.open; return !s.dirty && !s.saving; }})()", 5)
         self.assertEqual(len(self.server(mid)["nodes"]), 21, "enregistrée ~500 ms après la dernière modification")
         self.assertEqual(self.server(mid)["nodes"][self.server(mid)["rootId"]]["text"], "Projet")
@@ -238,7 +277,7 @@ class TestMindmapUi(unittest.TestCase):
         # 6. Escape folds: card back, desk camera given back
         cam = b.js("[MMUI.st.open.cam.x, MMUI.st.open.cam.y, MMUI.st.open.cam.z]")
         self.key("Escape")
-        b.wait("!MMUI.st.open && !document.querySelector('.mmap-scene')", 3)
+        b.wait("!MMUI.st.open && !document.querySelector('.mmap-scene')", 3)  # faded out, then removed
         b.wait("!T", 20)
         for a, c in zip(b.js("[V.x, V.y, V.z]"), cam):
             self.assertAlmostEqual(a, c, delta=1)
@@ -283,6 +322,98 @@ class TestMindmapUi(unittest.TestCase):
         b.js(f"MMUI.unfold('{wid}')")
         b.wait("!!MMUI.st.open", 5)
         self.assertEqual(self.nodes(), 21)
+        self.assertEqual(b.js("window.__errs"), [])
+
+    def test_drag_fold_copy(self):
+        b = self.b
+        mid = http(self.s.base, "/api/mindmaps", [{"op": "new", "title": "Plan", "text": "- Plan\n  - A\n    - A1\n    - A2\n  - B", "by": "director"}])["ids"][0]
+        self.load(calm=True)
+        b.js(f"MMUI.openCard('{mid}')")
+        b.wait(f"objs.has('m:{mid}')", 5)
+        b.js(f"MMUI.unfold('m:{mid}')")
+        b.wait("!!MMUI.st.open && !!MMUI.st.open.lay", 5)
+        b.wait("!T", 20)
+        # 1. Drag A1 onto the middle of B: child of B, saved
+        p0, p1 = self.at("A1"), self.at("B")
+        self.mouse(p0[0], p0[1], p1[0], p1[1], steps=12)
+        self.assertEqual(self.parent("A1"), "B", "glisser-déposer : nouveau parent")
+        self.assertTrue(b.js("!document.querySelector('.mmap-ghost') && document.querySelector('.mmap-drop').hidden"), "fantôme et repère retirés")
+        self.saved()
+        m = self.server(mid)
+        self.assertEqual([m["nodes"][k]["text"] for k in m["nodes"][[k for k in m["nodes"] if m["nodes"][k]["text"] == "B"][0]]["children"]], ["A1"])
+        # 2. Drop of A on its own child A2: red frame while dragging, nothing moves, toast
+        p0, p1 = self.at("A"), self.at("A2")
+        b.page("Input.dispatchMouseEvent", type="mouseMoved", x=p0[0], y=p0[1])
+        b.page("Input.dispatchMouseEvent", type="mousePressed", x=p0[0], y=p0[1], button="left", buttons=1, clickCount=1)
+        for k in range(1, 11):
+            b.page("Input.dispatchMouseEvent", type="mouseMoved", x=p0[0] + (p1[0] - p0[0]) * k / 10, y=p0[1] + (p1[1] - p0[1]) * k / 10, button="left", buttons=1)
+            time.sleep(0.02)
+        self.assertTrue(b.js("(() => { const d = document.querySelector('.mmap-drop'); return !d.hidden && d.classList.contains('no'); })()"), "repère « interdit »")
+        b.page("Input.dispatchMouseEvent", type="mouseReleased", x=p1[0], y=p1[1], button="left", buttons=0, clickCount=1)
+        time.sleep(0.3)
+        self.assertEqual(self.parent("A"), "Plan")
+        self.assertEqual(self.parent("A2"), "A")
+        self.assertIn("elle-même", b.js("document.getElementById('toast').textContent"))
+        # 3. « + » shows on hover
+        p = self.at("B")
+        b.page("Input.dispatchMouseEvent", type="mouseMoved", x=p[0], y=p[1])
+        time.sleep(0.2)
+        self.assertEqual(b.js(f"getComputedStyle(document.querySelector('{LIVE} [data-n=\"{self.nid('B')}\"] .mmap-plus')).opacity"), "1", "« + » au survol")
+        # 4. Chevron of A: folds (hidden count shown, A2 gone), then unfolds
+        c = self.at("A", " .mmap-chev")
+        self.click(c[0], c[1])
+        b.wait(f"MMUI.st.open.map.nodes['{self.nid('A')}'].collapsed === true", 3)
+        self.assertIn("1", b.js(f"document.querySelector('{LIVE} [data-n=\"{self.nid('A')}\"] .mmap-chev.folded').textContent"), "nombre d'idées cachées")
+        self.assertFalse(b.js(f"!!document.querySelector('{LIVE} [data-n=\"{self.nid('A2')}\"]')"), "A2 caché")
+        self.saved()
+        self.assertTrue(self.server(mid)["nodes"][self.nid("A")].get("collapsed"), "repli enregistré")
+        b.wait("!T", 20)
+        self.shot("mindmap-depliee-branche-pliee-sombre.png")
+        c = self.at("A", " .mmap-chev")
+        self.click(c[0], c[1])
+        b.wait(f"!MMUI.st.open.map.nodes['{self.nid('A')}'].collapsed", 3)
+        self.assertTrue(b.js(f"!!document.querySelector('{LIVE} [data-n=\"{self.nid('A2')}\"]')"), "A2 de retour")
+        # 5. Menu « Couleur » on B
+        p = self.at("B")
+        b.page("Input.dispatchMouseEvent", type="mousePressed", x=p[0], y=p[1], button="right", buttons=2, clickCount=1)
+        b.page("Input.dispatchMouseEvent", type="mouseReleased", x=p[0], y=p[1], button="right", buttons=0, clickCount=1)
+        b.wait("!!document.querySelector('.mmap-menu')", 3)
+        self.shot("mindmap-menu-sombre.png")
+        sw = b.js("(() => { const r = document.querySelector('.mmap-menu [data-c=c3]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()")
+        self.click(sw[0], sw[1])
+        self.assertFalse(b.js("!!document.querySelector('.mmap-menu')"), "menu fermé")
+        self.assertEqual(b.js(f"MMUI.st.open.map.nodes['{self.nid('B')}'].color"), "c3")
+        self.assertTrue(b.js("!!MMUI.st.open"), "la carte reste dépliée")
+        # 6. A list pasted under the root comes back, indented under it, from « Copier en texte »
+        r = self.at("Plan")
+        self.click(r[0], r[1])
+        listing = "- Idée 1\n  - Sous-idée\n- Idée 2"
+        b.js("(() => { const dt = new DataTransfer(); dt.setData('text/plain', %s); document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); })()" % json.dumps(listing))
+        self.assertEqual(self.parent("Idée 1"), "Plan", "liste collée sous la racine")
+        self.click(r[0], r[1])
+        b.js("window.__copied = null; const o = DataTransfer.prototype.setData; DataTransfer.prototype.setData = function (t, v) { window.__copied = v; return o.call(this, t, v); }")
+        b.page("Input.dispatchMouseEvent", type="mousePressed", x=r[0], y=r[1], button="right", buttons=2, clickCount=1)
+        b.page("Input.dispatchMouseEvent", type="mouseReleased", x=r[0], y=r[1], button="right", buttons=0, clickCount=1)
+        b.wait("!!document.querySelector('.mmap-menu [data-act=copy]')", 3)
+        cp = b.js("(() => { const r = document.querySelector('.mmap-menu [data-act=copy]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()")
+        self.click(cp[0], cp[1])  # a real click: the copy needs a user gesture
+        copied = b.js("window.__copied")
+        self.assertTrue(copied and copied.startswith("- Plan\n"), repr(copied))
+        self.assertIn("\n".join("  " + x for x in listing.split("\n")), copied, "la liste collée revient telle quelle, sous la racine")
+        self.assertEqual(copied, b.js("MindMap.exportOutline(MMUI.st.open.map)"))
+        self.assertIn("Copié", b.js("document.getElementById('toast').textContent"))
+        # 7. Screenshots: unfolded and folded, dark then light
+        self.key("Escape")
+        b.wait("!MMUI.st.open", 3)
+        self.shot("mindmap-repliee-sombre.png", f"[data-obj='m:{mid}']")
+        b.js("document.documentElement.setAttribute('data-theme', 'light')")
+        self.shot("mindmap-repliee-clair.png", f"[data-obj='m:{mid}']")
+        b.js(f"MMUI.unfold('m:{mid}')")
+        b.wait("!!MMUI.st.open", 5)
+        b.wait("!T", 20)
+        self.shot("mindmap-depliee-clair.png")
+        b.js("document.documentElement.setAttribute('data-theme', 'dark')")
+        self.shot("mindmap-depliee-sombre.png")
         self.assertEqual(b.js("window.__errs"), [])
 
     def test_phone(self):

@@ -19,6 +19,11 @@ once releases start.
   darkened desk and edited with the keyboard (Tab, Enter, F2, Delete, arrows, Space, Alt+arrows, undo / redo,
   copy / paste of a branch as an indented list), saved 500 ms after the last change with the 409 check, live
   re-read ([docs/mindmap-desk.md](docs/mindmap-desk.md)).
+- Desk: unfolded mind maps get the mouse: drag and drop of ideas to another parent or place (target shown, refused
+  on itself or under itself), multiple selection (Ctrl / Shift + click), « + » on hover, chevron with the count of
+  hidden ideas, context menu (edit, new child / sibling, fold, Couleur, Copier en texte, delete; Shift+F10), one
+  colour per main branch, layout and open / close animations (none with reduced motion), fewer details when zoomed
+  out; model `topLevel`, `moveNodes`, `dropTarget` ([docs/mindmap-desk.md](docs/mindmap-desk.md)).
 - Producer: tool `mindmap` (list / read / new / propose / withdraw; every operation sent with `by: "producer"`, it only
   proposes on an existing map), server operation `withdraw` (the Producer takes back its own waiting proposals, 403
   for anything else), journal `mindmap_new` / `mindmap_propose` / `mindmap_withdraw`, `desk_show("mindmap", id)`
@@ -69,6 +74,8 @@ once releases start.
 
 ### Fixed
 
+- Desk: mind map node texts no longer wrap out of their box: widths measured fractional + 1 px, main branches
+  measured in their bold font (`layoutTree` gives `depth` to `measure`) ([docs/mindmap-desk.md](docs/mindmap-desk.md)).
 - Mind map page model: `reorder` down among plain siblings moved the node two steps instead of one.
 - Desk: an obsolete project is no longer offered when opening a meeting, adding a project to it or in the PC card's
   "At rest" drawer; the refusal names the replacement project when the reason does, and a desk error (meeting not
