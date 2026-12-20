@@ -8,6 +8,12 @@ once releases start.
 
 ### Added
 
+- Desk: mind maps on the desk (`web/static/mindmap-ui.js`): floor menu « + Nouvelle mind map », card `m:<id>`
+  (moved, filed in boxes, closed and reopened from the floor menu; phone: « Ouvrir sur PC »), unfolded over a
+  darkened desk and edited with the keyboard (Tab, Enter, F2, Delete, arrows, Space, Alt+arrows, undo / redo,
+  copy / paste of a branch as an indented list), saved 500 ms after the last change with the 409 check, live
+  re-read ([docs/mindmap-desk.md](docs/mindmap-desk.md)).
+
 - Desk: server side of the mind maps: `~/.dispatch/web/mindmaps.json`, `/api/mindmaps` (summaries, whole map with
   `?id=`, `save` of the whole map with `mt` + 409, Producer proposals `propose` / `accept` / `refuse` kept apart from
   the map), `mindmaps_rev`, card key `m:`, desk kind `mindmap`; the page and the Producer tool come next
@@ -55,6 +61,7 @@ once releases start.
 
 ### Fixed
 
+- Mind map page model: `reorder` down among plain siblings moved the node two steps instead of one.
 - Desk: an obsolete project is no longer offered when opening a meeting, adding a project to it or in the PC card's
   "At rest" drawer; the refusal names the replacement project when the reason does, and a desk error (meeting not
   opened, project not added) now shows above the form and inside it, instead of under the form's backdrop

@@ -101,5 +101,5 @@ Oldest steps dropped past `limit`. The snapshots hold `pending` too: the window 
 - Indented list: the store's `new` reads the same forms (bullets, several top-level lines under a root without text,
   [mindmap](mindmap.md#indented-list-newtext-mindmapsparse_outline)) but refuses past 2 000 nodes (413) where
   `fromOutline` truncates.
-- No window uses the model yet: keyboard editing, real text measuring and the i18n label `untitled` come with the
-  window.
+- Used by the desk window ([mindmap-desk](mindmap-desk.md)): real text measuring and the i18n label `untitled` are
+  passed there; its browser test has not run yet.
