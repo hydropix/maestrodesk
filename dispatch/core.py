@@ -2765,6 +2765,93 @@ def subagent_flag(d: Path) -> str:
     return f" [{text}]"
 
 
+DENIAL_TARGET_KEYS = ("command", "file_path", "notebook_path", "path", "url", "query", "pattern",
+                      "subagent_type", "skill", "description", "prompt")
+DENIALS_SHOWN = 5
+_DENIAL_CACHE: dict = {}
+
+
+def _denial_target(inp) -> str:
+    """What the refused call aimed at (command, file, URL, sub-agent…), on one line, 100 characters at most."""
+    if not isinstance(inp, dict):
+        return ""
+    parts = [f"{k}={inp[k]}" if k in ("subagent_type", "skill") else str(inp[k])
+             for k in DENIAL_TARGET_KEYS if isinstance(inp.get(k), str) and inp[k].strip()][:2]
+    text = " ".join(" · ".join(parts).split())
+    return text[:100] + ("…" if len(text) > 100 else "")
+
+
+def _tool_result_text(block: dict) -> str:
+    c = block.get("content")
+    if isinstance(c, list):
+        c = " ".join(b.get("text", "") for b in c if isinstance(b, dict))
+    return c if isinstance(c, str) else ""
+
+
+def permission_denials(d: Path) -> list[dict]:
+    """Tool calls refused to the worker by Claude Code's permission layer (mode `auto` classifier, `dontAsk`,
+    `deny` rules): the `permission_denials` of every `result` of out.json (one per turn, deduplicated by
+    tool_use_id), each {tool, target, reason}; reason = first sentence of the refused call's tool_result (what
+    the worker was told). Cached on the size and mtime of out.json."""
+    p = d / "out.json"
+    try:
+        s = p.stat()
+    except OSError:
+        return []
+    key = str(p)
+    if (c := _DENIAL_CACHE.get(key)) and c[0] == (s.st_size, s.st_mtime_ns):
+        return c[1]
+    denials, reasons = {}, {}
+    with p.open("rb") as f:
+        for raw in f:
+            line = raw.decode("utf-8", errors="replace")
+            is_result = '"type":"result"' in line or '"type": "result"' in line
+            if not is_result and '"is_error":true' not in line and '"is_error": true' not in line:
+                continue
+            try:
+                ev = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(ev, dict):
+                continue
+            if ev.get("type") == "result":
+                for x in ev.get("permission_denials") or []:
+                    if isinstance(x, dict):
+                        denials.setdefault(x.get("tool_use_id") or len(denials), x)
+                continue
+            content = (ev.get("message") or {}).get("content")
+            for b in content if isinstance(content, list) else []:
+                if isinstance(b, dict) and b.get("type") == "tool_result" and b.get("is_error"):
+                    text = " ".join(_tool_result_text(b).split())
+                    m = re.match(r"(.{20,240}?[.!?])(\s|$)", text)
+                    reasons[b.get("tool_use_id")] = m.group(1) if m else text[:240]
+    res = [{"tool": x.get("tool_name") or "?", "target": _denial_target(x.get("tool_input")),
+            "reason": reasons.get(x.get("tool_use_id"), "")} for x in denials.values()]
+    _DENIAL_CACHE[key] = ((s.st_size, s.st_mtime_ns), res)
+    return res
+
+
+def denials_flag(d: Path) -> str:
+    """Permission refusals for the `tasks` row: count and tools; '' without any."""
+    dn = permission_denials(d)
+    if not dn:
+        return ""
+    tools = ", ".join(dict.fromkeys(x["tool"] for x in dn))
+    return " [" + i18n.t("core.refus_permission_flag", len(dn), tools) + "]"
+
+
+def denials_lines(d: Path) -> str:
+    """Permission refusals for task_result: tool, target and reason of each (the first DENIALS_SHOWN)."""
+    dn = permission_denials(d)
+    if not dn:
+        return ""
+    rows = [f"- {x['tool']}" + (f" ({x['target']})" if x["target"] else "") + (f" — {x['reason']}" if x["reason"] else "")
+            for x in dn[:DENIALS_SHOWN]]
+    if len(dn) > DENIALS_SHOWN:
+        rows.append(i18n.t("core.refus_permission_autres", len(dn) - DENIALS_SHOWN))
+    return i18n.t("core.refus_permission_titre", len(dn)) + "\n" + "\n".join(rows) + "\n"
+
+
 # ---------- tools ----------
 
 def list_projects() -> str:
@@ -3090,7 +3177,7 @@ def tasks(only_active: bool = True, project: str | None = None) -> str:
             flag += (" " + i18n.t("core.relance_des_messages_glisses_non_lus", meta['slip_followup']))
         flag += slips_flag(d, meta, st)
         if st in ("running", "blocked") or not meta.get("seen"):  # whole out.json read once: live or new rows only
-            flag += subagent_flag(d)
+            flag += subagent_flag(d) + denials_flag(d)
         flag += _settings(meta)
         rows.append(f"- {meta['task_id']} | {meta['project']} @ {meta['machine']} | {st}{flag} | "
                     f"{i18n.t('core.depuis_depart', meta['started'])} | {meta['prompt_preview'][:80]!r}")
@@ -3133,7 +3220,7 @@ def task_result(task_id: str, full: bool = False) -> str:
     leftover = note + leftover
     if st == "interrupted":
         leftover = ((i18n.t("core.interrompue_travail_non_termine_ne_pas", interruption_of(d)) + "\n") + leftover)
-    return (i18n.t("core.tache_session_reprise_sur_le_pc", task_id, meta['project'], meta['machine'], st, stats, session, session, leftover, slips_lines(d, meta), text))
+    return (i18n.t("core.tache_session_reprise_sur_le_pc", task_id, meta['project'], meta['machine'], st, stats, session, session, leftover, slips_lines(d, meta) + denials_lines(d), text))
 
 
 def cancel_task(task_id: str) -> str:

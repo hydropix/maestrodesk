@@ -8,6 +8,9 @@ once releases start.
 
 ### Added
 
+- Tasks: the worker's permission refusals (mode `auto` classifier, `dontAsk`, `deny` rules) appear in
+  `task_result` (tool, target, reason given to the worker) and in the `tasks` row, so the Producer sees which action
+  was refused ([docs/tasks.md](docs/tasks.md#tools-mcp-server-dispatch)).
 - Desk: Ctrl+V of an image in the answer fields that go to the Producer ("To decide" answer, "To do" question and
   drop reason), with a thumbnail under the field, sent like the console's attachments; module dictation kinds can
   opt in with `pieces: true` ([attachments](docs/attachments.md)).
