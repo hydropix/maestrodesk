@@ -71,4 +71,4 @@ Three-valued logic: stale (`metrics.json` over 180 s, quota over 45 min) or miss
 | Web Push | `notify: push\|both`, outside `MAESTRO_QUIET_HOURS` (caught up afterwards). |
 
 The pasted message starts with `[event]` (`[événement]` in French; a protocol marker) and says it comes from the watcher, not from the
-owner.
+owner. The text after the marker is English whatever `lang` ([Producer language](i18n.md#producer-language)).
