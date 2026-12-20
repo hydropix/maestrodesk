@@ -11,7 +11,7 @@ it sends **proposals** (a batch of operations and one sentence) that the Directo
 phone editor in V1: the card shows « Ouvrir sur PC ».
 
 State as of 2026-12-20: the server side (store, API, desk kind, card key) and the page model
-([mindmap-page](mindmap-page.md)) are in place; the window and the Producer tool (to come) build on the format
+([mindmap-page](mindmap-page.md)) and the Producer tool are in place; the window (to come) builds on the format
 frozen here.
 
 ## Object
@@ -92,6 +92,7 @@ Errors `MindmapError(code, msg)` → `{error, ...extra}`:
 | `propose` | `id`, `note`, `ops: [Op]`, `by` (default `producer`) | Checked at reception, against the current map: form, refs, and a trial run where any skip refuses the whole proposal (400, or 413 for `limit`). Stored in `pending` with a server `pid` (`p` + 6 hex), returned in `pids`. Changes `pmt`, not `mt` |
 | `accept` | `id`, `pid`, `drop?: [string]` | Map deleted or unknown = 404 (the proposal stays: Undo of the deletion finds it). Removes the proposal from `pending`, runs its operations on the **current** map, skipping those that became impossible (reasons below); `drop` = refs of `add`s and ids of nodes the Director removed before accepting. `accepted[].refs` = `{ref: new node id}`. Changes `mt` if anything was applied: the page **flushes its pending save first**, then adopts the returned `map` and its `mt`. Unknown `pid` = 404 |
 | `refuse` | `id`, `pid` | Removes the proposal. Unknown `pid`, unknown or deleted map = no effect |
+| `withdraw` | `id`, `pid`, `by` | The Producer takes back **its own** waiting proposal (changes `pmt`, not `mt`). Unknown `pid`, unknown or deleted map = no effect. `by` other than `producer`, or a proposal not made by the Producer = 403 (the Director uses `refuse`) |
 
 `by` is trusted as given, like the post-its': the Producer's tool sends `by: "producer"` on **every** operation
 (`new`, `propose`), which is what makes the server refuse it the operations that change an existing map (403). Ids
@@ -136,21 +137,39 @@ are checked whole (`re.fullmatch`): a trailing newline is refused.
 | Producer command | Kind `mindmap` of the desk queue (`web/desk.py` `KINDS`): `app.py` `desk_push` checks that the map exists and is not deleted (else 404) |
 | Texts | `srv.mm_*` in `i18n/fr.json` and `i18n/en.json` |
 
+## Producer tool `mindmap`
+
+`dispatch/core.py` `mindmap(action, id="", title="", text="", note="", ops="", pid="")`, MCP tool in `dispatch/server.py`,
+permission `mcp__dispatch__mindmap` in `maestro/.claude/settings.json`, line in `prompts/producer.md`. Through
+`bureau_call` only, never the file; **every operation carries `by: "producer"`**. Model: the `postit` tool ([postits](postits.md)).
+
+| Action | Needs | Does |
+|---|---|---|
+| `list` | | One line per live map: id, title, ideas, proposals waiting |
+| `read` | `id` | Indented list, each idea followed by `[its id]` (to name `parent` / `id` in `ops`), then the waiting proposals `[pid] note`. Unknown or deleted map = error |
+| `new` | `title` and/or `text` (indented list) | `new` operation, direct creation, returns the id. Journal `mindmap_new` |
+| `propose` | `id`, `note`, `ops` (JSON text of a list of `Op`, above) | `propose` operation; the map is unchanged until the Director accepts. Server refusals (400 with the skipped op, 413) come back as the error. Journal `mindmap_propose` (+ `pid`) |
+| `withdraw` | `id`, `pid` | `withdraw` operation. Journal `mindmap_withdraw` |
+
+`desk_show("mindmap", id)` / `desk_close("mindmap", id)`: kind `mindmap` ([desk-tools](desk-tools.md)). Journal
+`desk.jsonl` labels: `srv.desk_j_mindmap_new` / `_propose` / `_withdraw`; tool texts: `core.mindmap_*`.
+
 ## Upgrading
 
 | Step | Why |
 |---|---|
 | `./deploy.sh web dispatch --accord --restart` | New `web/mindmaps.py`, routes `/api/mindmaps`, `mindmaps_rev`, kind `mindmap`: desk restart; `i18n/*.json` belongs to the `dispatch` group, which `web` needs here |
+| `./deploy.sh dispatch` too | The Producer tool (`dispatch/core.py`, `server.py`) and `settings.json`; the MCP server needs a Reconnect to list the new tool (it is reachable meanwhile through `extra`) |
 | Nothing else | `mindmaps.json` is created on first use, in a folder the desk already writes: no migration |
 
 ## Tests
 
 | Module | Covers |
 |---|---|
-| `tests/test_mindmaps.py` | Indented list; store (`new` with list, reload, `save` + 409 + no-change, tree checks, colours / sides, limits, batch atomic, delete / undo / expiry, Producer refused on existing maps, invalid file, fallback, write time); proposals (`mt` untouched by `propose`, accept with skips `gone` / `dep` / `cycle` / `limit`, deleted map, removals and cascade, refuse, refusals at reception); `KEY_RE` / `item_key` / boxes with `m:`; kind `mindmap`; real `app.py` routes (`/api/mindmaps`, `?id=`, `mindmaps_rev`, 409 / 400 with extras, 403, map above 256 KB, `desk_push` target) |
+| `tests/test_mindmaps.py` | `withdraw` (own proposals only, 403 otherwise); the `mindmap` tool against the real desk (list / read / new / propose / withdraw, `by: producer`, refusals, journal, `desk_show` / `desk_close`); registration (TOOLS, server, settings, prompt) and journal labels; indented list; store (`new` with list, reload, `save` + 409 + no-change, tree checks, colours / sides, limits, batch atomic, delete / undo / expiry, Producer refused on existing maps, invalid file, fallback, write time); proposals (`mt` untouched by `propose`, accept with skips `gone` / `dep` / `cycle` / `limit`, deleted map, removals and cascade, refuse, refusals at reception); `KEY_RE` / `item_key` / boxes with `m:`; kind `mindmap`; real `app.py` routes (`/api/mindmaps`, `?id=`, `mindmaps_rev`, 409 / 400 with extras, 403, map above 256 KB, `desk_push` target) |
 
 ## Not verified
 
 - Everything on the page side (card, unfolded editor, autosave with the 409 path, proposals panel): not written yet.
-- The Producer tool (list, read, create, propose) and `desk_show("mindmap", …)` on a real desk: not written yet (task 5).
+- The Producer tool against the real Producer (MCP session, Reconnect) and `desk_show("mindmap", …)` shown by a real page: tested against the desk server only.
 - Write time on the host's disk (measured on a Windows PC only).

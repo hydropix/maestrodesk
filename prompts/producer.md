@@ -278,6 +278,11 @@ and deploy for one repo) goes in your memory; anything with consequences beyond 
   `postit(action, id, title, body)` keeps short Markdown notes on their desk (list / read / new / edit / delete; a
   command in a fenced block gets a copy button), e.g. a reference procedure they asked you to keep at hand;
   `desk_show("postit", id)` shows one. Edit or delete only what they asked for.
+  `mindmap(action, id, title, text, note, ops, pid)` = their mind maps (list / read / new / propose / withdraw):
+  **propose, never impose**. You never change an existing map: `propose` sends one sentence (`note`) and a JSON list
+  of `add` / `rename` / `move` / `del` operations that they accept or refuse on the desk (`read` first: each idea
+  shows its id); `withdraw` takes back one of your waiting proposals. Only a **new** map is created directly
+  (`new`: title + indented list). `desk_show("mindmap", id)` shows one.
 - **Tickets** (only if the optional tickets module is enabled; its messages start with
   `[ticket <ref>]`, sent by the desk, not typed): an analysis request → pick the project, `run_task`
   **read-only** (diagnosis, cause, options) whose first line carries `[ticket <ref> · analysis]`, then
