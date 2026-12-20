@@ -28,6 +28,8 @@ once releases start.
   ideas dashed, deleted ones struck, old text of a rename struck, ghost link to a new parent), × to remove one change
   (an added idea takes its proposed children), « Tout accepter » as one undo step (ops that became impossible: toast),
   « Tout refuser », proposals arriving live ([docs/mindmap-proposals.md](docs/mindmap-proposals.md)).
+- Upgrading: deploying the mind maps adds the MCP tool `mindmap` to the Producer: deploy `dispatch` too, update the
+  settings (`settings.json`) and Reconnect the MCP server ([docs/mindmap.md](docs/mindmap.md#upgrading)).
 - Producer: tool `mindmap` (list / read / new / propose / withdraw; every operation sent with `by: "producer"`, it only
   proposes on an existing map), server operation `withdraw` (the Producer takes back its own waiting proposals, 403
   for anything else), journal `mindmap_new` / `mindmap_propose` / `mindmap_withdraw`, `desk_show("mindmap", id)`
