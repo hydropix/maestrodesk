@@ -63,7 +63,7 @@
   function render() {
     size();
     const now = Date.now(), d = new Date(now);
-    tEl.innerHTML = `${pad(d.getHours())}<s>:</s>${pad(d.getMinutes())}`;
+    domPatch(tEl, `${pad(d.getHours())}<s>:</s>${pad(d.getMinutes())}`);
     dEl.textContent = `${JOURS_L[d.getDay()]} ${d.getDate()} ${MOIS[d.getMonth()]} ${d.getFullYear()}`;
     const end = now + horizon;
     const x = (t) => (t - now <= H24 ? ((t - now) / H24) * SPLIT : SPLIT + GAP + ((t - now - H24) / (end - now - H24)) * (1 - SPLIT - 2 * GAP)) * W;
@@ -89,7 +89,7 @@
       g.cond = cond;
       h += `<span class="clk-ev ${k}${cond ? ' cond' : ''}" style="left:${g.px}px" data-i="${i}"><i></i><span class="clk-l"><em>${cond ? (i18n.t('ui.des_2') + ' ') : ''}${esc(whenTxt(g.t, now))}</em>${lines(g.ev, g.t, cond).map(esc).join('<br>')}</span></span>`;
     });
-    rail.innerHTML = h;
+    domPatch(rail, h); // in place (morph.js): marks and labels kept, the placement below sets them again
     // Labels on two rows, measured: with no room on either row, the mark stays alone.
     // Placement by priority: certain deadlines first (resets, timers, fixed times), then "earliest"
     const evEls = [...rail.querySelectorAll('.clk-ev')];

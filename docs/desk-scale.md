@@ -12,7 +12,7 @@ windows"), `web/static/lod.js`, `web/static/app.css` (rules `.lod-*`). Tests: `t
 |---|---|
 | In sight | Tab shown, object within the view + 25 % (`IntersectionObserver`, root `#vp`), window not folded, zoom above the far level (0.19 / 0.22); a focused window or one with a dictation in progress counts as in sight. Phone layout: always in sight (one panel at a time) |
 | Not reread out of sight | The timers of the task (`/api/task/<id>`, 4 s), discussion (`/api/talk/<id>`, 1 s / 10 s), Memory (30 s) and Journal (60 s) windows skip a window out of sight and mark it stale (`stale`) |
-| Reread on return | A stale window is reread (forced) as soon as it is back in sight: scrolled into the view, unfolded, zoom back above the far level, tab shown again |
+| Reread on return | A stale window is reread (forced) once it is back in sight: scrolled into the view, unfolded, zoom back above the far level, tab shown again. Spread out (`wakeRun`): first one 350 ms after the view stopped moving (`WAKE_MS`), then one every 60 ms (`WAKE_GAP`), so a zoom out does not reread and redraw every window during the gesture |
 | Not concerned | Meeting windows (live replies, plan notification), module windows (their own timers), `/api/state` (every 2 s, 15 s tab hidden), documents and PDF already loaded (stay in the page) |
 | Manual unloading | A window filed in a box is closed (only its card stays) |
 
