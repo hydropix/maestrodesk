@@ -2090,6 +2090,6 @@ html.phone .mmap-phone{display:block;padding:0 16px 16px;color:var(--lbl);font-s
 .mmap-hint{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);z-index:20;padding:7px 14px;border-radius:12px;background:var(--hud-bg);color:var(--txt2);
   font:500 12px 'JetBrains Mono',monospace;pointer-events:none;white-space:nowrap}
 /* Rest of the desk while a map is unfolded: HUD hidden (the toast stays), the veil takes the clicks */
-body.mmap-on .hud{visibility:hidden}
+body.mmap-on .hud,body.mmap-on .aside-btn{visibility:hidden}
 .floor-menu button[hidden],.fm-mm[hidden]{display:none}
 .fm-mm{display:flex;flex-direction:column;gap:6px}

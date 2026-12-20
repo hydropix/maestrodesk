@@ -2378,7 +2378,7 @@ function deskTick() {
     const wid = deskKey(c);
     if (c.action === 'close') {
       const el = objs.get(wid);
-      if (el && (deskBusy() || el.contains(document.activeElement) || piEditing(wid))) continue; // the user is using it: wait (until it expires)
+      if (el && (deskBusy() || el.contains(document.activeElement) || piEditing(wid) || MMUI.st.open?.id === wid)) continue; // the user is using it (unfolded map included): wait (until it expires)
       deskSeen.add(c.id);
       deskClaim(c, el ? 'applied' : 'skipped').then((won) => { if (won && el && objs.has(wid)) closeWin(wid); });
     } else {
@@ -4181,7 +4181,7 @@ const mbItems = (b) => [...b.items].sort((a, c) => a.o - c.o);
 // here, the box is authoritative: filed on another PC while this tab had it open, rebuilt from a layout written by
 // such a tab, or old "open and kept" window (kept mark from before 2026-12-08, migrated this way). Card of the
 // automatic box filed in a Director box elsewhere: removed from the automatic one.
-const mbFiche = (id) => /^(r|t|mt|f|u|d|n):/.test(id);
+const mbFiche = (id) => /^(r|t|mt|f|u|d|n|m):/.test(id); // m: PC cards have no wins entry: never filed
 const PEEK_PIN = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/></svg>';
 // Window id that has just opened: filed card → preview (the previous preview is closed, its place reused)
 function peekOn(id) {

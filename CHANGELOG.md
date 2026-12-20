@@ -19,9 +19,8 @@ once releases start.
   ([docs/mindmap.md](docs/mindmap.md#producer-tool-mindmap)).
 - Desk: server side of the mind maps: `~/.dispatch/web/mindmaps.json`, `/api/mindmaps` (summaries, whole map with
   `?id=`, `save` of the whole map with `mt` + 409, Producer proposals `propose` / `accept` / `refuse` kept apart from
-  the map), `mindmaps_rev`, card key `m:`, desk kind `mindmap`; the page and the Producer tool come next
-  ([docs/mindmap.md](docs/mindmap.md)).
-- Desk: mind map page model `web/static/mindmap.js` (no window yet): tree operations, automatic layout with
+  the map), `mindmaps_rev`, card key `m:`, desk kind `mindmap` ([docs/mindmap.md](docs/mindmap.md)).
+- Desk: mind map page model `web/static/mindmap.js`: tree operations, automatic layout with
   fixed sides, indented list import / Markdown export, undo / redo, Producer proposals applied in one step with
   the ops that depend on a removed one ignored ([docs/mindmap.md](docs/mindmap-page.md)).
 - Tasks: an injected message that carries the user's request says so to the worker (header `slip_wrap_user`):

@@ -18,7 +18,7 @@ classes `.mmap-*` (`.mm-*` belongs to the mini-map), tokens `--mmap-*` in both t
 | Create | Floor menu « + Nouvelle mind map » (shown when `/api/state` has `mindmaps_rev`): `new` with the title « Sans titre », card centred on the clicked spot, unfolded with the root in edit mode (text selected) |
 | Close | ×: the window closes, the map stays; toast « Mind map fermée · Rouvrir » (8 s). The floor menu lists up to 6 closed maps (live, neither on the desk nor in a box, most recent first): « Rouvrir « titre » » |
 | Phone | Card in the list and in the boxes, full screen with « Ouvrir sur PC pour lire et modifier cette mind map. »; never unfolds |
-| Producer | `desk_show("mindmap", id)`: `deskKey` `m:`, opener `MMUI.openCard`, automatic box item `mindmap` |
+| Producer | `desk_show("mindmap", id)`: `deskKey` `m:`, opener `MMUI.openCard`, automatic box item `mindmap`. `desk_close`: waits while the map is unfolded |
 
 ## Unfolded map
 
@@ -28,7 +28,7 @@ classes `.mmap-*` (`.mm-*` belongs to the mini-map), tokens `--mmap-*` in both t
 | Layout | `MindMap.layoutTree` with the real measure: a hidden `.mmap-node.mmap-meas` (same box as the nodes: padding 8 / 12 px, line 20 px, root 26 px, max 240 px), cached by text |
 | Camera | At opening: root + first level framed, zoom between 0.5 and 1 (a first level too big: centred on the root at 0.5). Keyboard moves bring the selected node back on screen only when it leaves it. Folding gives back the desk view of before (`goView`); the desk selection is untouched |
 | Mouse | Veil: drag = pan (3 px threshold, `panBy`), click without moving = fold, right button = nothing (no floor menu). Wheel and middle button go on to the desk (zoom, pan). Node: click selects, double-click edits. « Replier » button above the root. Never the desk's double-click (« Tout voir ») |
-| Fold | Escape (outside an edit), click without moving on the veil, « Replier », × of the card, `closeWin`: edit validated, pending save sent |
+| Fold | Escape (outside an edit), click without moving on the veil, « Replier », × of the card, `closeWin`: edit validated, pending save sent; the next unfold waits for its answer (otherwise it would start from a stale `mt` and get 409) |
 
 ### Keyboard
 
@@ -66,14 +66,14 @@ no listener of the desk runs (`document`, `world`). Only Ctrl + / − / 0 (desk 
 | Save | Whole map (`save`, `by: director`) 500 ms after the last change. `baseMt` = the `mt` of the last server answer (the model stamps its own `mt` at each operation: never sent). One save at a time; a change during a save sends another one after it, from the new `mt` |
 | 409 | Toast « Mind map modifiée ailleurs : la version du serveur est rechargée », the server map shown, undo history cleared, edit dropped |
 | Other errors | Toast, retried 4 s later; 404: toast « Cette mind map n'existe plus. » |
-| Leaving the page | `pagehide`: pending save sent with `keepalive` (browsers cap such bodies at 64 KB: a larger map is lost when the tab closes within 500 ms of a change) |
+| Leaving the page | `pagehide`: edit validated, pending save sent with `keepalive` (browsers cap such bodies at 64 KB: a larger map is lost when the tab closes within 500 ms of a change) |
 | Live | `mindmaps_rev` of `/api/state` → summaries (`GET /api/mindmaps`), cards and box titles re-rendered. Unfolded map whose `mt` or `pmt` moved: `GET ?id=`, adopted only when nothing of ours waits (no edit, no pending or running save; otherwise our save gets 409 and reloads); `pmt` alone: only `pending` refreshed |
 | Undo | The shown map keeps the current `pending` / `pmt` ([mindmap-page](mindmap-page.md#undo--redo)) |
 | Accept (step 6) | `MMUI.flush()` sends the pending save and resolves on the answer: to call before an `accept` |
 
 ## Hooks in `app.js`
 
-`applyView` (`MMUI.view`), `isMach`, `deskKey` / `deskShow`, `closeWin` (`MMUI.closed`), × (`MMUI.close`), `boxKind`
+`applyView` (`MMUI.view`), `isMach`, `deskKey` / `deskShow` / `deskTick` (close waits), `mbFiche` (`m:`), `closeWin` (`MMUI.closed`), × (`MMUI.close`), `boxKind`
 (`m:`), `boxWin`, `boxFill`, `boxTabOf`, `boxOpenIt`, `boxItemOf`, floor menu (`data-fm=mm`, `.fm-mm`), `CORE_TYPES` +
 `restoreWin`, `MMUI.init()`, `pollStep(MMUI.poll)`, `phTitle`, phone list (icon `ui.mm_ico`, subtitle), `WIN_ICO.mm`.
 
@@ -100,4 +100,7 @@ no listener of the desk runs (`document`, `world`). Only Ctrl + / − / 0 (desk 
   rings: not seen by a human.
 - IME composition starting on a selected node (the first character may be lost), touch pan on a PC with a touch
   screen, two PCs editing the same map at once (409 path only in the test).
+- Reaching a map: on the phone only through a box or `desk_show` (no phone menu entry, the phone keeps its own layout);
+  on the PC, a closed map past the 6 most recent of the floor menu can only come back by `desk_show` (no list
+  window yet).
 - A machine whose name has the form of a map id (`m` + 8 hex) would share the card key `m:<id>`.

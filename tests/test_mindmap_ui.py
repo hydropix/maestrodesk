@@ -197,6 +197,7 @@ class TestMindmapUi(unittest.TestCase):
         self.assertEqual(len(self.server(mid)["nodes"]), 21, "enregistrée ~500 ms après la dernière modification")
         self.assertEqual(self.server(mid)["nodes"][self.server(mid)["rootId"]]["text"], "Projet")
         # 3. Desk shortcuts never reached: F types into the node instead of framing; Ctrl+Z gives the text back
+        b.wait("!T", 20)
         v0 = b.js("[V.x, V.y, V.z]")
         sel_text = b.js("MMUI.st.open.map.nodes[MMUI.st.open.sel].text")
         self.key("f")
@@ -218,6 +219,7 @@ class TestMindmapUi(unittest.TestCase):
         self.key("z", CTRL)
         self.assertEqual(self.nodes(), 21, "suppression annulée")
         # 5. Zoom (wheel) and pan (drag on the veil) apply to the map; the veil keeps covering the screen
+        b.wait("!T", 20)
         r0 = self.root_rect()
         b.page("Input.dispatchMouseEvent", type="mouseWheel", x=800, y=500, deltaX=0, deltaY=-360)
         b.wait("!T", 20)
@@ -244,6 +246,7 @@ class TestMindmapUi(unittest.TestCase):
         b.wait(f"document.querySelector(\"[data-obj='{wid}'] .mmap-count\").textContent.includes('21')", 5)
         self.assertEqual(b.js(f"document.querySelector(\"[data-obj='{wid}'] .mmap-name\").textContent"), "Projet")
         # 7. Double-click on the card unfolds; a click without moving on the background folds
+        b.wait("!T", 20)
         c = b.js(f"(() => {{ const r = document.querySelector(\"[data-obj='{wid}'] .mmap-face\").getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }})()")
         self.click(c[0], c[1], clicks=2)
         b.wait("!!MMUI.st.open", 5)
@@ -251,7 +254,9 @@ class TestMindmapUi(unittest.TestCase):
         p = self.veil_free()
         self.click(p[0], p[1])
         b.wait("!MMUI.st.open", 3)
+        b.wait("!T", 20)  # camera flying back: the card moves on the screen meanwhile
         # 8. Live re-read (another PC saves) and 409 (both change the map)
+        c = b.js(f"(() => {{ const r = document.querySelector(\"[data-obj='{wid}'] .mmap-face\").getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }})()")
         self.click(c[0], c[1], clicks=2)
         b.wait("!!MMUI.st.open", 5)
         m = self.server(mid)

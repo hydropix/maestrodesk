@@ -10,6 +10,7 @@ const MMUI = (() => {
   const st = {
     srv: { rev: -1, maps: [] }, loaded: false, getting: false,
     open: null, // session of the unfolded map (one at a time), see unfold()
+    folding: null, // save sent by the last fold: awaited before the next unfold reads the map (else its mt is stale)
     measure: new Map(), // 'R|text' / 'N|text' -> {w, h}
   };
   const isCard = (id) => typeof id === 'string' && id.startsWith(PFX) && wins[id]?.type === 'mindmap';
@@ -143,6 +144,8 @@ const MMUI = (() => {
     if (isPhone() || !isCard(id)) return;
     if (st.open) { if (st.open.id === id) return; fold(); }
     let map;
+    if (st.folding) await st.folding;
+    if (st.open || !isCard(id)) return;
     try { map = await getMap(wins[id].map); } catch (e) { toast(e.status === 404 ? i18n.t('ui.mm_introuvable') : i18n.t('ui.mm_err', e.message)); return; }
     if (map.gone) { toast(i18n.t('ui.mm_introuvable')); return; }
     if (st.open || !isCard(id)) return; // folded or closed meanwhile
@@ -177,7 +180,7 @@ const MMUI = (() => {
   function fold(quick) {
     const s = st.open; if (!s) return;
     if (s.edit) commitEdit(s);
-    if (s.dirty) flush(s);
+    if (s.dirty || s.saving) { const p = (st.folding = flush(s).catch(() => {})); p.then(() => { if (st.folding === p) st.folding = null; }); }
     st.open = null;
     s.scene.remove(); s.hint.remove();
     document.body.classList.remove('mmap-on');
@@ -515,7 +518,7 @@ const MMUI = (() => {
     addEventListener('keydown', onKey, true);
     addEventListener('copy', onCopy, true);
     addEventListener('paste', onPaste, true);
-    addEventListener('pagehide', () => flushOpen(true));
+    addEventListener('pagehide', () => { if (st.open?.edit) commitEdit(st.open); flushOpen(true); }); // text being typed too
     // Card: double-click unfolds. The drag of the card captures the pointer on #vp, so the dblclick is targeted at #vp:
     // the card is found under the pointer (capture phase: before the desk's framing on double-click)
     vp.addEventListener('dblclick', (e) => {
