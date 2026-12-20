@@ -2412,10 +2412,14 @@ def launch(project: str, prompt: str, resume_session: str | None = None, parent:
 # host 2.1.341, Windows PC 2.1.337 over SSH). Task files: `inbox.jsonl` (mailbox read by the
 # WRAPPER), `inbox.lock`, `inbox.read` (read times), `inbox.closed` (mailbox closed), `after.jsonl` (nothing:
 # trace of messages that cannot be sent, earlier task or closed mailbox), `slips.jsonl` (one injected message per line:
-# id, at, by, text, via inbox|after, n = mailbox line), `slips_sent.json` (id → relaunch task).
+# id, at, by, text, via inbox|after, n = mailbox line, relay|desk = the user's own request), `slips_sent.json`
+# (id → relaunch task). Header: `slip_wrap` (the Producer or dispatch), `slip_wrap_user` when the message carries the
+# user's request (Producer's `follow_up(relay=True)`, or written on the desk): the worker's permission classifier
+# must see it as the user's (frictions of 2026-12-19: injected instructions refused as "not wanted").
 
 SLIP_MAX = 20_000
 SLIP_WRAP = _P("slip_wrap")
+SLIP_WRAP_USER = _P("slip_wrap_user")
 SLIP_LATE = _P("slip_late") + "\n\n"
 
 
@@ -2466,6 +2470,9 @@ def _replays(d: Path) -> int:
 
 def slip_text(slip: dict) -> str:
     at = time.strftime("%H:%M", time.localtime(slip.get("at") or time.time()))
+    if slip.get("desk") or slip.get("relay"):  # the user's own request; never claimed otherwise
+        by = _P("slip_by_desk" if slip.get("desk") else "slip_by_relay")
+        return SLIP_WRAP_USER.format(by=by, at=at, text=slip.get("text") or "")
     return SLIP_WRAP.format(by=slip.get("by") or _P("slip_by_default"), at=at, text=slip.get("text") or "")
 
 
@@ -2560,12 +2567,15 @@ def live_task(task_id: str) -> str | None:
     return None
 
 
-def slip(task_id: str, text: str, by: str | None = None, live_only: bool = False) -> dict:
+def slip(task_id: str, text: str, by: str | None = None, live_only: bool = False, relay: bool = False,
+         desk: bool = False) -> dict:
     """Injects a message into the running task task_id: appended to its mailbox (read by claude as soon as its current
     action ends); task from before injected messages or mailbox already closed: kept in after.jsonl, relaunched as a
     follow_up at the end (slip_flush, maestro-events). Refusal (ValueError): frozen account, Producer's survival mode.
     live_only: mailbox closed = nothing written, via None; the message is marked `auto` and is dropped, never
-    relaunched, if the task ends without reading it (dispatch's own reminders). Returns {task, id, via}."""
+    relaunched, if the task ends without reading it (dispatch's own reminders). relay: the Producer passes on the
+    user's request or decision; desk: written by the user on the desk; either one → header `slip_wrap_user` (kept in
+    the record, so a relaunch keeps it). Returns {task, id, via}."""
     text = (text or "").replace("\r\n", "\n").strip()
     if not text or len(text) > SLIP_MAX:
         raise ValueError(i18n.t("core.message_vide_ou_trop_long_caracteres", SLIP_MAX))
@@ -2576,7 +2586,7 @@ def slip(task_id: str, text: str, by: str | None = None, live_only: bool = False
         freeze_check(cfg, meta["project"])  # account freeze: nothing goes through
         survival_block(cfg, meta["project"])  # Producer's survival mode: nothing is injected
     rec = {"id": uuid.uuid4().hex[:8], "at": time.time(), "by": by or _P("slip_by_default"), "text": text,
-           **({"auto": True} if live_only else {})}
+           **({"auto": True} if live_only else {}), **({"desk": True} if desk else {"relay": True} if relay else {})}
     with _InboxLock(d):
         live = (d / "inbox.jsonl").exists() and not (d / "inbox.closed").exists() and not (d / "exit").exists()
         if live:
@@ -2632,10 +2642,10 @@ def slip_flush(task_id: str) -> str | None:
     if not late:
         return None
     by = f" {i18n.t('srv.et')} ".join(sorted({s.get("by") or i18n.t("core.le_producer") for s in late}))
-    msg = SLIP_LATE + "\n\n---\n\n".join(slip_text(s) for s in late)
+    msg = SLIP_LATE + "\n\n---\n\n".join(slip_text(s) for s in late)  # each message keeps its own header
     live = live_task(task_id)
     if live and live != task_id:
-        r = slip(live, msg, by=by)
+        r = slip(live, msg, by=by)  # outer header: dispatch's relaunch, the Producer variant (claims nothing)
         _mark_sent(d, [s["id"] for s in late], live)
         return slip_reply(r)
     text, new = _follow(task_id, msg, extra={"slip_followup": task_id})
@@ -3068,7 +3078,7 @@ def _rule_follow(cfg: dict, prev: dict, model: str | None, effort: str | None, a
 
 
 def follow_up(task_id: str, message: str, model: str | None = None, effort: str | None = None,
-              allow_high: bool = False, confirm_cost: bool = False) -> str:
+              allow_high: bool = False, confirm_cost: bool = False, relay: bool = False) -> str:
     """Continues the same remote session (with all its context): answer to a worker's QUESTION or next
     instruction. If the session is still running (this task or a follow-up), the message is INJECTED into it: the
     worker reads it as soon as its current action ends, without being interrupted (resent as a follow_up if not read
@@ -3076,10 +3086,12 @@ def follow_up(task_id: str, message: str, model: str | None = None, effort: str 
     follow-up (the context is kept); ignored for an injected message. REFUSED (nothing launched) when the session's
     context is ≥ follow_cost_guard and the prompt cache would be lost (last call older than the cache lifetime, or
     another model), or changes model within the cache lifetime on a context ≥ follow_cost_switch, or exceeds
-    follow_cost_max even with a warm cache: confirm_cost=True launches it anyway."""
+    follow_cost_max even with a warm cache: confirm_cost=True launches it anyway. relay=True: the message passes on
+    the user's request or decision; an injected message then says it comes from the user (header `slip_wrap_user`);
+    ignored when the session is resumed (the message is then the user turn itself)."""
     live = live_task(task_id)
     if live:
-        r = slip(live, message, by=i18n.t("core.le_producer"))
+        r = slip(live, message, by=i18n.t("core.le_producer"), relay=relay)
         note = (" " + i18n.t("core.model_effort_ignores_la_session_tourne")) if model or effort else ""
         return slip_reply(r) + note
     return _follow(task_id, message, model, effort, allow_high, guard=not confirm_cost)[0]

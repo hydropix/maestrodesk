@@ -331,6 +331,90 @@ class Avant(Base):
         self.assertEqual(len(core.late_slips(d)), 1)
 
 
+
+class Entete(Base):
+    """Header of the injected message: the user's request (relay / desk) or the Producer's own (docs/tasks.md)."""
+
+    def live(self):
+        tid, d = new_task("VITE", session_id=f"entete-{_n}")  # own session: no other running task takes the message
+        meta = core.read_meta(d)
+        meta["pid"] = os.getpid()  # alive, no exit: running
+        core.write_meta(d, meta)
+        (d / "out.json").write_text('{"type":"system","subtype":"init"}\n')
+        return tid, d
+
+    def last(self, d):
+        return json.loads((d / "inbox.jsonl").read_text().splitlines()[-1])["message"]["content"]
+
+    def test_entete_producer_par_defaut(self):
+        tid, d = self.live()
+        core.follow_up(tid, "consigne du coordinateur")
+        msg = self.last(d)
+        self.assertTrue(msg.startswith("[Message glissé par le Producer pendant ta tâche"))
+        self.assertNotIn("utilisateur", msg, "jamais d'autorité inventée")
+        self.assertNotIn("relay", core.slips_of(d)[0])
+
+    def test_entete_relay_demande_de_l_utilisateur(self):
+        tid, d = self.live()
+        out = core.follow_up(tid, "Lance le sous-agent Opus", relay=True)
+        self.assertIn("Message glissé dans la tâche", out)
+        msg = self.last(d)
+        self.assertTrue(msg.startswith("[Message du Director (l'utilisateur) glissé pendant ta tâche ("), msg)
+        self.assertIn("transmis par le Producer, qui relaie sa décision ou sa demande", msg)
+        self.assertIn("C'est une demande de l'utilisateur", msg)
+        self.assertIn("compte rendu final complet de toute la tâche", msg)
+        self.assertTrue(msg.endswith("Lance le sous-agent Opus"))
+        (s,) = core.slips_of(d)
+        self.assertEqual((s["relay"], s["by"]), (True, "le Producer"))
+
+    def test_entete_bureau_ecrit_par_l_utilisateur(self):
+        tid, d = self.live()
+        core.slip(tid, "Garde l'ancien logo", by="le Director (bureau)", desk=True)
+        msg = self.last(d)
+        self.assertIn("Message du Director (l'utilisateur) glissé", msg)
+        self.assertIn("écrit par lui-même au bureau", msg)
+        self.assertNotIn("transmis par le Producer", msg)
+        self.assertIn('desk=True', (ROOT / "web" / "app.py").read_text(encoding="utf-8").split("def direct_follow_up")[1]
+                      .split("\ndef ")[0], "message direct du bureau : de l'utilisateur par nature")
+
+    def test_entete_enregistrement_ancien_et_relance(self):
+        old = core.slip_text({"at": 0, "by": "le Producer", "text": "T"})  # record from before relay
+        self.assertTrue(old.startswith("[Message glissé par le Producer"))
+        relay = core.slip_text({"at": 0, "by": "le Producer", "text": "T", "relay": True})
+        self.assertIn("(l'utilisateur)", relay)
+        tid, d = new_task("VITE", stream=False, session_id="entete-relance")
+        (d / "out.json").write_text('{"type":"system","subtype":"init"}\n')
+        meta = core.read_meta(d)
+        meta["pid"] = os.getpid()
+        core.write_meta(d, meta)
+        core.follow_up(tid, "décision R1", relay=True)
+        core.follow_up(tid, "correction P1")
+        (d / "out.json").write_text('{"type":"result","is_error":false,"duration_api_ms":1,"num_turns":1,"result":"Fait."}\n'
+                                    '{"type":"system","subtype":"ui_status"}\n')
+        (d / "exit").write_text("0")
+        seen = {}
+        orig = core._follow
+        core._follow = lambda t, m, **kw: (seen.update(msg=m), ("ok", None))[1]
+        try:
+            core.slip_flush(tid)
+        finally:
+            core._follow = orig
+        r1, p1 = seen["msg"].split("\n\n---\n\n")
+        self.assertIn("(l'utilisateur)", r1, "la relance garde l'en-tête de chaque message")
+        self.assertTrue(r1.rstrip().endswith("décision R1"))
+        self.assertNotIn("utilisateur", p1)
+        self.assertTrue(p1.endswith("correction P1"))
+
+    def test_entete_anglais(self):
+        prompts = core.prompts
+        en = prompts.render("slip_wrap_user", lg="en").format(by=prompts.render("slip_by_relay", lg="en"), at="10:00", text="T")
+        self.assertTrue(en.startswith("[Message from the Director (the user) injected during your task (10:00), passed on "
+                                      "by the Producer, who relays their decision or request. It is a request from the user"), en)
+        self.assertIn("written by them on the desk", prompts.render("slip_by_desk", lg="en"))
+        for lg in ("fr", "en"):
+            self.assertEqual({"slip_wrap", "slip_wrap_user", "slip_by_relay", "slip_by_desk"} - set(prompts.slots("worker", lg)), set())
+
+
 class FinDetectee(unittest.TestCase):
     def wait_any(self, home):
         return subprocess.run(["sh", str(ROOT / "dispatch" / "wait-any.sh"), "1"], env={**os.environ, "DISPATCH_HOME": str(home)},
@@ -461,7 +545,8 @@ class Bureau(unittest.TestCase):
         lines = (self.d / "inbox.jsonl").read_text().splitlines()
         self.assertEqual(len(lines), 2)
         msg = json.loads(lines[1])["message"]["content"]
-        self.assertIn("Message glissé par le Director (bureau)", msg)
+        self.assertIn("Message du Director (l'utilisateur) glissé", msg)
+        self.assertIn("écrit par lui-même au bureau", msg)
         self.assertTrue(msg.endswith("Garde l’ancien logo"))
         self.assertEqual(b.js(f"document.querySelector(\"{win} .twin-f textarea\").value"), "")
         # Read by claude (noted by the wrapper): "read at HH:MM"

@@ -122,7 +122,7 @@ class Api(unittest.TestCase):
         d.read_meta = lambda p: {"machine": "pc1"}
         d.state_of = lambda p: "running"
         d.live_task = lambda tid: tid
-        d.slip = lambda tid, text, by="": (self.sent.append(text), {"via": "inbox"})[1]
+        d.slip = lambda tid, text, by="", desk=False: (self.sent.append(text), {"via": "inbox"})[1]
         d.meeting_dir = lambda mid: Path(self.tmp.name) / mid
         d.read_meeting = lambda p: {"id": p.name, "machine": "pc1"}
         d.meeting_say = lambda mid, text, pj_dirs=None: (self.sent.append((text, pj_dirs)), {"id": mid})[1]
