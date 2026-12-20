@@ -70,6 +70,12 @@ once releases start.
 
 ### Changed
 
+- Desk: unfolded mind maps are balanced: each side's main branches are centred on the root, above and below it, in
+  their order (a change on one side never moves the root nor the other side). Design pass to match the desk: ink
+  root, slate selection and accents, branch palette without orange, violet nor teal, warm veil in the light theme,
+  context menu like the floor menu ([docs/mindmap-page.md](docs/mindmap-page.md#layout),
+  [docs/mindmap-desk.md](docs/mindmap-desk.md)).
+
 - Texts pasted into the Producer's session that only it reads are English whatever `lang` (fewer tokens): the
   session cleanup instruction (the handoff note `handoff.md` is now asked in English), the `[event]` messages of
   `maestro-events` and the meeting conclusion; the markers keep the language of `lang`

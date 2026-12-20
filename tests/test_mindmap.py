@@ -2,7 +2,8 @@
 - Static (always run): mindmap.js served by the desk, loaded before layout.js (which loads app.js), no DOM in it.
 - Behaviour: the JS cases below run in Node when it is on the PATH, otherwise in headless Chromium (skipped
   without either, and Chromium is skipped in rapide mode): every operation and its refusals, layout (sides by
-  alternation, a new node moves no other main branch, width cap), undo / redo, indented list round trip,
+  alternation, each side centred on the root, a change moves neither the root nor the other side and keeps the
+  order, width cap), undo / redo, indented list round trip,
   applyProposal (one step, removed ops and the ops that depend on them ignored, reasons).
 Run: python3 -m unittest tests.test_mindmap
 """
@@ -100,14 +101,50 @@ T.layoutSides = () => { const { m } = base(); const L = M.layoutTree(m), r = L.p
   ok(L.pos.k2.x > r.x + r.w && L.pos.k4.x > r.x + r.w, 'right'); ok(L.pos.k3.x + L.pos.k3.w < r.x, 'left');
   ok(L.pos.k5.x > L.pos.k2.x + L.pos.k2.w, 'deeper further right'); eq(L.pos.k5.color, 'c0', 'colour inherited');
   ok(L.pos.k4.y >= L.pos.k6.y + L.pos.k6.h, 'no overlap with the branch above'); eq(L.pos.k5.depth, 2); };
-T.layoutStableNewBranch = () => { const { m, o } = base(); const a = M.layoutTree(m).pos;
-  let x = m; for (const t of ['D', 'E', 'F']) { x = M.addChild(x, x.rootId, t, undefined, o).map; const b = M.layoutTree(x).pos;
-    for (const k of Object.keys(a)) eq(b[k], a[k], 'node ' + k + ' after adding ' + t); } };
+// Main branches of a side, top to bottom (sorted by y), and the column's extent around the root's centre
+const column = (m, P, side) => m.nodes[m.rootId].children.filter((k) => P[k] && P[k].side === side).sort((a, b) => P[a].y - P[b].y);
+function balanced(m, what) { const L = M.layoutTree(m), P = L.pos;
+  for (const side of ['left', 'right']) {
+    const ks = column(m, P, side); if (!ks.length) continue;
+    let y0 = Infinity, y1 = -Infinity;
+    for (const id in P) if (P[id].side === side) { y0 = Math.min(y0, P[id].y); y1 = Math.max(y1, P[id].y + P[id].h); }
+    eq(ks, m.nodes[m.rootId].children.filter((k) => P[k].side === side), what + ': ' + side + ' top to bottom = children order');
+    ok(Math.abs(y0 + y1) <= 1, what + ': ' + side + ' centred on the root (' + y0 + ', ' + y1 + ')');
+    ok(y0 < 0 && y1 > 0 || ks.length === 1, what + ': ' + side + ' above and below');
+  }
+  return L; }
+// Same dy for every node of one side; the root and the other side unmoved
+function shifted(a, b, side, what) { let dy = null;
+  for (const k of Object.keys(a)) {
+    if (!b[k]) continue;
+    if (a[k].side !== side) { eq(b[k], a[k], what + ': node ' + k + ' unmoved'); continue; }
+    eq([b[k].x, b[k].w, b[k].h], [a[k].x, a[k].w, a[k].h], what + ': node ' + k + ' same column and size');
+    if (dy === null) dy = b[k].y - a[k].y;
+  }
+  return dy; }
+T.layoutBalanced = () => { const { m, o } = base(); balanced(m, 'base');
+  let x = m; for (const t of ['D', 'E', 'F', 'G', 'H', 'I', 'J']) { x = M.addChild(x, x.rootId, t, undefined, o).map; balanced(x, 'after ' + t); }
+  const P = M.layoutTree(x).pos, r = P[x.rootId];
+  ok(column(x, P, 'right').some((k) => P[k].y + P[k].h < r.y) && column(x, P, 'right').some((k) => P[k].y > r.y + r.h), 'branches above and below the root');
+  balanced(M.toggleCollapse(x, 'k2', true, o).map, 'folded');
+  balanced(M.toggleCollapse(M.toggleCollapse(x, 'k2', true, o).map, 'k2', false, o).map, 'unfolded');
+  balanced(M.moveNodes(x, ['k5', 'k6'], 'k3', undefined, undefined, o).map, 'dragged under the other side');
+  balanced(M.moveNodes(x, ['k4'], x.rootId, 0, 'left', o).map, 'dragged to the other side, first');
+  balanced(M.moveNodes(x, ['k3'], 'k2', 0, undefined, o).map, 'main branch dropped into another'); };
+T.layoutStableNewBranch = () => { const { m, o } = base(); let a = M.layoutTree(m).pos, x = m;
+  for (const t of ['D', 'E', 'F', 'G']) {
+    x = M.addChild(x, x.rootId, t, undefined, o).map; const b = M.layoutTree(x).pos, id = x.nodes[x.rootId].children.at(-1), side = x.nodes[id].side;
+    const dy = shifted(a, b, side, 'adding ' + t), top = column(x, b, side);
+    eq(top.at(-1), id, t + ' at the bottom of its side');
+    if (dy !== null) ok(Math.abs(-dy * 2 - (b[id].h + 12)) <= 1e-9, t + ': its side rises by half its height + gap (' + dy + ')');
+    a = b; } };
 T.layoutStableInsideBranch = () => { const { m, o } = base(); const a = M.layoutTree(m).pos;
   const x = M.addChild(M.addChild(m, 'k4', 'C1', undefined, o).map, 'k4', 'C2', undefined, o).map, b = M.layoutTree(x).pos;
-  for (const k of ['k1', 'k2', 'k3', 'k5', 'k6']) eq(b[k], a[k], 'node ' + k);  // other side and branches above: unmoved
+  eq(b.k3, a.k3, 'other side'); eq(b.k1, a.k1, 'root');
+  ok(b.k2.y < a.k2.y, 'branch above rises'); ok(b.k2.y + b.k2.h <= b.k4.y, 'no overlap');
+  eq(column(x, b, 'right'), ['k2', 'k4'], 'order kept');
   const y = M.addChild(m, 'k5', 'deep', undefined, o).map, c = M.layoutTree(y).pos;
-  eq(c.k3, a.k3, 'other side'); eq(c.k1, a.k1, 'root'); };
+  eq(c.k3, a.k3, 'other side'); eq(c.k1, a.k1, 'root'); eq(column(y, c, 'right'), ['k2', 'k4'], 'order kept (deep)'); };
 T.layoutSideFixed = () => { const { m, o } = base(); let x = M.remove(m, 'k3', o).map; x = M.addChild(x, x.rootId, 'D', undefined, o).map;
   eq(x.nodes.k2.side, 'right'); eq(x.nodes.k4.side, 'right', 'kept after a removal'); eq(x.nodes.k7.side, 'left', 'new: lighter side'); };
 T.layoutNoSide = () => { const { m } = base(); const x = JSON.parse(JSON.stringify(m)); for (const k of ['k2', 'k3', 'k4']) delete x.nodes[k].side;

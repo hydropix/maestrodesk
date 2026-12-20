@@ -25,13 +25,14 @@ classes `.mmap-*` (`.mm-*` belongs to the mini-map), tokens `--mmap-*` in both t
 
 | Item | Behaviour |
 |---|---|
-| Scene | `.mmap-scene` in `#world` (`z-index` 1 000 000, above `restack`'s): `.mmap-veil` (black 58 % / 50 % light) resized at each `applyView` (`MMUI.view()`) to cover exactly the screen, and `.mmap-layer` at the card's centre with the links (`svg`) and the nodes. Nodes follow zoom and pan with the desk (no zoom of their own). The card is hidden meanwhile, `body.mmap-on` hides the HUD (the toast stays) |
+| Scene | `.mmap-scene` in `#world` (`z-index` 1 000 000, above `restack`'s): `.mmap-veil` (near black 58 % / warm brown 42 % light, like the desk's `--scrim`) resized at each `applyView` (`MMUI.view()`) to cover exactly the screen, and `.mmap-layer` at the card's centre with the links (`svg`) and the nodes. Nodes follow zoom and pan with the desk (no zoom of their own). The card is hidden meanwhile, `body.mmap-on` hides the HUD (the toast stays) |
 | Layout | `MindMap.layoutTree` with the real measure: a hidden `.mmap-node.mmap-meas` (same box as the nodes: padding 8 / 12 px, line 20 px, root 26 px, max 240 px), main branches measured bold (`mmap-d1`, `depth` given by `layoutTree`), fractional width (`getComputedStyle`) rounded up + 1 px (otherwise a text wraps out of its box), cached by style and text |
 | Camera | At opening: root + first level framed, zoom between 0.5 and 1 (a first level too big: centred on the root at 0.5). Keyboard moves bring the selected node back on screen only when it leaves it. Folding gives back the desk view of before (`goView`); the desk selection is untouched |
 | Mouse | Veil: drag = pan (3 px threshold, `panBy`), click without moving = fold, right button = nothing (no floor menu). Wheel and middle button go on to the desk (zoom, pan). Node: click selects, Ctrl / Shift + click adds to or removes from the selection, drag moves ([below](#drag-and-drop)), double-click edits, right click opens [its menu](#context-menu). « Replier » button above the root. Never the desk's double-click (« Tout voir ») |
 | Selection | `sel` = the focused node (arrows, edit, new nodes); `multi` = a multiple selection (Ctrl / Shift + click; a plain click, an arrow or Escape brings it back to one node). Delete, Space, colour, copy and drag act on its top nodes (`MindMap.topLevel`), one undo step. Selected nodes are outlined, the focused one doubly |
 | Node controls | « + » (22 px circle on the outer bottom corner, shown on hover; the root has one per side): new child, edited. Chevron on the outer edge of a node with children: folded = always shown, `› n` with the count of hidden ideas; unfolded = on hover, folds. Neither takes the focus, neither starts an edit on double-click |
-| Colours | Each main branch has its colour (palette token given by the model when it becomes a main branch; one without colour, from an accepted proposal, shows `PALETTE[i % 8]` by its rank under the root); its descendants inherit it (border, link). Main branches are filled with a 16 % tint |
+| Colours | Each main branch has its colour (palette token given by the model when it becomes a main branch; one without colour, from an accepted proposal, shows `PALETTE[i % 8]` by its rank under the root); its descendants inherit it (border, link). Main branches are filled with a 16 % tint. Palette `--mmap-c0`…`c7` in both themes: slate, blue, green, gold, red, rose, olive, grey (no orange, violet nor teal); control glyphs (« + », chevron) in `--mmap-on`, dark on the light colours of the dark theme and white on the deep ones of the light theme |
+| Look | Same materials as the desk: nodes on `--paper` / `--paper-txt`, root an ink pill (`--mmap-root`: near white with dark text in the dark theme, near black with paper text in the light one), selection, edit outline, drop marks and ghost in the slate signal colour (`--mmap-sel` = `--sig-t`), card accent, badge and current proposal in `--sig`; themed shadows (`--mmap-sh`, `--mmap-ctl-sh`, `--lift`). The card's own focus ring stays the desk's `--focus` |
 | Fold | Escape (outside an edit), click without moving on the veil, « Replier », × of the card, `closeWin`: edit validated, pending save sent; the next unfold waits for its answer (otherwise it would start from a stale `mt` and get 409) |
 
 ### Keyboard
@@ -70,7 +71,7 @@ Near the screen edge (28 px) the map pans. The live re-read waits until the drop
 
 ### Context menu
 
-`.mmap-menu` in `#vp` (above the scene) at the pointer, kept on screen; acts on the selection. Items: Modifier (F2),
+`.mmap-menu` in `#vp` (above the scene) at the pointer, styled like the desk's floor menu (radius 16 px, padding 7 px, items 11 px), kept on screen; acts on the selection. Items: Modifier (F2),
 Nouvelle idée enfant (Tab), Nouvelle idée sœur (Entrée; not on the root), Plier / Déplier la branche (Espace; when a
 node has children), Couleur (8 palette swatches + « Couleur de la branche » = own colour removed; not on the root),
 Copier en texte (Ctrl+C), Supprimer (Suppr; not on the root). Several nodes selected: colour, fold, copy, delete only.
@@ -138,7 +139,11 @@ runs `document.execCommand('copy')` inside the click (user gesture) and fills th
   jsdom with the desk stubbed (chevron, « + », drag to a parent, refused drop, undo, multiple selection, menu colour
   and copy, delete, save, fold), with and without reduced motion. Never seen: the tween, the animations, the drop
   marks, the menu, the zoomed-out levels, touch dragging.
-- Look of the card and of the unfolded map (both themes), the hint bar, focus rings: not seen by a human.
+- Look of the card and of the unfolded map (both themes), the hint bar, focus rings: not seen by a human. Design pass
+  of 2026-12-20 (ink root, slate selection, palette without orange / violet / teal, warm light veil, menu like the
+  floor menu) and the balanced layout (columns centred on the root) not seen in a browser either: the « Replier »
+  button 40 px above the root now has branches beside it, the root's « + » per side, the tween when a side shifts,
+  both themes, `lod-1` / `lod-2`.
 - IME composition starting on a selected node (the first character may be lost), touch pan on a PC with a touch
   screen, two PCs editing the same map at once (409 path only in the test).
 - Reaching a map: on the phone only through a box or `desk_show` (no phone menu entry, the phone keeps its own layout);

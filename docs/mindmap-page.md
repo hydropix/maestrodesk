@@ -42,12 +42,14 @@ real maps), the same map when nothing changes, or
 `layoutTree(map, {measure?, gapX?, gapY?})` → `{pos: {id: {x, y, w, h, depth, side, color, root?, folded?}}, bounds:
 {x0, y0, x1, y1}}`; `x`, `y` top-left, in px of `#world`.
 
-- Root centred on (0, 0). Each side is a column of main branches stacked downwards from the root's top edge, in the
-  order of `root.children`; children right of their parent (left side: mirrored), a parent centred on its
-  children's block; `gapX` 48 between depths, `gapY` 12 between sibling blocks.
-- Stability: a new main branch (at the end of its side) moves no node; a node added inside a branch moves nothing on
-  the other side and nothing above that branch on its side. The branches below it on the same side move down
-  (they must, to make room). So the root sits at the top of its columns, not at their vertical middle.
+- Root centred on (0, 0). Each side is a column of main branches in the order of `root.children`, top to bottom,
+  centred vertically on the root: half its height above the root, half below (balanced). Children right of their
+  parent (left side: mirrored), a parent centred on its children's block (so every level is balanced around its
+  parent); `gapX` 48 between depths, `gapY` 12 between sibling blocks.
+- Stability: a change on one side (new main branch, node added, folded, unfolded, dragged in or out) never moves
+  the root nor the other side; the nodes of that side shift together (a new main branch at the end of its side
+  raises the others by half its height + `gapY`), and the top-to-bottom order is always the order of
+  `root.children`: keyboard siblings, `moveBy` and the `before` / `after` of `dropTarget` keep their meaning.
 - A main branch without `side` (added by an accepted proposal: the store sets none) is placed on the lighter side,
   in order, until the page saves one.
 - Folded node: descendants not placed, `folded` = their count.

@@ -270,9 +270,9 @@ const MindMap = (() => {
       h: lines * f.line + 2 * LAYOUT.padY };
   }
   /* Positions {id: {x, y, w, h, depth, side, color, root?, folded?}} (x, y: top-left corner) and bounds.
-     The root is centred on (0, 0). Each side is a column of main branches stacked downwards from the root's top
-     edge, in the order of root.children: a new main branch (at the end of its side) moves nothing, a node added
-     inside a branch only moves the branches below it on its side. A parent is centred on its children's block.
+     The root is centred on (0, 0). Each side is a column of main branches in the order of root.children, centred
+     vertically on the root (balanced above and below): a change on one side never moves the root nor the other side;
+     the nodes of its side shift together, their order never changes. A parent is centred on its children's block.
      Folded nodes: descendants not placed, folded = their count. */
   function layoutTree(map, o = {}) {
     const measure = o.measure || estimate, gx = o.gapX ?? LAYOUT.gapX, gy = o.gapY ?? LAYOUT.gapY;
@@ -303,14 +303,19 @@ const MindMap = (() => {
     };
     const rs = size[root.id];
     pos[root.id] = { x: -rs.w / 2, y: -rs.h / 2, w: rs.w, h: rs.h, depth: 0, side: null, color: root.color || null, root: true };
-    const top = { left: -rs.h / 2, right: -rs.h / 2 }, count = { left: 0, right: 0 };
+    const count = { left: 0, right: 0 }, col = { left: [], right: [] };
     for (const k of root.children) if (N[k].side === 'left' || N[k].side === 'right') count[N[k].side]++;
     for (const k of root.children) {
       // no side yet (added by an accepted proposal): the lighter side, in order, until the page saves one
       let side = N[k].side;
       if (side !== 'left' && side !== 'right') count[(side = count.left < count.right ? 'left' : 'right')]++;
-      place(k, side === 'left' ? -rs.w / 2 - gx : rs.w / 2 + gx, top[side], 1, side, null);
-      top[side] += block[k] + gy;
+      col[side].push(k);
+    }
+    for (const side of ['left', 'right']) {
+      // each side's column is centred on the root: half its height above, half below, in the order of root.children
+      const ks = col[side];
+      let t = -(ks.reduce((a, k) => a + block[k], 0) + gy * Math.max(0, ks.length - 1)) / 2;
+      for (const k of ks) { place(k, side === 'left' ? -rs.w / 2 - gx : rs.w / 2 + gx, t, 1, side, null); t += block[k] + gy; }
     }
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const k in pos) {
