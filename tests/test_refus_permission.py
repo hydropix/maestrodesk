@@ -70,6 +70,7 @@ class Refus(unittest.TestCase):
         self.assertEqual(core.permission_denials(d), [{
             "tool": "Bash", "target": "echo hello > x.txt · Write hello",
             "reason": "Permission to use Bash has been denied because Claude Code is running in don't ask mode."}])
+        self.assertEqual(core.permission_denials(d)[0]["target"], "echo hello > x.txt · Write hello")  # cached
         self.assertIn("[1 refus de permission : Bash]", self.row(tid))
         out = core.task_result(tid)
         self.assertIn("Refus de permission (1) :\n- Bash (echo hello > x.txt · Write hello) — Permission to use "
@@ -117,6 +118,25 @@ class Refus(unittest.TestCase):
         with (d / "out.json").open("a", encoding="utf-8") as f:
             f.write(result("Tour 2", [denial("t1", "Write", {"file_path": "/w/a.txt", "content": "x" * 500})]))
         self.assertEqual(core.permission_denials(d), [{"tool": "Write", "target": "/w/a.txt", "reason": ""}])
+
+    def test_motif_long_garde_apres_la_premiere_phrase(self):
+        """A classifier refusal may open with a generic sentence: its reason comes after, kept up to 300 chars."""
+        text = ("Permission for this action has been denied. Reason: the user did not ask to push to the remote. "
+                "IMPORTANT: You *may* attempt to accomplish this action using other tools.")
+        tid, d = self.task(refused("t1", text) + result("Fait.", [denial("t1", "Bash", {"command": "git push"})]))
+        self.assertEqual(core.permission_denials(d)[0]["reason"], "Permission for this action has been denied. "
+                         "Reason: the user did not ask to push to the remote.")
+        tid, d = self.task(refused("t2", "x" * 400) + result("Fait.", [denial("t2", "Bash", {"command": "ls"})]))
+        self.assertEqual(core.permission_denials(d)[0]["reason"], "x" * 300 + "…")
+
+    def test_ligne_finale_incomplete(self):
+        """A running task: the last line still being written is read again once complete."""
+        line = result("Fait.", [denial("t1", "Bash", {"command": "ls"})])
+        tid, d = self.task(line[:40])
+        self.assertEqual(core.permission_denials(d), [])
+        with (d / "out.json").open("a", encoding="utf-8") as f:
+            f.write(line[40:])
+        self.assertEqual([x["tool"] for x in core.permission_denials(d)], ["Bash"])
 
     def test_cible_longue_coupee(self):
         self.assertEqual(len(core._denial_target({"command": "x" * 300})), 101)

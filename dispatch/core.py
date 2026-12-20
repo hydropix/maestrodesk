@@ -2768,6 +2768,8 @@ def subagent_flag(d: Path) -> str:
 DENIAL_TARGET_KEYS = ("command", "file_path", "notebook_path", "path", "url", "query", "pattern",
                       "subagent_type", "skill", "description", "prompt")
 DENIALS_SHOWN = 5
+DENIAL_REASON_MAX = 300
+DENIAL_BOILERPLATE = " IMPORTANT: You *may*"  # generic advice Claude Code appends to every refusal
 _DENIAL_CACHE: dict = {}
 
 
@@ -2788,47 +2790,69 @@ def _tool_result_text(block: dict) -> str:
     return c if isinstance(c, str) else ""
 
 
+def _denial_line(st: dict, raw: bytes) -> None:
+    """One line of out.json for permission_denials: a `result` (its denials) or a tool_result in error (its text)."""
+    if b'"type":"result"' not in raw and b'"type": "result"' not in raw \
+            and b'"is_error":true' not in raw and b'"is_error": true' not in raw:
+        return
+    try:
+        ev = json.loads(raw.decode("utf-8", errors="replace"))
+    except json.JSONDecodeError:
+        return
+    if not isinstance(ev, dict):
+        return
+    if ev.get("type") == "result":
+        for x in ev.get("permission_denials") or []:
+            if isinstance(x, dict):
+                st["denials"].setdefault(x.get("tool_use_id") or len(st["denials"]), x)
+        return
+    content = (ev.get("message") or {}).get("content")
+    for b in content if isinstance(content, list) else []:
+        if isinstance(b, dict) and b.get("type") == "tool_result" and b.get("is_error"):
+            text = " ".join(_tool_result_text(b).split()).split(DENIAL_BOILERPLATE)[0].strip()
+            st["reasons"][b.get("tool_use_id")] = text[:DENIAL_REASON_MAX] + ("…" if len(text) > DENIAL_REASON_MAX else "")
+
+
 def permission_denials(d: Path) -> list[dict]:
     """Tool calls refused to the worker by Claude Code's permission layer (mode `auto` classifier, `dontAsk`,
     `deny` rules): the `permission_denials` of every `result` of out.json (one per turn, deduplicated by
-    tool_use_id), each {tool, target, reason}; reason = first sentence of the refused call's tool_result (what
-    the worker was told). Cached on the size and mtime of out.json."""
-    p = d / "out.json"
+    tool_use_id), each {tool, target, reason}; reason = text of the refused call's tool_result (what the worker
+    was told), before Claude Code's generic advice (DENIAL_BOILERPLATE), DENIAL_REASON_MAX characters at most.
+    Only the part appended since the previous call is read (_DENIAL_CACHE, like stream_usage)."""
+    out = d / "out.json"
+    key = str(out)
     try:
-        s = p.stat()
+        f = out.open("rb")
     except OSError:
+        _DENIAL_CACHE.pop(key, None)
         return []
-    key = str(p)
-    if (c := _DENIAL_CACHE.get(key)) and c[0] == (s.st_size, s.st_mtime_ns):
-        return c[1]
-    denials, reasons = {}, {}
-    with p.open("rb") as f:
-        for raw in f:
-            line = raw.decode("utf-8", errors="replace")
-            is_result = '"type":"result"' in line or '"type": "result"' in line
-            if not is_result and '"is_error":true' not in line and '"is_error": true' not in line:
-                continue
-            try:
-                ev = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if not isinstance(ev, dict):
-                continue
-            if ev.get("type") == "result":
-                for x in ev.get("permission_denials") or []:
-                    if isinstance(x, dict):
-                        denials.setdefault(x.get("tool_use_id") or len(denials), x)
-                continue
-            content = (ev.get("message") or {}).get("content")
-            for b in content if isinstance(content, list) else []:
-                if isinstance(b, dict) and b.get("type") == "tool_result" and b.get("is_error"):
-                    text = " ".join(_tool_result_text(b).split())
-                    m = re.match(r"(.{20,240}?[.!?])(\s|$)", text)
-                    reasons[b.get("tool_use_id")] = m.group(1) if m else text[:240]
-    res = [{"tool": x.get("tool_name") or "?", "target": _denial_target(x.get("tool_input")),
-            "reason": reasons.get(x.get("tool_use_id"), "")} for x in denials.values()]
-    _DENIAL_CACHE[key] = ((s.st_size, s.st_mtime_ns), res)
-    return res
+    with f:
+        fs = os.fstat(f.fileno())
+        size, ino = fs.st_size, fs.st_ino
+        st, pos = None, 0
+        c = _DENIAL_CACHE.pop(key, None)
+        if c and c[0] == ino and c[1] <= size:
+            f.seek(max(0, c[1] - 64))
+            if f.read(min(64, c[1])) == c[2]:
+                pos, st = c[1], c[3]
+        if st is None:
+            pos, st = 0, {"denials": {}, "reasons": {}}
+        f.seek(pos)
+        carry = b""
+        while pos < size:
+            buf = f.read(min(USAGE_CHUNK, size - pos))
+            if not buf:
+                break
+            parts = (carry + buf).split(b"\n")
+            carry = parts.pop()
+            for raw in parts:
+                _denial_line(st, raw)
+            pos += len(buf)
+        end = pos - len(carry)  # the unterminated final line is read again next time
+        f.seek(max(0, end - 64))
+        _DENIAL_CACHE[key] = (ino, end, f.read(min(64, end)), st)
+    return [{"tool": x.get("tool_name") or "?", "target": _denial_target(x.get("tool_input")),
+             "reason": st["reasons"].get(x.get("tool_use_id"), "")} for x in st["denials"].values()]
 
 
 def denials_flag(d: Path) -> str:
