@@ -200,6 +200,19 @@ def window_state(points: list[dict], win: str, pol: dict, now: float) -> dict:
     return res
 
 
+def ahead_level(w: dict, pol: dict) -> str:
+    """Level of a window from its lead over the goal alone (the cap / near rules left aside): used when the adaptive
+    reserve replaces the ceiling of the Producer's 5 h window (docs/quota-budget.md#adaptive-reserve)."""
+    a = w.get("ahead")
+    if a is None:
+        return "vert"
+    if pol.get("tendu") is not None and a >= pol["tendu"]:
+        return "tendu"
+    if pol.get("prudence") is not None and a >= pol["prudence"]:
+        return "prudence"
+    return "vert"
+
+
 def account_state(account: str, points: list[dict], pol: dict, now: float) -> dict:
     wins = {w: window_state(points, w, pol[w], now) for w in WINDOWS}
     worst = max(wins.values(), key=lambda s: LEVELS.index(s["level"]))

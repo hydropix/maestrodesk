@@ -940,6 +940,18 @@ class AdaptiveReserveRoute(Dispatch):
         self.assertIn("EN ATTENTE DE QUOTA", res)
         self.assertNotIn("lancée", res)
 
+    def test_avance_garde_sous_le_plafond(self):
+        """76 % with 4 h left and a reserve forced to 4: the reserve test passes, but the lead over the goal (76 − 20
+        = 56 ≥ 20) keeps the 5 h window tight → queued."""
+        self.adaptive()
+        cfg = core.load_config()
+        cfg["quota_reserve_max"] = 4
+        core.save_config(cfg)
+        self.quota(0.76, 240)
+        self.assertIn("EN ATTENTE DE QUOTA", core.run_task("beta", "x"))
+        self.quota(0.76, 10)                                       # 10 min left: goal ≈ 97, no lead → starts
+        self.assertIn("lancée sur maison", core.run_task("beta", "x"))
+
     def test_regle_d_avance_inchangee(self):
         """Tight by lead over the goal (not by the ceiling): the adaptive reserve does not apply."""
         self.adaptive()

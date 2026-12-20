@@ -252,7 +252,7 @@ class AdaptiveReserve(unittest.TestCase):
         self.assertAlmostEqual(sp["15"]["p"], 0.75, places=2)              # 3 pts/h
         self.assertAlmostEqual(sp["60"]["p"], 3.0, places=2)
         self.assertGreaterEqual(sp["60"]["n"], qb.RESERVE_MIN_SPANS)
-        self.assertEqual(sp["300"]["n"], 0)                                # no 5 h span inside one 5 h window
+        self.assertAlmostEqual(sp["240"]["p"], 12.0, places=2)
 
     def test_taches_retranchees(self):
         """A task of 1 $ over 30 min at 2 pts/$: with the learnt conversion it is subtracted; without it, the spans
@@ -275,7 +275,8 @@ class AdaptiveReserve(unittest.TestCase):
         self.assertEqual(r(15)["points"], 4)                               # 0.75 + 2 < floor 4
         self.assertEqual(r(15)["source"], "default")
         self.assertAlmostEqual(r(120)["points"], 0.05 * 120 + 2)           # 8
-        self.assertEqual(r(300)["points"], 15)                             # 17 > max 15
+        self.assertEqual(r(300)["points"], 15)                             # 0.05 × 300 + 2 = 17 > max 15
+        self.assertAlmostEqual(r(270, {"reserve": {"Prio": {"240": {"p": 4.0, "n": 30}}}})["need"], 4.5)
         self.assertEqual(r(10000)["points"], 15)
         learnt = {"reserve": {"Prio": {"15": {"p": 3.0, "n": 30}, "30": {"p": 2.0, "n": 30}}}}
         got = r(30, learnt)

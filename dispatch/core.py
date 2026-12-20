@@ -2023,7 +2023,8 @@ def quota_route(cfg: dict, project: str, kind: str = "run", queued_id: str | Non
             return st_["level"]
         e = est(acc, proj)
         w5 = st_["windows"]["5h"]
-        l5 = "vert" if qb.fits(bud[acc], e["points"], e.get("minutes"), weekly=False) else w5["level"]
+        l5 = (qg.ahead_level(w5, qg.policy(acc, cfg, producer)["5h"])
+              if qb.fits(bud[acc], e["points"], e.get("minutes"), weekly=False) else w5["level"])
         return max(l5, st_["windows"]["7d"]["level"], key=qg.LEVELS.index)
 
     def ok(acc, k, proj=project):

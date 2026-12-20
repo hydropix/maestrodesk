@@ -55,7 +55,7 @@ COMMITTED_SHARE = 0.5         # a running task is counted as half of its estimat
 VELOCITY_SPANS = (30 * 60, 90 * 60)
 VELOCITY_MIN_GAP = 5 * 60
 # Adaptive reserve of the Producer (docs/quota-budget.md#adaptive-reserve, Director 2026-12-20)
-RESERVE_SPANS = (15, 30, 60, 120, 300)  # min: spans over which the consumption outside tasks is measured
+RESERVE_SPANS = (15, 30, 60, 120, 240)  # min: spans measured (none of 300 fits inside one 5 h window); beyond 240, proportional
 RESERVE_MIN_SPANS = 20                 # measured spans needed to trust the percentile of one span
 RESERVE_MARGIN = 2.0                   # pts: probe granularity (15 min) and 1 % rounding of the API
 DEFAULT_PRODUCER_RATE = 0.05           # pts/min when not learnt: 15 pts per 5 h, what the fixed ceiling assumes
@@ -333,8 +333,8 @@ def producer_need(learnt: dict, account: str, minutes: float) -> dict:
     """Expected consumption outside tasks of the account over the next `minutes` (at most 300): {"points",
     "source": "learnt" | "mixed" | "default", "curve": [(span, pts)]}. A span with fewer than RESERVE_MIN_SPANS
     measures takes DEFAULT_PRODUCER_RATE × span; the curve is made non-decreasing, interpolated linearly, and
-    proportional under 15 min."""
-    m = max(0.0, min(float(RESERVE_SPANS[-1]), minutes))
+    proportional under 15 min and beyond the last span."""
+    m = max(0.0, min(H5 / 60, minutes))
     spans = ((learnt.get("reserve") or {}).get(account) or {})
     curve, n_learnt, best = [], 0, 0.0
     for span in RESERVE_SPANS:
@@ -348,7 +348,7 @@ def producer_need(learnt: dict, account: str, minutes: float) -> dict:
     if m <= curve[0][0]:
         need = curve[0][1] * m / curve[0][0]
     else:
-        need = curve[-1][1]
+        need = curve[-1][1] * m / curve[-1][0]
         for (s0, v0), (s1, v1) in zip(curve, curve[1:]):
             if m <= s1:
                 need = v0 + (v1 - v0) * (m - s0) / (s1 - s0)

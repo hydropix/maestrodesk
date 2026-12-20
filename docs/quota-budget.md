@@ -70,12 +70,12 @@ before the reset, when the Producer can no longer spend it). Priority account, 5
 
 | Term | Rule |
 |---|---|
-| Measure | spans of 15, 30, 60, 120, 300 min of `quota-history.jsonl` (`quota_reserve_days`, 14): two probes of one 5 h window, the second the first one ≥ S later and ≤ 1.5 S later; value = Δ5h − `a`·$ of the tasks over the span (learnt `a`; without it, only spans no task overlaps), brought back to S, ≥ 0 |
-| Curve | per span, P`quota_reserve_pct` (90) of the values, cached in `quota-learn.json` (`reserve`); a span with fewer than 20 values takes 0.05 pts/min × S (15 pts per 5 h, what the fixed ceiling assumes); non-decreasing, linear between spans, proportional under 15 min |
+| Measure | spans of 15, 30, 60, 120, 240 min (no 300 min span fits inside one 5 h window) of `quota-history.jsonl` (`quota_reserve_days`, 14): two probes of one 5 h window, the second the first one ≥ S later and ≤ 1.5 S later; value = Δ5h − `a`·$ of the tasks over the span (learnt `a`; without it, only spans no task overlaps), brought back to S, ≥ 0 |
+| Curve | per span, P`quota_reserve_pct` (90) of the values, cached in `quota-learn.json` (`reserve`); a span with fewer than 20 values takes 0.05 pts/min × S (15 pts per 5 h, what the fixed ceiling assumes); non-decreasing, linear between spans, proportional under 15 min and beyond 240 min |
 | Reserve `R(T)` | `max(floor, min(max, curve(T) + 2))`, T = minutes until the 5 h reset (≤ 300); `quota_reserve_floor` 4, `quota_reserve_max` 15; margin 2 = probe every 15 min and 1 % rounding |
 | Task share `C_T` | estimated cost × `min(1, T / duration)`; duration = median of the family's finished tasks (≥ 5), else 45 min; the rest falls on the next window |
 | Test | `used5 + committed + C_T + R(T) ≤ 100` and `used5 + committed + C_T ≤ cap5` (block threshold, 90) |
-| Levels mode | a 5 h level set by the ceiling (85) or near-ceiling (75) is replaced by this test (green if it passes); a level set by the lead over the goal, the 7 d window, the queue, the hard limit and overrides are unchanged |
+| Levels mode | a 5 h level set by the ceiling (85) or near-ceiling (75) is replaced by this test; if it passes, the window keeps the level of its lead over the goal alone (`quota_guard.ahead_level`: caution / tight at +10 / +20); the 7 d window, the queue, the hard limit and overrides are unchanged |
 | Budget mode | `reserve = R(T)`, `room5 = min(cap5, 100 − R(T)) − used5`, later windows `min(cap5, 100 − R(300))`, 5 h part of a task = `C_T`; weekly part unchanged |
 | Display | the `budget` tool gives the reserve until the reset, its state (active / off), the curve and its source (learnt / partly learnt / default) in both modes: read it before switching to `adaptive` |
 
