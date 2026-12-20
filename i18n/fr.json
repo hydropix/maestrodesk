@@ -1802,7 +1802,7 @@
  "srv.mm_producteur_propose": "le {assistant} ne modifie pas une carte existante : il envoie une proposition",
  "srv.mm_modifiee_ailleurs": "carte mentale modifiée ailleurs entre-temps",
  "srv.mm_arbre_invalide": "arbre de la carte invalide (racine, parents ou enfants incohérents)",
- "srv.mm_racine": "carte vide : un titre, ou une liste avec une seule ligne de premier niveau, est nécessaire",
+ "srv.mm_racine": "carte vide : un titre ou une liste est nécessaire",
  "srv.mm_trop_de_noeuds": "{0} idées au plus par carte",
  "srv.mm_trop_grande": "carte trop grande ({0} Ko au plus)",
  "srv.mm_texte_trop_long": "texte d'idée trop long ({0} caractères au plus)",

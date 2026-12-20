@@ -1802,7 +1802,7 @@
  "srv.mm_producteur_propose": "the {assistant} does not change an existing map: it sends a proposal",
  "srv.mm_modifiee_ailleurs": "mind map changed elsewhere in the meantime",
  "srv.mm_arbre_invalide": "invalid map tree (root, parents or children do not agree)",
- "srv.mm_racine": "empty map: a title, or a list with a single top-level line, is needed",
+ "srv.mm_racine": "empty map: a title or a list is needed",
  "srv.mm_trop_de_noeuds": "{0} ideas at most per map",
  "srv.mm_trop_grande": "map too large ({0} KB at most)",
  "srv.mm_texte_trop_long": "idea text too long ({0} characters at most)",

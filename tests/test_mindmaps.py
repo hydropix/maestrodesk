@@ -66,7 +66,7 @@ class Base(unittest.TestCase):
 
 class Outline(unittest.TestCase):
     def test_parse(self):
-        rows = mindmaps.parse_outline("a\n  - b\n\n\tc\n      d\n  e\n f\ng\r\n* h")
+        rows = mindmaps.parse_outline("a\n  - b\n\n\tc\n      d\n  1. e\n 2) f\ng\r\n* h")
         self.assertEqual(rows, [(0, "a"), (1, "b"), (2, "c"), (3, "d"), (1, "e"), (1, "f"), (0, "g"), (0, "h")])  # tab = 4 columns
         self.assertEqual(mindmaps.parse_outline("a\n        b"), [(0, "a"), (1, "b")])  # a jump is one level
         self.assertEqual(mindmaps.parse_outline("  \n"), [])
@@ -91,7 +91,9 @@ class StoreTests(Base):
         # no title: the single top-level line is the root (export of the page read back)
         m2 = self.map(self.new("", "Racine\n  A\n    B"))
         self.assertEqual((m2["nodes"][m2["rootId"]]["text"], kids(m2, m2["rootId"]), len(m2["nodes"])), ("Racine", ["A"], 3))
-        for title, text in (("", ""), ("", "a\nb"), (" ", "  ")):
+        m3 = self.map(self.new("", "a\nb"))  # several top-level lines: under a root without text
+        self.assertEqual((m3["nodes"][m3["rootId"]]["text"], kids(m3, m3["rootId"])), ("", ["a", "b"]))
+        for title, text in (("", ""), (" ", "  ")):
             self.assertEqual(self.code([{"op": "new", "title": title, "text": text}]), 400, (title, text))
         self.assertEqual(self.code([{"op": "new", "title": "x" * (mindmaps.TEXT_MAX + 1)}]), 413)
 
@@ -141,6 +143,8 @@ class StoreTests(Base):
         bad(lambda n: n[a].update(color="red;background:url(x)"))
         bad(lambda n: n.update({"../x": {"id": "../x", "parentId": r, "children": [], "text": ""}}))
         bad(lambda n: n[a].update(id="other"))
+        bad(lambda n: n.update({"q\n": {"id": "q\n", "parentId": r, "children": [], "text": ""}}))  # fullmatch
+        bad(lambda n: n[a].update(color="c1\n"))
         bad(lambda n: n[a].update(text="x" * (mindmaps.TEXT_MAX + 1)), 413)
         self.assertEqual(self.code([{"op": "save", "id": mid, "mt": m["mt"], "rootId": "nope", "nodes": m["nodes"]}]), 400)
         self.assertEqual(self.code([{"op": "save", "id": mid, "mt": m["mt"], "rootId": r, "nodes": []}]), 400)
@@ -309,7 +313,7 @@ class Proposals(Base):
         self.assertEqual(self.code([{"op": "propose", "id": "m00000000", "note": "n", "ops": [{"op": "del", "id": self.b}]}]), 404)
         with self.assertRaises(E) as c:
             self.s.change([{"op": "propose", "id": self.mid, "note": "n", "ops": [{"op": "del", "id": self.b}, {"op": "del", "id": "gone1"}]}])
-        self.assertEqual(c.exception.extra["skipped"][0]["reason"], "gone")
+        self.assertEqual(c.exception.extra["skipped"][0]["reason"], "missing")
         self.assertEqual(self.map(self.mid), m0)
         old = mindmaps.MAX_NODES
         mindmaps.MAX_NODES = 5
@@ -337,7 +341,7 @@ class Proposals(Base):
         n[self.a]["parentId"] = self.b
         self.save(m)
         acc = self.accept(pid)["accepted"][0]
-        self.assertEqual([(s["i"], s["reason"]) for s in acc["skipped"]], [(0, "gone"), (1, "dep"), (3, "cycle")])
+        self.assertEqual([(s["i"], s["reason"]) for s in acc["skipped"]], [(0, "missing"), (1, "depends"), (3, "cycle")])
         self.assertEqual(acc["skipped"][0]["op"]["text"], "sous a1")
         self.assertEqual(acc["applied"], 2)
         m = self.map(self.mid)
@@ -360,6 +364,16 @@ class Proposals(Base):
         self.assertEqual(kids(m, self.a), ["a1"])
         self.assertEqual(self.code([{"op": "accept", "id": self.mid, "pid": pid}]), 404)  # already accepted
         self.assertEqual(self.code([{"op": "accept", "id": self.mid, "pid": "p000000", "drop": "y"}]), 400)
+
+    def test_deleted_map(self):
+        pid = self.propose([{"op": "del", "id": self.b}])
+        self.s.change([{"op": "del", "id": self.mid}])
+        self.assertEqual(self.code([{"op": "accept", "id": self.mid, "pid": pid}]), 404)
+        self.assertEqual(self.code([{"op": "propose", "id": self.mid, "note": "n", "ops": [{"op": "del", "id": self.b}]}]), 404)
+        rev = self.s.rev()
+        self.assertEqual(self.s.change([{"op": "refuse", "id": self.mid, "pid": pid}])["rev"], rev)  # no effect
+        self.s.change([{"op": "undel", "id": self.mid}])
+        self.assertEqual([p["pid"] for p in self.map(self.mid)["pending"]], [pid])  # still waiting after Undo
 
     def test_nothing_applied_keeps_mt(self):
         pid = self.propose([{"op": "add", "ref": "x", "parent": self.r, "text": "t"}])
@@ -393,7 +407,7 @@ class Proposals(Base):
 
 class Keys(unittest.TestCase):
     def test_card_key(self):
-        for k in ("m:m1a2b3c4d", "n:n1a2b3c4d", "mt:r1220-134054-10a7"):
+        for k in ("m:m1a2b3c4d", "n:n1a2b3c4d", "mt:r0101-000000-abcd"):
             self.assertTrue(boxes.KEY_RE.match(k), k)
         for k in ("m:", "m:../x", "m:" + "a" * 41):
             self.assertFalse(boxes.KEY_RE.match(k), k)

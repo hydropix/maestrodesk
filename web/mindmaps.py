@@ -44,7 +44,7 @@ PID_RE = re.compile(r"^p[0-9a-f]{6}$")
 COLOR_RE = re.compile(r"^(?:#[0-9a-fA-F]{6}|[a-z][a-z0-9-]{0,19})$")  # palette token of the page, or #rrggbb
 SIDES = ("left", "right")
 WHO = ("director", "producer")
-REASONS = ("gone", "dep", "root", "cycle", "limit", "removed")  # why an operation of a proposal was not applied
+REASONS = ("missing", "depends", "root", "cycle", "limit", "removed")  # why an operation of a proposal was not applied
 
 
 class MindmapError(Exception):
@@ -86,8 +86,8 @@ def _new_id(prefix, n, taken):
 
 
 def parse_outline(text):
-    """Indented list -> [(depth, text)]. Blank lines skipped; tab = 4 columns; a leading "- ", "* " or "+ " is
-    dropped; a line deeper than the previous one is its child whatever the jump; a shallower one goes back to the
+    """Indented list -> [(depth, text)]. Blank lines skipped; tab = 4 columns; a leading "- ", "* ", "+ ", "1. " or
+    "1) " is dropped; a line deeper than the previous one is its child whatever the jump; a shallower one goes back to the
     last line indented as much or less (docs/mindmap.md « Indented list »)."""
     out, stack = [], []  # stack: widths of the open ancestors
     for raw in str(text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n"):
@@ -96,7 +96,7 @@ def parse_outline(text):
         if not body.strip():
             continue
         width = len(line) - len(body)
-        body = re.sub(r"^[-*+]\s+", "", body)
+        body = re.sub(r"^(?:[-*+]|\d+[.)])\s+", "", body)
         while stack and stack[-1] >= width:
             stack.pop()
         out.append((len(stack), _text(body)))
@@ -136,7 +136,7 @@ class Store:
                 continue
             if best is None or int(d.get("rev") or 0) > best["rev"]:
                 best = {"rev": int(d.get("rev") or 0), "at": d.get("at"),
-                        "maps": [m for m in d["maps"] if isinstance(m, dict) and ID_RE.match(str(m.get("id", "")))
+                        "maps": [m for m in d["maps"] if isinstance(m, dict) and ID_RE.fullmatch(str(m.get("id", "")))
                                  and isinstance(m.get("nodes"), dict) and m.get("rootId") in m["nodes"]],
                         "dead": [x for x in d.get("dead") or [] if isinstance(x, str)]}
         self.data = best or {"rev": 0, "at": None, "maps": [], "dead": []}
@@ -182,7 +182,7 @@ class Store:
 
     def _mid(self, op):
         mid = str(op.get("id", ""))
-        if not ID_RE.match(mid):
+        if not ID_RE.fullmatch(mid):
             raise MindmapError(400, i18n.t("srv.mm_id_invalide"))
         return mid
 
@@ -222,10 +222,10 @@ class Store:
             raise MindmapError(413, i18n.t("srv.mm_trop_de_noeuds", MAX_NODES))
         out = {}
         for key, n in nodes.items():
-            if not (isinstance(n, dict) and NODE_RE.match(str(key)) and n.get("id") == key):
+            if not (isinstance(n, dict) and NODE_RE.fullmatch(str(key)) and n.get("id") == key):
                 raise bad
             par, kids = n.get("parentId"), n.get("children", [])
-            if not (par is None or (isinstance(par, str) and NODE_RE.match(par))):
+            if not (par is None or (isinstance(par, str) and NODE_RE.fullmatch(par))):
                 raise bad
             if not (isinstance(kids, list) and all(isinstance(c, str) for c in kids) and len(set(kids)) == len(kids)):
                 raise bad
@@ -235,7 +235,7 @@ class Store:
                     raise bad
                 node["side"] = n["side"]
             if n.get("color") not in (None, ""):
-                if not (isinstance(n["color"], str) and COLOR_RE.match(n["color"])):
+                if not (isinstance(n["color"], str) and COLOR_RE.fullmatch(n["color"])):
                     raise bad
                 node["color"] = n["color"]
             if n.get("collapsed") is True:
@@ -272,9 +272,11 @@ class Store:
         for _, t in rows:
             self._check_text(t)
         if not title:
-            if not rows or sum(1 for d, _ in rows if d == 0) != 1:
+            if not rows:
                 raise MindmapError(400, i18n.t("srv.mm_racine"))
-            title, rows = rows[0][1], [(d - 1, t) for d, t in rows[1:]]
+            if sum(1 for d, _ in rows if d == 0) == 1:
+                title, rows = rows[0][1], [(d - 1, t) for d, t in rows[1:]]  # the single top-level line is the root
+            # several top-level lines: under a root without text (the page shows its placeholder)
         if len(rows) + 1 > MAX_NODES:
             raise MindmapError(413, i18n.t("srv.mm_trop_de_noeuds", MAX_NODES))
         nodes = {}
@@ -305,7 +307,7 @@ class Store:
         out, refs = [], set()
 
         def node_ref(v):
-            if not (isinstance(v, str) and NODE_RE.match(v)):
+            if not (isinstance(v, str) and NODE_RE.fullmatch(v)):
                 raise MindmapError(400, i18n.t("srv.mm_op_invalide", len(out) + 1))
             return v
 
@@ -346,9 +348,9 @@ class Store:
         def res(x):
             """-> (node id, None) or (None, reason)."""
             if x in lost:
-                return None, ("removed" if lost[x] == "removed" else "dep")
+                return None, ("removed" if lost[x] == "removed" else "depends")
             x = refs.get(x, x)
-            return (x, None) if x in nodes else (None, "gone")
+            return (x, None) if x in nodes else (None, "missing")
 
         def under(a, b):
             """a is b or one of its descendants."""
@@ -492,12 +494,12 @@ class Store:
         if kind in ("accept", "refuse"):
             self._not_producer(op)
             pid = str(op.get("pid", ""))
-            if not PID_RE.match(pid):
+            if not PID_RE.fullmatch(pid):
                 raise MindmapError(400, i18n.t("srv.mm_pid_invalide"))
             drop = op.get("drop") or []
             if not (isinstance(drop, list) and len(drop) <= MAX_PROP_OPS and all(isinstance(x, str) for x in drop)):
                 raise MindmapError(400, i18n.t("srv.mm_drop_invalide"))
-            i, m = self._find(mid, alive=kind == "refuse")
+            i, m = self._find(mid)
             if m is None:
                 if kind == "refuse":
                     return False

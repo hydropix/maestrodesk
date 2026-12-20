@@ -9,8 +9,8 @@ keyboard. The Director edits maps. The Producer lists, reads and creates maps bu
 it sends **proposals** (a batch of operations and one sentence) that the Director accepts or refuses. There is no
 phone editor in V1: the card shows « Ouvrir sur PC ».
 
-State as of 2026-12-20: the server side (store, API, desk kind, card key) is in place. The page (task 2 and later)
-and the Producer tool (task 5) build on the format frozen here.
+State as of 2026-12-20: the server side (store, API, desk kind, card key) is in place; the page and the Producer
+tool (to come) build on the format frozen here.
 
 ## Object
 
@@ -84,12 +84,16 @@ Errors `MindmapError(code, msg)` → `{error, ...extra}`:
 
 | Operation | Fields | Rule |
 |---|---|---|
-| `new` | `title`, `text?` (indented list), `by` | Root = `title`, the list's top-level lines are its children. Empty `title`: the list must have exactly one top-level line, which becomes the root (an exported map read back); else 400. The server makes every id. Producer: direct creation |
+| `new` | `title`, `text?` (indented list), `by` | Root = `title`, the list's top-level lines are its children. Empty `title`: a single top-level line becomes the root (an exported map read back); several go under a root without text; no title and no line = 400. The server makes every id. Producer: direct creation |
 | `save` | `id`, `mt`, `rootId`, `nodes`, `by` | Whole tree, `mt` = the map's `mt` the editor started from, else **409**. Only `rootId` and `nodes` are taken: `pending`, `by`, `at` stay the server's. Tree checked: one root without parent, parent ↔ children agree, no duplicate, every node reachable from the root (else 400). Identical tree = no change, no new `rev` |
 | `del` / `undel` | `id` | Marks / clears `gone`. Already deleted / restored / purged = no effect |
 | `propose` | `id`, `note`, `ops: [Op]`, `by` (default `producer`) | Checked at reception, against the current map: form, refs, and a trial run where any skip refuses the whole proposal (400, or 413 for `limit`). Stored in `pending` with a server `pid` (`p` + 6 hex), returned in `pids`. Changes `pmt`, not `mt` |
-| `accept` | `id`, `pid`, `drop?: [string]` | Removes the proposal from `pending`, runs its operations on the **current** map, skipping those that became impossible (reasons below); `drop` = refs of `add`s and ids of nodes the Director removed before accepting. `accepted[].refs` = `{ref: new node id}`. Changes `mt` if anything was applied: the page **flushes its pending save first**, then adopts the returned `map` and its `mt`. Unknown `pid` = 404 |
-| `refuse` | `id`, `pid` | Removes the proposal. Unknown `pid` or map = no effect |
+| `accept` | `id`, `pid`, `drop?: [string]` | Map deleted or unknown = 404 (the proposal stays: Undo of the deletion finds it). Removes the proposal from `pending`, runs its operations on the **current** map, skipping those that became impossible (reasons below); `drop` = refs of `add`s and ids of nodes the Director removed before accepting. `accepted[].refs` = `{ref: new node id}`. Changes `mt` if anything was applied: the page **flushes its pending save first**, then adopts the returned `map` and its `mt`. Unknown `pid` = 404 |
+| `refuse` | `id`, `pid` | Removes the proposal. Unknown `pid`, unknown or deleted map = no effect |
+
+`by` is trusted as given, like the post-its': the Producer's tool sends `by: "producer"` on **every** operation
+(`new`, `propose`), which is what makes the server refuse it the operations that change an existing map (403). Ids
+are checked whole (`re.fullmatch`): a trailing newline is refused.
 
 ### Operations of a proposal (`Op`)
 
@@ -105,8 +109,8 @@ Errors `MindmapError(code, msg)` → `{error, ...extra}`:
 
 | Skip reason (`accepted[].skipped[] = {i, op, reason}`, `i` = index in the proposal) | When |
 |---|---|
-| `gone` | The node named by `id` or `parent` no longer exists (deleted meanwhile, or inside a subtree deleted by an earlier op) |
-| `dep` | Names the `ref` of an `add` that was skipped |
+| `missing` | The node named by `id` or `parent` no longer exists (deleted meanwhile, or inside a subtree deleted by an earlier op) |
+| `depends` | Names the `ref` of an `add` that was skipped (transitive) |
 | `root` | `move` or `del` of the root |
 | `cycle` | `move` under itself or one of its descendants |
 | `limit` | `add` past `MAX_NODES` |
@@ -118,9 +122,9 @@ Errors `MindmapError(code, msg)` → `{error, ...extra}`:
 |---|---|
 | Lines | `\n`, `\r\n` or `\r`; blank lines skipped |
 | Indent | Leading spaces, a tab = 4 columns. Deeper than the previous line = its child, **one level whatever the jump**; shallower = back to the last line indented as much or less |
-| Bullets | A leading `- `, `* ` or `+ ` is dropped |
+| Bullets | A leading `- `, `* `, `+ `, `1. ` or `1) ` is dropped |
 | Text | Folded to one line, ≤ `TEXT_MAX` (else 413) |
-| Export (page) | Root on the first line, two spaces per level, no bullet: read back by `new` with an empty title |
+| Export (page) | `- text`, root on the first line, two spaces per level: read back by `new` with an empty title |
 
 ## Desk wiring (server side)
 
@@ -141,7 +145,7 @@ Errors `MindmapError(code, msg)` → `{error, ...extra}`:
 
 | Module | Covers |
 |---|---|
-| `tests/test_mindmaps.py` | Indented list; store (`new` with list, reload, `save` + 409 + no-change, tree checks, colours / sides, limits, batch atomic, delete / undo / expiry, Producer refused on existing maps, invalid file, fallback, write time); proposals (`mt` untouched by `propose`, accept with skips `gone` / `dep` / `cycle` / `limit`, removals and cascade, refuse, refusals at reception); `KEY_RE` / `item_key` / boxes with `m:`; kind `mindmap`; real `app.py` routes (`/api/mindmaps`, `?id=`, `mindmaps_rev`, 409 / 400 with extras, 403, map above 256 KB, `desk_push` target) |
+| `tests/test_mindmaps.py` | Indented list; store (`new` with list, reload, `save` + 409 + no-change, tree checks, colours / sides, limits, batch atomic, delete / undo / expiry, Producer refused on existing maps, invalid file, fallback, write time); proposals (`mt` untouched by `propose`, accept with skips `missing` / `depends` / `cycle` / `limit`, deleted map, removals and cascade, refuse, refusals at reception); `KEY_RE` / `item_key` / boxes with `m:`; kind `mindmap`; real `app.py` routes (`/api/mindmaps`, `?id=`, `mindmaps_rev`, 409 / 400 with extras, 403, map above 256 KB, `desk_push` target) |
 
 ## Not verified
 
