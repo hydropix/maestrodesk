@@ -1,129 +1,156 @@
-# Mind map
+# Mind maps
 
-Parent: [architecture](architecture.md). Related: [postits](postits.md) · [desk-scale](desk-scale.md).
+Parent: [architecture](architecture.md). Sub-page: [mindmap-page](mindmap-page.md) (page model `mindmap.js`: operations,
+layout, indented list, proposals, undo). Related: [postits](postits.md) (the model copied here) · [desk-tools](desk-tools.md) · [deploy](deploy.md).
 
-A desk window holding a tree of ideas, edited with the keyboard, with undo / redo; the Producer sends proposals
-(batches of operations) that the Director accepts in one undo step. Being built (as of 2026-12-20): the store and
-its API (server side, `web/mindmaps.py`) own the data format and are documented by their own change; this page has
-the page model so far. The `## Data` summary below gives way to the store's section once both are merged.
+A mind map is a tree of ideas on the desk, part of the core app (not a module). Folded, it is a card like the
+others: the root's text, « 12 idées », a badge « n proposition(s) ». It can be moved and filed in boxes. Unfolded,
+its nodes are drawn in `#world` over a darkened floor, as an automatic horizontal tree that is edited with the
+keyboard. The Director edits maps. The Producer lists, reads and creates maps but never changes an existing one:
+it sends **proposals** (a batch of operations and one sentence) that the Director accepts or refuses. There is no
+phone editor in V1: the card shows « Ouvrir sur PC ».
 
-## Data
+State as of 2026-12-20: the server side (store, API, desk kind, card key) and the page model
+([mindmap-page](mindmap-page.md)) are in place; the window and the Producer tool (to come) build on the format
+frozen here.
 
-```
-Map  = {id: "m"+8 hex, rootId, nodes: {id: Node}, by, mby, at, mt, pmt, gone?, pending: [Prop]}
-Node = {id, parentId|null, children: [id], text, side?: "left"|"right", color?, collapsed?, by?, at, mt}
-Prop = {pid, by: "producer", at, note, ops: [Op]}
-Op   = {op: "add", ref, parent, text, index?} | {op: "rename", id, text} | {op: "move", id, parent, index?}
-     | {op: "del", id}
-```
+## Object
 
-- `at`, `mt`: epoch milliseconds; `mt` strictly increases at each change of the tree (node or map), `pmt` at each
-  change of `pending` only. `by` / `mby`: who created / last changed. Map ids and the ids of accepted adds are made
-  by the store; node ids made on the page: `k` + 8 hex by default.
-- `side`: only on the main branches (children of the root), set once and kept; `color`: a token
-  `[a-z][a-z0-9-]{0,19}` (the page's palette `c0`..`c7`, mapped to theme colours) or `#rrggbb`; descendants inherit
-  the nearest one.
-- Limits: 2 000 nodes, 500 characters per node; the page cuts longer text before saving (the store refuses it).
+| Field | Value |
+|---|---|
+| Map `id` | `m` + 8 hex, made by the server (`web/mindmaps.py` `ID_RE`); never reused (`dead`) |
+| `rootId`, `nodes` | Id of the root node, `{id: Node}`. The map's title is the root's text |
+| `by` / `mby` | Who created it / changed its nodes last: `director` or `producer` (anything else = `director`; only `new` can be `producer`) |
+| `at` / `mt` | Creation / last change of the nodes, epoch ms; `mt` strictly increases at each change (`save`, `accept` that applied something): concurrent-edit check |
+| `pmt` | Last change of `pending`, epoch ms, strictly increasing (`propose`, `accept`, `refuse`): the page re-reads the map when it moves |
+| `pending` | `[Prop]`, at most `MAX_PENDING` = 20; **not** part of `mt`: a proposal never makes the Director's save fail |
+| `gone` | Deletion time (epoch ms): still listed and readable (Undo), removed after `GONE_KEEP` = 7 days, id kept in `dead` |
 
-## Page model
+| Node field | Value |
+|---|---|
+| `id` | `NODE_RE` `^[A-Za-z0-9_-]{1,40}$`. Made by the page when it creates a node (any unique string of that form); made by the server (`k` + 8 hex) for `new` and accepted `add` |
+| `parentId` | `null` for the root only |
+| `children` | Ordered ids; parent and children always agree both ways |
+| `text` | One line: blanks folded, trimmed, ≤ `TEXT_MAX` = 500 characters; may be empty in a `save` (node just created) |
+| `side` | Optional, `"left"` or `"right"` (placement of a root child); the only stored position, nodes are laid out by the page. **Set by the page only**: the server never sets one (an accepted `add` under the root has none); the page places it on the lighter side and stores it with its next `save` |
+| `color` | Optional, palette token `^[a-z][a-z0-9-]{0,19}$` or `#rrggbb` (anything else = 400: it lands in page styles) |
+| `collapsed` | Optional, `true` = branch folded (stored) |
+| `by`, `at`, `mt` | Optional author, creation and change times of the node (epoch ms); missing = time of the save |
 
-`web/static/mindmap.js`, no DOM, loaded by `index.html` before `layout.js`; one global `MindMap`. Tests:
-`tests/test_mindmap.py` (JS cases in Node when on the PATH, otherwise in headless Chromium).
+Unknown node fields are dropped on `save`.
 
-### Operations
+## Storage
 
-Every operation takes the map, its arguments, then the options `{now, newId, by, untitled}` (clock in ms, node id
-generator, who acts, label of an untitled root: the page passes the i18n text). It returns `{map, ...}` with a new
-map (the input is never changed; the map gets `mt` / `mby`; `newMap` is for tests and previews, the store makes the
-real maps), the same map when nothing changes, or
-`{map: <same map>, err}` when refused.
+| Item | Value |
+|---|---|
+| File | `mindmaps.json` beside `layout.json`: `~/.dispatch/web/mindmaps.json` (fallback `~/.dispatch/files/mindmaps.json`) = `{version: 1, rev, at, maps: [Map], dead: [id]}`. An invalid file is copied to `mindmaps.json.illisible-<date>` before being rewritten. Instance data, never in the repository |
+| Writer | The desk server only (`web/mindmaps.py` `Store`), operations applied under a lock, atomic write (temporary file + rename) of the whole file into the first writable folder; read: the copy with the highest `rev` |
+| Revision | `rev` + 1 at each change, published as `mindmaps_rev` in `/api/state`; the page re-reads `GET /api/mindmaps` (summaries) when it changes, then `?id=` for an open map whose `mt` or `pmt` moved |
+| Layout | Window `m:<id>` (place and size of the card), like `n:<id>`; unfolded state not stored; node positions not stored |
+| Cost | Whole file rewritten at each save: 50 maps × 200 ideas = 1.7 MB file, `save` ≈ 15 ms (median, Windows PC, 2026-12-20; `tests/test_mindmaps.py` `test_write_time` fails above 2 s) |
 
-| Function | Effect | Refusals (`err`) |
+## Limits
+
+| Constant | Value | Over it |
 |---|---|---|
-| `newMap(o)` | Map with a root (`o.id`, `o.text`, default untitled) | |
-| `addChild(map, parent, text, index?, o)` → `{map, id}` | Child at `index` (default last); opens a folded parent | `gone`, `limit` |
-| `addSibling(map, id, text, o)` → `{map, id}` | Just after `id`; next to a main branch: main branch on the same side | `root`, `gone`, `limit` |
-| `rename(map, id, text, o)` | New text (cut at 500) | `gone` |
-| `finishEdit(map, id, o)` | End of an edit: blanks folded to one space and trimmed (as the store); an empty leaf is deleted, an empty root or node with children becomes `o.untitled` (children kept) | `gone` |
-| `remove(map, id, o)` → `{map, removed}` | Deletes the node and its subtree | `root`, `gone` |
-| `move(map, id, parent, index?, side?, o)` | `index`: position among the new parent's children once the node is taken out | `root`, `cycle` (under itself or a descendant), `gone` |
-| `indent(map, id, o)` | Last child of its previous sibling (a main branch: previous on its side) | `root`, `first` |
-| `outdent(map, id, o)` | Sibling just after its parent; to the root level, keeps the side of its old parent | `root` (root or main branch) |
-| `reorder(map, id, delta, o)` | Moves among its siblings (`-1` up, `+1` down); a main branch among those of its side | `root`, `edge` |
-| `toggleCollapse(map, id, value?, o)` | Folds / unfolds (`value` omitted: toggles) | `root`, `leaf` (no child) |
-| `setColor(map, id, color, o)` | Sets or removes (`null`) the colour | `color` (not a token or `#rrggbb`) |
-| `colorOf(map, id)` | Own colour or nearest ancestor's | |
+| `MAX_MAPS` | 300 live maps (`new`, `undel`) | 413 |
+| `MAX_NODES` | 2000 nodes per map, root included | 413 (`save`, `new`, `propose`); `limit` skip at `accept` |
+| `TEXT_MAX` | 500 characters per node | 413 |
+| `MAX_MAP_BYTES` | 900 000 bytes: `{rootId, nodes}` serialized compactly in UTF-8 | 413. Below `MAX_BODY`, so a map the server holds can always be saved. Binds before `MAX_NODES` × `TEXT_MAX` (2000 × 500 characters do not fit) |
+| `MAX_BODY` | 1 MiB, body of `POST /api/mindmaps` (other routes: 256 KB) | 400 before reading. A client must send UTF-8 as is (`JSON.stringify`, Python `ensure_ascii=False`): `é` escapes triple the size of accented text |
+| `MAX_OPS` | 20 operations per request | 400 |
+| `MAX_PENDING` | 20 proposals waiting in a map | 413 |
+| `MAX_PROP_OPS` | 100 operations per proposal | 413 |
+| `NOTE_MAX` | 300 characters, sentence of a proposal (required) | 413 |
 
-- A node that becomes a main branch gets a side (the lighter one: fewer main branches, ties to the right, so
-  right, left, right...) and the least used palette token, unless it brings its own; a main branch moved deeper
-  loses both and inherits its new branch's.
+## API (same authentication, `X-Maestro: 1` and origin check as `/api/postits`)
 
-### Layout
-
-`layoutTree(map, {measure?, gapX?, gapY?})` → `{pos: {id: {x, y, w, h, depth, side, color, root?, folded?}}, bounds:
-{x0, y0, x1, y1}}`; `x`, `y` top-left, in px of `#world`.
-
-- Root centred on (0, 0). Each side is a column of main branches stacked downwards from the root's top edge, in the
-  order of `root.children`; children right of their parent (left side: mirrored), a parent centred on its
-  children's block; `gapX` 48 between depths, `gapY` 12 between sibling blocks.
-- Stability: a new main branch (at the end of its side) moves no node; a node added inside a branch moves nothing on
-  the other side and nothing above that branch on its side. The branches below it on the same side move down
-  (they must, to make room). So the root sits at the top of its columns, not at their vertical middle.
-- A main branch without `side` (added by an accepted proposal: the store sets none) is placed on the lighter side,
-  in order, until the page saves one.
-- Folded node: descendants not placed, `folded` = their count.
-- `measure(text, isRoot)` → `{w, h}`, injected by the page (real text measuring). Default `estimate`: greedy word
-  wrap at `LAYOUT.maxW` = 240 px, larger font for the root.
-
-### Indented list
-
-| Function | Effect |
+| Route | Answer |
 |---|---|
-| `parseOutline(text)` → `[{text, children}]` | Indent by tabs or spaces (any consistent width, tab = 4), bullets `-` `*` `+` `1.` `1)` dropped, blank lines ignored |
-| `fromOutline(text, o)` → `{map, truncated}` | One top-level line: the root; several: under an untitled root; `truncated` past 2 000 nodes |
-| `insertOutline(map, parent, text, o)` → `{map, ids, err?}` | Paste a list under `parent` (`err: "limit"`: nodes up to the limit kept) |
-| `exportOutline(map, {from?})` | Markdown list `- text`, two spaces per level, folded branches included, newlines in a node become spaces |
+| `GET /api/mindmaps` | `{rev, at, maps: [Summary]}`, Summary = `{id, title, count, pending, by, mby, at, mt, pmt, gone?}` (`title` = root text, `count` = nodes, `pending` = proposals waiting). Live maps and those deleted less than `GONE_KEEP` ago |
+| `GET /api/mindmaps?id=m…` | `{rev, at, map: Map}` (whole, `pending` included; also a deleted one); 404 unknown or purged |
+| `POST /api/mindmaps {ops: [...]}` | Operations applied in order; **one refused = nothing applied**. → `{ok, rev, at, maps: [Summary], ids, pids, accepted, map}`: `ids` = created map ids, `pids` = created proposal ids, `accepted` = one `{id, pid, applied, skipped, refs}` per `accept`, `map` = whole current map named by the last operation (`null` if purged) |
 
-`exportOutline(fromOutline(x))` gives the canonical form of `x`; `exportOutline(fromOutline(exportOutline(m)))` =
-`exportOutline(m)`. Sides and colours are not in the text.
+Errors `MindmapError(code, msg)` → `{error, ...extra}`:
 
-### Proposals
+| Code | When | Extra |
+|---|---|---|
+| 400 | Malformed request or operation, invalid id, invalid tree in `save`, empty `new`, impossible operation in `propose`, invalid `drop` | `propose`: `skipped` (same form as in `accepted`) |
+| 403 | No `X-Maestro` / bad origin; `save`, `del`, `undel`, `accept`, `refuse` with `by: "producer"` (the Producer proposes, it never changes a map) | |
+| 404 | Map unknown or deleted (`save`, `propose`, `accept`), proposal unknown (`accept`); `GET ?id=` of an unknown map | |
+| 409 | `save` whose `mt` is not the map's (changed elsewhere): nothing written | `map` = the current map |
+| 413 | A limit of the table above | `propose`: `skipped` when `MAX_NODES` would be passed |
+| 503 | File not writable in any folder | |
 
-`applyProposal(map, prop, removed = [], o)` → `{map, applied, ignored: [{i, op, reason}], ids: {ref: node id}}`:
-applies `prop.ops` in order on one new map (record it as one undo step), as the store does at `accept`: a preview,
-or the map shown until the store answers (its map and `mt` are then adopted). `removed`: what the Director
-unticked, op indexes (numbers) or strings, refs of adds and node ids as in the store's `drop` (every op whose `ref`
-or `id` it is). `prop` leaves `map.pending` (by `pid`) and `pmt` moves; `mt` / `mby` (`o.by`, default `director`)
-only when something was applied. Nodes added are `by: "producer"`. An add's `ref` names its node for the following
-ops (`parent` / `id` may be a `ref` or a real id).
+## Operations
 
-| `reason` | Op ignored when |
+| Operation | Fields | Rule |
+|---|---|---|
+| `new` | `title`, `text?` (indented list), `by` | Root = `title`, the list's top-level lines are its children. Empty `title`: a single top-level line becomes the root (an exported map read back); several go under a root without text; no title and no line = 400. The server makes every id. Producer: direct creation |
+| `save` | `id`, `mt`, `rootId`, `nodes`, `by` | Whole tree, `mt` = the map's `mt` the editor started from, else **409**. Only `rootId` and `nodes` are taken: `pending`, `by`, `at` stay the server's. Tree checked: one root without parent, parent ↔ children agree, no duplicate, every node reachable from the root (else 400). Identical tree = no change, no new `rev` |
+| `del` / `undel` | `id` | Marks / clears `gone`. Already deleted / restored / purged = no effect |
+| `propose` | `id`, `note`, `ops: [Op]`, `by` (default `producer`) | Checked at reception, against the current map: form, refs, and a trial run where any skip refuses the whole proposal (400, or 413 for `limit`). Stored in `pending` with a server `pid` (`p` + 6 hex), returned in `pids`. Changes `pmt`, not `mt` |
+| `accept` | `id`, `pid`, `drop?: [string]` | Map deleted or unknown = 404 (the proposal stays: Undo of the deletion finds it). Removes the proposal from `pending`, runs its operations on the **current** map, skipping those that became impossible (reasons below); `drop` = refs of `add`s and ids of nodes the Director removed before accepting. `accepted[].refs` = `{ref: new node id}`. Changes `mt` if anything was applied: the page **flushes its pending save first**, then adopts the returned `map` and its `mt`. Unknown `pid` = 404 |
+| `refuse` | `id`, `pid` | Removes the proposal. Unknown `pid`, unknown or deleted map = no effect |
+
+`by` is trusted as given, like the post-its': the Producer's tool sends `by: "producer"` on **every** operation
+(`new`, `propose`), which is what makes the server refuse it the operations that change an existing map (403). Ids
+are checked whole (`re.fullmatch`): a trailing newline is refused.
+
+### Operations of a proposal (`Op`)
+
+| Op | Fields | Effect |
+|---|---|---|
+| `add` | `ref`, `parent`, `text`, `index?` | New node (`by: producer`) under `parent`, at `index` (0-based, clamped; absent = last). `ref` (`NODE_RE`): provisional id, usable as `parent` / `id` by the **following** operations of the same proposal; unique in the proposal and different from every id of the map at reception |
+| `rename` | `id`, `text` | New text (non-empty) |
+| `move` | `id`, `parent`, `index?` | Moved under `parent` (index counted after taking it out) |
+| `del` | `id` | Removes the node and its whole subtree |
+
+`parent` and `id` name a node of the map or a `ref` of an earlier `add`. `text` is folded to one line, 1 to
+`TEXT_MAX` characters. A ref is resolved before node ids.
+
+| Skip reason (`accepted[].skipped[] = {i, op, reason}`, `i` = index in the proposal) | When |
 |---|---|
-| `removed` | unticked, or built on an unticked add (transitive) |
-| `dep` | built on an add ignored for another reason (transitive) |
-| `gone` | its node or parent does not exist (any more) |
-| `root` | it deletes or moves the root |
-| `cycle` | it moves a node under itself or a descendant |
-| `limit` | the map has 2 000 nodes |
-| `empty` | `add` / `rename` with empty text (the store refuses such a proposal at `propose`) |
-| `op` | unknown `op` (same) |
+| `gone` | The node named by `id` or `parent` no longer exists (deleted meanwhile, or inside a subtree deleted by an earlier op) |
+| `dep` | Names the `ref` of an `add` that was skipped (transitive) |
+| `root` | `move` or `del` of the root |
+| `cycle` | `move` under itself or one of its descendants |
+| `limit` | `add` past `MAX_NODES` |
+| `removed` | Removed by the Director: `add` whose `ref` is in `drop`, `rename` / `move` / `del` whose `id` is in `drop`, or any op naming a removed ref (cascade) |
 
-`rejectProposal(map, pid, o)`: the proposal leaves `pending`, `pmt` moves, not `mt` (`err: "gone"` if absent).
+### Indented list (`new.text`; `mindmaps.parse_outline`)
 
-### Undo / redo
+| Rule | Value |
+|---|---|
+| Lines | `\n`, `\r\n` or `\r`; blank lines skipped |
+| Indent | Leading spaces, a tab = 4 columns. Deeper than the previous line = its child, **one level whatever the jump**; shallower = back to the last line indented as much or less |
+| Bullets | A leading `- `, `* `, `+ `, `1. ` or `1) ` is dropped |
+| Text | Folded to one line, ≤ `TEXT_MAX` (else 413) |
+| Export (page) | `- text`, root on the first line, two spaces per level: read back by `new` with an empty title |
 
-`history(limit = 100)` → `{record(before, after), undo(current), redo(current), canUndo(), canRedo(), clear(),
-size()}`: snapshots of the maps (never changed in place, so cheap to keep). `record` after each operation that
-changed the map (same object: nothing recorded) clears the redo; `undo` / `redo` return the map to show, or `null`.
-Oldest steps dropped past `limit`. The snapshots hold `pending` too: the window keeps the current map's
-`pending` and `pmt` when it shows an undone / redone map, otherwise a proposal that arrived since would vanish.
+## Desk wiring (server side)
+
+| Item | Value |
+|---|---|
+| Card key | `m:<id>` (`boxes.KEY_RE` `^[nm]:[\w-]{1,40}$`; does not clash with the meetings' `mt:`), box header `{k: 'mindmap', id, at}` (`fiches.item_key`) |
+| Producer command | Kind `mindmap` of the desk queue (`web/desk.py` `KINDS`): `app.py` `desk_push` checks that the map exists and is not deleted (else 404) |
+| Texts | `srv.mm_*` in `i18n/fr.json` and `i18n/en.json` |
+
+## Upgrading
+
+| Step | Why |
+|---|---|
+| `./deploy.sh web dispatch --accord --restart` | New `web/mindmaps.py`, routes `/api/mindmaps`, `mindmaps_rev`, kind `mindmap`: desk restart; `i18n/*.json` belongs to the `dispatch` group, which `web` needs here |
+| Nothing else | `mindmaps.json` is created on first use, in a folder the desk already writes: no migration |
+
+## Tests
+
+| Module | Covers |
+|---|---|
+| `tests/test_mindmaps.py` | Indented list; store (`new` with list, reload, `save` + 409 + no-change, tree checks, colours / sides, limits, batch atomic, delete / undo / expiry, Producer refused on existing maps, invalid file, fallback, write time); proposals (`mt` untouched by `propose`, accept with skips `gone` / `dep` / `cycle` / `limit`, deleted map, removals and cascade, refuse, refusals at reception); `KEY_RE` / `item_key` / boxes with `m:`; kind `mindmap`; real `app.py` routes (`/api/mindmaps`, `?id=`, `mindmaps_rev`, 409 / 400 with extras, 403, map above 256 KB, `desk_push` target) |
 
 ## Not verified
 
-- The page model's tests run in Node on the dev PC (WSL); the Chromium path of `tests/test_mindmap.py` (used on a
-  host without Node) has not been run.
-- Indented list: the store's `new` takes "root on the first line, no bullet" and refuses more than one top-level
-  line or past 2 000 nodes; `parseOutline` reads that form too, `exportOutline` writes `- ` on every line,
-  `fromOutline` truncates instead of refusing.
-- No window uses the model yet: keyboard editing, real text measuring and the i18n label `untitled` come with the
-  window.
+- Everything on the page side (card, unfolded editor, autosave with the 409 path, proposals panel): not written yet.
+- The Producer tool (list, read, create, propose) and `desk_show("mindmap", …)` on a real desk: not written yet (task 5).
+- Write time on the host's disk (measured on a Windows PC only).
