@@ -186,8 +186,9 @@ def follow_up(task_id: str, message: str, model: str | None = None, effort: str 
     relay=True when the message passes on the user's own request, answer or decision (their words, their choice):
     an injected message then tells the worker it comes from the user. Never for your own instructions or corrections
     (false authority). Ignored when the session is resumed instead of injected."""
-    return _call("follow_up", dict(task_id=task_id, message=message, model=model, effort=effort,
-                                   allow_high=allow_high, confirm_cost=confirm_cost, relay=relay))
+    return _call("follow_up", dict(task_id=task_id, message=message,
+                                   model=model, effort=effort, allow_high=allow_high, confirm_cost=confirm_cost,
+                                   relay=relay))
 
 
 @mcp.tool()
