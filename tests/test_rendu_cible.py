@@ -118,7 +118,7 @@ class TestRenduCible(unittest.TestCase):
           const el = objs.get('m:pcx'), first = el.querySelector('.prow');
           fake(7); D.tasks[0].title = 'Autre titre'; renderMachines();
           return { same: el.querySelector('.prow') === first, title: el.querySelector('.prow .pt').textContent };""")
-        self.assertFalse(r["same"], "un vrai changement réécrit la fiche")
+        self.assertTrue(r["same"], "un vrai changement met la fiche à jour en place (domPatch), sans recréer la ligne")
         self.assertEqual(r["title"], "Autre titre")
 
     def test_historique_durees_seules(self):
@@ -154,7 +154,7 @@ class TestRenduCible(unittest.TestCase):
         b = self.b
         b.js("""(() => { __stab.reset(); const was = D; D = JSON.parse(JSON.stringify(D));
           D.machines = [{ name: 'pcy', place: 'PCY', projects: [], running: false, health: {}, quota: null, metrics: null, last: null }];
-          delete sigs.machines; renderMachines(); const el = objs.get('m:pcy'); el._mk = null; delete sigs.machines; renderMachines(); D = was; })()""")
+          delete sigs.machines; renderMachines(); const el = objs.get('m:pcy'); el.innerHTML = el.innerHTML; D = was; })()""")
         b.wait("__stab.report().objects.some((o) => o.id === 'm:pcy' && o.rebuilds >= 1 && o.opens >= 1)")
         r = b.js("""(() => { stab.gest = 0; stabTick(); __stab.reset(); const id = 'console', p0 = pos[id].slice();
           pos[id] = [p0[0] + 40, p0[1]]; stabTick(); const after = __stab.report(); pos[id] = p0; placeObj(id);
@@ -164,6 +164,71 @@ class TestRenduCible(unittest.TestCase):
         self.assertEqual(r["last"]["id"], "console")
         self.assertEqual(r["last"]["what"], "pos")
         self.assertEqual(r["withGesture"], 1, "déplacement avec geste non compté")
+
+    # ---- in place everywhere (domPatch, web/static/morph.js): a periodic render never recreates window nodes
+    def test_dompatch(self):
+        r = self.b.js("""(() => {
+          const el = document.createElement('div');
+          el.innerHTML = '<p class="a" title="x">Un <b>deux</b></p><img src="/logo.svg" alt=""><i>fin</i><u>en trop</u>';
+          const p = el.firstChild, img = el.querySelector('img');
+          const mo = new MutationObserver(() => {}); mo.observe(el, { childList: true, subtree: true });
+          const ch = domPatch(el, '<p class="b">Un <b>trois</b></p><img src="/logo.svg" alt=""><i>fin</i>');
+          const recs = mo.takeRecords(); mo.disconnect();
+          const removed = recs.reduce((a, x) => a + [...x.removedNodes].filter((n) => n.nodeType === 1).length, 0);
+          return { ch, same: el.firstChild === p && el.querySelector('img') === img, html: el.innerHTML, removed,
+            again: domPatch(el, el.innerHTML) }; })()""")
+        self.assertTrue(r["ch"])
+        self.assertTrue(r["same"], "paragraphe et image gardés")
+        self.assertEqual(r["html"], '<p class="b">Un <b>trois</b></p><img src="/logo.svg" alt=""><i>fin</i>')
+        self.assertEqual(r["removed"], 1, "seul l'élément disparu est retiré")
+        self.assertFalse(r["again"], "même HTML : rien d'écrit")
+
+    def elems_removed(self, sel, body):
+        """Runs body (JS) and counts the elements removed under sel meanwhile."""
+        return self.b.js(f"""(() => {{ const root = document.querySelector({sel!r});
+          const mo = new MutationObserver(() => {{}}); mo.observe(root, {{ childList: true, subtree: true }});
+          {body}
+          const recs = mo.takeRecords(); mo.disconnect();
+          return recs.reduce((a, x) => a + [...x.removedNodes].filter((n) => n.nodeType === 1).length, 0); }})()""")
+
+    def test_fenetre_tache_en_place(self):
+        b = self.b
+        b.js(f"openTaskWin({self.q!r})")
+        b.wait(f"!!taskWins.get({self.q!r})?.data && !!objs.get('t:' + {self.q!r}).querySelector('.twin-body .twin-prompt')")
+        b.js(f"(() => {{ const tw = taskWins.get({self.q!r}); tw.data = {{ ...tw.data, errors: 'x' }}; renderTaskWin({self.q!r}); }})()")
+        n = self.elems_removed(f"[data-obj='t:{self.q}'] .twin-body", f"""const tw = taskWins.get({self.q!r});
+          tw.data = {{ ...tw.data, errors: 'y' }}; renderTaskWin({self.q!r});
+          tw.data = {{ ...tw.data, errors: 'z' }}; renderTaskWin({self.q!r});""")
+        self.assertIn("z", self.b.js(f"objs.get('t:' + {self.q!r}).querySelector('.twin-err').textContent"))
+        self.assertEqual(n, 0, "fenêtre de tâche : corps réécrit au lieu d'être mis à jour")
+
+    def test_journal_en_place(self):
+        b = self.b
+        b.js("openJrWin()")
+        b.wait("!!jr.data && !!jr.el.querySelector('.jr-main').firstElementChild", 30)
+        n = self.elems_removed("[data-obj='jr']", "jr.data = { ...jr.data, now: jr.data.now + 5 }; renderJr(); jr.data = { ...jr.data, now: jr.data.now + 5 }; renderJr();")
+        self.assertEqual(n, 0, "Journal réécrit à chaque relecture (now du serveur)")
+
+    def test_reveil_etale_au_dezoom(self):
+        b = self.b
+        b.js("openJrWin(); openMemWin();")
+        b.wait("onView.has(JR_ID) && onView.has(MEM_ID)", 30)
+        r = b.js("""(async () => {
+          const calls = [], keep = [refreshJr, refreshMem];
+          refreshJr = () => calls.push(['jr', performance.now()]); refreshMem = () => calls.push(['mem', performance.now()]);
+          try {
+            stale.add(JR_ID); stale.add(MEM_ID); applyView(); const t0 = performance.now();
+            wake(JR_ID); wake(MEM_ID);
+            const during = calls.length;
+            await new Promise((ok) => setTimeout(ok, 150)); applyView(); // the view still moves: rereading waits
+            const t1 = performance.now();
+            await new Promise((ok) => setTimeout(ok, 1200));
+            return { during, n: calls.length, first: calls[0] && calls[0][1] - t1, gap: calls[1] && calls[1][1] - calls[0][1], t0 };
+          } finally { [refreshJr, refreshMem] = keep; } })()""")
+        self.assertEqual(r["during"], 0, "relecture pendant le geste")
+        self.assertEqual(r["n"], 2)
+        self.assertGreaterEqual(r["first"], 340, "attend que la vue s'arrête")
+        self.assertGreaterEqual(r["gap"], 50, "une fenêtre à la fois")
 
 
 if __name__ == "__main__":

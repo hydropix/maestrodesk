@@ -86,6 +86,10 @@ once releases start.
 
 ### Fixed
 
+- Desk: windows no longer flicker when they update or when zooming out. Every periodic render (task, meeting,
+  discussion, discussions list, History, Memory, Journal, PC cards, tooltip, "To decide", clock thread) updates the
+  window in place (`web/static/morph.js`, `domPatch`): elements, thumbnails, scroll and focus kept, only what changed is
+  written. Windows back in sight after a zoom out are reread once the view stops, one at a time.
 - Desk: mind map node texts no longer wrap out of their box: widths measured fractional + 1 px, main branches
   measured in their bold font (`layoutTree` gives `depth` to `measure`) ([docs/mindmap-desk.md](docs/mindmap-desk.md)).
 - Mind map page model: `reorder` down among plain siblings moved the node two steps instead of one.
