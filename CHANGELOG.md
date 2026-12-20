@@ -37,6 +37,9 @@ once releases start.
 
 ### Fixed
 
+- Dictation: the « À vérifier » list no longer flags words with an elision or a hyphen (« J'ai », « Peux-tu »,
+  « n'est »): the source `inconnu` cuts the elision and splits on hyphens before the word lists, and suggests on the
+  remaining part only ([voice module](modules/voice/README.md)).
 - Tests: `tests/run.sh` warns when the instance overlay is missing (`MAESTRO_TEST_INSTANCE`) and prints how many
   Producer-prompt tests were skipped, instead of a bare `OK`.
 - Dispatch: a setting added to `settings.py` no longer raises `KeyError` in the Producer's tools after a

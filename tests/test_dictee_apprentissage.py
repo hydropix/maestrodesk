@@ -353,6 +353,32 @@ class AVerifier(Base):
         rows = self.bf.suspects([self.sessions], self.p, self.dir / "dictee-retouches.jsonl")
         self.assertEqual([r["de"] for r in rows], [])   # already listed or refused; no unknown-word source here
 
+    def test_suspects_elisions(self):
+        """Source "inconnu": elisions and hyphens are cut before the word lists (« J'ai », « Peux-tu », « n'est »)."""
+        (self.dir / "dictee-vocabulaire.txt").write_text("Sonnet\n", encoding="utf-8")
+        (self.dir / "dictee-mots-courants.txt").write_text("avais interface peux relance\n", encoding="utf-8")
+        common = corrections.common_words(self.p)
+        self.assertEqual(self.bf._unknown_parts("J'avais", common, " "), [])
+        self.assertEqual(self.bf._unknown_parts("l’interface", common, " "), [])
+        self.assertEqual(self.bf._unknown_parts("Peux-tu", common, " "), [])
+        self.assertEqual(self.bf._unknown_parts("n'est", common, " "), [])
+        self.assertEqual(self.bf._unknown_parts("va-t-il", common, " "), [])
+        self.assertEqual(self.bf._unknown_parts("jusqu'au", common, " "), [])
+        self.assertEqual(self.bf._unknown_parts("l'interface-Zorbix", common, " "), ["Zorbix"])
+        self.assertEqual(self.bf._unknown_parts("d'Zorbix", common, " le zorbix "), [])   # repeated by the reply
+        self.assertEqual(self.bf._unknown_parts("Zorbak'tal", common, " "), ["Zorbak'tal"])   # not an elision
+        lines = [{"type": "user", "message": {"content": f"[voice] J'avais relance {i}, peux-tu voir l'interface "
+                                                          f"et le d'Zorbix ?"}} for i in range(2)]
+        (self.sessions / "s.jsonl").write_text("\n".join(json.dumps(x) for x in lines), encoding="utf-8")
+        old = self.bf.OOV_MIN_DICT
+        self.bf.OOV_MIN_DICT = 0
+        try:
+            rows = self.bf.suspects([self.sessions], self.p)
+        finally:
+            self.bf.OOV_MIN_DICT = old
+        got = {r["de"]: (r["vers"], r["source"]) for r in rows}
+        self.assertEqual(got, {"Zorbix": ("", "inconnu")})   # the part only; no false match with « Sonnet »
+
     def test_ajout_regles(self):
         d = load_dictee(self.p)
         with self.assertRaises(ValueError):
