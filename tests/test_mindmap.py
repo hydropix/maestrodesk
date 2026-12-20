@@ -137,7 +137,7 @@ T.dropTarget = () => { const { m, o } = base(); const P = M.layoutTree(m).pos, m
   d = M.dropTarget(m, P, ['k6'], mid('k5')[0], P.k5.y + P.k5.h - 1); eq([d.mode, d.index], ['after', 1], 'index once the dragged node is out');
   ok(M.moveNodes(m, ['k6'], d.parentId, d.index, d.side, o).map === m, 'dropped where it was: nothing');
   eq(M.dropTarget(m, P, ['k2'], ...mid('k5')), { err: 'cycle', target: 'k5' }, 'under itself');
-  eq(M.dropTarget(m, P, ['k2'], ...mid('k2')).err, 'cycle', 'on itself');
+  eq(M.dropTarget(m, P, ['k2'], ...mid('k2')), { err: 'self' }, 'on itself: silent');
   eq(M.dropTarget(m, P, ['k5'], 99999, 99999), { err: 'none' });
   d = M.dropTarget(m, P, ['k5'], P.k1.x + 2, mid('k1')[1]); eq([d.mode, d.parentId, d.side], ['child', 'k1', 'left'], 'root: side of the pointer');
   const r = M.moveNodes(m, ['k5'], d.parentId, d.index, d.side, o); eq(r.map.nodes.k5.side, 'left'); };

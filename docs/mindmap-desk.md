@@ -62,8 +62,8 @@ no listener of the desk runs (`document`, `world`). Only Ctrl + / − / 0 (desk 
 Pointer down on a node (not the root) and 4 px of movement: the node, or the whole selection when it is part of it,
 is dimmed and a ghost follows the pointer (count badge for several). Target = `MindMap.dropTarget` on the last layout
 ([mindmap-page](mindmap-page.md#operations)): node under the pointer, top quarter = before it, bottom quarter = after
-it (bar between the siblings), middle = last child (frame around it); on the root, the side of the pointer. On a
-dragged node or under it: red frame, cursor « not allowed », and the drop only shows the toast « Impossible de déposer
+it (bar between the siblings), middle = last child (frame around it); on the root, the side of the pointer. Back on a
+dragged node: no mark, nothing happens. Under a dragged node: red frame, cursor « not allowed », and the drop only shows the toast « Impossible de déposer
 une idée sur elle-même ou dans sa propre branche ». Drop = `moveNodes` (one undo step, saved); same place = nothing.
 Near the screen edge (28 px) the map pans. The live re-read waits until the drop.
 

@@ -226,12 +226,14 @@ const MindMap = (() => {
   /* Where a dragged selection would land with the pointer at (x, y) (layout coordinates, pos of layoutTree): the
      node under the pointer, its top quarter = before it, bottom quarter = after it, the middle = its last child; the
      root: child, on the side of the pointer. -> {mode: 'child' | 'before' | 'after', target, parentId, index, side}
-     for moveNodes, or {err: 'none'} (no node there) / {err: 'cycle', target} (on itself or under itself) */
+     for moveNodes, or {err: 'none'} (no node there) / {err: 'self'} (on a dragged node) / {err: 'cycle', target} (under
+     a dragged node) */
   function dropTarget(map, pos, ids, x, y) {
     const top = topLevel(map, ids);
     let target = null;
     for (const k in pos) { const p = pos[k]; if (x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h) { target = k; break; } }
     if (!target) return { err: 'none' };
+    if (top.includes(target)) return { err: 'self' }; // back over itself: no mark, nothing to do
     if (top.some((id) => covers(map, id, target))) return { err: 'cycle', target };
     const p = pos[target], N = map.nodes;
     if (target === map.rootId) return { mode: 'child', target, parentId: target, index: undefined, side: x < p.x + p.w / 2 ? 'left' : 'right' };
