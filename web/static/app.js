@@ -285,7 +285,7 @@ function inSight(id) {
 }
 // Rereading of window id by its timer: false (and marked stale) if it is out of sight
 function mayRead(id) {
-  if (inSight(id)) return true;
+  if (inSight(id)) { stale.delete(id); wakeQ.delete(id); return true; } // read by its timer: no longer waiting to wake
   stale.add(id);
   return false;
 }

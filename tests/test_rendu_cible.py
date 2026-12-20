@@ -216,19 +216,20 @@ class TestRenduCible(unittest.TestCase):
     def test_reveil_etale_au_dezoom(self):
         b = self.b
         b.js("openJrWin(); openMemWin();")
-        b.wait("onView.has(JR_ID) && onView.has(MEM_ID)", 30)
+        b.wait("!!jr.el && !!mem.el", 30)
         r = b.js("""(async () => {
-          const calls = [], keep = [refreshJr, refreshMem];
+          const calls = [], keep = [refreshJr, refreshMem, inSight];
           refreshJr = () => calls.push(['jr', performance.now()]); refreshMem = () => calls.push(['mem', performance.now()]);
+          inSight = () => true; // both windows in sight whatever the view the openings left
           try {
-            lod = 0; stale.add(JR_ID); stale.add(MEM_ID); viewAt = performance.now(); const t0 = viewAt; // view moving, near zoom
+            stale.add(JR_ID); stale.add(MEM_ID); viewAt = performance.now(); const t0 = viewAt; // view moving, near zoom
             wake(JR_ID); wake(MEM_ID);
             const during = calls.length;
             await new Promise((ok) => setTimeout(ok, 150)); viewAt = performance.now(); // the view still moves: rereading waits
             const t1 = performance.now();
             await new Promise((ok) => setTimeout(ok, 1200));
             return { during, n: calls.length, first: calls[0] && calls[0][1] - t1, gap: calls[1] && calls[1][1] - calls[0][1], t0 };
-          } finally { [refreshJr, refreshMem] = keep; } })()""")
+          } finally { [refreshJr, refreshMem, inSight] = keep; } })()""")
         self.assertEqual(r["during"], 0, "relecture pendant le geste")
         self.assertEqual(r["n"], 2)
         self.assertGreaterEqual(r["first"], 340, "attend que la vue s'arrête")
