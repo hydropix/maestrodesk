@@ -77,7 +77,7 @@ sorted by count; `/api/memory` shows 50, without what the list or the refusals n
 |---|---|
 | `candidat` | a pending candidate (`dictee-candidats.json`), whatever its count, with its meant text as suggestion |
 | `retouche` | a group the Director retouched (private journal) that the learning refused: rewritten, too far in spelling (`et d'or` → `dehors`), common word |
-| `inconnu` | a word of 4+ letters missing from the word lists and from the Producer's reply, in 2+ dictations; only when the lists hold `OOV_MIN_DICT` (20,000) words (a host word list installed: `/usr/share/dict`, hunspell), else this source is off; suggestion = the closest vocabulary term |
+| `inconnu` | a word of 4+ letters (checked part by part: elision cut off, `j'avais` → `avais`, and split on hyphens, `Peux-tu` → `Peux` + `tu`; only the remaining part is shown) missing from the word lists and from the Producer's reply, in 2+ dictations; only when the lists hold `OOV_MIN_DICT` (20,000) words (a host word list installed: `/usr/share/dict`, hunspell), else this source is off; suggestion = the closest vocabulary term |
 
 Correct (the input is prefilled with the suggestion; Enter = Correct): `dictee.add` adds `{"de": [heard], "vers": typed,
 "ajoute"}` (no `auto`), or the variant joins the entry that already goes to that text; refused if the heard text is already

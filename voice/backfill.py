@@ -326,6 +326,24 @@ def _suggest(heard, vocab):
     return best[1]
 
 
+_ELISION = re.compile(r"^(?:jusqu|lorsqu|puisqu|quoiqu|qu|[ldjnsctm])['’]", re.I)   # « J'ai », « l'interface »
+
+
+def _unknown_parts(word, common, r_norm):
+    """Parts of a dictated word to check for the source "inconnu": the elision cut off (« j'avais » → « avais ») and
+    split on hyphens (« Peux-tu » → « Peux », « tu »); the parts of 4+ letters, without digits, missing from the
+    word lists and from the Producer's reply. [] when every part is a common word."""
+    k = word.casefold()
+    if k in common:
+        return []
+    out = []
+    for part in _ELISION.sub("", word).split("-"):
+        if len(part) >= 4 and not any(c.isdigit() for c in part) and part.casefold() not in common \
+                and _norm(part) not in r_norm:
+            out.append(part)
+    return out
+
+
 def suspects(folders, path, journal=None):
     """The list to check, for the Director (« Dictée » tab): [{de, vers (suggestion, may be ""), n, source, exemples}]
     sorted by n, SUSPECTS_MAX at most. Sources: "candidat" (pending candidate, any count), "retouche" (a group the
@@ -383,9 +401,8 @@ def suspects(folders, path, journal=None):
         for dictated, reply in dictations(folders):
             r_norm = _norm(reply)
             for w in set(_WORDS.findall(dictated)):
-                k = w.casefold()
-                if len(w) >= 4 and not any(c.isdigit() for c in w) and k not in common and f" {k} " not in r_norm:
-                    unknown[k].append((w, dictated))
+                for part in _unknown_parts(w, common, r_norm):
+                    unknown[part.casefold()].append((part, dictated))
         for k, hits in unknown.items():
             if len({d for _, d in hits}) >= 2:
                 for w, d in hits:
