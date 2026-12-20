@@ -312,6 +312,29 @@ out("tags", [app.HANDOFF_TAG, events.TAG, app.handoff_prompt("why", "/h.md")[:12
         self.assertEqual(r["tags"][:2], ["[session cleanup]", "[event]"])
         self.assertTrue(r["tags"][2].startswith("[session cleanup] Automatic message from the desk, not from the Director"))
 
+    def test_textes_du_producer_en_anglais(self):
+        """Texts pasted into the Producer's session that only it reads: English whatever `lang`, markers in `lang`."""
+        for lang in ("fr", "en"):
+            r = engine(r"""
+import app, events, core, i18n
+out("handoff", app.handoff_prompt("why", "/h.md"))
+out("event", events.maestro_message([{"id": "x1", "kind": k, "why": "w", "question": "q"}
+                                     for k in ("fired", "expired", "error", "dropped")]))
+out("meeting", core.meeting_notice({"project": "p", "subject": "s", "id": "r1", "machine": "m", "plan": "/p.md"}))
+out("ui", i18n.t("evt.fais_l_action_ou_pose_la"))
+""", MAESTRO_LANG=lang)
+            tag, ev = ("[nettoyage de session]", "[événement]") if lang == "fr" else ("[session cleanup]", "[event]")
+            self.assertTrue(r["handoff"].startswith(tag + " Automatic message from the desk, not from the Director"), lang)
+            self.assertIn("in English", r["handoff"])
+            self.assertNotIn("français", r["handoff"])
+            self.assertTrue(r["event"].startswith(ev + " Automatic message from the maestro-events observer"), lang)
+            for w in ("condition met", "deadline passed", "unreadable condition", "awaited action abandoned",
+                      "An awaited action was abandoned", "Do the action"):
+                self.assertIn(w, r["event"], lang)
+            self.assertEqual(r["meeting"], "[meeting concluded] p — s (meeting r1, PC m)\nFILE: /p.md")
+            # the rest of the engine keeps the language of the setting
+            self.assertEqual(r["ui"].startswith("Fais l'action"), lang == "fr")
+
 
 @unittest.skipUnless(LINUX, "core.py needs fcntl (Linux)")
 class Titles(unittest.TestCase):

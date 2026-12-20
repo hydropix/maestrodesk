@@ -273,8 +273,9 @@ class Cycle(unittest.TestCase):
         self.assertEqual(m["plan"], str(d / "plan.md"))
         self.assertTrue((d / "plan.md").read_text().startswith("# Plan : sujet factice"))
         notice = core.meeting_notice(m)
-        self.assertTrue(notice.startswith(f"[réunion conclue] proj — Sujet factice (réunion {mid}, PC labo)"))
-        self.assertIn(f"\nFICHIER: {d / 'plan.md'}", notice)
+        # read by the Producer only: English whatever `lang` (i18n.PRODUCER_LANG)
+        self.assertTrue(notice.startswith(f"[meeting concluded] proj — Sujet factice (meeting {mid}, PC labo)"))
+        self.assertIn(f"\nFILE: {d / 'plan.md'}", notice)
         with self.assertRaises(ValueError):
             core.meeting_say(mid, "après coup")
         self.assertIn(mid, core.meetings(only_open=False))

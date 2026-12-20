@@ -820,14 +820,14 @@ def send_to_maestro(text):
 # ---------- messages ----------
 
 def maestro_message(events):
-    lines = [i18n.t("evt.message_automatique_de_l_observateur_mae", i18n.marker("event"), len(events), str(LOOPS).replace(str(Path.home()), '~', 1))]
+    lines = [i18n.tp("evt.message_automatique_de_l_observateur_mae", i18n.marker("event"), len(events), str(LOOPS).replace(str(Path.home()), '~', 1))]
     for e in events:
-        head = {"fired": i18n.t("evt.condition_remplie"), "expired": i18n.t("evt.echeance_depassee"), "error": i18n.t("evt.condition_illisible_2"),
-                "dropped": i18n.t("evt.action_abandonnee")}[e["kind"]]
-        lines.append(i18n.t("evt.ligne_d_evenement", e['id'], head, e['why'], short(e['question'], 160)))
+        head = {"fired": i18n.tp("evt.condition_remplie"), "expired": i18n.tp("evt.echeance_depassee"), "error": i18n.tp("evt.condition_illisible_2"),
+                "dropped": i18n.tp("evt.action_abandonnee")}[e["kind"]]
+        lines.append(i18n.tp("evt.ligne_d_evenement", e['id'], head, e['why'], short(e['question'], 160)))
     if any(e["kind"] == "dropped" for e in events):
-        lines.append(i18n.t("evt.abandon_consigne"))
-    lines.append(i18n.t("evt.fais_l_action_ou_pose_la"))
+        lines.append(i18n.tp("evt.abandon_consigne"))
+    lines.append(i18n.tp("evt.fais_l_action_ou_pose_la"))
     return "\n".join(lines)
 
 

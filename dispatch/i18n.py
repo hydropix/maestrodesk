@@ -29,6 +29,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import settings  # noqa: E402
 
 FALLBACK = "fr"
+# Language of the texts pasted into the Producer's session that only it reads (session cleanup, [event] messages,
+# meeting conclusion): English whatever `lang`, like prompts/producer.md (fewer tokens). `tp(key)` writes them.
+PRODUCER_LANG = "en"
 _PARAM = re.compile(r"\{(\d+|user|assistant|USER|ASSISTANT)\}")
 _cache: dict = {}  # (folder, lang) -> (mtime, {key: text})
 
@@ -124,7 +127,18 @@ def with_persona(text: str, pers: dict | None = None) -> str:
 
 def t(key: str, *args) -> str:
     """Text of `key` in the current language (fallback `fr`), `{n}` replaced by args[n], persona filled in."""
-    text = catalogue(lang()).get(key)
+    return t_in(lang(), key, *args)
+
+
+def tp(key: str, *args) -> str:
+    """Text of `key` in the Producer's language (PRODUCER_LANG): messages pasted into its session that only it reads.
+    Markers inside stay the caller's choice (`marker(name)` = language of `lang`, read in every form)."""
+    return t_in(PRODUCER_LANG, key, *args)
+
+
+def t_in(lg: str, key: str, *args) -> str:
+    """Text of `key` in language `lg` (fallback `fr`), `{n}` replaced by args[n], persona filled in."""
+    text = catalogue(lg).get(key)
     if text is None:
         text = catalogue(FALLBACK).get(key)
     if text is None:

@@ -1476,7 +1476,7 @@
  "core.effort_refuse_pour_opus_et_sonnet": "effort \"{0}\" refused for {1}: Opus and Sonnet stay at medium ({user}'s rule). Exception only for a proven comprehension problem: retry with allow_high=true.",
  "core.message_glisse_dans_la_tache_en": "Message injected into running task {0} (same session): the worker reads it as soon as its current action ends, without being interrupted, and its final report will take it into account. If it is not read before the end, it is relaunched automatically as a follow_up. Follow-up: tasks (\"injected: …\").",
  "core.tache_coupee_par_la_limite_dure": "Task {0}: CUT by the hard quota limit ({assistant} survival mode: {1}), work NOT finished. Automatically resumed from the queue: {2} (same session, starts after the reset); do not relaunch anything yourself.",
- "evt.fais_l_action_ou_pose_la": "Do the action (or ask the {user} the question), then update status / when of these items. If it is no longer relevant, close them. No message to the {user} if there is nothing to tell him.",
+ "evt.fais_l_action_ou_pose_la": "Do the action (or ask the {user} the question), then update status / when of these items. If it is no longer relevant, close them. No message to the {user} if there is nothing to tell them.",
  "srv.machine_inconnue": "unknown machine: {0}",
  "srv.machine_inconnue_2": "unknown machine",
  "srv.fichier_trop_gros_max_mo": "file too large (max {0} MB)",
