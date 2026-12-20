@@ -172,7 +172,7 @@ class TestTaches(Base):
         self.tick()
         self.assertEqual(self.reset.step, "handoff", self.reset.wait)
         self.assertTrue(self.sent and self.sent[0].startswith(self.app.HANDOFF_TAG))
-        self.assertIn("Tâches en cours", self.sent[0])
+        self.assertIn("Running tasks", self.sent[0])  # English: read by the Producer only
         self.assertIn("wait-any", self.sent[0])
         self.maestro_writes_note()
         time.sleep(0.05)

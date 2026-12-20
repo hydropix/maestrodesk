@@ -8,7 +8,6 @@
 The engine runs in subprocesses (module constants follow the environment): Linux (core.py needs fcntl) and the venv
 of dispatch (web/app.py). The desk check runs i18n.js and the regexes of app.js in node, when present.
 Run: ~/dispatch/.venv/bin/python -m unittest tests.test_marqueurs"""
-import hashlib
 import importlib.util
 import json
 import os
@@ -373,9 +372,9 @@ out("handoff", app.handoff_prompt("x", "/p"))
         self.assertEqual(r["h1"], ["PRODUCER"])
         self.assertEqual(r["direct"], " (message direct du Director)")
         self.assertEqual(r["slip_by"], "le Producer")
-        # handoff instruction moved to the catalogue: byte for byte the HANDOFF_PROMPT of 7caf500 (why=x, path=/p)
-        self.assertEqual(hashlib.sha256(r["handoff"].encode()).hexdigest(),
-                         "2f07e73e50ded332b519946c79e9bc6cbcbb5d844f3e362b0e7bafac8f015ea3")
+        # handoff instruction: read by the Producer only, English whatever `lang` (i18n.PRODUCER_LANG), marker in `lang`
+        pers = {"user": "Director", "assistant": "Producer", "USER": "DIRECTOR", "ASSISTANT": "PRODUCER"}
+        self.assertEqual(r["handoff"], I18N.fill(EN["srv.consigne_de_passation"], ("[nettoyage de session]", "x", "/p"), pers=pers))
 
 
 @unittest.skipUnless(LINUX and NODE, "node absent (or not Linux)")
