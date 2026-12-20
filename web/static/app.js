@@ -3638,7 +3638,8 @@ function mbMark(id) { try { if (!mbFiche(id)) return; const b = mbWhere(id); if 
 world.addEventListener('click', (e) => {
   const x = e.target.closest('.win-x'); if (!x) return;
   const id = x.closest('[data-obj]').dataset.obj;
-  if (wins[id]?.type === 'note') piClose(id); else if (wins[id]?.type === 'mindmap') MMUI.close(id); else closeWin(id); // post-it: never deleted, unsaved text asked first; mind map: toast « Rouvrir »
+  if (wins[id]?.type === 'mindmap') { MMUI.close(id); return; } // mind map: the map stays, toast « Rouvrir »
+  if (wins[id]?.type === 'note') piClose(id); else closeWin(id); // post-it: never deleted, unsaved text asked first
 });
 // Resize handles (before object dragging: capture phase):
 // corner of file windows (width and height), bottom edge of the console (height only)
