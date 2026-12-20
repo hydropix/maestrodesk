@@ -313,7 +313,7 @@ class Proposals(Base):
         self.assertEqual(self.code([{"op": "propose", "id": "m00000000", "note": "n", "ops": [{"op": "del", "id": self.b}]}]), 404)
         with self.assertRaises(E) as c:
             self.s.change([{"op": "propose", "id": self.mid, "note": "n", "ops": [{"op": "del", "id": self.b}, {"op": "del", "id": "gone1"}]}])
-        self.assertEqual(c.exception.extra["skipped"][0]["reason"], "missing")
+        self.assertEqual(c.exception.extra["skipped"][0]["reason"], "gone")
         self.assertEqual(self.map(self.mid), m0)
         old = mindmaps.MAX_NODES
         mindmaps.MAX_NODES = 5
@@ -341,7 +341,7 @@ class Proposals(Base):
         n[self.a]["parentId"] = self.b
         self.save(m)
         acc = self.accept(pid)["accepted"][0]
-        self.assertEqual([(s["i"], s["reason"]) for s in acc["skipped"]], [(0, "missing"), (1, "depends"), (3, "cycle")])
+        self.assertEqual([(s["i"], s["reason"]) for s in acc["skipped"]], [(0, "gone"), (1, "dep"), (3, "cycle")])
         self.assertEqual(acc["skipped"][0]["op"]["text"], "sous a1")
         self.assertEqual(acc["applied"], 2)
         m = self.map(self.mid)

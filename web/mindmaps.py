@@ -44,7 +44,7 @@ PID_RE = re.compile(r"^p[0-9a-f]{6}$")
 COLOR_RE = re.compile(r"^(?:#[0-9a-fA-F]{6}|[a-z][a-z0-9-]{0,19})$")  # palette token of the page, or #rrggbb
 SIDES = ("left", "right")
 WHO = ("director", "producer")
-REASONS = ("missing", "depends", "root", "cycle", "limit", "removed")  # why an operation of a proposal was not applied
+REASONS = ("gone", "dep", "root", "cycle", "limit", "removed")  # why an operation of a proposal was not applied
 
 
 class MindmapError(Exception):
@@ -348,9 +348,9 @@ class Store:
         def res(x):
             """-> (node id, None) or (None, reason)."""
             if x in lost:
-                return None, ("removed" if lost[x] == "removed" else "depends")
+                return None, ("removed" if lost[x] == "removed" else "dep")
             x = refs.get(x, x)
-            return (x, None) if x in nodes else (None, "missing")
+            return (x, None) if x in nodes else (None, "gone")
 
         def under(a, b):
             """a is b or one of its descendants."""

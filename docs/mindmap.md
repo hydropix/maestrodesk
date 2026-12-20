@@ -109,8 +109,8 @@ are checked whole (`re.fullmatch`): a trailing newline is refused.
 
 | Skip reason (`accepted[].skipped[] = {i, op, reason}`, `i` = index in the proposal) | When |
 |---|---|
-| `missing` | The node named by `id` or `parent` no longer exists (deleted meanwhile, or inside a subtree deleted by an earlier op) |
-| `depends` | Names the `ref` of an `add` that was skipped (transitive) |
+| `gone` | The node named by `id` or `parent` no longer exists (deleted meanwhile, or inside a subtree deleted by an earlier op) |
+| `dep` | Names the `ref` of an `add` that was skipped (transitive) |
 | `root` | `move` or `del` of the root |
 | `cycle` | `move` under itself or one of its descendants |
 | `limit` | `add` past `MAX_NODES` |
@@ -145,7 +145,7 @@ are checked whole (`re.fullmatch`): a trailing newline is refused.
 
 | Module | Covers |
 |---|---|
-| `tests/test_mindmaps.py` | Indented list; store (`new` with list, reload, `save` + 409 + no-change, tree checks, colours / sides, limits, batch atomic, delete / undo / expiry, Producer refused on existing maps, invalid file, fallback, write time); proposals (`mt` untouched by `propose`, accept with skips `missing` / `depends` / `cycle` / `limit`, deleted map, removals and cascade, refuse, refusals at reception); `KEY_RE` / `item_key` / boxes with `m:`; kind `mindmap`; real `app.py` routes (`/api/mindmaps`, `?id=`, `mindmaps_rev`, 409 / 400 with extras, 403, map above 256 KB, `desk_push` target) |
+| `tests/test_mindmaps.py` | Indented list; store (`new` with list, reload, `save` + 409 + no-change, tree checks, colours / sides, limits, batch atomic, delete / undo / expiry, Producer refused on existing maps, invalid file, fallback, write time); proposals (`mt` untouched by `propose`, accept with skips `gone` / `dep` / `cycle` / `limit`, deleted map, removals and cascade, refuse, refusals at reception); `KEY_RE` / `item_key` / boxes with `m:`; kind `mindmap`; real `app.py` routes (`/api/mindmaps`, `?id=`, `mindmaps_rev`, 409 / 400 with extras, 403, map above 256 KB, `desk_push` target) |
 
 ## Not verified
 
