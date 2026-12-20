@@ -141,6 +141,76 @@ class Obsolete(unittest.TestCase):
         with self.assertRaises(ValueError):
             core.run_task("delta", "x")
 
+    def test_remplacant(self):
+        cfg = core.load_config()
+        self.assertEqual(core.obsolete_successor(cfg, "old-alpha", "remplacé par alpha"), "alpha")
+        self.assertEqual(core.obsolete_successor(cfg, "old-beta", "Obsolète : ancien dépôt, utiliser alpha"), "alpha")
+        self.assertIsNone(core.obsolete_successor(cfg, "x", "remplacé par alpha2"))  # not registered
+        self.assertIsNone(core.obsolete_successor(cfg, "x", "voir old-alpha"))  # obsolete itself: never proposed
+        self.assertIsNone(core.obsolete_successor(cfg, "alpha", "alpha est fini"))  # never itself
+        self.assertIsNone(core.obsolete_successor(cfg, "x", ""))
+        cfg["projects"]["alpha-two"] = project(r"C:\a2")
+        self.assertEqual(core.obsolete_successor(cfg, "x", "remplacé par alpha-two"), "alpha-two")  # longest name
+
+    def test_textes_du_bureau(self):
+        """Producer: REFUSÉ text + the replacement; desk (by="bureau"): a text for the Director, same replacement."""
+        self.assertTrue(self._msg(lambda: core.run_task("old-alpha", "x")).endswith(" Projet qui le remplace : alpha."))
+        self.assertEqual(self._msg(lambda: core.meeting_open("old-alpha", "sujet", by="bureau")),
+                         "Le projet old-alpha est marqué obsolète (remplacé par alpha) : rien n'est ouvert. "
+                         "Projet qui le remplace : alpha.")
+        self.assertIn("REFUSÉ", self._msg(lambda: core.meeting_open("old-alpha", "sujet")))
+        cfg = core.load_config()
+        self.assertTrue(self._msg(lambda: core.check_extra(cfg, "alpha", ["old-beta"], desk=True))
+                        .startswith("Le projet old-beta est marqué obsolète"))
+        cfg["projects"]["delta"] = project(r"C:\d", obsolete=True)
+        self.assertEqual(self._msg(lambda: core.obsolete_check(cfg, "delta", desk=True)),
+                         "Le projet delta est marqué obsolète (—) : rien n'est ouvert.")
+
+
+class DeskStatic(unittest.TestCase):
+    """Desk, without a browser (the browser checks are in tests/test_reunions.py, Navigateur)."""
+
+    def test_toast_hors_de_vp(self):
+        """#toast and #cf-exp out of #vp (position:fixed = a stacking context that kept them under the forms' scrim)."""
+        import html.parser
+        import re
+
+        class P(html.parser.HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.stack, self.inside = [], {}
+
+            def handle_starttag(self, tag, attrs):
+                a = dict(attrs)
+                if a.get("id") in ("toast", "cf-exp"):
+                    self.inside[a["id"]] = "vp" in self.stack
+                if tag not in ("br", "img", "input", "meta", "link", "source", "path", "circle", "rect"):
+                    self.stack.append(a.get("id") or tag)
+
+            def handle_endtag(self, tag):
+                if self.stack:
+                    self.stack.pop()
+
+        p = P()
+        p.feed((ROOT / "web" / "static" / "index.html").read_text(encoding="utf-8"))
+        self.assertEqual(p.inside, {"toast": False, "cf-exp": False})
+        css = (ROOT / "web" / "static" / "app.css").read_text(encoding="utf-8")
+
+        def z(sel):
+            return int(re.search(r"(?m)^" + re.escape(sel) + r"\{[^}]*?z-index:(\d+)", css).group(1))
+        self.assertGreater(z(".toast"), max(z(".dict-back"), z("#dict-pop"), z(".lb")))
+        self.assertIn(".toast{position:fixed;", css)
+
+    def test_choix_sans_projet_obsolete(self):
+        js = (ROOT / "web" / "static" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("const liveProjects = (m) => (m?.projects || []).filter((p) => !p.obsolete);", js)
+        self.assertIn("liveProjects((D?.machines || []).find((x) => x.name === machine))", js)  # machineProjects
+        self.assertIn("flatMap((x) => liveProjects(x).map(", js)  # meeting form
+        self.assertIn("const others = liveProjects(mach)", js)  # associated projects
+        self.assertEqual(js.count("<p class=\"mn-err\" role=\"alert\" hidden></p>"), 2)
+        self.assertIn("formErr(form, i18n.t('ui.reunion_non_ouverte_0', err.message))", js)
+        self.assertIn("formErr(form, i18n.t('ui.projet_non_ajoute_0', err.message))", js)
+
 
 if __name__ == "__main__":
     unittest.main()

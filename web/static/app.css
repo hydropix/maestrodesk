@@ -639,7 +639,8 @@ html:not(.phone) .win.min:not(.dwin) .win-bar.mt-bar{margin-bottom:-12px;padding
 /* no color of its own: same tint, same hover as the other icons (.nav-tool); on = bell, off = crossed-out bell */
 #push-btn.wait{animation:pulse 1.6s ease-in-out infinite}
 :root:not([data-theme="light"]) .theme .i-sun,[data-theme="light"] .theme .i-moon{display:block}
-.toast{position:absolute;left:50%;top:24px;transform:translateX(-50%);z-index:20;padding:12px 18px;border-radius:14px;background:var(--toast-bg);color:var(--toast-txt);box-shadow:var(--toast-sh);font-size:15px}
+/* #toast is a child of body (not of #vp, a stacking context): z-index above .dict-back (40), #dict-pop (41), .lb (45) */
+.toast{position:fixed;left:50%;top:24px;transform:translateX(-50%);z-index:50;padding:12px 18px;border-radius:14px;background:var(--toast-bg);color:var(--toast-txt);box-shadow:var(--toast-sh);font-size:15px}
 /* Expired Cloudflare Access session: above everything, PC and phone */
 .cf-exp{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:1000;display:flex;align-items:center;gap:14px;max-width:calc(100% - 24px);width:max-content;padding:10px 10px 10px 18px;border-radius:14px;background:var(--toast-bg);color:var(--toast-txt);box-shadow:var(--toast-sh),0 0 0 2px var(--r);font-size:15px}
 .cf-exp[hidden]{display:none}
@@ -1367,6 +1368,8 @@ html.phone .as-in{font-size:16px}
 .meet-new{gap:8px}
 .meet-new .lbl{margin-top:6px}
 .mn-help{margin:0;font-size:14px;line-height:1.45;color:var(--txt2)}
+.mn-err{margin:0;padding:10px 12px;border-radius:12px;font-size:14px;line-height:1.45;color:var(--r);background:var(--in-bg);box-shadow:0 0 0 1.5px var(--r)}
+.mn-err[hidden]{display:none}
 .mn-in{display:block;width:100%;box-sizing:border-box;padding:12px 14px;border:0;border-radius:12px;font:400 15px/1.4 Inter,sans-serif;color:var(--txt);background:var(--in-bg);box-shadow:var(--in-sh);resize:vertical}
 .mn-extra{display:flex;flex-wrap:wrap;gap:6px 16px}
 .mn-chk{display:inline-flex;align-items:center;gap:6px;font:400 14px/1.4 Inter,sans-serif;color:var(--txt);cursor:pointer}

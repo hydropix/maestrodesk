@@ -44,6 +44,15 @@ def setup_home(home: Path, claude=str(FAKE)):
     return proj
 
 
+def add_obsolete(home: Path):
+    """Adds a project marked obsolete (generic names) next to `proj`, on the same machine."""
+    cfg = json.loads((home / "config.json").read_text(encoding="utf-8"))
+    old = home.parent / (home.name + "-old")
+    old.mkdir(parents=True, exist_ok=True)
+    cfg["projects"]["old-proj"] = {**cfg["projects"]["proj"], "path": str(old), "obsolete": "remplacé par proj"}
+    (home / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
+
+
 HOME = Path(TMP.name) / "dispatch"
 PROJ = setup_home(HOME)
 os.environ["DISPATCH_HOME"] = str(HOME)
@@ -430,6 +439,23 @@ class Api(unittest.TestCase):
     def tearDown(self):
         self.w.close()
 
+    def test_projet_obsolete(self):
+        """Obsolete project: flagged in /api/state (hidden from the desk's choices), refused by /api/meeting/open with a
+        text for the Director that names the replacement project, nothing created (docs/tasks.md#obsolete-projects)."""
+        w = self.w
+        add_obsolete(w.home)
+        projs = {p["name"]: p for p in w.call("/api/state")[1]["machines"][0]["projects"]}
+        self.assertTrue(projs["old-proj"].get("obsolete"))
+        self.assertNotIn("obsolete", projs["proj"])
+        code, r = w.call("/api/meeting/open", {"project": "old-proj", "subject": "x"})
+        self.assertEqual(code, 400, r)
+        self.assertEqual(r["error"], "Le projet old-proj est marqué obsolète (remplacé par proj) : rien n'est ouvert. "
+                                     "Projet qui le remplace : proj.")
+        code, r = w.call("/api/meeting/open", {"project": "proj", "subject": "x", "extra_projects": ["old-proj"]})
+        self.assertEqual(code, 400, r)
+        self.assertIn("Projet qui le remplace : proj.", r["error"])
+        self.assertEqual(w.call("/api/state")[1]["meetings"], [])
+
     def test_conclusion_previent_maestro_une_fois(self):
         w = self.w
         code, r = w.call("/api/meeting/open", {"project": "proj", "subject": "Refonte import", "context": "c"})
@@ -522,6 +548,27 @@ class Navigateur(unittest.TestCase):
         if SHOTS:
             time.sleep(0.5)
             Path(SHOTS, name).write_bytes(base64.b64decode(self.b.page("Page.captureScreenshot", format="png")["data"]))
+
+    def test_projet_obsolete_et_refus_visible(self):
+        """Obsolete project absent from the meeting form; a refusal shows in the form (role=alert) and as a toast that
+        is really on top (elementFromPoint), not under the form's scrim (docs/pitfalls.md: #toast out of #vp)."""
+        b = self.b
+        add_obsolete(self.w.home)
+        self.load()
+        b.js("document.querySelector('[data-meet-new]').click()")
+        b.wait("!!document.querySelector('.meet-new')")
+        self.assertEqual(b.js("[...document.querySelectorAll('#mn-proj option')].map((o) => o.value)"), ["proj"])
+        self.assertTrue(b.js("document.querySelector('.meet-new .mn-err').hidden"))
+        b.js("const f = window.fetch; window.fetch = (u, o) => u === '/api/meeting/open' ? Promise.resolve(new Response("
+             "JSON.stringify({error: 'refus de test'}), {status: 400, headers: {'Content-Type': 'application/json'}})) : f(u, o);"
+             "document.getElementById('mn-subj').value = 'Sujet'; document.querySelector('.meet-new [type=submit]').click()")
+        b.wait("!document.querySelector('.meet-new .mn-err').hidden")
+        self.assertIn("refus de test", b.js("document.querySelector('.meet-new .mn-err').textContent"))
+        self.assertIn("refus de test", b.js("document.getElementById('toast').textContent"))
+        self.assertTrue(b.js("(() => { const t = document.getElementById('toast'), r = t.getBoundingClientRect();"
+                             " const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!e && t.contains(e); })()"))
+        self.assertFalse(b.js("document.querySelector('.meet-new [type=submit]').disabled"))  # the form stays, to fix and resend
+        self.shot("reunion-refus-visible.png")
 
     def test_pc(self):
         b, w = self.b, self.w

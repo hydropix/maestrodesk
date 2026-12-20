@@ -1917,7 +1917,9 @@ const meetLive = (m) => m.state === 'open' || m.state === 'concluding';
 const meetById = (id) => (D?.meetings || []).find((m) => m.id === id);
 // "alpha-office + beta-office": the meeting's project and associated projects (also read, same machine)
 const meetProjects = (m) => [m.project, ...(m.extra_projects || [])].join(' + ');
-const machineProjects = (machine) => ((D?.machines || []).find((x) => x.name === machine)?.projects || []).map((p) => p.name);
+// Project choices of the desk (meeting, associated projects): never an obsolete project (flag of /api/state, core.obsolete_of)
+const liveProjects = (m) => (m?.projects || []).filter((p) => !p.obsolete);
+const machineProjects = (machine) => liveProjects((D?.machines || []).find((x) => x.name === machine)).map((p) => p.name);
 const meetAge = (m) => (typeof D?.now === 'number' ? D.now : Date.now() / 1000) - Date.parse(String(m.created).replace(' ', 'T')) / 1000;
 function meetStateTxt(m) {
   if (m.state === 'open') return m.turn === 'running' ? i18n.t('ui.le_lead_repond') : m.turn === 'failed' || m.turn === 'interrupted' ? i18n.t('ui.reponse_coupee') : i18n.t('ui.a_toi_de_parler');
@@ -1977,8 +1979,15 @@ world.addEventListener('toggle', (e) => {
 
 // Opening: form (PC's project, subject, context), then the meeting window
 let meetForm = null;
+// Refusal of a form (meeting, associated project): in the form itself (role=alert, kept until the next submit)
+// and as a toast, both above the form's scrim (docs/pitfalls.md: #toast out of #vp). '' = hides the line.
+function formErr(form, text) {
+  const el = form.querySelector('.mn-err'); if (!el) return;
+  el.textContent = text; el.hidden = !text;
+  if (text) { toast(text); el.scrollIntoView?.({ block: 'nearest' }); }
+}
 function meetNew(machine, project) {
-  const projects = (D?.machines || []).filter((x) => !machine || x.name === machine).flatMap((x) => x.projects.map((p) => [p.name, x.place || x.name]));
+  const projects = (D?.machines || []).filter((x) => !machine || x.name === machine).flatMap((x) => liveProjects(x).map((p) => [p.name, x.place || x.name]));
   if (!projects.length) return toast(i18n.t('ui.aucun_projet_sur_ce_pc'));
   meetForm?.remove();
   const el = meetForm = Object.assign(document.createElement('div'), { className: 'dict-back meet-back' });
@@ -1992,6 +2001,7 @@ function meetNew(machine, project) {
     ${dictField('subj', ('<input id="mn-subj" class="mn-in" maxlength="200" required placeholder="' + i18n.t('ui.ex_refonte_de_limport_des_donnees') + '" autocomplete="off">'))}
     <label class="lbl" for="mn-ctx">${i18n.t('ui.contexte_facultatif')}</label>
     ${dictField('ctx', ('<textarea id="mn-ctx" class="mn-in" rows="4" maxlength="20000" placeholder="' + i18n.t('ui.ce_que_le_lead_doit_savoir') + '"></textarea>'))}
+    <p class="mn-err" role="alert" hidden></p>
     <div class="dp-btns"><button type="button" class="key" data-mn-cancel>${i18n.t('ui.annuler')}</button><button type="submit" class="key hot">${i18n.t('ui.ouvrir_la_reunion')}</button></div></form>`;
   document.body.appendChild(el);
   const form = el.querySelector('form');
@@ -2000,7 +2010,7 @@ function meetNew(machine, project) {
   const sel = form.querySelector('#mn-proj');
   const extraBox = () => {
     const main = sel.value, mach = (D?.machines || []).find((x) => x.projects.some((p) => p.name === main));
-    const others = mach ? mach.projects.map((p) => p.name).filter((p) => p !== main) : [];
+    const others = liveProjects(mach).map((p) => p.name).filter((p) => p !== main);
     form.querySelector('.mn-extra').innerHTML = others.map((p) => `<label class="mn-chk"><input type="checkbox" value="${esc(p)}"> ${esc(p)}</label>`).join('');
     form.querySelector('.mn-extra-w').hidden = !others.length || !D?.meeting_extra; // desk not restarted yet: nothing
   };
@@ -2011,7 +2021,7 @@ function meetNew(machine, project) {
     e.preventDefault();
     const btn = form.querySelector('[type=submit]'); if (btn.disabled) return;
     const subject = form.querySelector('#mn-subj').value.trim(); if (!subject) return;
-    btn.disabled = true; btn.textContent = i18n.t('ui.ouverture');
+    btn.disabled = true; btn.textContent = i18n.t('ui.ouverture'); formErr(form, '');
     try {
       const extra = [...form.querySelectorAll('.mn-extra input:checked')].map((x) => x.value);
       const cx = form.querySelector('#mn-ctx'), context = cx.value.trim() ? dictPrefixOf(cx).prefix + cx.value.trim() : ''; // dictated context: "[voice]" (the subject is a title)
@@ -2020,7 +2030,7 @@ function meetNew(machine, project) {
       fpDrop(cx.id, up.list);
       close(); autoMark('meet', [r.meeting.id]); // opened by the Director: no second automatic opening
       await poll(); openMeetWin(r.meeting.id);
-    } catch (err) { toast(i18n.t('ui.reunion_non_ouverte_0', err.message)); btn.disabled = false; btn.textContent = i18n.t('ui.ouvrir_la_reunion'); }
+    } catch (err) { formErr(form, i18n.t('ui.reunion_non_ouverte_0', err.message)); btn.disabled = false; btn.textContent = i18n.t('ui.ouvrir_la_reunion'); }
   };
   form.querySelector(project ? '#mn-subj' : '#mn-proj').focus();
 }
@@ -2138,6 +2148,7 @@ function meetAddProject(id) {
     <p class="mn-help">${i18n.t('ui.le_lead_pourra_lire_ce_projet_0', '<b>' + i18n.t('ui.en_lecture_seule') + '</b>')}</p>
     <label class="lbl" for="ma-proj">${i18n.t('ui.projet')}</label>
     <select id="ma-proj" class="mn-in">${choices.map((p) => `<option value="${esc(p)}">${esc(p)}</option>`).join('')}</select>
+    <p class="mn-err" role="alert" hidden></p>
     <div class="dp-btns"><button type="button" class="key" data-mn-cancel>${i18n.t('ui.annuler')}</button><button type="submit" class="key">${i18n.t('ui.ajouter')}</button></div></form>`;
   document.body.appendChild(el);
   const form = el.querySelector('form');
@@ -2147,9 +2158,9 @@ function meetAddProject(id) {
   form.onsubmit = async (e) => {
     e.preventDefault();
     const btn = form.querySelector('[type=submit]'); if (btn.disabled) return;
-    btn.disabled = true; btn.textContent = i18n.t('ui.ajout');
+    btn.disabled = true; btn.textContent = i18n.t('ui.ajout'); formErr(form, '');
     try { await post('/api/meeting/add_project', { id, project: form.querySelector('#ma-proj').value }); close(); poll(); await refreshMeetWin(id, true); }
-    catch (err) { toast(i18n.t('ui.projet_non_ajoute_0', err.message)); btn.disabled = false; btn.textContent = i18n.t('ui.ajouter'); }
+    catch (err) { formErr(form, i18n.t('ui.projet_non_ajoute_0', err.message)); btn.disabled = false; btn.textContent = i18n.t('ui.ajouter'); }
   };
   form.querySelector('#ma-proj').focus();
 }
@@ -7072,6 +7083,7 @@ function projRows(m) {
   const idle = [];
   for (const p of m.projects) {
     if (seen.has(p.name) || p.state === 'question') continue;
+    if (p.obsolete && p.state === 'idle') continue; // obsolete project at rest: not in « En veille » (nothing to start there)
     if (p.state === 'done' || p.state === 'failed' || p.state === 'interrupted') {
       const t = tasks.find((x) => x.project === p.name && x.state === p.state);
       const w = { done: i18n.t('ui.terminee_2'), failed: i18n.t('ui.echec_2'), interrupted: i18n.t('ui.interrompue') }[p.state];
