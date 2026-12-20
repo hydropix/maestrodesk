@@ -19,7 +19,7 @@ PARAM = re.compile(r"\{\d+\}")
 
 
 STATIC = ROOT / "web" / "static"
-DESK_JS = ("app.js", "layout.js", "horloge.js", "theme.js", "i18n.js")
+DESK_JS = ("app.js", "mindmap-ui.js", "layout.js", "horloge.js", "theme.js", "i18n.js")
 JS_CALL = re.compile(r"""\b(?:i18n|desk)\.t\(\s*'([\w.]+)'""")
 HTML_SLOT = re.compile(r"\{\{([\w.]+)\}\}")
 

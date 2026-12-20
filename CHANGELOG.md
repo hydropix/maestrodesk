@@ -8,15 +8,19 @@ once releases start.
 
 ### Added
 
+- Desk: mind maps on the desk (`web/static/mindmap-ui.js`): floor menu « + Nouvelle mind map », card `m:<id>`
+  (moved, filed in boxes, closed and reopened from the floor menu; phone: « Ouvrir sur PC »), unfolded over a
+  darkened desk and edited with the keyboard (Tab, Enter, F2, Delete, arrows, Space, Alt+arrows, undo / redo,
+  copy / paste of a branch as an indented list), saved 500 ms after the last change with the 409 check, live
+  re-read ([docs/mindmap-desk.md](docs/mindmap-desk.md)).
 - Producer: tool `mindmap` (list / read / new / propose / withdraw; every operation sent with `by: "producer"`, it only
   proposes on an existing map), server operation `withdraw` (the Producer takes back its own waiting proposals, 403
   for anything else), journal `mindmap_new` / `mindmap_propose` / `mindmap_withdraw`, `desk_show("mindmap", id)`
   ([docs/mindmap.md](docs/mindmap.md#producer-tool-mindmap)).
 - Desk: server side of the mind maps: `~/.dispatch/web/mindmaps.json`, `/api/mindmaps` (summaries, whole map with
   `?id=`, `save` of the whole map with `mt` + 409, Producer proposals `propose` / `accept` / `refuse` kept apart from
-  the map), `mindmaps_rev`, card key `m:`, desk kind `mindmap`; the page and the Producer tool come next
-  ([docs/mindmap.md](docs/mindmap.md)).
-- Desk: mind map page model `web/static/mindmap.js` (no window yet): tree operations, automatic layout with
+  the map), `mindmaps_rev`, card key `m:`, desk kind `mindmap` ([docs/mindmap.md](docs/mindmap.md)).
+- Desk: mind map page model `web/static/mindmap.js`: tree operations, automatic layout with
   fixed sides, indented list import / Markdown export, undo / redo, Producer proposals applied in one step with
   the ops that depend on a removed one ignored ([docs/mindmap.md](docs/mindmap-page.md)).
 - Tasks: an injected message that carries the user's request says so to the worker (header `slip_wrap_user`):
@@ -59,6 +63,7 @@ once releases start.
 
 ### Fixed
 
+- Mind map page model: `reorder` down among plain siblings moved the node two steps instead of one.
 - Desk: an obsolete project is no longer offered when opening a meeting, adding a project to it or in the PC card's
   "At rest" drawer; the refusal names the replacement project when the reason does, and a desk error (meeting not
   opened, project not added) now shows above the form and inside it, instead of under the form's backdrop

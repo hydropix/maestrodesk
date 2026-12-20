@@ -1,0 +1,106 @@
+# Mind map: desk window
+
+Parent: [mindmap](mindmap.md) (data format, store, API). Related: [mindmap-page](mindmap-page.md) (model
+`mindmap.js`) · [postits](postits.md) (the card model copied here) · [desk-scale](desk-scale.md).
+
+`web/static/mindmap-ui.js`, one global `MMUI`, loaded by `index.html` after `mindmap.js` and before `layout.js`
+(which loads `app.js`); its functions use the globals of `app.js` at call time only, and `app.js` calls
+`MMUI.init()` just before it restores the windows. `app.js` keeps hooks only (listed below). Styles: `app.css`,
+classes `.mmap-*` (`.mm-*` belongs to the mini-map), tokens `--mmap-*` in both theme blocks. Texts `ui.mm_*`.
+
+## Card (folded)
+
+| Item | Behaviour |
+|---|---|
+| Window | Layout window `m:<map id>` (`wins` type `mindmap`: `{map}`), 240 px wide: kicker « Mind map », ×, root text (3 lines), « n idées », badge « n propositions » when proposals wait. Moved, filed in boxes (box kind `mindmap`), restored at reload; closed at the first read if the map no longer exists (`MMUI` sync) |
+| PC cards | Machines are `m:<machine>` too: `isMach(id)` (`app.js`) = `m:` **and** not a `mindmap` window (mini-map, phone « PC » list, removal of machines that left) |
+| Unfold | Double-click on the card (capture listener on `#vp`, element under the pointer: the drag captures the pointer there), or Enter / Space on its face (a click without moving focuses it). The unfolded state is not stored |
+| Create | Floor menu « + Nouvelle mind map » (shown when `/api/state` has `mindmaps_rev`): `new` with the title « Sans titre », card centred on the clicked spot, unfolded with the root in edit mode (text selected) |
+| Close | ×: the window closes, the map stays; toast « Mind map fermée · Rouvrir » (8 s). The floor menu lists up to 6 closed maps (live, neither on the desk nor in a box, most recent first): « Rouvrir « titre » » |
+| Phone | Card in the list and in the boxes, full screen with « Ouvrir sur PC pour lire et modifier cette mind map. »; never unfolds |
+| Producer | `desk_show("mindmap", id)`: `deskKey` `m:`, opener `MMUI.openCard`, automatic box item `mindmap`. `desk_close`: waits while the map is unfolded |
+
+## Unfolded map
+
+| Item | Behaviour |
+|---|---|
+| Scene | `.mmap-scene` in `#world` (`z-index` 1 000 000, above `restack`'s): `.mmap-veil` (black 58 % / 50 % light) resized at each `applyView` (`MMUI.view()`) to cover exactly the screen, and `.mmap-layer` at the card's centre with the links (`svg`) and the nodes. Nodes follow zoom and pan with the desk (no zoom of their own). The card is hidden meanwhile, `body.mmap-on` hides the HUD (the toast stays) |
+| Layout | `MindMap.layoutTree` with the real measure: a hidden `.mmap-node.mmap-meas` (same box as the nodes: padding 8 / 12 px, line 20 px, root 26 px, max 240 px), cached by text |
+| Camera | At opening: root + first level framed, zoom between 0.5 and 1 (a first level too big: centred on the root at 0.5). Keyboard moves bring the selected node back on screen only when it leaves it. Folding gives back the desk view of before (`goView`); the desk selection is untouched |
+| Mouse | Veil: drag = pan (3 px threshold, `panBy`), click without moving = fold, right button = nothing (no floor menu). Wheel and middle button go on to the desk (zoom, pan). Node: click selects, double-click edits. « Replier » button above the root. Never the desk's double-click (« Tout voir ») |
+| Fold | Escape (outside an edit), click without moving on the veil, « Replier », × of the card, `closeWin`: edit validated, pending save sent; the next unfold waits for its answer (otherwise it would start from a stale `mt` and get 409) |
+
+### Keyboard
+
+One `keydown` listener on `window` (capture), `stopImmediatePropagation` for every key while a map is unfolded:
+no listener of the desk runs (`document`, `world`). Only Ctrl + / − / 0 (desk zoom) go through.
+
+| Key | Selected node | In edit |
+|---|---|---|
+| Tab | New child, edited | Validates, then new child |
+| Shift+Tab | Up one level (`outdent`) | Validates, then up one level |
+| Enter | New sibling after it (root: child), edited | Validates |
+| Shift+Enter | | Line break (folded to a space at the end of the edit: node text is one line, [mindmap](mindmap.md#object)) |
+| F2, double-click | Edit (caret at the end) | |
+| Any character | Replaces the text and edits | Typed |
+| Escape | Folds the map | Validates without folding |
+| Delete, Backspace | Deletes the node and its subtree (not the root), selects the next sibling, else the previous, else the parent | Text |
+| ← → | Spatial: towards the outside of its side = first child, towards the root = parent; from the root: first main branch of that side | Caret |
+| ↑ ↓ | Previous / next sibling (main branches: same side) | Caret |
+| Space | Folds / unfolds the branch (`+n` badge) | Space |
+| Alt+↑ / Alt+↓ | Moves among its siblings | |
+| Ctrl+Z, Ctrl+Shift+Z (Ctrl+Y) | Undo, redo (`MindMap.history`, 100 steps) | Native undo of the field |
+| Ctrl+C / Ctrl+V | Copies the branch as an indented list / pastes a list under the node (`exportOutline`, `insertOutline`): `copy` / `paste` events, no `navigator.clipboard` (plain http) | Text |
+
+### Edit
+
+- A `textarea.mmap-edit` over the node; the text is applied live (`rename`, no undo step, layout follows), then
+  `finishEdit` at the end: blanks folded, empty leaf deleted, empty root « Sans titre ».
+- One undo step per edit, from the map before it; a node created by Tab / Enter and its text are one step; a node
+  created and left empty leaves no trace (no step, no save).
+
+## Save and live re-read
+
+| Item | Behaviour |
+|---|---|
+| Save | Whole map (`save`, `by: director`) 500 ms after the last change. `baseMt` = the `mt` of the last server answer (the model stamps its own `mt` at each operation: never sent). One save at a time; a change during a save sends another one after it, from the new `mt` |
+| 409 | Toast « Mind map modifiée ailleurs : la version du serveur est rechargée », the server map shown, undo history cleared, edit dropped |
+| Other errors | Toast, retried 4 s later; 404: toast « Cette mind map n'existe plus. » |
+| Leaving the page | `pagehide`: edit validated, pending save sent with `keepalive` (browsers cap such bodies at 64 KB: a larger map is lost when the tab closes within 500 ms of a change) |
+| Live | `mindmaps_rev` of `/api/state` → summaries (`GET /api/mindmaps`), cards and box titles re-rendered. Unfolded map whose `mt` or `pmt` moved: `GET ?id=`, adopted only when nothing of ours waits (no edit, no pending or running save; otherwise our save gets 409 and reloads); `pmt` alone: only `pending` refreshed |
+| Undo | The shown map keeps the current `pending` / `pmt` ([mindmap-page](mindmap-page.md#undo--redo)) |
+| Accept (step 6) | `MMUI.flush()` sends the pending save and resolves on the answer: to call before an `accept` |
+
+## Hooks in `app.js`
+
+`applyView` (`MMUI.view`), `isMach`, `deskKey` / `deskShow` / `deskTick` (close waits), `mbFiche` (`m:`), `closeWin` (`MMUI.closed`), × (`MMUI.close`), `boxKind`
+(`m:`), `boxWin`, `boxFill`, `boxTabOf`, `boxOpenIt`, `boxItemOf`, floor menu (`data-fm=mm`, `.fm-mm`), `CORE_TYPES` +
+`restoreWin`, `MMUI.init()`, `pollStep(MMUI.poll)`, `phTitle`, phone list (icon `ui.mm_ico`, subtitle), `WIN_ICO.mm`.
+
+## Upgrading
+
+| Step | Why |
+|---|---|
+| `./deploy.sh web dispatch --accord --restart` | New `web/static/mindmap-ui.js` served by `app.py` (`STATIC_FILES`): desk restart; `i18n/*.json` belongs to the `dispatch` group |
+| Reload the open desk tabs | New scripts |
+
+## Tests
+
+| Module | Covers |
+|---|---|
+| `tests/test_mindmap_ui.py` | Static (in `rapide`): served, script order, one global, hooks, texts. Chromium: floor menu → card + unfolded map, 20 ideas with the keyboard only, saved, desk listeners never reached (F types), undo / redo / delete, wheel zoom and drag pan on the map, Escape folds and gives the camera back, double-click on the card / click on the veil, live re-read, 409, reload; phone card |
+| `tests/test_mindmap.py` | The model (`reorder` by one step among plain siblings included) |
+
+## Not verified
+
+- `tests/test_mindmap_ui.py` Chromium part: written, **never run** (no browser on the dev PC; to run on a host with
+  Chromium: `tests/run.sh mindmap_ui`). The logic of `mindmap-ui.js` was checked once in jsdom with the desk
+  stubbed (keys, 20 ideas, undo, empty node, paste / copy, serial saves, 409, veil click), not the real page.
+- Look of the card and of the unfolded map (both themes), text measuring against the layout, the hint bar, focus
+  rings: not seen by a human.
+- IME composition starting on a selected node (the first character may be lost), touch pan on a PC with a touch
+  screen, two PCs editing the same map at once (409 path only in the test).
+- Reaching a map: on the phone only through a box or `desk_show` (no phone menu entry, the phone keeps its own layout);
+  on the PC, a closed map past the 6 most recent of the floor menu can only come back by `desk_show` (no list
+  window yet).
+- A machine whose name has the form of a map id (`m` + 8 hex) would share the card key `m:<id>`.

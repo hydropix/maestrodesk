@@ -118,6 +118,8 @@ building and running MaestroDesk; they are generic and carry no dates, machines 
 | Symptom | Method |
 |---|---|
 | A new function in the page script is never called, with no error: another function of the same name lower down wins | `grep -n "function <name>"` before naming a global function |
+| A new window key prefix (`m:` of the mind maps) silently matches objects that already use it (PC cards `m:<machine>`): the machines' code closes the cards or reads parts they do not have | `grep -n "startsWith('<prefix>')"` in `app.js` before choosing a prefix; if the server already froze it, tell the two apart by the window type (`isMach`) |
+| A test of an operation that reorders an array passes with two items and fails with three: the helper returned the same array it splices, so an index read after the splice points one item further | Read the target before mutating; test moves with at least three siblings |
 | A radio button rendered `checked` shows unchecked: the same block is rendered twice in the page (a hidden list and a window) with the same `name`; outside a form one name = one group for the whole document, the last rendered wins | Make radio names unique per container (`name="adp-<scope>-<key>"`) |
 | A browser test counts twice the elements of a window: a hidden panel of the other layout (phone list on PC) renders the same blocks | Render a layout's panel only in that layout (and again on the media-query change), or scope selectors to the window (`[data-obj='…']`) |
 | A migration done while restoring the layout (old window dropped) never reaches the server | The first snapshot after start is the sync baseline (`layoutStart`): flag the migration so that snapshot is queued instead (`layMigrated`) |

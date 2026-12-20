@@ -171,9 +171,9 @@ const MindMap = (() => {
     if (id === m.rootId) return { err: 'root' };
     const ps = peers(m, id), i = ps.indexOf(id), j = Math.max(0, Math.min(ps.length - 1, i + (delta | 0)));
     if (j === i) return { err: 'edge' };
-    const arr = m.nodes[m.nodes[id].parentId].children;
+    const arr = m.nodes[m.nodes[id].parentId].children, to = ps[j]; // ps may be arr itself: read before the splice
     arr.splice(arr.indexOf(id), 1);
-    const k = arr.indexOf(ps[j]);
+    const k = arr.indexOf(to);
     arr.splice(j > i ? k + 1 : k, 0, id);
     stamp(m.nodes[id], c);
     return {};

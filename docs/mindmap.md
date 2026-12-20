@@ -1,7 +1,8 @@
 # Mind maps
 
-Parent: [architecture](architecture.md). Sub-page: [mindmap-page](mindmap-page.md) (page model `mindmap.js`: operations,
-layout, indented list, proposals, undo). Related: [postits](postits.md) (the model copied here) · [desk-tools](desk-tools.md) · [deploy](deploy.md).
+Parent: [architecture](architecture.md). Sub-pages: [mindmap-page](mindmap-page.md) (page model `mindmap.js`: operations,
+layout, indented list, proposals, undo) · [mindmap-desk](mindmap-desk.md) (window `mindmap-ui.js`: card, unfolded map,
+keyboard, autosave). Related: [postits](postits.md) (the model copied here) · [desk-tools](desk-tools.md) · [deploy](deploy.md).
 
 A mind map is a tree of ideas on the desk, part of the core app (not a module). Folded, it is a card like the
 others: the root's text, « 12 idées », a badge « n proposition(s) ». It can be moved and filed in boxes. Unfolded,
@@ -10,9 +11,10 @@ keyboard. The Director edits maps. The Producer lists, reads and creates maps bu
 it sends **proposals** (a batch of operations and one sentence) that the Director accepts or refuses. There is no
 phone editor in V1: the card shows « Ouvrir sur PC ».
 
-State as of 2026-12-20: the server side (store, API, desk kind, card key) and the page model
-([mindmap-page](mindmap-page.md)) and the Producer tool are in place; the window (to come) builds on the format
-frozen here.
+State as of 2026-12-20: the server side (store, API, desk kind, card key), the page model
+([mindmap-page](mindmap-page.md)), the Producer tool and the basic desk window ([mindmap-desk](mindmap-desk.md):
+card, unfolded map, keyboard editing, autosave) are in place; the proposals panel and drag and drop build on the
+format frozen here.
 
 ## Object
 
@@ -133,7 +135,7 @@ are checked whole (`re.fullmatch`): a trailing newline is refused.
 
 | Item | Value |
 |---|---|
-| Card key | `m:<id>` (`boxes.KEY_RE` `^[nm]:[\w-]{1,40}$`; does not clash with the meetings' `mt:`), box header `{k: 'mindmap', id, at}` (`fiches.item_key`) |
+| Card key | `m:<id>` (`boxes.KEY_RE` `^[nm]:[\w-]{1,40}$`; does not clash with the meetings' `mt:`; the PC cards' `m:<machine>` is told apart on the page by `isMach`, [mindmap-desk](mindmap-desk.md#card-folded)), box header `{k: 'mindmap', id, at}` (`fiches.item_key`) |
 | Producer command | Kind `mindmap` of the desk queue (`web/desk.py` `KINDS`): `app.py` `desk_push` checks that the map exists and is not deleted (else 404) |
 | Texts | `srv.mm_*` in `i18n/fr.json` and `i18n/en.json` |
 
@@ -170,6 +172,7 @@ permission `mcp__dispatch__mindmap` in `maestro/.claude/settings.json`, line in 
 
 ## Not verified
 
-- Everything on the page side (card, unfolded editor, autosave with the 409 path, proposals panel): not written yet.
+- Page side: see [mindmap-desk](mindmap-desk.md#not-verified) (its browser test has not run yet); proposals panel:
+  not written yet.
 - The Producer tool against the real Producer (MCP session, Reconnect) and `desk_show("mindmap", …)` shown by a real page: tested against the desk server only.
 - Write time on the host's disk (measured on a Windows PC only).
