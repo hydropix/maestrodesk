@@ -11,6 +11,11 @@
   Step 4 (test_drag_fold_copy, reduced motion): drag and drop to another parent, drop under itself refused (red frame,
   nothing moves), « + » on hover, chevron folds (hidden count) and unfolds, menu « Couleur », pasted list given back
   by « Copier en texte ».
+  Step 6 (test_proposals, reduced motion): proposals injected through the API (as the Producer's tool does): badge on
+  the card, preview (dashed adds, struck delete, old text of a rename, ghost link of a move), × of an add takes its
+  child with it, « Rétablir », « Tout accepter » (server map, toast), Ctrl+Z undoes the acceptance in one step (saved,
+  the proposal does not come back), two proposals arriving live, op skipped (node deleted meanwhile: toast),
+  « Tout refuser ».
 Screenshots: MAESTRO_SHOTS=<folder> records mindmap-*.png (unfolded map with a folded branch, its menu, folded card;
 dark and light).
 Run: ~/dispatch/.venv/bin/python -m unittest tests.test_mindmap_ui"""
@@ -414,6 +419,116 @@ class TestMindmapUi(unittest.TestCase):
         self.shot("mindmap-depliee-clair.png")
         b.js("document.documentElement.setAttribute('data-theme', 'dark')")
         self.shot("mindmap-depliee-sombre.png")
+        self.assertEqual(b.js("window.__errs"), [])
+
+    def center(self, sel):
+        r = self.b.js(f"(() => {{ const e = document.querySelector({json.dumps(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }})()")
+        self.assertTrue(r, f"{sel} absent")
+        return r
+
+    def drawn(self, text):
+        """Node id of that text in the map drawn (the preview's when a proposal is shown)."""
+        return self.b.js(f"(() => {{ const m = MMUI.st.open.drawn; return Object.keys(m.nodes).find((k) => m.nodes[k].text === {json.dumps(text)}) || null; }})()")
+
+    def test_proposals(self):
+        b = self.b
+        mid = http(self.s.base, "/api/mindmaps", [{"op": "new", "title": "Plan", "text": "- Plan\n  - A\n    - A1\n    - A2\n  - B\n  - C", "by": "director"}])["ids"][0]
+        m = self.server(mid)
+        ids = {n["text"]: k for k, n in m["nodes"].items()}
+        texts = lambda: sorted(n["text"] for n in self.server(mid)["nodes"].values())  # noqa: E731
+        http(self.s.base, "/api/mindmaps", [{"op": "propose", "id": mid, "by": "producer", "note": "Structurer A", "ops": [
+            {"op": "add", "ref": "n1", "parent": ids["A"], "text": "Nouvelle"}, {"op": "add", "ref": "n2", "parent": "n1", "text": "Sous-idée"},
+            {"op": "rename", "id": ids["B"], "text": "B renommée"}, {"op": "move", "id": ids["A1"], "parent": ids["C"]},
+            {"op": "del", "id": ids["A2"]}, {"op": "add", "ref": "s1", "parent": ids["C"], "text": "Frère 1"},
+            {"op": "add", "ref": "s2", "parent": ids["C"], "text": "Frère 2"}]}])
+        self.load(calm=True)
+        b.js(f"MMUI.openCard('{mid}')")
+        b.wait(f"objs.has('m:{mid}')", 5)
+        # 1. Badge on the folded card
+        b.wait(f"!document.querySelector(\"[data-obj='m:{mid}'] .mmap-badge\").hidden", 5)
+        self.assertEqual(b.js(f"document.querySelector(\"[data-obj='m:{mid}'] .mmap-badge\").textContent"), "1 proposition")
+        # 2. Unfolded: the proposal previewed at once, the map itself unchanged
+        b.js(f"MMUI.unfold('m:{mid}')")
+        b.wait("!!MMUI.st.open && !!MMUI.st.open.lay", 5)
+        b.wait("!T", 20)
+        self.assertEqual(b.js("MMUI.st.open.pv"), self.server(mid)["pending"][0]["pid"], "prévisualisée à l'ouverture")
+        self.assertEqual(b.js("document.querySelector('.mmap-props .mmap-lot.cur .mmap-lot-note').textContent"), "Structurer A")
+        self.assertEqual(b.js(f"[...document.querySelectorAll('{LIVE} .mmap-node.p-add .mmap-t')].map((e) => e.textContent).sort()"), ["Frère 1", "Frère 2", "Nouvelle", "Sous-idée"])
+        self.assertTrue(b.js(f"document.querySelector('{LIVE} [data-n=\"{ids['A2']}\"]').classList.contains('p-del')"), "suppression barrée")
+        self.assertEqual(b.js(f"document.querySelector('{LIVE} [data-n=\"{ids['B']}\"] .mmap-was').textContent"), "B", "ancien texte barré")
+        self.assertEqual(b.js(f"document.querySelector('{LIVE} [data-n=\"{ids['B']}\"] .mmap-t').textContent"), "B renommée")
+        self.assertEqual(b.js(f"document.querySelectorAll('{LIVE} .mmap-links path.mmap-pghost').length"), 1, "lien fantôme du déplacement")
+        self.assertTrue(b.js(f"document.querySelector('{LIVE} [data-n=\"{ids['A1']}\"]').classList.contains('p-move')"))
+        self.assertEqual(len(self.server(mid)["nodes"]), 6, "rien d'appliqué avant d'accepter")
+        self.shot("mindmap-propositions-sombre.png")
+        # 3. × on two sibling adds, one after the other (preview ids are renumbered: each × still names its own node)
+        for t in ("Frère 1", "Frère 2"):
+            c = self.center(f"{LIVE} [data-n=\"{self.drawn(t)}\"] .mmap-px")
+            self.click(c[0], c[1])
+            self.assertIsNone(self.drawn(t), t)
+        self.assertEqual(b.js(f"[...document.querySelectorAll('{LIVE} .mmap-node.p-add .mmap-t')].map((e) => e.textContent).sort()"), ["Nouvelle", "Sous-idée"])
+        # 3b. × on an add: its child leaves with it; « Rétablir »; × on the child only
+        c = self.center(f"{LIVE} [data-n=\"{self.drawn('Nouvelle')}\"] .mmap-px")
+        self.click(c[0], c[1])
+        self.assertEqual(b.js(f"document.querySelectorAll('{LIVE} .mmap-node.p-add').length"), 0, "× retire aussi l'enfant proposé")
+        self.assertIn("3 retirées", b.js("document.querySelector('.mmap-lot.cur .mmap-lot-n').textContent"))
+        c = self.center(".mmap-props .mmap-lot-back")
+        self.click(c[0], c[1])
+        self.assertEqual(b.js(f"document.querySelectorAll('{LIVE} .mmap-node.p-add').length"), 4, "Rétablir : tout revient")
+        for t in ("Frère 1", "Frère 2"):
+            c = self.center(f"{LIVE} [data-n=\"{self.drawn(t)}\"] .mmap-px")
+            self.click(c[0], c[1])
+        c = self.center(f"{LIVE} [data-n=\"{self.drawn('Sous-idée')}\"] .mmap-px")
+        self.click(c[0], c[1])
+        self.assertEqual(b.js(f"[...document.querySelectorAll('{LIVE} .mmap-node.p-add .mmap-t')].map((e) => e.textContent)"), ["Nouvelle"])
+        # 4. « Tout accepter »: server map, toast, panel gone
+        c = self.center(".mmap-props .mmap-lot.cur [data-pa=ok]")
+        self.click(c[0], c[1])
+        b.wait("document.getElementById('toast').textContent.includes('acceptée')", 5)
+        srv = self.server(mid)
+        self.assertEqual(srv["pending"], [])
+        self.assertEqual(texts(), sorted(["Plan", "A", "A1", "B renommée", "C", "Nouvelle"]), "accepté sans l'idée retirée, A2 supprimée")
+        self.assertEqual(srv["nodes"][ids["A1"]]["parentId"], ids["C"], "A1 déplacée sous C")
+        self.assertFalse(b.js("!!document.querySelector('.mmap-props')"))
+        self.assertIsNone(b.js("MMUI.st.open.pv"))
+        # 5. Ctrl+Z: the whole acceptance undone in one step, saved; the proposal does not come back
+        self.key("z", CTRL)
+        self.assertIsNone(self.nid("Nouvelle"))
+        self.assertIsNotNone(self.nid("A2"))
+        self.saved()
+        self.assertEqual(texts(), sorted(["Plan", "A", "A1", "A2", "B", "C"]), "annulation enregistrée")
+        self.assertEqual(self.server(mid)["pending"], [], "la proposition ne revient pas")
+        # 6. Two proposals arrive while the map is open: shown live, not previewed
+        for note, ops in (("Renommer A1", [{"op": "rename", "id": ids["A1"], "text": "A1 bis"}, {"op": "add", "ref": "x", "parent": ids["B"], "text": "Sous B"}]),
+                          ("Ajouter Y", [{"op": "add", "ref": "y", "parent": ids["C"], "text": "Y"}])):
+            http(self.s.base, "/api/mindmaps", [{"op": "propose", "id": mid, "by": "producer", "note": note, "ops": ops}])
+        b.wait("document.querySelectorAll('.mmap-props .mmap-lot').length === 2", 15)
+        self.assertIsNone(b.js("MMUI.st.open.pv"))
+        # 7. A1 deleted on the page meanwhile: accepting the first one skips its rename (toast), applies the rest
+        p = self.at("A1")
+        self.click(p[0], p[1])
+        self.key("Delete")
+        self.saved()
+        self.assertNotIn("A1", texts())
+        c = self.center(".mmap-props .mmap-lot [data-pa=see]")
+        self.click(c[0], c[1])
+        self.assertIn("impossible", b.js("document.querySelector('.mmap-lot.cur .mmap-lot-n').textContent"))
+        self.assertEqual(b.js("document.querySelector('.mmap-lot.cur .mmap-lot-note').textContent"), "Renommer A1")
+        c = self.center(".mmap-props .mmap-lot.cur [data-pa=ok]")
+        self.click(c[0], c[1])
+        b.wait("document.getElementById('toast').textContent.includes('ignorée')", 5)
+        self.assertIn("Sous B", texts())
+        self.assertNotIn("A1 bis", texts())
+        # 8. « Tout refuser » on the last one (previewed next)
+        b.wait("document.querySelector('.mmap-lot.cur .mmap-lot-note')?.textContent === 'Ajouter Y'", 3)
+        c = self.center(".mmap-props .mmap-lot.cur [data-pa=no]")
+        self.click(c[0], c[1])
+        b.wait("!document.querySelector('.mmap-props')", 5)
+        self.assertEqual(self.server(mid)["pending"], [])
+        self.assertNotIn("Y", texts())
+        self.key("Escape")
+        b.wait("!MMUI.st.open", 3)
+        b.wait(f"document.querySelector(\"[data-obj='m:{mid}'] .mmap-badge\").hidden", 5)
         self.assertEqual(b.js("window.__errs"), [])
 
     def test_phone(self):

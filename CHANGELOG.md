@@ -24,6 +24,10 @@ once releases start.
   hidden ideas, context menu (edit, new child / sibling, fold, Couleur, Copier en texte, delete; Shift+F10), one
   colour per main branch, layout and open / close animations (none with reduced motion), fewer details when zoomed
   out; model `topLevel`, `moveNodes`, `dropTarget` ([docs/mindmap-desk.md](docs/mindmap-desk.md)).
+- Desk: the Producer's mind map proposals on the unfolded map: panel with each proposal's sentence, preview (added
+  ideas dashed, deleted ones struck, old text of a rename struck, ghost link to a new parent), × to remove one change
+  (an added idea takes its proposed children), « Tout accepter » as one undo step (ops that became impossible: toast),
+  « Tout refuser », proposals arriving live ([docs/mindmap-proposals.md](docs/mindmap-proposals.md)).
 - Producer: tool `mindmap` (list / read / new / propose / withdraw; every operation sent with `by: "producer"`, it only
   proposes on an existing map), server operation `withdraw` (the Producer takes back its own waiting proposals, 403
   for anything else), journal `mindmap_new` / `mindmap_propose` / `mindmap_withdraw`, `desk_show("mindmap", id)`

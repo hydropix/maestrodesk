@@ -1,6 +1,7 @@
 # Mind map: desk window
 
-Parent: [mindmap](mindmap.md) (data format, store, API). Related: [mindmap-page](mindmap-page.md) (model
+Parent: [mindmap](mindmap.md) (data format, store, API). Sub-page: [mindmap-proposals](mindmap-proposals.md)
+(panel, preview, accept / refuse of the Producer's proposals). Related: [mindmap-page](mindmap-page.md) (model
 `mindmap.js`) · [postits](postits.md) (the card model copied here) · [desk-scale](desk-scale.md).
 
 `web/static/mindmap-ui.js`, one global `MMUI`, loaded by `index.html` after `mindmap.js` and before `layout.js`
@@ -103,7 +104,7 @@ runs `document.execCommand('copy')` inside the click (user gesture) and fills th
 | Leaving the page | `pagehide`: edit validated, pending save sent with `keepalive` (browsers cap such bodies at 64 KB: a larger map is lost when the tab closes within 500 ms of a change) |
 | Live | `mindmaps_rev` of `/api/state` → summaries (`GET /api/mindmaps`), cards and box titles re-rendered. Unfolded map whose `mt` or `pmt` moved: `GET ?id=`, adopted only when nothing of ours waits (no edit, no pending or running save; otherwise our save gets 409 and reloads); `pmt` alone: only `pending` refreshed |
 | Undo | The shown map keeps the current `pending` / `pmt` ([mindmap-page](mindmap-page.md#undo--redo)) |
-| Accept (step 6) | `MMUI.flush()` sends the pending save and resolves on the answer: to call before an `accept` |
+| Proposals | Panel, preview, accept / refuse: [mindmap-proposals](mindmap-proposals.md). The live re-read refreshes `pending` there; `MMUI.flush()` sends the pending save and resolves on the answer (called before an `accept`) |
 
 ## Hooks in `app.js`
 
@@ -123,6 +124,7 @@ runs `document.execCommand('copy')` inside the click (user gesture) and fills th
 | Module | Covers |
 |---|---|
 | `tests/test_mindmap_ui.py` | Static (in `rapide`): served, script order, one global, hooks, texts. Chromium: floor menu → card + unfolded map, 20 ideas with the keyboard only, no text out of its box, saved, desk listeners never reached (F types), undo / redo / delete, wheel zoom and drag pan on the map, Escape folds and gives the camera back, double-click on the card / click on the veil, live re-read, 409, reload; `test_drag_fold_copy` (reduced motion): drag to another parent, drop under itself refused, « + » on hover, chevron folds (count) / unfolds, menu colour, pasted list given back by « Copier en texte »; phone card. `MAESTRO_SHOTS=<folder>`: `mindmap-*.png` (unfolded map, folded branch, menu, folded card; dark and light) |
+| `tests/test_mindmap_ui.py` `test_proposals` | [mindmap-proposals](mindmap-proposals.md#tests) |
 | `tests/test_mindmap.py` | The model (`reorder` by one step among plain siblings included; `topLevel`, `moveNodes`, `dropTarget`) |
 
 ## Not verified

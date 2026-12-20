@@ -14,6 +14,7 @@ const MMUI = (() => {
     open: null, // session of the unfolded map (one at a time), see unfold()
     folding: null, // save sent by the last fold: awaited before the next unfold reads the map (else its mt is stale)
     measure: new Map(), // 'R|text' / 'N|text' -> {w, h}
+    drops: new Map(), // 'mid|pid' -> Set of refs / node ids the Director removed from that proposal (kept across folds)
   };
   const isCard = (id) => typeof id === 'string' && id.startsWith(PFX) && wins[id]?.type === 'mindmap';
   const sum = (mid) => st.srv.maps.find((m) => m.id === mid && !m.gone) || null;
@@ -64,13 +65,15 @@ const MMUI = (() => {
   // Live re-read of the unfolded map: nodes adopted only when nothing of ours is waiting (otherwise our save gets 409
   // and reloads); a move of pmt alone only refreshes the proposals
   async function reread(s) {
-    if (s.dirty || s.saving || s.edit || s.reading || s.nd) return;
+    if (s.dirty || s.saving || s.edit || s.reading || s.nd || s.accepting) return;
     s.reading = true;
     try {
       const m = await getMap(s.mid);
-      if (st.open !== s || s.dirty || s.saving || s.edit || s.nd) return;
+      if (st.open !== s || s.dirty || s.saving || s.edit || s.nd || s.accepting) return;
+      const had = new Set((s.map.pending || []).map((q) => q.pid));
       if (m.mt !== s.baseMt) adopt(s, m);
       else { s.map = { ...s.map, pending: m.pending || [], pmt: m.pmt }; render(s); }
+      if ((m.pending || []).some((q) => !had.has(q.pid))) toast(i18n.t('ui.mm_p_nouvelle')); // shown live in the panel
     } catch (e) { /* next poll */ } finally { s.reading = false; }
   }
   function adopt(s, m) {
@@ -144,7 +147,9 @@ const MMUI = (() => {
      multi: Set (multiple selection, empty = sel alone), edit: null | {id, before, created, ta}, dirty, timer, saving
      (promise), cam: desk view before, origin: [x, y] card centre, scene, veil, layer, svg, meas, els: Map(node id ->
      el), paths: Map(node id -> link to its parent), lay (last layout), shown (positions drawn now), tw (tween), drag
-     (pan of the veil), nd (drag of nodes), menu (context menu)} */
+     (pan of the veil), nd (drag of nodes), menu (context menu), pv (pid of the proposal previewed on the map, or null),
+     pvc (its preview, see preview()), drawn (map drawn: s.map, or the preview's), panel (proposals panel in #vp),
+     accepting (accept / refuse waiting for the server: edits and re-reads held)} */
   async function unfold(id, editRoot) {
     if (isPhone() || !isCard(id)) return;
     if (st.open) { if (st.open.id === id) return; fold(); }
@@ -158,6 +163,7 @@ const MMUI = (() => {
       id, mid: map.id, map, baseMt: map.mt, hist: MM().history(), sel: map.rootId, edit: null, dirty: false, timer: 0,
       saving: null, cam: { x: V.x, y: V.y, z: V.z }, origin: [r.x + r.w / 2, r.y + r.h / 2], els: new Map(), lay: null, drag: null,
       multi: new Set(), paths: new Map(), shown: null, tw: null, nd: null, menu: null,
+      pv: editRoot ? null : (map.pending || [])[0]?.pid || null, pvc: null, drawn: map, panel: null, ghosts: new Map(), accepting: false, dropv: 0,
     };
     s.scene = document.createElement('div');
     s.scene.className = 'mmap-scene' + (calm() ? '' : ' mmap-enter');
@@ -195,6 +201,7 @@ const MMUI = (() => {
     if (calm() || quick) s.scene.remove();
     else { s.scene.classList.remove('mmap-enter'); s.scene.classList.add('mmap-leave'); setTimeout(() => s.scene.remove(), OUT_MS); }
     s.hint.remove();
+    s.panel?.remove();
     document.body.classList.remove('mmap-on');
     objs.get(s.id)?.classList.remove('mmap-open');
     if (document.activeElement && s.scene.contains(document.activeElement)) document.activeElement.blur();
@@ -277,7 +284,8 @@ const MMUI = (() => {
   }
   function render(s) {
     if (st.open !== s) return;
-    const map = s.map, L = (s.lay = MM().layoutTree(map, { measure: measure(s) })).pos, col = shownColors(map, L);
+    const pv = preview(s), mk = pv ? pv.marks : {}, map = (s.drawn = pv ? pv.map : s.map);
+    const L = (s.lay = MM().layoutTree(map, { measure: measure(s) })).pos, col = shownColors(map, L);
     const seen = new Set(), fresh = !!s.shown;
     for (const id in L) {
       const p = L[id], n = map.nodes[id];
@@ -307,6 +315,7 @@ const MMUI = (() => {
         if (p.folded) el.setAttribute('aria-expanded', 'false'); else if (kids) el.setAttribute('aria-expanded', 'true'); else el.removeAttribute('aria-expanded');
       }
       if (!(s.edit && s.edit.id === id) && el._txt !== n.text) { el._txt = n.text; el.firstChild.textContent = n.text; }
+      markNode(el, mk[id]);
     }
     for (const [id, el] of s.els) if (!seen.has(id)) { out(el); s.els.delete(id); }
     // Links: one path per child, keyed (moved with the nodes by draw), stroke = branch colour
@@ -316,8 +325,20 @@ const MMUI = (() => {
       if (!path) { path = document.createElementNS(SVGNS, 'path'); s.svg.appendChild(path); s.paths.set(id, path); }
       const stroke = colorCss(col[id]) || 'var(--mmap-line)';
       if (path._c !== stroke) { path._c = stroke; path.style.stroke = stroke; }
+      const m = mk[id], pc = !m ? '' : m.add ? 'p-add' : m.del || m.sub ? 'p-del' : '';
+      if (path._pc !== pc) { path._pc = pc; path.setAttribute('class', pc); }
     }
     for (const [id, path] of s.paths) if (!L[id] || !L[map.nodes[id]?.parentId]) { path.remove(); s.paths.delete(id); }
+    // Moves of the previewed proposal: the node stays in its place, a ghost link goes to its new parent
+    for (const id in mk) {
+      if (!mk[id].move || !L[id] || !L[mk[id].move] || s.ghosts.has(id)) continue;
+      const g = document.createElementNS(SVGNS, 'path'); g.setAttribute('class', 'mmap-pghost'); s.svg.appendChild(g); s.ghosts.set(id, g);
+    }
+    for (const [id, g] of s.ghosts) if (!mk[id]?.move || !L[id] || !L[mk[id].move]) { g.remove(); s.ghosts.delete(id); }
+    s.scene.classList.toggle('mmap-pv', !!pv);
+    const hint = (pv ? i18n.t('ui.mm_p_aide') : i18n.t('ui.mm_aide'));
+    if (s.hint.textContent !== hint) s.hint.textContent = hint;
+    panel(s, pv);
     const rp = L[map.rootId], fb = s.scene.querySelector('.mmap-fold');
     fb.style.left = (rp.x + rp.w / 2) + 'px'; fb.style.top = (rp.y - 40) + 'px';
     if (s.edit) placeEdit(s);
@@ -333,7 +354,7 @@ const MMUI = (() => {
     if (!from || calm()) { s.shown = to; draw(s, to); return; }
     const start = {}; let moving = false;
     for (const id in to) { // layoutTree fills pos parents first
-      const par = s.map.nodes[id].parentId;
+      const par = s.drawn.nodes[id].parentId;
       const f = from[id] || (par && start[par] ? { x: start[par].x + (L[par].w - L[id].w) / 2, y: start[par].y + (L[par].h - L[id].h) / 2 } : to[id]);
       start[id] = f;
       if (f.x !== to[id].x || f.y !== to[id].y) moving = true;
@@ -353,7 +374,7 @@ const MMUI = (() => {
   // Positions P {id: {x, y}} (sizes: last layout) applied to the nodes and their links (parent's outer edge to the
   // child's inner edge, cubic curve)
   function draw(s, P) {
-    const L = s.lay.pos, N = s.map.nodes;
+    const L = s.lay.pos, N = s.drawn.nodes;
     for (const [id, el] of s.els) {
       const p = P[id]; if (!p) continue;
       if (el._x !== p.x) { el._x = p.x; el.style.left = p.x + 'px'; }
@@ -365,6 +386,13 @@ const MMUI = (() => {
       const x1 = left ? a.x : a.x + A.w, y1 = a.y + A.h / 2, x2 = left ? b.x + B.w : b.x, y2 = b.y + B.h / 2, mx = (x1 + x2) / 2;
       const d = `M${x1} ${y1}C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}`;
       if (path._d !== d) { path._d = d; path.setAttribute('d', d); }
+    }
+    for (const [id, g] of s.ghosts) {
+      const pid = s.pvc?.marks[id]?.move, a = P[pid], b = P[id]; if (!a || !b) continue;
+      const A = L[pid], B = L[id], right = b.x + B.w / 2 >= a.x + A.w / 2;
+      const x1 = right ? a.x + A.w : a.x, y1 = a.y + A.h / 2, x2 = right ? b.x : b.x + B.w, y2 = b.y + B.h / 2, mx = (x1 + x2) / 2;
+      const d = `M${x1} ${y1}C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}`;
+      if (g._d !== d) { g._d = d; g.setAttribute('d', d); }
     }
   }
   // Selected node kept in view (keyboard moves): the camera follows only when it leaves the screen
@@ -388,6 +416,7 @@ const MMUI = (() => {
   // ---------- changes, undo, save ----------
   // r: result of a MindMap operation; recorded as one undo step from `before` (default: the current map)
   function apply(s, r, before = s.map) {
+    if (s.accepting) return false; // the server's answer to accept / refuse replaces the map
     if (r.err) { if (r.err === 'limit') toast(i18n.t('ui.mm_limite', MM().LIMITS.nodes)); return false; }
     if (r.map === s.map && before === s.map) return false;
     s.hist.record(before, r.map);
@@ -558,8 +587,18 @@ const MMUI = (() => {
     if (passKey(e)) return;
     e.stopImmediatePropagation();
     const k = e.key, ctrl = e.ctrlKey || e.metaKey;
+    if (s.panel && s.panel.contains(e.target)) { if (k === 'Escape') { e.preventDefault(); s.layer.focus({ preventScroll: true }); } return; } // its buttons: native keys
+    if (s.accepting) { e.preventDefault(); return; }
     if (s.menu) { menuKey(s, e); return; }
     if (s.nd) { e.preventDefault(); if (k === 'Escape') dragEnd(s, false); return; } // dragging: Escape cancels
+    if (s.pv) { // a proposal previewed: no editing; Ctrl+Z / Ctrl+Y, Tab to its panel, Escape back to the map
+      e.preventDefault();
+      if (ctrl && !e.altKey && (k === 'z' || k === 'Z')) undo(s, e.shiftKey);
+      else if (ctrl && !e.altKey && (k === 'y' || k === 'Y')) undo(s, true);
+      else if (k === 'Escape') showProp(s, null);
+      else if (k === 'Tab') s.panel?.querySelector('.mmap-lot.cur button')?.focus({ preventScroll: true });
+      return;
+    }
     if (s.edit && e.target === s.edit.ta) {
       if (e.isComposing) return;
       if (k === 'Enter' && !e.shiftKey && !ctrl) { e.preventDefault(); commitEdit(s); }
@@ -611,7 +650,7 @@ const MMUI = (() => {
   // on to the desk (zoom, pan). Node: click selects (Ctrl / Shift: adds to the selection), drag moves it (or the
   // selection) to another place, double-click edits, right click opens its menu. « + » adds a child, the chevron
   // folds / unfolds. Never the desk's dblclick (See all).
-  const ctl = (t) => t.closest('.mmap-plus,.mmap-chev');
+  const ctl = (t) => t.closest('.mmap-plus,.mmap-chev,.mmap-px');
   function sceneEvents(s) {
     const sc = s.scene;
     sc.addEventListener('pointerdown', (e) => {
@@ -629,6 +668,7 @@ const MMUI = (() => {
         const id = n.dataset.n;
         if (s.edit && s.edit.id !== id) commitEdit(s);
         s.layer.focus({ preventScroll: true });
+        if (s.pv || !s.map.nodes[id]) return; // preview: nodes are looked at, not edited
         if (e.button === 2) { if (!isSel(s, id)) select(s, id); return; } // its menu at contextmenu
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         if (e.ctrlKey || e.metaKey || e.shiftKey) { toggleSel(s, id); return; }
@@ -670,13 +710,14 @@ const MMUI = (() => {
       if (t === 'contextmenu') {
         e.preventDefault();
         const n = e.target.closest('.mmap-node');
-        if (n && n.dataset.n && !s.nd && !e.target.closest('.mmap-edit')) menuAt(s, [e.clientX, e.clientY]);
+        if (n && n.dataset.n && !s.nd && !s.pv && !e.target.closest('.mmap-edit')) menuAt(s, [e.clientX, e.clientY]);
         return;
       }
       if (t !== 'click') return;
       if (e.target.closest('.mmap-fold')) { fold(); return; }
       const b = ctl(e.target), id = b?.closest('.mmap-node')?.dataset.n;
-      if (!b || !id || !s.map.nodes[id]) return;
+      if (b?.classList.contains('mmap-px')) { removeFromProp(s, b.dataset.k); return; }
+      if (!b || !id || !s.map.nodes[id] || s.pv) return;
       if (b.classList.contains('mmap-plus')) { addNode(s, 'child', id, id === s.map.rootId ? b.dataset.side : undefined); return; } // focus: its field
       s.sel = id; s.multi.clear(); apply(s, MM().toggleCollapse(s.map, id, undefined, opt()));
       s.layer.focus({ preventScroll: true });
@@ -684,7 +725,7 @@ const MMUI = (() => {
     sc.addEventListener('dblclick', (e) => {
       e.stopPropagation(); e.preventDefault();
       if (ctl(e.target)) return;
-      const n = e.target.closest('.mmap-node'); if (n && n.dataset.n && !e.target.closest('.mmap-edit')) startEdit(s, n.dataset.n);
+      const n = e.target.closest('.mmap-node'); if (n && n.dataset.n && !s.pv && !e.target.closest('.mmap-edit')) startEdit(s, n.dataset.n);
     });
     sc.addEventListener('wheel', () => { if (s.menu) closeMenu(s); }, { passive: true });
   }
@@ -805,6 +846,169 @@ const MMUI = (() => {
     e.preventDefault();
   }
 
+  // ---------- proposals of the Producer (docs/mindmap-desk.md#proposals) ----------
+  const dkey = (s, pid) => s.mid + '|' + pid;
+  function dropsOf(s, pid) { const k = dkey(s, pid); let d = st.drops.get(k); if (!d) st.drops.set(k, (d = new Set())); return d; }
+  const opsN = (n) => (i18n.many(n) ? i18n.t('ui.mm_p_n_ops', n) : i18n.t('ui.mm_p_1_op', n));
+  /* Preview of the proposal s.pv on the current map: adds and renames applied (dashed nodes, old text struck), dels and
+     moves NOT applied but marked (struck nodes, ghost link to the new parent), only the ops the accept would apply
+     (MindMap.applyProposal with the Director's removals). -> {pid, map, marks: {node id: {key, add, ren, move, del,
+     sub}}, ignored (ops impossible on this map), removed} or null. key: what × removes (an add's ref, else the node id) */
+  function preview(s) {
+    const P = s.map.pending || [];
+    if (s.pv && !P.some((q) => q.pid === s.pv)) s.pv = null;
+    if (!s.pv) { s.pvc = null; return null; }
+    const prop = P.find((q) => q.pid === s.pv), drop = dropsOf(s, s.pv), c = s.pvc;
+    if (c && c.base === s.map && c.prop === prop && c.dropv === s.dropv) return c;
+    let k = 0;
+    const o = { ...opt(), newId: () => 'pv' + k++ }, ops = prop.ops || [];
+    const full = MM().applyProposal(s.map, prop, [...drop], o);
+    const bad = new Set(full.ignored.map((x) => x.i)), hide = [...bad];
+    ops.forEach((p, i) => { if (p && (p.op === 'move' || p.op === 'del')) hide.push(i); });
+    k = 0;
+    const disp = MM().applyProposal(s.map, prop, [...drop, ...hide], o), N = disp.map.nodes, marks = {};
+    for (const r in disp.ids) marks[disp.ids[r]] = { key: r, add: true };
+    const real = (x) => (x in disp.ids ? disp.ids[x] : x);
+    const mark = (id) => marks[id] || (marks[id] = { key: id });
+    ops.forEach((p, i) => {
+      if (!p || bad.has(i) || p.op === 'add' || !N[real(p.id)]) return;
+      const id = real(p.id), m = mark(id);
+      if (p.op === 'rename' && !m.add) m.ren = s.map.nodes[id]?.text ?? '';
+      else if (p.op === 'move') m.move = real(p.parent);
+      else if (p.op === 'del') {
+        m.del = true;
+        const sub = (x) => { for (const ch of N[x].children) { mark(ch).sub = true; sub(ch); } };
+        sub(id);
+      }
+    });
+    const ignored = full.ignored.filter((x) => x.reason !== 'removed').length;
+    return (s.pvc = { pid: s.pv, base: s.map, prop, dropv: s.dropv, map: disp.map, marks, ignored, removed: drop.size });
+  }
+  // Marks of a previewed node: classes, × (removes it from the proposal), old text of a rename
+  function markNode(el, m) {
+    const cls = !m ? '' : [m.add && 'p-add', m.ren != null && 'p-ren', m.move && 'p-move', (m.del || m.sub) && 'p-del'].filter(Boolean).join(' ');
+    const sig = cls + '|' + (m?.key ?? '') + '|' + (m?.ren ?? ''); // key too: preview ids are renumbered at each preview
+    if (el._pc === sig) return;
+    el._pc = sig;
+    for (const c of ['p-add', 'p-ren', 'p-move', 'p-del']) el.classList.toggle(c, cls.includes(c));
+    let x = el.querySelector('.mmap-px');
+    const own = m && (m.add || m.ren != null || m.move || m.del);
+    if (own) {
+      if (!x) { x = document.createElement('button'); x.type = 'button'; x.className = 'mmap-px'; x.tabIndex = -1; x.textContent = '×'; el.appendChild(x); }
+      x.dataset.k = m.key; x.title = i18n.t('ui.mm_p_retirer'); x.setAttribute('aria-label', i18n.t('ui.mm_p_retirer'));
+    } else x?.remove();
+    let w = el.querySelector('.mmap-was');
+    if (m?.ren != null) {
+      if (!w) { w = document.createElement('s'); w.className = 'mmap-was'; el.appendChild(w); }
+      w.textContent = m.ren; w.title = i18n.t('ui.mm_p_ancien');
+    } else w?.remove();
+  }
+  // Panel in #vp (top right): one block per proposal (its sentence, its size, Voir / Tout accepter / Tout refuser);
+  // the previewed one shows what cannot apply and what was removed (« Rétablir »). Rebuilt only when it changes
+  function panel(s, pv) {
+    const P = s.map.pending || [];
+    for (const k of [...st.drops.keys()]) if (k.startsWith(s.mid + '|') && !P.some((q) => dkey(s, q.pid) === k)) st.drops.delete(k);
+    if (!P.length) { s.panel?.remove(); s.panel = null; return; }
+    const sig = JSON.stringify([P.map((q) => q.pid), s.pv, pv?.ignored, pv?.removed, s.accepting]);
+    if (s.panel && s.panel._sig === sig) return;
+    if (!s.panel) {
+      s.panel = document.createElement('div');
+      s.panel.className = 'mmap-props'; s.panel.setAttribute('role', 'region'); s.panel.setAttribute('aria-label', i18n.t('ui.mm_p_titre'));
+      for (const t of ['pointerdown', 'click', 'dblclick', 'contextmenu', 'wheel', 'auxclick']) s.panel.addEventListener(t, (e) => {
+        e.stopPropagation();
+        if (t === 'contextmenu') e.preventDefault();
+        if (t !== 'click') return;
+        const b = e.target.closest('[data-pa]'), lot = e.target.closest('.mmap-lot'), pid = lot?.dataset.pid; if (!pid) return;
+        const a = b ? b.dataset.pa : lot.classList.contains('cur') ? '' : 'see';
+        if (a === 'see') showProp(s, pid); else if (a === 'hide') showProp(s, null);
+        else if (a === 'ok') accept(s, pid); else if (a === 'no') refuse(s, pid);
+        else if (a === 'back') { st.drops.delete(dkey(s, pid)); s.dropv++; render(s); }
+      }, t === 'wheel' ? { passive: true } : undefined);
+      vp.appendChild(s.panel);
+    }
+    s.panel._sig = sig;
+    const btn = (a, label, cls = '') => `<button type="button" class="key win-btn${cls}" data-pa="${a}"${s.accepting ? ' disabled' : ''}>${esc(label)}</button>`;
+    s.panel.innerHTML = `<div class="mmap-props-h">${esc(i18n.t('ui.mm_p_titre'))} · ${P.length}</div>` + P.map((q) => {
+      const cur = q.pid === s.pv, info = [opsN((q.ops || []).length)];
+      if (cur && pv.ignored) info.push(esc((i18n.many(pv.ignored) ? i18n.t('ui.mm_p_imposs_n', pv.ignored) : i18n.t('ui.mm_p_imposs_1', pv.ignored))));
+      if (cur && pv.removed) info.push(esc((i18n.many(pv.removed) ? i18n.t('ui.mm_p_retirees_n', pv.removed) : i18n.t('ui.mm_p_retirees_1', pv.removed))) +
+        ` <button type="button" class="mmap-lot-back" data-pa="back">${esc(i18n.t('ui.mm_p_retablir'))}</button>`);
+      return `<div class="mmap-lot${cur ? ' cur' : ''}" data-pid="${esc(q.pid)}"><p class="mmap-lot-note">${esc(q.note || '')}</p>` +
+        `<small class="mmap-lot-n">${info.join(' · ')}</small><div class="mmap-lot-b">` +
+        (cur ? btn('hide', i18n.t('ui.mm_p_masquer')) : btn('see', i18n.t('ui.mm_p_voir'))) +
+        btn('ok', i18n.t('ui.mm_p_accepter'), ' mmap-ok') + btn('no', i18n.t('ui.mm_p_refuser')) + '</div></div>';
+    }).join('');
+  }
+  // Preview a proposal (pid) on the map, or none (null): editing is held while one is shown
+  function showProp(s, pid) {
+    if (s.edit) commitEdit(s);
+    closeMenu(s);
+    s.multi.clear();
+    s.pv = pid;
+    render(s);
+    const first = pid && s.pvc && Object.keys(s.pvc.marks).find((k) => s.lay.pos[k]);
+    if (first) reveal(s, first);
+    if (!pid) s.layer.focus({ preventScroll: true });
+  }
+  // × on a proposed node: that change leaves the proposal (an add takes the ops built on it with it, in the model and
+  // in the store: `drop`)
+  function removeFromProp(s, key) {
+    if (!s.pv || !key || s.accepting) return;
+    dropsOf(s, s.pv).add(String(key)); s.dropv++;
+    render(s);
+  }
+  /* Accept: the pending save first (flush), then `accept` with the removals; the server's map is adopted and recorded
+     as ONE undo step (its node ids are the server's). Ops skipped since (node deleted meanwhile...): toast. Re-reads
+     and edits are held meanwhile (s.accepting): a re-read would adopt the map and clear the undo history */
+  async function accept(s, pid) {
+    if (s.accepting || st.open !== s) return;
+    if (s.edit) commitEdit(s);
+    closeMenu(s);
+    s.accepting = true; render(s);
+    let again = false;
+    try {
+      for (let k = 0; k < 3 && (s.dirty || s.saving); k++) await flush(s);
+      if (s.dirty || s.saving) throw new Error(i18n.t('ui.mm_p_pas_enreg'));
+      const before = s.map, drop = [...dropsOf(s, pid)];
+      const j = await post([{ op: 'accept', id: s.mid, pid, drop }]);
+      if (st.open !== s) return;
+      const a = j.accepted?.[0], m = j.map;
+      st.drops.delete(dkey(s, pid));
+      if (m) {
+        if (a?.applied) s.hist.record(before, m);
+        s.map = m; s.baseMt = m.mt;
+        if (!m.nodes[s.sel]) s.sel = m.rootId;
+        prune(s);
+      }
+      s.pv = (s.map.pending || [])[0]?.pid || null; // the next one, if any
+      const n = (a?.skipped || []).filter((x) => x.reason !== 'removed').length;
+      toast(n ? (i18n.many(n) ? i18n.t('ui.mm_p_ignorees_n', n) : i18n.t('ui.mm_p_ignorees_1', n)) : i18n.t('ui.mm_p_acceptee'));
+    } catch (e) {
+      toast(e.status === 404 ? i18n.t('ui.mm_p_partie') : i18n.t('ui.mm_err', e.message));
+      again = e.status === 404;
+    } finally {
+      s.accepting = false;
+      if (st.open === s) { render(s); s.layer.focus({ preventScroll: true }); if (again) reread(s); }
+    }
+  }
+  // Refuse: the proposal leaves the panel at once (not an undo step: the map does not change)
+  async function refuse(s, pid) {
+    if (s.accepting || st.open !== s) return;
+    const r = MM().rejectProposal(s.map, pid, opt());
+    if (!r.err) s.map = r.map;
+    st.drops.delete(dkey(s, pid));
+    if (s.pv === pid) s.pv = (s.map.pending || [])[0]?.pid || null;
+    s.accepting = true; render(s);
+    try {
+      const j = await post([{ op: 'refuse', id: s.mid, pid }]);
+      if (st.open === s && j.map) s.map = { ...s.map, pending: j.map.pending || [], pmt: j.map.pmt };
+      toast(i18n.t('ui.mm_p_refusee'));
+    } catch (e) { toast(i18n.t('ui.mm_err', e.message)); } finally {
+      s.accepting = false;
+      if (st.open === s) { render(s); s.layer.focus({ preventScroll: true }); }
+    }
+  }
+
   // ---------- wiring (called once by app.js) ----------
   function init() {
     addEventListener('keydown', onKey, true);
@@ -841,5 +1045,5 @@ const MMUI = (() => {
   }
 
   return { PFX, st, init, poll, sum, live, titleOf, ideas, isCard, openCard, close, closed, create, closedMaps, unfold, fold,
-    view, flush: flushOpen, isOpen: () => !!st.open };
+    view, flush: flushOpen, isOpen: () => !!st.open, showProp: (pid) => st.open && showProp(st.open, pid) };
 })();
