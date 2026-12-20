@@ -520,6 +520,8 @@ const MMUI = (() => {
     addEventListener('keydown', onKey, true);
     addEventListener('copy', onCopy, true);
     addEventListener('paste', onPaste, true);
+    // A font that arrives after the first measures: cached sizes are those of the fallback font
+    document.fonts?.addEventListener?.('loadingdone', () => { st.measure.clear(); if (st.open) render(st.open); });
     addEventListener('pagehide', () => { if (st.open?.edit) commitEdit(st.open); flushOpen(true); }); // text being typed too
     // Card: double-click unfolds. The drag of the card captures the pointer on #vp, so the dblclick is targeted at #vp:
     // the card is found under the pointer (capture phase: before the desk's framing on double-click)

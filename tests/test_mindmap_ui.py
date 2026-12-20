@@ -193,8 +193,9 @@ class TestMindmapUi(unittest.TestCase):
         self.assertEqual(self.nodes(), 21)
         self.assertEqual(b.js("document.querySelectorAll('.mmap-node:not(.mmap-meas)').length"), 21)
         self.assertEqual(b.js("MMUI.st.open.map.nodes[MMUI.st.open.map.rootId].children.map((k) => MMUI.st.open.map.nodes[k].side).join()"), "right,left,right,left")
-        # no text out of its box: short texts on one line, content within the node (bold main branches included)
-        over = b.js("[...document.querySelectorAll('.mmap-node:not(.mmap-meas)')].filter((el) => el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1 || el.firstChild.getClientRects().length > 1).map((el) => el.textContent)")
+        # no text out of its box: short texts on one line, inside the node (bold main branches included); only the text
+        # span is looked at (badges and buttons of the node sit outside it on purpose)
+        over = b.js("[...document.querySelectorAll('.mmap-node:not(.mmap-meas):not(.mmap-out)')].filter((el) => { const t = el.querySelector('.mmap-t'), r = el.getBoundingClientRect(), q = t.getBoundingClientRect(); return t.getClientRects().length > 1 || q.left < r.left - 1 || q.right > r.right + 1 || q.top < r.top - 1 || q.bottom > r.bottom + 1; }).map((el) => el.querySelector('.mmap-t').textContent)")
         self.assertEqual(over, [], "texte sorti de sa boîte")
         b.wait(f"(() => {{ const s = MMUI.st.open; return !s.dirty && !s.saving; }})()", 5)
         self.assertEqual(len(self.server(mid)["nodes"]), 21, "enregistrée ~500 ms après la dernière modification")
