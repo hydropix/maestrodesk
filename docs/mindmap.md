@@ -13,8 +13,8 @@ phone editor in V1: the card shows « Ouvrir sur PC ».
 
 State as of 2026-12-20: the server side (store, API, desk kind, card key), the page model
 ([mindmap-page](mindmap-page.md)), the Producer tool and the basic desk window ([mindmap-desk](mindmap-desk.md):
-card, unfolded map, keyboard editing, autosave) are in place; the proposals panel and drag and drop build on the
-format frozen here.
+card, unfolded map, keyboard editing, autosave, drag and drop, multiple selection, context menu, branch colours,
+motion, level of detail) are in place; the proposals panel builds on the format frozen here.
 
 ## Object
 
