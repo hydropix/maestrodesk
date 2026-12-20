@@ -211,16 +211,18 @@ const MMUI = (() => {
     const cx = s.origin[0] + (fits ? (x0 + x1) / 2 : rp.x + rp.w / 2), cy = s.origin[1] + (fits ? (y0 + y1) / 2 : rp.y + rp.h / 2);
     goView(W / 2 - cx * z, (H - 70) / 2 - cy * z, z);
   }
-  // Node sizes: measured on a hidden node of the same style (cache by text)
+  // Node sizes: measured on a hidden node of the same style, main branches in their bold font (cache by style + text).
+  // Fractional width rounded up + 1 px: offsetWidth rounds (71.48 -> 71) and the text would wrap out of its box
   function measure(s) {
-    return (text, isRoot) => {
-      const k = (isRoot ? 'R|' : 'N|') + text;
+    return (text, isRoot, depth) => {
+      const d1 = !isRoot && depth === 1, k = (isRoot ? 'R|' : d1 ? 'B|' : 'N|') + text;
       let v = st.measure.get(k);
       if (v) return v;
       if (st.measure.size > 6000) st.measure.clear();
-      s.meas.classList.toggle('mmap-root', !!isRoot);
+      s.meas.classList.toggle('mmap-root', !!isRoot); s.meas.classList.toggle('mmap-d1', d1);
       s.meas.textContent = text || '​';
-      v = { w: Math.max(MM().LAYOUT.minW, Math.ceil(s.meas.offsetWidth)), h: Math.ceil(s.meas.offsetHeight) };
+      const cs = getComputedStyle(s.meas), L = MM().LAYOUT; // used size in layout px, fractional, not zoomed
+      v = { w: Math.min(L.maxW, Math.max(L.minW, Math.ceil(parseFloat(cs.width)) + 1)), h: Math.ceil(parseFloat(cs.height)) };
       st.measure.set(k, v);
       return v;
     };

@@ -115,7 +115,9 @@ T.layoutNoSide = () => { const { m } = base(); const x = JSON.parse(JSON.stringi
 T.layoutWrap = () => { const s = M.estimate('word '.repeat(80)); ok(s.w > 200 && s.w <= 240, 'width ' + s.w); ok(s.h > M.estimate('word').h * 3, 'grows in height');
   ok(M.estimate('x'.repeat(200)).w <= 240, 'long word cut'); ok(M.estimate('hi').w < 240, 'short');
   const { m, o } = base(); const L = M.layoutTree(m, { measure: (t, root) => ({ w: root ? 100 : 50, h: 10 * t.length }) });
-  eq(L.pos.k1.w, 100); eq(L.pos.k2.h, 10, 'measure injected'); };
+  eq(L.pos.k1.w, 100); eq(L.pos.k2.h, 10, 'measure injected');
+  const seen = {}; M.layoutTree(m, { measure: (t, root, d) => { seen[t] = [root, d]; return { w: 50, h: 10 }; } });
+  eq(seen, { A: [false, 1], A1: [false, 2], A2: [false, 2], B: [false, 1], C: [false, 1], Root: [true, 0] }, 'depth given to measure'); };
 T.layoutCollapsed = () => { const { m, o } = base(); const L = M.layoutTree(M.toggleCollapse(m, 'k2', true, o).map);
   ok(!L.pos.k5 && !L.pos.k6, 'descendants hidden'); eq(L.pos.k2.folded, 2); ok(L.bounds.x0 < 0 && L.bounds.x1 > 0, 'bounds'); };
 

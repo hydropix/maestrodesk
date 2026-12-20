@@ -48,8 +48,8 @@ real maps), the same map when nothing changes, or
 - A main branch without `side` (added by an accepted proposal: the store sets none) is placed on the lighter side,
   in order, until the page saves one.
 - Folded node: descendants not placed, `folded` = their count.
-- `measure(text, isRoot)` → `{w, h}`, injected by the page (real text measuring). Default `estimate`: greedy word
-  wrap at `LAYOUT.maxW` = 240 px, larger font for the root.
+- `measure(text, isRoot, depth)` → `{w, h}`, injected by the page (real text measuring; `depth` 1 = main branch,
+  drawn bold). Default `estimate`: greedy word wrap at `LAYOUT.maxW` = 240 px, larger font for the root.
 
 ## Indented list
 

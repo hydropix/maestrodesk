@@ -25,7 +25,7 @@ classes `.mmap-*` (`.mm-*` belongs to the mini-map), tokens `--mmap-*` in both t
 | Item | Behaviour |
 |---|---|
 | Scene | `.mmap-scene` in `#world` (`z-index` 1 000 000, above `restack`'s): `.mmap-veil` (black 58 % / 50 % light) resized at each `applyView` (`MMUI.view()`) to cover exactly the screen, and `.mmap-layer` at the card's centre with the links (`svg`) and the nodes. Nodes follow zoom and pan with the desk (no zoom of their own). The card is hidden meanwhile, `body.mmap-on` hides the HUD (the toast stays) |
-| Layout | `MindMap.layoutTree` with the real measure: a hidden `.mmap-node.mmap-meas` (same box as the nodes: padding 8 / 12 px, line 20 px, root 26 px, max 240 px), cached by text |
+| Layout | `MindMap.layoutTree` with the real measure: a hidden `.mmap-node.mmap-meas` (same box as the nodes: padding 8 / 12 px, line 20 px, root 26 px, max 240 px), main branches measured bold (`mmap-d1`, `depth` given by `layoutTree`), fractional width (`getComputedStyle`) rounded up + 1 px (otherwise a text wraps out of its box), cached by style and text |
 | Camera | At opening: root + first level framed, zoom between 0.5 and 1 (a first level too big: centred on the root at 0.5). Keyboard moves bring the selected node back on screen only when it leaves it. Folding gives back the desk view of before (`goView`); the desk selection is untouched |
 | Mouse | Veil: drag = pan (3 px threshold, `panBy`), click without moving = fold, right button = nothing (no floor menu). Wheel and middle button go on to the desk (zoom, pan). Node: click selects, double-click edits. « Replier » button above the root. Never the desk's double-click (« Tout voir ») |
 | Fold | Escape (outside an edit), click without moving on the veil, « Replier », × of the card, `closeWin`: edit validated, pending save sent; the next unfold waits for its answer (otherwise it would start from a stale `mt` and get 409) |
@@ -93,11 +93,11 @@ no listener of the desk runs (`document`, `world`). Only Ctrl + / − / 0 (desk 
 
 ## Not verified
 
-- `tests/test_mindmap_ui.py` Chromium part: written, **never run** (no browser on the dev PC; to run on a host with
-  Chromium: `tests/run.sh mindmap_ui`). The logic of `mindmap-ui.js` was checked once in jsdom with the desk
-  stubbed (keys, 20 ideas, undo, empty node, paste / copy, serial saves, 409, veil click), not the real page.
-- Look of the card and of the unfolded map (both themes), text measuring against the layout, the hint bar, focus
-  rings: not seen by a human.
+- `tests/test_mindmap_ui.py` Chromium part: run once on a host with Chromium (step 3), which found texts wrapping
+  out of their box (width rounded by `offsetWidth`, main branches measured in normal weight). The fix (fractional
+  width + 1 px, bold measure at depth 1) and the "no node overflows" check of `test_pc` have **not run** in Chromium
+  yet (no browser on the dev PC; to run: `tests/run.sh mindmap_ui`).
+- Look of the card and of the unfolded map (both themes), the hint bar, focus rings: not seen by a human.
 - IME composition starting on a selected node (the first character may be lost), touch pan on a PC with a touch
   screen, two PCs editing the same map at once (409 path only in the test).
 - Reaching a map: on the phone only through a box or `desk_show` (no phone menu entry, the phone keeps its own layout);

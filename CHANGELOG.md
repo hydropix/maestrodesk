@@ -63,6 +63,8 @@ once releases start.
 
 ### Fixed
 
+- Desk: mind map node texts no longer wrap out of their box: widths measured fractional + 1 px, main branches
+  measured in their bold font (`layoutTree` gives `depth` to `measure`) ([docs/mindmap-desk.md](docs/mindmap-desk.md)).
 - Mind map page model: `reorder` down among plain siblings moved the node two steps instead of one.
 - Desk: an obsolete project is no longer offered when opening a meeting, adding a project to it or in the PC card's
   "At rest" drawer; the refusal names the replacement project when the reason does, and a desk error (meeting not

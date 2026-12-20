@@ -234,16 +234,17 @@ const MindMap = (() => {
     const measure = o.measure || estimate, gx = o.gapX ?? LAYOUT.gapX, gy = o.gapY ?? LAYOUT.gapY;
     const N = map.nodes, root = N[map.rootId], pos = {}, size = {}, block = {};
     const kids = (n) => (n.collapsed ? [] : n.children);
-    const sizeOf = (id) => {
-      const n = N[id], s = (size[id] = measure(n.text, id === map.rootId));
+    // measure(text, isRoot, depth): depth lets the page measure the main branches (depth 1) in their bold font
+    const sizeOf = (id, depth) => {
+      const n = N[id], s = (size[id] = measure(n.text, id === map.rootId, depth));
       const ks = kids(n);
       let sum = 0;
-      for (const k of ks) sum += sizeOf(k);
+      for (const k of ks) sum += sizeOf(k, depth + 1);
       if (ks.length) sum += gy * (ks.length - 1);
       return (block[id] = Math.max(s.h, sum));
     };
-    for (const k of root.children) sizeOf(k);
-    size[root.id] = measure(root.text, true);
+    for (const k of root.children) sizeOf(k, 1);
+    size[root.id] = measure(root.text, true, 0);
     const place = (id, x, top, depth, side, color) => {
       const n = N[id], s = size[id], b = block[id], col = n.color || color;
       const nx = side === 'left' ? x - s.w : x;
