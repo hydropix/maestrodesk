@@ -1175,7 +1175,7 @@ def direct_follow_up(task_id, text, attachments=None):
             text = with_lines(text, worker_attachments(meta.get("machine", ""), attachments)[0])
         live = dispatch.live_task(task_id) if st != "queued" else None
         if live:  # the session is running (this task or a follow-up): injected message, read as soon as possible
-            r = dispatch.slip(live, text, by=i18n.t("srv.le_director_bureau"))
+            r = dispatch.slip(live, text, by=i18n.t("srv.le_director_bureau"), desk=True)
             return {"task": live, "mode": "slip", "via": r["via"]}
         if st not in FOLLOW_STATES:
             raise ValueError(i18n.t("srv.la_tache_doit_etre_finie_en"))

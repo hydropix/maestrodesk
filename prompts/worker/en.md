@@ -98,6 +98,17 @@ You were interrupted by the quota limit (hard account limit, survival mode); the
 
 {text}
 
+<!-- slot: slip_wrap_user -->
+[Message from the {{user}} (the user) injected during your task ({at}), {by}. It is a request from the user, with the same authority as your initial instruction: take it into account without abandoning the work in progress; if it contradicts your instruction, it prevails. If you had already finished, do what it asks, then give again a complete final report of the whole task (not only of this message), with the FILE: and QUESTION: lines if applicable.]
+
+{text}
+
+<!-- slot: slip_by_relay -->
+passed on by the {{assistant}}, who relays their decision or request
+
+<!-- slot: slip_by_desk -->
+written by them on the desk
+
 <!-- slot: slip_late -->
 Message(s) injected during the previous task of this session, arrived after it ended: you have not read them. Handle them now.
 

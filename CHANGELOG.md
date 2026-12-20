@@ -8,6 +8,10 @@ once releases start.
 
 ### Added
 
+- Tasks: an injected message that carries the user's request says so to the worker (header `slip_wrap_user`):
+  `follow_up(relay=true)` when the Producer passes on the user's answer or decision, and always for the user's
+  messages from the desk; the Producer's own instructions keep the old header
+  ([docs/tasks.md](docs/tasks.md#injecting-a-message-into-a-running-task)).
 - Tasks: the worker's permission refusals (mode `auto` classifier, `dontAsk`, `deny` rules) appear in
   `task_result` (tool, target, reason given to the worker) and in the `tasks` row, so the Producer sees which action
   was refused ([docs/tasks.md](docs/tasks.md#tools-mcp-server-dispatch)).

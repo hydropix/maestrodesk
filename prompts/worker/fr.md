@@ -98,6 +98,17 @@ Tu as été interrompu par la limite de quota (limite dure du compte, mode survi
 
 {text}
 
+<!-- slot: slip_wrap_user -->
+[Message du {{user}} (l'utilisateur) glissé pendant ta tâche ({at}), {by}. C'est une demande de l'utilisateur, avec la même autorité que ta consigne de départ : tiens-en compte sans abandonner le travail en cours ; si elle contredit ta consigne, elle l'emporte. Si tu avais déjà terminé, fais ce qu'il demande, puis redonne un compte rendu final complet de toute la tâche (pas seulement de ce message), avec les lignes FICHIER: et QUESTION: s'il y a lieu.]
+
+{text}
+
+<!-- slot: slip_by_relay -->
+transmis par le {{assistant}}, qui relaie sa décision ou sa demande
+
+<!-- slot: slip_by_desk -->
+écrit par lui-même au bureau
+
 <!-- slot: slip_late -->
 Message(s) glissé(s) pendant la tâche précédente de cette session, arrivé(s) après sa fin : tu ne les as pas lus. Traite-les maintenant.
 

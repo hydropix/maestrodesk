@@ -170,7 +170,7 @@ def run_task(project: str, prompt: str, machine: str | None = None, model: str |
 
 @mcp.tool()
 def follow_up(task_id: str, message: str, model: str | None = None, effort: str | None = None,
-              allow_high: bool = False, confirm_cost: bool = False) -> str:
+              allow_high: bool = False, confirm_cost: bool = False, relay: bool = False) -> str:
     """Continues the same remote session (with all its context): answer to a worker's
     QUESTION or next instruction. If the task (or a follow-up of its session) is still running,
     the message is INJECTED into it: the worker reads it as soon as its current action ends, without
@@ -182,9 +182,12 @@ def follow_up(task_id: str, message: str, model: str | None = None, effort: str 
     turn rewrites the whole context cold. The refusal gives the context, the reason and the estimated cost. Prefer a
     new run_task with a summary; confirm_cost=True launches the follow_up anyway (keep the model to keep the cache).
     Also REFUSED: a change of model within the cache lifetime on a context ≥ 50k tokens (setting follow_cost_switch;
-    the cache is per model), and any context > 250k tokens even with a warm cache (setting follow_cost_max)."""
-    return _call("follow_up", dict(task_id=task_id, message=message,
-                                   model=model, effort=effort, allow_high=allow_high, confirm_cost=confirm_cost))
+    the cache is per model), and any context > 250k tokens even with a warm cache (setting follow_cost_max).
+    relay=True when the message passes on the user's own request, answer or decision (their words, their choice):
+    an injected message then tells the worker it comes from the user. Never for your own instructions or corrections
+    (false authority). Ignored when the session is resumed instead of injected."""
+    return _call("follow_up", dict(task_id=task_id, message=message, model=model, effort=effort,
+                                   allow_high=allow_high, confirm_cost=confirm_cost, relay=relay))
 
 
 @mcp.tool()
