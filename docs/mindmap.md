@@ -1,6 +1,7 @@
 # Mind maps
 
-Parent: [architecture](architecture.md). Related: [postits](postits.md) (the model copied here) · [desk-tools](desk-tools.md) · [deploy](deploy.md).
+Parent: [architecture](architecture.md). Sub-page: [mindmap-page](mindmap-page.md) (page model `mindmap.js`: operations,
+layout, indented list, proposals, undo). Related: [postits](postits.md) (the model copied here) · [desk-tools](desk-tools.md) · [deploy](deploy.md).
 
 A mind map is a tree of ideas on the desk, part of the core app (not a module). Folded, it is a card like the
 others: the root's text, « 12 idées », a badge « n proposition(s) ». It can be moved and filed in boxes. Unfolded,
@@ -9,8 +10,9 @@ keyboard. The Director edits maps. The Producer lists, reads and creates maps bu
 it sends **proposals** (a batch of operations and one sentence) that the Director accepts or refuses. There is no
 phone editor in V1: the card shows « Ouvrir sur PC ».
 
-State as of 2026-12-20: the server side (store, API, desk kind, card key) is in place; the page and the Producer
-tool (to come) build on the format frozen here.
+State as of 2026-12-20: the server side (store, API, desk kind, card key) and the page model
+([mindmap-page](mindmap-page.md)) are in place; the window and the Producer tool (to come) build on the format
+frozen here.
 
 ## Object
 
@@ -30,7 +32,7 @@ tool (to come) build on the format frozen here.
 | `parentId` | `null` for the root only |
 | `children` | Ordered ids; parent and children always agree both ways |
 | `text` | One line: blanks folded, trimmed, ≤ `TEXT_MAX` = 500 characters; may be empty in a `save` (node just created) |
-| `side` | Optional, `"left"` or `"right"` (placement of a root child); the only stored position, nodes are laid out by the page |
+| `side` | Optional, `"left"` or `"right"` (placement of a root child); the only stored position, nodes are laid out by the page. **Set by the page only**: the server never sets one (an accepted `add` under the root has none); the page places it on the lighter side and stores it with its next `save` |
 | `color` | Optional, palette token `^[a-z][a-z0-9-]{0,19}$` or `#rrggbb` (anything else = 400: it lands in page styles) |
 | `collapsed` | Optional, `true` = branch folded (stored) |
 | `by`, `at`, `mt` | Optional author, creation and change times of the node (epoch ms); missing = time of the save |
