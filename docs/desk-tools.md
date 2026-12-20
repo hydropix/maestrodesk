@@ -13,7 +13,7 @@ through MCP tools of dispatch (`dispatch/core.py`, `dispatch/server.py`).
 | State | Owner | So the Producer… |
 |---|---|---|
 | Layout (`layout.json`: open windows, positions) | the **browser** (written whole, `base` + 409) | never modifies it; window actions go through the `desk.json` queue read by the page |
-| Boxes (`boxes.json`), post-its (`postits.json`) | the **desk server**, by operations under the lock of its process | calls the desk's local API (`bureau_call`), never writes the file |
+| Boxes (`boxes.json`), post-its (`postits.json`), mind maps (`mindmaps.json`) | the **desk server**, by operations under the lock of its process | calls the desk's local API (`bureau_call`), never writes the file |
 | Meetings (`tasks/meetings/*/meeting.json`) | dispatch (`meeting_*`) | direct call |
 
 ## Tools (`core.TOOLS`, MCP, `allow` in `maestro/.claude/settings.json`)
@@ -24,7 +24,7 @@ through MCP tools of dispatch (`dispatch/core.py`, `dispatch/server.py`).
 | `desk_view()` | Read-only: presence (`/api/presence`: typing, place), open windows of the `desktop` and `phone` layouts (`/api/layout`), boxes and content, meetings open for more than 24 h. A desk that does not answer = "unavailable" lines, never an error |
 | `box_arrange(action, box, name, items)` | `list`, `new` (id `p…`, placed right of the last box), `rename`, `delete` (the user can undo within 1 day), `put` / `out` (`items` = `[{kind: meeting\|task\|report, id}]`, key `mt:` / `t:` / `r:`, existence checked; card header `{k, id, at}` re-read from the data by the page) |
 | `postit(action, id, title, body)` | `list` / `read` / `new` / `edit` / `delete` of the desk's post-its (`/api/postits`, `by: producer`; delete undoable 1 day): [postits](postits.md#producer-dispatchcorepy-mcp-dispatchserverpy) |
-| `desk_show(kind, target, urgent=False, note="")` | Queues "show": `kind` = `meeting` (id), `task` (id), `report` (task id), `file` (`h:<path under ~/.dispatch/files>` or `<YYYY-MM-DD>/<name>` of an attachment), `postit` (note id `n…`, must exist and not be deleted) |
+| `desk_show(kind, target, urgent=False, note="")` | Queues "show": `kind` = `meeting` (id), `task` (id), `report` (task id), `file` (`h:<path under ~/.dispatch/files>` or `<YYYY-MM-DD>/<name>` of an attachment), `postit` (note id `n…`, must exist and not be deleted), `mindmap` (map id `m…`, same rule: [mindmap](mindmap.md#desk-wiring-server-side)) |
 | `desk_close(kind, target)` | Queues "close" (the meeting keeps running; to end it: `end_meeting`) |
 | `desk_status()` | Pending commands and outcomes (applied by which screen, ignored, expired) |
 

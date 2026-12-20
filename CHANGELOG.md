@@ -8,6 +8,10 @@ once releases start.
 
 ### Added
 
+- Desk: server side of the mind maps: `~/.dispatch/web/mindmaps.json`, `/api/mindmaps` (summaries, whole map with
+  `?id=`, `save` of the whole map with `mt` + 409, Producer proposals `propose` / `accept` / `refuse` kept apart from
+  the map), `mindmaps_rev`, card key `m:`, desk kind `mindmap`; the page and the Producer tool come next
+  ([docs/mindmap.md](docs/mindmap.md)).
 - Tasks: an injected message that carries the user's request says so to the worker (header `slip_wrap_user`):
   `follow_up(relay=true)` when the Producer passes on the user's answer or decision, and always for the user's
   messages from the desk; the Producer's own instructions keep the old header
