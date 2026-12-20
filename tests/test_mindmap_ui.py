@@ -331,7 +331,7 @@ class TestMindmapUi(unittest.TestCase):
 
     def test_drag_fold_copy(self):
         b = self.b
-        mid = http(self.s.base, "/api/mindmaps", [{"op": "new", "title": "Plan", "text": "- Plan\n  - A\n    - A1\n    - A2\n  - B", "by": "director"}])["ids"][0]
+        mid = http(self.s.base, "/api/mindmaps", [{"op": "new", "title": "Plan", "text": "- A\n  - A1\n  - A2\n- B", "by": "director"}])["ids"][0]
         self.load(calm=True)
         b.js(f"MMUI.openCard('{mid}')")
         b.wait(f"objs.has('m:{mid}')", 5)
@@ -432,7 +432,7 @@ class TestMindmapUi(unittest.TestCase):
 
     def test_proposals(self):
         b = self.b
-        mid = http(self.s.base, "/api/mindmaps", [{"op": "new", "title": "Plan", "text": "- Plan\n  - A\n    - A1\n    - A2\n  - B\n  - C", "by": "director"}])["ids"][0]
+        mid = http(self.s.base, "/api/mindmaps", [{"op": "new", "title": "Plan", "text": "- A\n  - A1\n  - A2\n- B\n- C", "by": "director"}])["ids"][0]
         m = self.server(mid)
         ids = {n["text"]: k for k, n in m["nodes"].items()}
         texts = lambda: sorted(n["text"] for n in self.server(mid)["nodes"].values())  # noqa: E731
