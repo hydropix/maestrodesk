@@ -18,7 +18,7 @@ const MindMap = (() => {
     else for (let i = 0; i < b.length; i++) b[i] = Math.floor(Math.random() * 256);
     return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('').slice(0, n);
   };
-  const ctx = (o = {}) => ({ now: o.now || Date.now, newId: o.newId || (() => 'n' + hex(8)), by: o.by,
+  const ctx = (o = {}) => ({ now: o.now || Date.now, newId: o.newId || (() => 'k' + hex(8)), by: o.by,
     untitled: o.untitled || UNTITLED });
   const clip = (t) => String(t ?? '').slice(0, LIMITS.text);
   const fail = (map, err) => ({ map, err });
@@ -74,7 +74,7 @@ const MindMap = (() => {
 
   // ---- internal operations: change m in place, return {} / {id} / {err} ----
   function _add(m, c, parentId, text, index, side) {
-    if (!m.nodes[parentId]) return { err: 'missing' };
+    if (!m.nodes[parentId]) return { err: 'gone' };
     if (Object.keys(m.nodes).length >= LIMITS.nodes) return { err: 'limit' };
     const t = c.now(), id = freshId(m, c);
     m.nodes[id] = { id, parentId: null, children: [], text: clip(text), at: t, mt: t };
@@ -84,14 +84,14 @@ const MindMap = (() => {
   }
   function _rename(m, c, id, text) {
     const n = m.nodes[id];
-    if (!n) return { err: 'missing' };
+    if (!n) return { err: 'gone' };
     const t = clip(text);
     if (t === n.text) return { same: true };
     n.text = t; stamp(n, c);
     return {};
   }
   function _remove(m, id) {
-    if (!m.nodes[id]) return { err: 'missing' };
+    if (!m.nodes[id]) return { err: 'gone' };
     if (id === m.rootId) return { err: 'root' };
     const gone = subtree(m, id);
     detach(m, id);
@@ -99,7 +99,7 @@ const MindMap = (() => {
     return { removed: gone };
   }
   function _move(m, c, id, parentId, index, side) {
-    if (!m.nodes[id] || !m.nodes[parentId]) return { err: 'missing' };
+    if (!m.nodes[id] || !m.nodes[parentId]) return { err: 'gone' };
     if (id === m.rootId) return { err: 'root' };
     if (covers(m, id, parentId)) return { err: 'cycle' };
     detach(m, id);
@@ -131,18 +131,19 @@ const MindMap = (() => {
   // After id, among its siblings; a sibling of a main branch is a main branch on the same side
   const addSibling = op(2, (m, c, id, text = '') => {
     const n = m.nodes[id];
-    if (!n) return { err: 'missing' };
+    if (!n) return { err: 'gone' };
     if (id === m.rootId) return { err: 'root' };
     return _add(m, c, n.parentId, text, m.nodes[n.parentId].children.indexOf(id) + 1, n.side);
   });
   const rename = op(2, (m, c, id, text) => _rename(m, c, id, text));
-  // End of an edit: an empty node is deleted, an empty root becomes "untitled"; text trimmed
+  // End of an edit: blanks folded and trimmed (as the store); an empty leaf is deleted, an empty root or node with
+  // children becomes "untitled"
   const finishEdit = op(1, (m, c, id) => {
     const n = m.nodes[id];
-    if (!n) return { err: 'missing' };
-    const t = n.text.trim();
+    if (!n) return { err: 'gone' };
+    const t = n.text.replace(/\s+/g, ' ').trim();
     if (t) return _rename(m, c, id, t);
-    if (id === m.rootId) return _rename(m, c, id, c.untitled);
+    if (id === m.rootId || n.children.length) return _rename(m, c, id, c.untitled); // its children are kept
     return _remove(m, id);
   });
   const remove = op(1, (m, c, id) => _remove(m, id));
@@ -150,7 +151,7 @@ const MindMap = (() => {
   const move = op(4, (m, c, id, parentId, index, side) => _move(m, c, id, parentId, index, side));
   // Becomes the last child of its previous sibling (same side for a main branch)
   const indent = op(1, (m, c, id) => {
-    if (!m.nodes[id]) return { err: 'missing' };
+    if (!m.nodes[id]) return { err: 'gone' };
     if (id === m.rootId) return { err: 'root' };
     const ps = peers(m, id), i = ps.indexOf(id);
     if (i < 1) return { err: 'first' };
@@ -159,14 +160,14 @@ const MindMap = (() => {
   // Becomes the sibling just after its parent (a main branch keeps the side of its old parent)
   const outdent = op(1, (m, c, id) => {
     const n = m.nodes[id];
-    if (!n) return { err: 'missing' };
+    if (!n) return { err: 'gone' };
     if (id === m.rootId || n.parentId === m.rootId) return { err: 'root' };
     const p = m.nodes[n.parentId], g = m.nodes[p.parentId];
     return _move(m, c, id, g.id, g.children.indexOf(p.id) + 1, p.side);
   });
   // Moves among its siblings by delta (-1 up, +1 down); a main branch moves among those of its side
   const reorder = op(2, (m, c, id, delta) => {
-    if (!m.nodes[id]) return { err: 'missing' };
+    if (!m.nodes[id]) return { err: 'gone' };
     if (id === m.rootId) return { err: 'root' };
     const ps = peers(m, id), i = ps.indexOf(id), j = Math.max(0, Math.min(ps.length - 1, i + (delta | 0)));
     if (j === i) return { err: 'edge' };
@@ -180,7 +181,7 @@ const MindMap = (() => {
   // value: true / false, or omitted to toggle; only a node with children folds; the root does not
   const toggleCollapse = op(2, (m, c, id, value) => {
     const n = m.nodes[id];
-    if (!n) return { err: 'missing' };
+    if (!n) return { err: 'gone' };
     if (id === m.rootId) return { err: 'root' };
     const v = value == null ? !n.collapsed : !!value;
     if (v && !n.children.length) return { err: 'leaf' };
@@ -189,11 +190,11 @@ const MindMap = (() => {
     stamp(n, c);
     return {};
   });
-  // color: palette token ("c0".."c7") or "#rgb[a]" / "#rrggbb[aa]"; null or "" removes it
+  // color: token ("c0".."c7": palette, any [a-z][a-z0-9-]{0,19}) or "#rrggbb"; null or "" removes it
   const setColor = op(2, (m, c, id, color) => {
     const n = m.nodes[id];
-    if (!n) return { err: 'missing' };
-    if (color && !(PALETTE.includes(color) || /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(color))) return { err: 'color' };
+    if (!n) return { err: 'gone' };
+    if (color && !/^(#[0-9a-fA-F]{6}|[a-z][a-z0-9-]{0,19})$/.test(color)) return { err: 'color' }; // as the store
     if ((n.color || null) === (color || null)) return { same: true };
     if (color) n.color = color; else delete n.color;
     stamp(n, c);
@@ -257,9 +258,12 @@ const MindMap = (() => {
     };
     const rs = size[root.id];
     pos[root.id] = { x: -rs.w / 2, y: -rs.h / 2, w: rs.w, h: rs.h, depth: 0, side: null, color: root.color || null, root: true };
-    const top = { left: -rs.h / 2, right: -rs.h / 2 };
+    const top = { left: -rs.h / 2, right: -rs.h / 2 }, count = { left: 0, right: 0 };
+    for (const k of root.children) if (N[k].side === 'left' || N[k].side === 'right') count[N[k].side]++;
     for (const k of root.children) {
-      const side = N[k].side === 'left' ? 'left' : 'right';
+      // no side yet (added by an accepted proposal): the lighter side, in order, until the page saves one
+      let side = N[k].side;
+      if (side !== 'left' && side !== 'right') count[(side = count.left < count.right ? 'left' : 'right')]++;
       place(k, side === 'left' ? -rs.w / 2 - gx : rs.w / 2 + gx, top[side], 1, side, null);
       top[side] += block[k] + gy;
     }
@@ -313,7 +317,7 @@ const MindMap = (() => {
   }
   // Pasting a list under parentId: -> {map, ids, err?} (err "limit": the nodes added up to the limit are kept)
   function insertOutline(map, parentId, text, o = {}) {
-    if (!map.nodes[parentId]) return fail(map, 'missing');
+    if (!map.nodes[parentId]) return fail(map, 'gone');
     const c = ctx(o), m = clone(map), ids = [];
     const err = _insertForest(m, c, parentId, parseOutline(text), ids);
     if (!ids.length) return err ? fail(map, err) : { map, ids };
@@ -332,22 +336,29 @@ const MindMap = (() => {
   }
 
   // ---- Producer proposals ----
-  /* Applies the ops of prop in order, except the indexes in removed (unticked by the Director), on a single new
-     map (one undo step); the proposal leaves map.pending. An add's ref names its node for the following ops.
-     An op is ignored, with a reason, when: removed ("removed"), it names the ref of an ignored add ("depends",
-     transitive), its node is missing ("missing"), it deletes or moves the root ("root"), it moves a node under
-     itself ("cycle"), past 2 000 nodes ("limit"), empty text ("empty"), unknown op ("op").
-     -> {map, ignored: [{i, op, reason}], ids: {ref: node id}} */
+  /* Applies the ops of prop in order on a single new map (one undo step), as the store does at "accept"
+     (docs/mindmap.md): a preview, or the result before the store's answer. removed: what the Director unticked,
+     op indexes (numbers) or strings = refs of adds / node ids (every op whose ref or id it is). An add's ref names
+     its node for the following ops. Ignored, with a reason: "removed" (unticked, or built on an unticked add),
+     "dep" (built on an add ignored for another reason), "gone" (node or parent missing), "root" (deletes or moves
+     the root), "cycle" (under itself), "limit" (2 000 nodes), "empty" (no text), "op" (unknown op).
+     The proposal leaves map.pending; pmt moves, mt / mby only when something was applied.
+     -> {map, applied, ignored: [{i, op, reason}], ids: {ref: node id}} */
   function applyProposal(map, prop, removed = [], o = {}) {
-    const c = ctx({ ...o, by: prop.by || 'producer' }), m = clone(map), drop = new Set(removed); // nodes: by the Producer
-    const ids = {}, dead = new Set(), ignored = [];
+    const c = ctx({ ...o, by: 'producer' }), m = clone(map), drop = new Set(removed); // nodes: by the Producer
+    const ids = {}, dead = {}, ignored = [];
+    let applied = 0;
     const real = (x) => (x in ids ? ids[x] : x);
     (prop.ops || []).forEach((p, i) => {
-      const skip = (reason) => { ignored.push({ i, op: p, reason }); if (p && p.op === 'add' && p.ref != null) dead.add(p.ref); };
-      if (drop.has(i)) return skip('removed');
-      if (!p || typeof p !== 'object') return skip('op');
+      const skip = (reason) => {
+        ignored.push({ i, op: p, reason });
+        if (p && p.op === 'add' && p.ref != null) dead[p.ref] = reason === 'removed' ? 'removed' : 'dep';
+      };
+      if (!p || typeof p !== 'object') return skip(drop.has(i) ? 'removed' : 'op');
+      if (drop.has(i) || (p.op === 'add' ? drop.has(p.ref) : drop.has(p.id))) return skip('removed');
       const refs = p.op === 'add' ? [p.parent] : p.op === 'move' ? [p.id, p.parent] : [p.id];
-      if (refs.some((x) => dead.has(x) && !(x in ids))) return skip('depends');
+      const lost = refs.find((x) => x in dead && !(x in ids));
+      if (lost !== undefined) return skip(dead[lost]);
       const txt = String(p.text ?? '').trim();
       let r;
       if (p.op === 'add') r = txt ? _add(m, c, real(p.parent), txt, p.index) : { err: 'empty' };
@@ -356,18 +367,20 @@ const MindMap = (() => {
       else if (p.op === 'del') r = _remove(m, real(p.id));
       else r = { err: 'op' };
       if (r.err) return skip(r.err);
+      if (!r.same) applied++;
       if (p.op === 'add' && p.ref != null) ids[p.ref] = r.id;
     });
     m.pending = m.pending.filter((q) => q.pid !== prop.pid);
-    touch(m, { ...c, by: o.by || c.by }); // the map: by whoever accepted
-    return { map: m, ignored, ids };
+    m.pmt = Math.max(c.now(), (m.pmt || 0) + 1);
+    if (applied) touch(m, { ...c, by: o.by || 'director' }); // the map: by whoever accepted
+    return { map: m, applied, ignored, ids };
   }
-  // Refusing a whole proposal: it leaves map.pending
+  // Refusing a whole proposal: it leaves map.pending (pmt moves, not mt)
   function rejectProposal(map, pid, o = {}) {
-    if (!(map.pending || []).some((q) => q.pid === pid)) return fail(map, 'missing');
+    if (!(map.pending || []).some((q) => q.pid === pid)) return fail(map, 'gone');
     const c = ctx(o), m = clone(map);
     m.pending = m.pending.filter((q) => q.pid !== pid);
-    touch(m, c);
+    m.pmt = Math.max(c.now(), (m.pmt || 0) + 1);
     return { map: m };
   }
 

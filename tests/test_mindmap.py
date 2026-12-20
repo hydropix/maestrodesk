@@ -44,7 +44,7 @@ T.addChild = () => { const { m, o } = base(); eq(kids(m, 'k1'), ['A', 'B', 'C'])
   eq(m.nodes.k5.parentId, 'k2'); eq(m.nodes.k5.by, 'director'); ok(!('side' in m.nodes.k5), 'no side below a main branch');
   const r = M.addChild(m, 'k2', 'A0', 0, o); eq(kids(r.map, 'k2'), ['A0', 'A1', 'A2']); eq(r.id, 'k7');
   eq(kids(m, 'k2'), ['A1', 'A2'], 'input unchanged'); ok(r.map.mt > m.mt, 'map mt');
-  eq(M.addChild(m, 'zz', 'x', undefined, o).err, 'missing'); ok(M.addChild(m, 'zz', 'x', undefined, o).map === m, 'same map');
+  eq(M.addChild(m, 'zz', 'x', undefined, o).err, 'gone'); ok(M.addChild(m, 'zz', 'x', undefined, o).map === m, 'same map');
   const c = M.addChild(m, 'k2', 'x'.repeat(600), undefined, o); eq(c.map.nodes[c.id].text.length, 500, 'text clipped'); };
 T.sidesAlternate = () => { const { m } = base(); eq(['k2', 'k3', 'k4'].map((k) => m.nodes[k].side), ['right', 'left', 'right']);
   eq(['k2', 'k3', 'k4'].map((k) => m.nodes[k].color), ['c0', 'c1', 'c2'], 'colours by main branch'); };
@@ -55,11 +55,12 @@ T.addSibling = () => { const { m, o } = base(); let r = M.addSibling(m, 'k5', 'A
   eq(kids(r.map, 'k1'), ['A', 'B', 'B2', 'C']); eq(M.addSibling(m, 'k1', 'x', o).err, 'root'); };
 T.rename = () => { const { m, o } = base(); const r = M.rename(m, 'k5', 'New', o); eq(r.map.nodes.k5.text, 'New');
   ok(r.map.nodes.k5.mt > m.nodes.k5.mt, 'node mt'); ok(M.rename(m, 'k5', 'A1', o).map === m, 'same text: same map');
-  eq(M.rename(m, 'nope', 'x', o).err, 'missing'); };
+  eq(M.rename(m, 'nope', 'x', o).err, 'gone'); };
 T.finishEdit = () => { const { m, o } = base(); let x = M.rename(m, 'k5', '   ', o).map;
   x = M.finishEdit(x, 'k5', o).map; ok(!x.nodes.k5, 'empty node deleted');
   x = M.finishEdit(M.rename(m, 'k1', '', o).map, 'k1', o).map; eq(x.nodes.k1.text, 'Sans titre');
-  eq(M.finishEdit(M.rename(m, 'k6', '  B2  ', o).map, 'k6', o).map.nodes.k6.text, 'B2', 'trimmed'); };
+  eq(M.finishEdit(M.rename(m, 'k6', '  B2 \n  x ', o).map, 'k6', o).map.nodes.k6.text, 'B2 x', 'folded and trimmed');
+  x = M.finishEdit(M.rename(m, 'k2', ' ', o).map, 'k2', o).map; eq(x.nodes.k2.text, 'Sans titre'); eq(kids(x, 'k2'), ['A1', 'A2'], 'children kept'); };
 T.remove = () => { const { m, o } = base(); const r = M.remove(m, 'k2', o); ok(!r.map.nodes.k2 && !r.map.nodes.k5 && !r.map.nodes.k6, 'subtree');
   eq(r.removed.sort(), ['k2', 'k5', 'k6']); eq(kids(r.map, 'k1'), ['B', 'C']); eq(M.remove(m, 'k1', o).err, 'root'); };
 T.move = () => { const { m, o } = base(); let r = M.move(m, 'k5', 'k3', undefined, undefined, o); eq(kids(r.map, 'k3'), ['A1']);
@@ -83,7 +84,8 @@ T.toggleCollapse = () => { const { m, o } = base(); let x = M.toggleCollapse(m, 
 T.setColor = () => { const { m, o } = base(); let x = M.setColor(m, 'k2', '#a0b1c2', o).map; eq(x.nodes.k2.color, '#a0b1c2');
   eq(M.colorOf(x, 'k6'), '#a0b1c2', 'inherited'); eq(M.colorOf(m, 'k6'), 'c0');
   x = M.setColor(x, 'k5', 'c4', o).map; eq(M.colorOf(x, 'k5'), 'c4'); x = M.setColor(x, 'k5', null, o).map; ok(!('color' in x.nodes.k5), 'removed');
-  eq(M.setColor(m, 'k2', 'red;x', o).err, 'color'); };
+  eq(M.setColor(m, 'k2', 'red;x', o).err, 'color'); eq(M.setColor(m, 'k2', '#abc', o).err, 'color', '6 hex digits only (store)');
+  eq(M.setColor(m, 'k2', 'accent-2', o).map.nodes.k2.color, 'accent-2', 'any token'); };
 T.limit = () => { const o = opts(); let m = M.newMap(o); const list = Array.from({ length: 2100 }, (_, i) => '- n' + i).join('\n');
   const r = M.insertOutline(m, m.rootId, list, o); eq(Object.keys(r.map.nodes).length, 2000); eq(r.err, 'limit');
   eq(M.addChild(r.map, r.map.rootId, 'x', undefined, o).err, 'limit'); ok(M.fromOutline('R\n' + list.replace(/^/gm, '\t'), o).truncated, 'truncated'); };
@@ -105,6 +107,8 @@ T.layoutStableInsideBranch = () => { const { m, o } = base(); const a = M.layout
   eq(c.k3, a.k3, 'other side'); eq(c.k1, a.k1, 'root'); };
 T.layoutSideFixed = () => { const { m, o } = base(); let x = M.remove(m, 'k3', o).map; x = M.addChild(x, x.rootId, 'D', undefined, o).map;
   eq(x.nodes.k2.side, 'right'); eq(x.nodes.k4.side, 'right', 'kept after a removal'); eq(x.nodes.k7.side, 'left', 'new: lighter side'); };
+T.layoutNoSide = () => { const { m } = base(); const x = JSON.parse(JSON.stringify(m)); for (const k of ['k2', 'k3', 'k4']) delete x.nodes[k].side;
+  eq(M.layoutTree(x).pos, M.layoutTree(m).pos, 'sides by alternation when absent'); };
 T.layoutWrap = () => { const s = M.estimate('word '.repeat(80)); ok(s.w > 200 && s.w <= 240, 'width ' + s.w); ok(s.h > M.estimate('word').h * 3, 'grows in height');
   ok(M.estimate('x'.repeat(200)).w <= 240, 'long word cut'); ok(M.estimate('hi').w < 240, 'short');
   const { m, o } = base(); const L = M.layoutTree(m, { measure: (t, root) => ({ w: root ? 100 : 50, h: 10 * t.length }) });
@@ -135,7 +139,7 @@ T.outlineRoundTrip = () => { const o = opts(); const canon = '- Root\n  - A\n   
   const multi = M.fromOutline('A\nB', o).map; eq(multi.nodes[multi.rootId].text, 'Sans titre'); eq(kids(multi, multi.rootId), ['A', 'B']);
   const nl = M.rename(m, 'k5', 'two\nlines', o).map; eq(M.exportOutline(nl, { from: 'k5' }), '- two lines', 'newline flattened'); };
 T.insertOutline = () => { const { m, o } = base(); const r = M.insertOutline(m, 'k3', 'B1\n\tB11\nB2', o);
-  eq(kids(r.map, 'k3'), ['B1', 'B2']); eq(r.ids.length, 3); eq(M.insertOutline(m, 'zz', 'x', o).err, 'missing');
+  eq(kids(r.map, 'k3'), ['B1', 'B2']); eq(r.ids.length, 3); eq(M.insertOutline(m, 'zz', 'x', o).err, 'gone');
   ok(M.insertOutline(m, 'k3', '\n\n', o).map === m, 'nothing to add'); };
 
 // ---- proposals ----
@@ -146,25 +150,28 @@ T.proposalAll = () => { const { m, o } = base(); const p = prop([{ op: 'add', re
   const m2 = { ...m, pending: [p, { ...p, pid: 'p2' }] }, h = M.history();
   const r = M.applyProposal(m2, p, [], o); h.record(m2, r.map);
   eq(r.ignored, []); const d = r.ids.r1; eq(r.map.nodes[d].text, 'D'); eq(kids(r.map, d), ['A2', 'D1']); eq(r.map.nodes[d].by, 'producer');
-  eq(r.map.nodes.k3.text, 'B!'); ok(!r.map.nodes.k4, 'deleted'); eq(r.map.pending.map((q) => q.pid), ['p2']); eq(r.map.mby, 'director');
+  eq(r.map.nodes.k3.text, 'B!'); ok(!r.map.nodes.k4, 'deleted'); eq(r.map.pending.map((q) => q.pid), ['p2']); eq(r.map.mby, 'director'); eq(r.applied, 5);
   ok(h.undo(r.map) === m2, 'one undo step'); };
 T.proposalRemovedCascade = () => { const { m, o } = base(); const p = prop([{ op: 'add', ref: 'r1', parent: 'k1', text: 'D' },
   { op: 'add', ref: 'r2', parent: 'r1', text: 'D1' }, { op: 'add', ref: 'r3', parent: 'r2', text: 'D11' },
   { op: 'rename', id: 'r2', text: 'x' }, { op: 'move', id: 'k5', parent: 'r1' }, { op: 'move', id: 'r3', parent: 'k1' },
   { op: 'add', parent: 'k3', text: 'B1' }]);
   const r = M.applyProposal(m, p, [0], o);
-  eq(r.ignored.map((x) => [x.i, x.reason]), [[0, 'removed'], [1, 'depends'], [2, 'depends'], [3, 'depends'], [4, 'depends'], [5, 'depends']]);
+  eq(r.ignored.map((x) => [x.i, x.reason]), [[0, 'removed'], [1, 'removed'], [2, 'removed'], [3, 'removed'], [4, 'removed'], [5, 'removed']]);
   eq(kids(r.map, 'k3'), ['B1'], 'independent op applied'); eq(kids(r.map, 'k2'), ['A1', 'A2']); eq(Object.keys(r.ids), []);
   const s = M.applyProposal(m, p, [1], o); eq(s.ignored.map((x) => x.i), [1, 2, 3, 5], 'removing a child add only');
-  eq(kids(s.map, s.ids.r1), ['A1']); };
+  eq(kids(s.map, s.ids.r1), ['A1']);
+  const u = M.applyProposal(m, p, ['r2', 'k5'], o); eq(u.ignored.map((x) => x.i), [1, 2, 3, 4, 5], 'drop by ref / node id (store)'); };
 T.proposalInvalid = () => { const { m, o } = base(); const p = prop([{ op: 'del', id: 'k1' }, { op: 'move', id: 'k2', parent: 'k5' },
   { op: 'rename', id: 'gone', text: 'x' }, { op: 'add', ref: 'r1', parent: 'k2', text: '  ' }, { op: 'add', parent: 'r1', text: 'y' },
   { op: 'frob', id: 'k2' }, { op: 'move', id: 'k1', parent: 'k2' }, { op: 'del', id: 'k5' }, { op: 'rename', id: 'k5', text: 'z' }]);
   const r = M.applyProposal(m, p, [], o);
-  eq(r.ignored.map((x) => [x.i, x.reason]), [[0, 'root'], [1, 'cycle'], [2, 'missing'], [3, 'empty'], [4, 'depends'], [5, 'op'], [6, 'root'], [8, 'missing']]);
+  eq(r.ignored.map((x) => [x.i, x.reason]), [[0, 'root'], [1, 'cycle'], [2, 'gone'], [3, 'empty'], [4, 'dep'], [5, 'op'], [6, 'root'], [8, 'gone']]);
+  const n = M.applyProposal(m, prop([{ op: 'del', id: 'zz' }]), [], o); eq(n.applied, 0); eq(n.map.mt, m.mt, 'nothing applied: mt kept');
+  ok(n.map.pmt > 0, 'pmt moves');
   ok(!r.map.nodes.k5, 'valid op applied'); eq(m.nodes.k5.text, 'A1', 'input unchanged'); };
 T.rejectProposal = () => { const { m, o } = base(); const m2 = { ...m, pending: [prop([])] };
-  eq(M.rejectProposal(m2, 'p1', o).map.pending, []); eq(M.rejectProposal(m2, 'zz', o).err, 'missing'); };
+  const r = M.rejectProposal(m2, 'p1', o); eq(r.map.pending, []); eq(r.map.mt, m2.mt, 'mt kept (store: no 409 after a refusal)'); eq(M.rejectProposal(m2, 'zz', o).err, 'gone'); };
 
 const out = {};
 for (const k in T) { try { T[k](); out[k] = 'ok'; } catch (e) { out[k] = String(e && e.message || e); } }
