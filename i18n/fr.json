@@ -1415,8 +1415,6 @@
  "ui.0_fiche": "{0} fiche",
  "ui.0_fiches": "{0} fiches",
  "ui.automatique_0": "automatique · {0}",
- "ui.pendant_ton_absence_0_fiche": "Pendant ton absence : {0} fiche",
- "ui.pendant_ton_absence_0_fiches": "Pendant ton absence : {0} fiches",
  "ui.boite_a_fiches_0_fiche": "Boîte à fiches : {0} fiche",
  "ui.boite_a_fiches_0_fiches": "Boîte à fiches : {0} fiches",
  "ui.ouvrir_2": "Ouvrir",

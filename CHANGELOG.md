@@ -78,6 +78,10 @@ once releases start.
 
 ### Changed
 
+- Desk: a single rule for the automatic card box: a card goes into the box only when 4 cards placed on their own and
+  not taken in hand are already on the desk. The "user away 20 min" rule (box without wave, "While you were away"
+  banner) and the "3 arrivals in 2 min" burst rule are removed; a new decision always opens the "To decide" window
+  ([docs/desk-tools.md](docs/desk-tools.md)).
 - Worker preamble: whatever was not actually tested (browser, rendering, execution) is marked « not verified » in
   the report, never presented as done (slot `unverified_rule`, `prompts/worker/{en,fr}.md`).
 - Mind map: a click on the empty background (inside the window screen or outside the window) no longer folds the

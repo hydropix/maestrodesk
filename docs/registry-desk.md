@@ -67,7 +67,7 @@ cleaned option list (`options_of`: options without label skipped), the same as t
 
 One window for every pending decision (`openDecWin`, layout type `decide`, id `ad`), replacing the former one window
 per decision. Opens by itself with the same rules as before (`decReady`: stable state, Producer out of its turn;
-`dec.seen` = never shown twice; `boxAway` = a box card instead); a new decision while it is open brings it forward
+`dec.seen` = never shown twice; never put into the box automatically); a new decision while it is open brings it forward
 (halo, never the focus). Never on the phone (list `#questions`).
 
 | Part | Content |

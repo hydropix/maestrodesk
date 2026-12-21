@@ -147,7 +147,7 @@ class TestFichesUtiles(unittest.TestCase):
         A, B = self.browser(), self.browser()
         logs = {}
 
-        # 1. Burst of reports, the first with 4 FICHIER:, then the Producer's message that copies them
+        # 1. 4 reports at once, the first with 4 FICHIER:, then the Producer's message that copies them
         t1 = self.task("Maquettes faites.\n\n" + "\n".join(f"FICHIER: {f}" for f in FILES))
         rest = [self.task() for _ in range(3)]
         self.all(f"(autoList('rep') || []).includes('{rest[-1]}')")
@@ -157,9 +157,9 @@ class TestFichesUtiles(unittest.TestCase):
         self.all("(autoList('doc') || []).length === 4")
         time.sleep(12)
         for b in (A, B):
-            # 2 reports placed, the rest of the burst (2 reports + 2 Markdown documents + 1 gallery) in the box
-            self.assertEqual(b.js("[...objs.keys()].filter((k) => k.startsWith('r:')).sort()"), sorted([f"r:{t1}", f"r:{rest[0]}"]))
-            self.assertEqual(b.js("(wins.box?.items || []).length"), 5)
+            # the 4 reports placed (threshold BOX_AT = 4, no burst rule), then the 2 Markdown documents + 1 gallery in the box
+            self.assertEqual(b.js("[...objs.keys()].filter((k) => k.startsWith('r:')).sort()"), sorted([f"r:{t1}"] + [f"r:{t}" for t in rest]))
+            self.assertEqual(b.js("(wins.box?.items || []).length"), 3)
             self.assertEqual(b.js("(wins.box?.items || []).filter((it) => it.k === 'file').length"), 2)
             self.assertEqual(b.js("(wins.box?.items || []).filter((it) => it.k === 'gal').map((it) => it.files.map((f) => f.name))"),
                              [["alpha-jour.png", "alpha-nuit.png"]])

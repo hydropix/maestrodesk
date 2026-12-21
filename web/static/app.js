@@ -2345,7 +2345,7 @@ function autoMeetings() {
 // ---------- Producer on the desk: "show" / "close" commands (docs/desk-tools.md) ----------
 // The Producer queues a command (/api/state `desk.pending`); the screen that claims it first (POST /api/desk/ack,
 // "won") runs it, at most once: the screen in use right away, the others after DESK_TAKE s. Quiet (default) = the usual
-// automatic opening (`autoOpen`: box when the user is away or already has many cards, focus never stolen); urgent =
+// automatic opening (`autoOpen`: box from BOX_AT cards placed on their own, focus never stolen); urgent =
 // brought to the front, but never while the user is typing (falls back to quiet after DESK_URGENT s). No window is
 // moved; "close" spares the window where the user has the focus; toast with "Undo".
 const DESK_TAKE = 20, DESK_URGENT = 60, DESK_BUSY = 5000;
@@ -3782,13 +3782,7 @@ function renderReportWin(id) {
 const BOX_ID = 'box', BOX_AT = 4, BOX_MAX = 300, BOX_W = 496; // placed width, grab edge included (app.css .win.fbox)
 const BOX_NEW_ICO = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10h18v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M7 10V6h7M9 14h6"/><path d="M18 3v6M15 6h6"/></svg>';
 const BOX_TAB = { report: i18n.t('ui.rapport'), task: i18n.t('ui.tache_2'), meet: i18n.t('ui.reunion_2'), dec: i18n.t('html.a_decider') };
-// Absence: no gesture for BOX_AWAY either on this desk (lastUse) or on another (D.where.age: last
-// active request of a desk, docs/modules.md#shipped-modules); burst: BOX_BURST[0] arrivals in BOX_BURST[1] ms; BOX_SEC cards per section
-const BOX_AWAY = 20 * 60e3, BOX_BURST = [3, 2 * 60e3], BOX_SEC = 4;
-const autoTimes = [];
-function boxAway(now = Date.now(), use = lastUse, where = D?.where) {
-  return now - use >= BOX_AWAY && (!where || where.age == null || where.age * 1000 >= BOX_AWAY);
-}
+const BOX_SEC = 4; // cards shown per section before "+ n others"
 const BOX_GRIP = '<svg class="fcard-grip" viewBox="0 0 12 20" aria-hidden="true"><g fill="currentColor"><circle cx="3.5" cy="4" r="1.6"/><circle cx="8.5" cy="4" r="1.6"/><circle cx="3.5" cy="10" r="1.6"/><circle cx="8.5" cy="10" r="1.6"/><circle cx="3.5" cy="16" r="1.6"/><circle cx="8.5" cy="16" r="1.6"/></g></svg>';
 const boxWin = (it) => (it.k === 'report' ? 'r:' + it.id : it.k === 'task' ? 't:' + it.id : it.k === 'meet' ? 'mt:' + it.id : it.k === 'dec' ? 'd:' + it.id : it.k === 'gal' ? GAL_PFX + it.id : it.k === 'note' ? 'n:' + it.id : it.k === 'mindmap' ? MMUI.PFX + it.id : winId(it.f));
 const boxHas = (wid) => !!wins[BOX_ID]?.items?.some((it) => boxWin(it) === wid);
@@ -3796,26 +3790,11 @@ const boxKind = (id) => /^(r|t|mt|f|u|g|n|m):/.test(id) && !!wins[id]; // placed
 const boxStorable = boxKind; // a decision has a box card (d:<key>, absent Director) but no window of its own to file
 const autoCount = () => Object.entries(wins).filter(([id, w]) => w.auto && objs.has(id) && boxKind(id)).length;
 let boxDrag = null; // card being dragged (the poll does not rewrite the box meanwhile)
-// Automatic opening: Director away → box without wave (a single one on return); burst or already BOX_AT cards placed
-// on their own and not taken in hand → box (wave on the box); otherwise the window
+// Automatic opening, a single rule (Director 2026-12-21): already BOX_AT cards placed on their own and not taken in
+// hand → box (wave on the box); otherwise the window
 function autoOpen(it, open) {
-  const now = Date.now();
-  autoTimes.push(now); while (autoTimes[0] < now - BOX_BURST[1]) autoTimes.shift();
-  if (boxAway(now)) boxAddAway(it);
-  else if (autoTimes.length >= BOX_BURST[0] || autoCount() >= BOX_AT) boxAdd(it, true);
-  else open();
+  if (autoCount() >= BOX_AT) boxAdd(it, true); else open();
 }
-function boxAddAway(it) {
-  if (!boxAdd(it, false)) return;
-  wins[BOX_ID].away = (wins[BOX_ID].away || 0) + 1; save();
-}
-// Director's return (first gesture here): a single wave, on the box, for everything that arrived during the absence
-function boxBack() {
-  const b = wins[BOX_ID]; if (!b?.away || !objs.has(BOX_ID)) return;
-  b.back = b.away; delete b.away;
-  arrived(BOX_ID, true); delete b.back; save(); // still view: the wave (brought back to the edge if out of view) signals the box
-}
-for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchstart']) document.addEventListener(ev, () => setTimeout(boxBack), { passive: true, capture: true });
 // Remove cards from the box (opened elsewhere, decision closed); empty → closed
 function boxPrune(fn) {
   const b = wins[BOX_ID]; if (!b?.items) return;
@@ -3906,7 +3885,7 @@ function openBoxWin(restore, auto, fromId) {
   const b = wins[BOX_ID];
   if (!b?.items?.length) { if (objs.has(BOX_ID)) closeWin(BOX_ID); else delete wins[BOX_ID]; return; }
   if (!objs.has(BOX_ID)) {
-    wins[BOX_ID] = { ...b, type: 'box', unseen: b.unseen || undefined, min: b.min || undefined }; // away, fold, all kept
+    wins[BOX_ID] = { ...b, type: 'box', unseen: b.unseen || undefined, min: b.min || undefined, away: undefined, back: undefined }; // fold, all kept; away / back: former absence rule, dropped
     const el = document.createElement('section');
     el.className = 'dev obj win fbox';
     el.setAttribute('aria-label', i18n.t('ui.boite_a_fiches'));
@@ -6814,7 +6793,6 @@ function autoDecs() {
       if (seen.has(c.key) || !decReady(c, now)) continue;
       seen.add(c.key);
       if (decSent(c.key)) continue;
-      if (boxAway()) { boxAddAway(boxItem('dec', c.key)); continue; } // absent: at the head of the box, the window does not open
       if (!shown || !objs.has(AD_ID)) openDecWin(c.key, false, true); // one wave per read
       shown = true;
     }
@@ -7617,10 +7595,10 @@ function phNotify(id) {
   if (phNote.hidden) phNoteIds = [];
   phNoteIds = [...phNoteIds.filter((x) => x !== id), id];
   const ids = phNoteIds.filter((x) => wins[x]), n = ids.length, type = wins[id]?.type;
-  const nb = wins[BOX_ID]?.items?.length || 0, back = wins[BOX_ID]?.back || 0;
+  const nb = wins[BOX_ID]?.items?.length || 0;
   const text = n > 1
     ? (ids.every((x) => wins[x].type === 'report') ? i18n.t('ui.taches_finies', n) : i18n.t('ui.nouveautes', n))
-    : type === 'box' ? (back ? (i18n.many(back) ? i18n.t('ui.pendant_ton_absence_0_fiches', back) : i18n.t('ui.pendant_ton_absence_0_fiche', back)) : (i18n.many(nb) ? i18n.t('ui.boite_a_fiches_0_fiches', nb) : i18n.t('ui.boite_a_fiches_0_fiche', nb)))
+    : type === 'box' ? (i18n.many(nb) ? i18n.t('ui.boite_a_fiches_0_fiches', nb) : i18n.t('ui.boite_a_fiches_0_fiche', nb))
     : `${{ task: i18n.t('ui.tache_2'), report: i18n.t('ui.tache_finie'), meeting: i18n.t('ui.reunion_2'), note: i18n.t('ui.pi_kicker_court') }[type] || i18n.t('ui.nouveau_document')} : ${esc(phTitle(id, true))}`;
   phNote.innerHTML = `<span>${text}</span><b>${n > 1 ? i18n.t('ui.voir') : i18n.t('ui.ouvrir_2')}</b>`;
   phNote.dataset.id = n > 1 ? '' : id; phNote.hidden = false;
