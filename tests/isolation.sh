@@ -12,6 +12,8 @@
 #                                                  engine, journald off,
 #                                                  inherited MAESTRO_* / DISPATCH_* removed (MAESTRO_TEST*,
 #                                                  MAESTRO_TESTS, MAESTRO_ENGINE, MAESTRO_SHOTS kept), XDG_* moved
+#   tests_scratch                                  creates and prints the scratch folder (maestro-tests-XXXXXX) under
+#                                                  $TMPDIR, or under /tmp when $TMPDIR is too long for Unix sockets
 #   reap_tests                                     stops every process still carrying this run's marker
 #                                                  (MAESTRO_TEST_RUN in its environment): test app.py, Chromium, fakes
 #   end_tests                                      reap_tests, then removes the temporary HOME
@@ -36,6 +38,22 @@ isolate_tests() {
   export DISPATCH_CODE=$root/dispatch            # never the installed ~/dispatch
   export MAESTRO_JOURNALD=off                    # never the journal of the installed services
   export MAESTRO_TEST_RUN=${MAESTRO_TEST_RUN:-$$-$RANDOM$RANDOM}
+}
+
+# Scratch folder of a run; the tests then export TMPDIR=<scratch>/tmp. Unix socket paths are limited to 107 bytes
+# (sun_path): Chromium puts <TMPDIR>/org.chromium.Chromium.XXXXXX/SingletonSocket there (+46) and dies at start
+# ("Socket path too long", the tests see "Chromium fermé"), tmux its socket under TMUX_TMPDIR=<test folder>. A base
+# longer than 32 characters (a task's outputs folder, say) is replaced by /tmp, with a warning.
+TESTS_TMP_MAX=32
+tests_scratch() {
+  local base=${TMPDIR:-/tmp}
+  base=${base%/}
+  [[ -n $base ]] || base=/tmp
+  if ((${#base} > TESTS_TMP_MAX)); then
+    echo "tests: TMPDIR too long for Unix sockets (${#base} > $TESTS_TMP_MAX characters: $base), using /tmp" >&2
+    base=/tmp
+  fi
+  mktemp -d "$base/maestro-tests-XXXXXX"
 }
 
 # PIDs whose environment carries MAESTRO_TEST_RUN=<this run> (Linux /proc), except this shell and its parents

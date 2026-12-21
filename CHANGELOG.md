@@ -73,6 +73,8 @@ once releases start.
 
 ### Changed
 
+- Worker preamble: whatever was not actually tested (browser, rendering, execution) is marked « not verified » in
+  the report, never presented as done (slot `unverified_rule`, `prompts/worker/{en,fr}.md`).
 - Mind map: a click on the empty background (inside the window screen or outside the window) no longer folds the
   open map; it only validates an edit in progress. Fold with « Replier », ×, or Escape. Dragging still pans.
 
@@ -96,6 +98,10 @@ once releases start.
   under « Archivées »), none open by default ([architecture](docs/architecture.md#flow)).
 
 ### Fixed
+
+- Tests: `tests/run.sh` and `tests/isolated.sh` no longer fail every Chromium test (« Chromium fermé ») when `TMPDIR`
+  is a long path: Chromium's socket did not fit in the 107 bytes of a Unix socket path. A `TMPDIR` longer than 32
+  characters is replaced by `/tmp`, with a warning (`tests_scratch` in `tests/isolation.sh`).
 
 - Desk: windows no longer flicker when they update or when zooming out. Every periodic render (task, meeting,
   discussion, discussions list, History, Memory, Journal, PC cards, tooltip, "To decide", clock thread) updates the
