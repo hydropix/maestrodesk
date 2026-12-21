@@ -131,6 +131,8 @@ class Detection(unittest.TestCase):
                           "C:/Users/<account>/Tools/app-launch/app-launch.ps1 <chemin du .exe ou du .lnk>", rule)
             self.assertIn("jamais `schtasks`", rule)
             self.assertIn("aucun argument", rule)
+            self.assertIn("avec l'outil Bash", rule)
+            self.assertIn("à la place de <account>", rule)
         self.assertEqual(core.app_launch_rule({"transport": "ssh", "shell": "posix"}), "")
         self.assertEqual(core.app_launch_rule({"transport": "ssh"}), "")
         self.assertEqual(core.app_launch_rule({"transport": "local", "shell": "cmd"}), "")

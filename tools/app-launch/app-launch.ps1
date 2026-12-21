@@ -92,7 +92,7 @@ function Test-Spelling([string]$raw) {
     if ($isWin -and $raw -match '^[A-Za-z]:(?![\\/])') { return 'drive-relative path refused: give a full path' }
     if ($isWin -and $raw.Substring([Math]::Min(2, $raw.Length)).Contains(':')) { return 'alternate data streams are refused' }
     if (-not [IO.Path]::IsPathRooted($raw)) { return 'relative path refused: give a full path' }
-    if ($raw.IndexOfAny([char[]]'"') -ge 0) { return 'quotes in the path are refused' }
+    if ($raw.IndexOfAny([char[]]'",') -ge 0) { return 'quotes and commas in the path are refused' }
     return $null
 }
 
@@ -101,6 +101,7 @@ function Get-CheckedExe([string]$raw, [string[]]$roots) {
     $why = Test-Spelling $raw
     if ($why) { return @{ refused = $why } }
     try { $p = Resolve-Real $raw } catch { return @{ refused = "path not resolvable: $($_.Exception.Message)" } }
+    if ($p.Contains(',')) { return @{ refused = "commas in the path are refused ($p)" } }   # explorer.exe parses them
     $inRoot = $false
     foreach ($r in $roots) { if (Test-Under $p $r) { $inRoot = $true; break } }
     if (-not $inRoot) { return @{ refused = "outside the project folders ($p)" } }

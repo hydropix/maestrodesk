@@ -169,6 +169,11 @@ class AppLaunch(unittest.TestCase):
         self.refused(self.proj / "Build" / "*.exe", reason="wildcards")
         self.refused("//server/share/Game.exe", reason="UNC")
         self.refused("Build/Game.exe", reason="relative path")
+        self.refused(f"{self.exe},/root", reason="commas")
+        d = self.proj / "a,b"
+        d.mkdir()
+        (d / "Game.exe").write_bytes(b"MZ")
+        self.refused(d / "Game.exe", reason="commas")
         if WIN:
             self.refused(f"{self.exe}:stream", reason="alternate data streams")
             self.refused(self.exe.drive + "Game.exe", reason="drive-relative")

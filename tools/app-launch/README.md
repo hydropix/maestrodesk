@@ -34,7 +34,8 @@ them. A missing file, or one without a usable absolute path, = exit 6.
 ## Checks (before anything is launched)
 
 1. Refused as given: wildcards (`*`, `?`), UNC and device paths (`\\…`, `//…`), drive-relative (`C:foo`), relative
-   paths, alternate data streams (`file:stream`), quotes, options other than `-DryRun` / `-Json`, a second argument
+   paths, alternate data streams (`file:stream`), quotes and commas (`explorer.exe` parses commas, also refused in
+   the resolved path), options other than `-DryRun` / `-Json`, a second argument
    (no arguments are passed to the application).
 2. Resolved: `..` removed, then every link, junction or symbolic link of the path, **the item itself included**,
    replaced by its target (40 levels at most).
@@ -69,7 +70,8 @@ them. A missing file, or one without a usable absolute path, = exit 6.
 2. In `%USERPROFILE%\.claude\settings.json` (the account the workers run under), add to `permissions.allow` the
    exact command prefix, with the real account name:
    `"Bash(powershell -NoProfile -ExecutionPolicy Bypass -File C:/Users/<account>/Tools/app-launch/app-launch.ps1:*)"`.
-   Never a rule on `schtasks`, `Start-Process` or `powershell` in general.
+   Never a rule on `schtasks`, `Start-Process` or `powershell` in general. The rule covers the **Bash** tool; the
+   preamble tells the workers to use it.
 3. Check with a dispatch task on the PC: an `.exe` of a project opens on the screen; a path outside the projects is
    refused (exit 3).
 
@@ -91,5 +93,6 @@ skipped without PowerShell; shortcut and junction cases on Windows only); the pr
 - That the application keeps running once the task is deleted (expected: `explorer.exe` hands it to the desktop
   shell and ends).
 - The permission rule above through a real `claude -p` task in mode `auto` (same gap as `tools/safe-rm`).
-- Paths containing a comma (`explorer.exe` parses commas), symbolic links (need administrator or developer mode),
+- The equivalent rule for Claude Code's PowerShell tool: not documented, not tested.
+- Symbolic links (need administrator or developer mode),
   `pwsh` 7: the tests ran on Windows PowerShell 5.1 only.
