@@ -351,7 +351,7 @@ class Launch(unittest.TestCase):
         self.finish_big(tid, ctx=240_000)
         tid = core.follow_up(tid, "x").split()[1]
         self.finish_big(tid, ctx=240_000)
-        tid = core.follow_up(tid, "x", model="opus").split()[1]
+        tid = core.follow_up(tid, "x", model="sonnet").split()[1]
         # Settings (instance or environment): threshold raised, 0 = off, longer cache lifetime
         for env in ({"MAESTRO_FOLLOW_COST_GUARD": "400000"}, {"MAESTRO_FOLLOW_COST_GUARD": "0"},
                     {"MAESTRO_PROMPT_CACHE_TTL": "7200"}):

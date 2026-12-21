@@ -492,7 +492,8 @@ def run_model(d: Path) -> str:
     return ""
 
 
-# Prompt cache specific to the exact model (5.5 and 5.6 do not share it): a follow_up that changes model re-reads the whole conversation cold
+# Prompt cache specific to the exact model (5.5 and 5.6 do not share it): a follow_up that changes model re-reads
+# the whole conversation cold
 # (1 h cache write = 2x the input price) instead of re-reading it from cache (0.05x); same after the cache lifetime.
 # Small contexts and heavy ones are warned about; the Producer's follow_up on a heavy one that would lose the cache
 # is refused unless confirm_cost=true (follow_cost_guard, follow_cost_switch, follow_cost_max).
