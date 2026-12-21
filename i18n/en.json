@@ -1415,8 +1415,6 @@
  "ui.0_fiche": "{0} card",
  "ui.0_fiches": "{0} cards",
  "ui.automatique_0": "automatic · {0}",
- "ui.pendant_ton_absence_0_fiche": "While you were away: {0} card",
- "ui.pendant_ton_absence_0_fiches": "While you were away: {0} cards",
  "ui.boite_a_fiches_0_fiche": "Card box: {0} card",
  "ui.boite_a_fiches_0_fiches": "Card box: {0} cards",
  "ui.ouvrir_2": "Open",

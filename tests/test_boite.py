@@ -72,11 +72,16 @@ class TestBoite(unittest.TestCase):
         return tid
 
     def arrive(self, b, **kw):
-        """One task end at a time, handled by the desk, then burst reset to zero (threshold only)."""
+        """One task end at a time, handled by the desk."""
         tid = self.task(**kw)
         b.wait(f"(autoList('rep') || []).includes('{tid}')", 10)
-        b.js("autoTimes.length = 0")
         return tid
+
+    def fill(self, b):
+        """BOX_AT = 4 reports placed on their own and not taken in hand: the next arrivals go to the box."""
+        for i in range(4):
+            self.arrive(b, project=f"pose-{i}")
+        b.wait(f"{REPORTS} === 4 && !objs.has('box')", 10)
 
     def browser(self, w=1600, h=1000, mobile=False, theme=None):
         p = tempfile.TemporaryDirectory(prefix="boite-cdp-")
@@ -271,8 +276,8 @@ class TestBoite(unittest.TestCase):
     def test_telephone(self):
         b = self.browser(390, 844, mobile=True)
         for i in range(6):
-            self.task(project=f"p{i}")
-        b.wait(f"{BOX_COUNT} === 4", 15)  # burst: the first 2 placed, the next ones in the box
+            self.arrive(b, project=f"p{i}")
+        b.wait(f"{BOX_COUNT} === 2", 15)  # the first 4 placed, the next ones in the box
         self.assertIn("Boîte", b.js("document.getElementById('ph-note').textContent") + b.js("phTitle('box')"))
         b.js("phOpen('box')")
         b.settle()
@@ -283,45 +288,37 @@ class TestBoite(unittest.TestCase):
         b.page("Input.dispatchTouchEvent", type="touchStart", touchPoints=[{"x": x + w / 2, "y": y + 25}])
         b.page("Input.dispatchTouchEvent", type="touchEnd", touchPoints=[])
         b.wait(f"objs.has('r:{key}')", 5)
-        self.assertEqual(b.js(BOX_COUNT), 3)
+        self.assertEqual(b.js(BOX_COUNT), 1)
         self.assertEqual(b.js("phStack.at(-1)"), f"r:{key}")
         self.assertEqual(b.js("window.__errs"), [])
 
     WAVES = "(() => { if (window.__waves) return; window.__waves = []; const w = wave; wave = (id) => { window.__waves.push(id); return w(id); }; })()"
-    AWAY = "lastUse = Date.now() - 21 * 60e3"
-
-    def test_absence_pure(self):
-        """Away = 20 min without a gesture here and (no desk ranked, or last active request of a desk >= 20 min)."""
+    def test_sans_rafale(self):
+        """Director 2026-12-21: no burst rule; 3 arrivals at once are all placed, no box (threshold BOX_AT = 4 only)."""
         b = self.browser()
-        self.assertEqual(b.js("""(() => { const n = Date.now(), m = 60e3;
-            return [boxAway(n, n - 21 * m, null), boxAway(n, n - 21 * m, {age: 1300}), boxAway(n, n - 21 * m, {age: 60}),
-                    boxAway(n, n - 19 * m, null), boxAway(n, n - 21 * m, {age: null})]; })()"""), [True, True, False, False, True])
+        for i in range(3):
+            self.task(project=f"r{i}")
+        b.wait(f"{REPORTS} === 3", 10)
+        time.sleep(2)
+        self.assertFalse(b.js("objs.has('box')"))
+        self.assertFalse(b.js("typeof boxAway !== 'undefined' || typeof autoTimes !== 'undefined'"))
 
-    def test_rafale(self):
-        """3 arrivals in 2 min: the first 2 placed, the 3rd in the box (wave on the box)."""
-        b = self.browser()
-        b.js(self.WAVES)
-        ids = [self.task(project=f"r{i}") for i in range(3)]
-        b.wait(f"{BOX_COUNT} === 1", 10)
-        self.assertEqual(b.js(REPORTS), 2)
-        self.assertEqual(b.js("wins.box.items[0].id"), ids[2])
-        self.assertIn("box", b.js("window.__waves"))
-        self.assertTrue(b.js("!!wins.box.unseen && !wins.box.away"))
-
-    def test_absence_retour_sections_decisions(self):
+    def test_sections_decisions(self):
         b = self.browser()
         b.js(td.FAKE_SEND); b.js(self.WAVES)
-        b.js(self.AWAY)
+        self.fill(b)
         t1 = self.task(project="beta", title="Export PNG")
         t2 = self.task(project="alpha", title="Courbes", fail=True)
         t3 = self.task(project="beta", title="Palette", fail=True)
         t4 = self.task(project="beta", title="Aperçu")
+        b.wait(f"{BOX_COUNT} === 4", 15)
+        self.assertEqual(b.js(REPORTS), 4)  # the 4 placed by fill(), none of the new ones
+        self.assertIn("box", b.js("window.__waves"))
+        # A decision always opens the "To decide" window (no absence rule); filed by hand into the box
         self.s.set_loops([td.loop("sauvegarde", "Garder 30 ou 90 jours ?\nA : 30 jours\nB : 90 jours", recommendation="B")])
-        b.wait(f"{BOX_COUNT} === 5", 15)
-        # Away: nothing placed (no report, no ticket), no wave; counted "Waiting", listed "in the box"
-        self.assertEqual(b.js("[...objs.keys()].filter((k) => /^(r|d):/.test(k)).length"), 0)
-        self.assertEqual(b.js("window.__waves"), [])
-        self.assertEqual(b.js("wins.box.away"), 5)
+        b.wait("objs.has('ad')", 15)
+        b.js("closeWin('ad'); boxAdd(boxItem('dec', 'l:sauvegarde'), false); for (const id of Object.keys(wins)) if (id.startsWith('r:')) closeWin(id)")
+        self.assertEqual(b.js(BOX_COUNT), 5)
         self.assertEqual(b.js("document.getElementById('c-pend').lastElementChild.textContent"), "En attente (1)")
         self.assertTrue(b.js("boxHas(decId(decItems()[0].key))"))
         # Sections: decisions, then the project with a failure (beta, the most recent), failures first; then alpha
@@ -331,14 +328,7 @@ class TestBoite(unittest.TestCase):
         self.assertEqual([c[0] for c in cards], ["À décider", "ÉCHEC", "Rapport", "Rapport", "ÉCHEC"])
         self.assertEqual(b.js("getComputedStyle(document.querySelector('.fbox .fcard-tab.sig')).backgroundColor"),
                          b.js("getComputedStyle(document.querySelector('.fbox .fsec.sig .fsec-tab')).backgroundColor"))
-        self.shot(b, "boite-absence-avant-retour.png")
-        # Back: first gesture -> a single wave, on the box
-        b.js("lastUse = Date.now()")
-        b.page("Input.dispatchMouseEvent", type="mousePressed", x=5, y=500, button="left", clickCount=1, buttons=1)
-        b.page("Input.dispatchMouseEvent", type="mouseReleased", x=5, y=500, button="left", clickCount=1, buttons=0)
-        b.wait("window.__waves.length === 1", 5)
-        self.assertEqual(b.js("window.__waves"), ["box"])
-        self.assertTrue(b.js("!!wins.box.unseen && !('away' in wins.box) && !('back' in wins.box)"))
+        self.shot(b, "boite-sections.png")
         # Divider: fold / unfold
         b.js("centerOn('box')"); time.sleep(0.6)
         b.js("document.querySelector('.fbox .fsec[data-sec=\"beta\"]').click()")
@@ -371,7 +361,7 @@ class TestBoite(unittest.TestCase):
 
     def test_plus_n_autres(self):
         b = self.browser()
-        b.js(self.AWAY)
+        self.fill(b)
         for i in range(6):
             self.task(project="beta", title=f"Fiche {i}")
         b.wait(f"{BOX_COUNT} === 6", 15)
@@ -381,38 +371,23 @@ class TestBoite(unittest.TestCase):
         self.assertEqual(b.js("document.querySelectorAll('.fbox .fcard').length"), 6)
         self.assertEqual(b.js("wins.box.all"), ["beta"])
 
-    def test_telephone_absence(self):
-        b = self.browser(390, 844, mobile=True)
-        b.js(self.AWAY)
-        for i in range(3):
-            self.task(project=f"p{i}")
-        b.wait(f"{BOX_COUNT} === 3", 15)
-        self.assertTrue(b.js("document.getElementById('ph-note').hidden"))  # absent: no banner
-        b.js("lastUse = Date.now()")
-        b.page("Input.dispatchTouchEvent", type="touchStart", touchPoints=[{"x": 200, "y": 400}])
-        b.page("Input.dispatchTouchEvent", type="touchEnd", touchPoints=[])
-        b.wait("!document.getElementById('ph-note').hidden", 5)
-        self.assertIn("Pendant ton absence : 3 fiches", b.js("document.getElementById('ph-note').textContent"))
-        self.assertEqual(b.js("window.__errs"), [])
-
     def test_captures(self):
         if not td.SHOTS:
             self.skipTest("MAESTRO_SHOTS non défini")
         for theme in ("dark", "light"):
             b = self.browser(1600, 1000, theme=theme)
             b.js("for (const id of Object.keys(wins)) closeWin(id); fit(rectOf('console'), 0.75, true)")
-            b.js(self.AWAY)
+            self.fill(b)
             for p, m, t, f in (("beta-4090", "pc-gpu", "Export PNG en 16 bits", False), ("alpha-4090", "pc-gpu", "Entraînement LoRA, lot 3", True),
                                ("delta", "desktop", "Règles du pare-feu invité", False), ("maestro-homelab", "homelab", "Purge hebdomadaire", False),
                                ("beta-4090", "pc-gpu", "Palette des calques", True), ("alpha-4090", "pc-gpu", "Courbes de perte", False),
                                ("delta", "pc-office", "Sauvegarde du contrôleur", False), ("beta-4090", "pc-gpu", "Aperçu plein écran", False)):
                 self.task(project=p, machine=m, title=t, fail=f)
+            b.wait(f"{BOX_COUNT} === 8", 15)
             self.s.set_loops([td.loop(f"garde-{theme}", "Garder les sauvegardes 30 ou 90 jours ?\nA : 30 jours\nB : 90 jours", recommendation="B", project="delta")])
-            b.wait(f"{BOX_COUNT} === 9", 15)
-            b.js("lastUse = Date.now()")
-            b.page("Input.dispatchMouseEvent", type="mousePressed", x=5, y=500, button="left", clickCount=1, buttons=1)
-            b.page("Input.dispatchMouseEvent", type="mouseReleased", x=5, y=500, button="left", clickCount=1, buttons=0)
-            b.wait("!wins.box.away", 5)
+            b.wait("objs.has('ad')", 15)
+            b.js(f"closeWin('ad'); boxAdd(boxItem('dec', 'l:garde-{theme}'), false); for (const id of Object.keys(wins)) if (id.startsWith('r:')) closeWin(id)")
+            self.assertEqual(b.js(BOX_COUNT), 9)
             b.js("fit(bounds(), 1, true)")
             self.shot(b, f"boite-pc-{theme}.png")
             b.js("fit(rectOf('box'), 1.4, true)")
