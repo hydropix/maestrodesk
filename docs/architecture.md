@@ -47,7 +47,8 @@ maestro-events (user service): `when` conditions of the registry → `[event]` m
 - A worker output that ends with `QUESTION: …` is relayed by the Producer. The Director's answer goes to
   `follow_up`, which resumes the same worker session (`claude --resume <session_id>`).
 - A worker that needs input writes `WAIT: <action>` and later `RESUME:` (blocking-task protocol).
-- Files produced by a worker are announced with `FILE: <absolute path>`. The desk copies them on request
+- Files produced by a worker are announced with `FILE: <absolute path>` (a relative path is completed or reported by
+  dispatch: [tasks](tasks.md#delivered-files)). The desk copies them on request
   (SFTP for PCs, local copy for the host), up to `files.MAX_SIZE` = 500 MB, `scp` timeout `files.COPY_TIMEOUT` = 30 min.
   A copy longer than `app.COPY_WAIT` = 50 s (a reverse proxy such as Cloudflare cuts a slow answer at about 100 s)
   goes on in a thread (`app.task_file_wait`): `/api/file` answers **202** `{copying: true}`, a later request joins the

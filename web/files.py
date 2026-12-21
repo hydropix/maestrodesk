@@ -24,9 +24,10 @@ _DISPATCH = _os.environ.get("DISPATCH_CODE") or _os.path.join(_os.path.dirname(_
 if _DISPATCH not in _sys.path:
     _sys.path.insert(0, _DISPATCH)
 import i18n  # noqa: E402
+import filepaths  # noqa: E402  (dispatch/filepaths.py: FILE: lines, rule shared with task_result)
 
-MAX_SIZE = 500 * 1024 * 1024
-MAX_FILES = 20
+MAX_SIZE = filepaths.MAX_SIZE
+MAX_FILES = filepaths.MAX_FILES
 CACHE_DAYS = 7
 CACHE_QUOTA = 3 * 1024 * 1024 * 1024
 KEEP_DIR = "boxfiles"  # subfolder of the Director's box copies (web/boxes.py Keep): never purged by clean()
@@ -61,9 +62,7 @@ HTML_VIEW = {"html", "htm"}
 HTML_VIEW_CSP = ("sandbox; default-src 'none'; img-src 'self' data: blob:; media-src 'self' data:; "
                  "style-src 'unsafe-inline'; font-src data:; frame-ancestors 'self'")
 
-# "FICHIER: C:\...\x.pdf" / "FILE: ..." (i18n.MARKERS: FICHIER in any case, FILE in capitals), possibly as a
-# bullet, in bold or between backticks
-DECLARED = re.compile(r"^[ \t>*•-]*\**" + i18n.alt("file", word=True) + r"\**[ \t]*:\**[ \t]*(.+?)[ \t]*$", re.M)
+DECLARED = filepaths.DECLARED  # FICHIER: / FILE: lines
 # "OUVRIR: <path>" / "OPEN: <path>" (capitals only) in a Producer message: same file as a FICHIER: line, and the
 # desk opens it once by itself, whatever its format (app.js autoDocs; docs/desk-tools.md#showing-a-file)
 OPENED = re.compile(r"^[ \t>*•-]*\**" + i18n.alt("open", word=True) + r"\**[ \t]*:\**[ \t]*(.+?)[ \t]*$", re.M)
@@ -71,35 +70,17 @@ OPENED = re.compile(r"^[ \t>*•-]*\**" + i18n.alt("open", word=True) + r"\**[ \
 CITED_EXT = r"(?:png|jpe?g|gif|webp|bmp|pdf)"
 CITED = re.compile(r"`([A-Za-z]:[\\/][^`\n]*?\." + CITED_EXT + r")`"
                    r"|(?<![\w`])([A-Za-z]:[\\/][^\s`'\"<>|*?]*?\." + CITED_EXT + r")(?![\w.])", re.I)
-# size suffix "(23,7 Mo)" / "(1.2 GB)" written after the path of a FILE: line (not part of a real file name)
-SIZE_SUFFIX = re.compile(r"\s+\(\s*\d+(?:[.,]\d+)?\s*(?:[KMGT]i?[oB]|[oB])\s*\)\s*$", re.I)
+SIZE_SUFFIX = filepaths.SIZE_SUFFIX
 log = logging.getLogger("maestro.files")
-BAD_CHARS = re.compile(r"[\x00-\x1f\"*?<>|\[\]‘’‚‛`]")
+BAD_CHARS = filepaths.BAD_CHARS
+clean_path = filepaths.clean_path  # normalized absolute path, or None if it is not acceptable
 
 
-def clean_path(raw):
-    """Normalized absolute path, or None if it is not acceptable."""
-    p = raw.strip().strip("`'\"").strip()
-    p = SIZE_SUFFIX.sub("", p).strip().strip("`'\"").strip()
-    p = re.sub(r"[.,;)]+$", "", p)
-    if not p or len(p) > 400 or BAD_CHARS.search(p):
-        return None
-    if re.fullmatch(r"[A-Za-z]:[\\/].*", p):
-        p = p.replace("/", "\\")
-        parts = p.split("\\")
-        if any(part in ("", ".", "..") for part in parts[1:]) or ":" in p[2:]:
-            return None
-        return p
-    if p.startswith("/") and not p.startswith("//"):
-        if "\\" in p or any(part in (".", "..") for part in p.split("/")[1:]):
-            return None
-        return p
-    return None
-
-
-def extract(text, opens=False):
+def extract(text, opens=False, fixed=None):
     """Files cited in a report: [{n, path, name, ext, kind}]. Stable order. opens=True (Producer messages only): the
-    OUVRIR: / OPEN: lines count too, their entries with open: True (worker reports: ignored, indexes unchanged)."""
+    OUVRIR: / OPEN: lines count too, their entries with open: True (worker reports: ignored, indexes unchanged).
+    fixed = {raw path: absolute path} of the relative FILE: paths completed by dispatch (core.file_check, kept in
+    meta["file_check"]): added after the others, so the indexes of a report read before the completion do not move."""
     found, seen, opened = [], set(), set()
 
     def add(raw):
@@ -117,6 +98,10 @@ def extract(text, opens=False):
         add(m.group(1))
     for m in CITED.finditer(text):
         add(m.group(1) or m.group(2))
+    if isinstance(fixed, dict) and fixed:
+        for m in DECLARED.finditer(text):
+            if isinstance(fixed.get(m.group(1)), str):
+                add(fixed[m.group(1)])
     res = []
     for n, p in enumerate(found):
         name = re.split(r"[\\/]", p)[-1]
@@ -124,6 +109,12 @@ def extract(text, opens=False):
         kind = "image" if ext in IMAGES else "pdf" if ext == "pdf" else "other"
         res.append({"n": n, "path": p, "name": name, "ext": ext, "kind": kind, **({"open": True} if p.lower() in opened else {})})
     return res
+
+
+def task_extract(out, meta):
+    """extract() of a task's report, with the relative FILE: paths dispatch completed (docs/tasks.md#delivered-files)."""
+    fc = (meta or {}).get("file_check")
+    return extract((out or {}).get("result"), fixed=fc.get("fixed") if isinstance(fc, dict) else None)
 
 
 # ---------- files written by Maestro on the homelab ----------
