@@ -1922,6 +1922,7 @@
  "ui.mm_n_props": "{0} proposals",
  "ui.mm_deplier": "Unfold (double-click or Enter)",
  "ui.mm_fermer": "Close (the mind map stays saved)",
+ "ui.mm_quitter": "Close the mind map (its card stays on the desk)",
  "ui.mm_ouvrir_pc": "Open on a PC to read and edit this mind map.",
  "ui.mm_ouvrir_pc_court": "Open on a PC",
  "ui.mm_aria": "Mind map “{0}”",

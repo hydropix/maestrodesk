@@ -113,6 +113,8 @@ once releases start.
 
 ### Fixed
 
+- Desk, mind map: the × of the unfolded map's title bar only leaves the map (like « Replier »); it no longer closes
+  its card on the desk.
 - Reports: a `FILE:` line with a path relative to the project's folder is completed by dispatch when the file exists
   on the PC (absolute path in `task_result`, file served by the desk); every `FILE:` line the desk cannot serve
   (relative path not found, variable, `..`, wrong system, missing, folder, too large, beyond 20) is reported to the

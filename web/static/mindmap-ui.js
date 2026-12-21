@@ -215,20 +215,20 @@ const MMUI = (() => {
     renderCard(s.id);
   }
   // Title bar of the unfolded window (in #vp, screen px): map icon, title, « Mind map · n idées », « Replier », ×
-  // (closes the card: closeWin folds first and sends the save). Its events never reach the desk
+  // (leaves the map like « Replier »: the card stays on the desk, at its place; only the card's own × closes it).
+  // Its events never reach the desk
   function winBar(s) {
     const b = document.createElement('div');
     b.className = 'win-bar mmap-wbar';
     b.innerHTML = `<span class="wtile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${WIN_ICO.mm}</svg></span>` +
       `<div class="win-t"><div class="win-name mmap-wname"></div><div class="lbl mmap-wsub"></div></div>` +
       `<button type="button" class="key win-btn mmap-fold" title="${esc(i18n.t('ui.mm_replier_t'))}">${esc(i18n.t('ui.mm_replier'))}</button>` +
-      `<button type="button" class="key win-btn win-x mmap-wx" aria-label="${esc(i18n.t('ui.fermer'))}" title="${esc(i18n.t('ui.mm_fermer'))}">×</button>`;
+      `<button type="button" class="key win-btn win-x mmap-wx" aria-label="${esc(i18n.t('ui.fermer'))}" title="${esc(i18n.t('ui.mm_quitter'))}">×</button>`;
     for (const t of ['pointerdown', 'click', 'dblclick', 'contextmenu', 'auxclick']) b.addEventListener(t, (e) => {
       e.stopPropagation();
       if (t === 'contextmenu') e.preventDefault();
       if (t !== 'click' || st.open !== s) return;
-      if (e.target.closest('.mmap-fold')) fold();
-      else if (e.target.closest('.mmap-wx')) close(s.id);
+      if (e.target.closest('.mmap-fold,.mmap-wx')) fold();
     });
     return b;
   }

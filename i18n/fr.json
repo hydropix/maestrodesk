@@ -1922,6 +1922,7 @@
  "ui.mm_n_props": "{0} propositions",
  "ui.mm_deplier": "Déplier (double-clic ou Entrée)",
  "ui.mm_fermer": "Fermer (la mind map reste enregistrée)",
+ "ui.mm_quitter": "Fermer la mind map (sa fiche reste sur le bureau)",
  "ui.mm_ouvrir_pc": "Ouvrir sur PC pour lire et modifier cette mind map.",
  "ui.mm_ouvrir_pc_court": "Ouvrir sur PC",
  "ui.mm_aria": "Mind map « {0} »",
