@@ -201,6 +201,23 @@ session (`resume`) starts at once. Test: `tests/test_unity_queue.py`.
 
 Tests: `tests/test_projet_obsolete.py`.
 
+## Delivered files
+
+Checked by dispatch when it hands over a report (`task_result`, `core.file_check`), with the rule the desk serves by
+(`dispatch/filepaths.py`, shared with `web/files.py`). One probe per report (one `ssh` for every `FILE:` line, local
+machine read in place), result kept in `meta.json` `file_check` (key: size and mtime of `out.json`): never probed twice.
+
+| `FILE:` line | Effect |
+|---|---|
+| Relative path, file present under the project's folder (`projects.<name>.path`, the worker's working directory) | Completed: absolute path in the text `task_result` returns, list `core.fichiers_completes` above the report; the desk lists it after the report's other files (`file_check.fixed`, `files.task_extract`: indexes of the others unchanged) |
+| Relative path not found there; `..`, forbidden character, UNC path, too long (`invalid`); `%VAR%`, `~`, `$HOME` (`variable`); Windows path for a Linux machine or the reverse; missing; a folder; over `MAX_SIZE` = 500 MB; beyond `MAX_FILES` = 20 | Listed with its reason under `core.fichiers_refuses` ("⚠ FILE: lines the desk cannot serve (n)") above the report (never cut by `cut_report`) |
+| Machine unreachable | `core.fichiers_non_verifies` ("FILE: lines not verified: <machine> unreachable"); relative paths listed as not completed, absolute ones not reported; `task_result` never fails on it |
+
+The desk alone never completes a relative path: a task whose report the Producer never reads (`task_result`) keeps its
+relative lines unserved. A check left unverified is done again at the next `task_result`. Paths are probed by
+chunks of `FILE_PROBE_CHARS` = 2000 characters (an encoded PowerShell command stays under the 8191 characters of `cmd.exe`). Tests: `tests/test_fichier_chemins.py`. Not verified: the probe on a
+real Windows PC (PowerShell `Get-Item` loop; shape shared with `files.probe_command`).
+
 ## Hygiene
 
 | What | Rule | By |

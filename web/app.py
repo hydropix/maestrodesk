@@ -739,7 +739,7 @@ def task_row(d, meta, st, now):
         "question": question_of(out) if st == "needs_input" else "",
         "blocked": dispatch.blocked_of(d, st) if st == "running" else None,  # worker ATTENTE: line (docs/tasks.md#blocked-tasks)
         "dismissed": dismissed_of(meta) if st == "needs_input" else None,
-        "files": files.public(files.extract((out or {}).get("result"))),
+        "files": files.public(files.task_extract(out, meta)),
         **quota_info(meta, st),
     }
 
@@ -927,7 +927,7 @@ def task_detail(task_id):
             pass
     if st in ("failed", "interrupted") and (d / "err.log").exists():
         res["errors"] = (d / "err.log").read_text(encoding="utf-8", errors="replace")[-3000:]
-    res["files"] = DOCS.annotate(task_id, files.public(files.extract((out or {}).get("result"))))
+    res["files"] = DOCS.annotate(task_id, files.public(files.task_extract(out, meta)))
     res["slips"] = slips_view(d, meta)
     res["usage"] = usage_view(d, meta, out)
     return res
@@ -966,7 +966,7 @@ def task_file(task_id, n, kept=True):
     except ValueError as e:
         raise files.FileError(404, str(e))
     meta, out = dispatch.read_meta(d), dispatch.read_output(d)
-    entries = files.extract((out or {}).get("result"))
+    entries = files.task_extract(out, meta)
     if int(n) >= len(entries):
         raise files.FileError(404, i18n.t("srv.fichier_non_cite_dans_le_compte"))
     machine = dispatch.load_config()["machines"].get(meta["machine"])
@@ -1429,11 +1429,12 @@ def loop_image(iid, i):
         if not task:
             raise files.FileError(404, i18n.t("srv.image_hors_des_fichiers_cites_par_la"))
         try:
-            out = dispatch.read_output(dispatch.task_dir(task))
+            td = dispatch.task_dir(task)
+            out, meta = dispatch.read_output(td), dispatch.read_meta(td)
         except ValueError as e:
             raise files.FileError(404, str(e))
         want = (files.clean_path(path) or path).lower()
-        n = next((e["n"] for e in files.extract((out or {}).get("result")) if e["path"].lower() == want), None)
+        n = next((e["n"] for e in files.task_extract(out, meta) if e["path"].lower() == want), None)
         if n is None:
             raise files.FileError(404, i18n.t("srv.image_hors_des_fichiers_cites_par_la"))
         entry, local = task_file_wait(task, str(n))

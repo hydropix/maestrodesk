@@ -39,7 +39,7 @@ ENGINE_DIR = Path(__file__).resolve().parent
 # Sibling modules re-read when their file changes (stateless: their caches are rebuilt). The MCP server recompiles
 # core.py on change but used to keep the siblings it imported first, until a Reconnect (KeyError on a new setting,
 # docs/pitfalls.md). `prompts` and `i18n` import `settings`: reloaded too when `settings` is replaced.
-SIBLING_DEPS = {"prompts": ("settings",), "i18n": ("settings",)}
+SIBLING_DEPS = {"prompts": ("settings",), "i18n": ("settings",), "filepaths": ("i18n",)}
 SIBLING_CHECK_S = 1.0  # at most one stat per sibling and per second
 
 
@@ -2929,6 +2929,149 @@ def denials_lines(d: Path) -> str:
     return i18n.t("core.refus_permission_titre", len(dn)) + "\n" + "\n".join(rows) + "\n"
 
 
+# ---------- FICHIER: lines of a report (docs/tasks.md#delivered-files) ----------
+
+filepaths = _Live("filepaths")  # rule shared with the desk (web/files.py): which FILE: paths it serves
+FILE_PROBE_TIMEOUT = 40
+
+
+def _probe_run(cmd: list, timeout: int):
+    return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
+
+
+FILE_PROBE_CHARS = 2000  # paths per ssh call: an encoded PowerShell command stays under cmd.exe's 8191 characters
+
+
+def probe_paths(machine: dict, paths: list[str]) -> list[str] | None:
+    """State of each path on the machine: "SIZE <bytes>" | "DIR" | "MISSING", one ssh call per FILE_PROBE_CHARS of
+    paths (one for a usual report). None = not reachable."""
+    if not paths:
+        return []
+    if machine.get("transport") == "local":
+        res = []
+        for p in paths:
+            try:
+                res.append("DIR" if os.path.isdir(p) else f"SIZE {os.path.getsize(p)}" if os.path.isfile(p) else "MISSING")
+            except OSError:
+                res.append("MISSING")
+        return res
+    if not machine.get("host"):
+        return None
+    res, chunk, size = [], [], 0
+    for p in paths + [None]:
+        if chunk and (p is None or size + len(p) > FILE_PROBE_CHARS):
+            got = _probe_chunk(machine, chunk)
+            if got is None:
+                return None
+            res += got
+            chunk, size = [], 0
+        if p is not None:
+            chunk.append(p)
+            size += len(p) + 3
+    return res
+
+
+def _probe_chunk(machine: dict, paths: list[str]) -> list[str] | None:
+    if machine.get("shell", "posix") in filepaths.WINDOWS_SHELLS:
+        lits = ",".join("'" + p.replace("'", "''") + "'" for p in paths)
+        ps = ("$ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; $i=0; "
+              f"foreach ($p in @({lits})) {{ try {{ $x = Get-Item -LiteralPath $p -Force -ErrorAction Stop; "
+              "if ($x.PSIsContainer) { \"$i DIR\" } else { \"$i SIZE \" + $x.Length } } catch { \"$i MISSING\" }; $i++ }")
+        remote = "powershell -NoProfile -NonInteractive -EncodedCommand " + base64.b64encode(ps.encode("utf-16-le")).decode()
+    else:
+        remote = ("i=0; for p in " + " ".join(shlex.quote(p) for p in paths) + "; do "
+                  'if [ -d "$p" ]; then echo "$i DIR"; elif [ -f "$p" ]; then echo "$i SIZE $(stat -c %s -- "$p")"; '
+                  'else echo "$i MISSING"; fi; i=$((i+1)); done')
+    try:
+        r = _probe_run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", machine["host"], remote], FILE_PROBE_TIMEOUT)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if r.returncode != 0:
+        return None
+    got = {}
+    for line in (r.stdout or "").splitlines():
+        if m := re.fullmatch(r"(\d+) (DIR|MISSING|SIZE \d+)", line.strip()):
+            got[int(m.group(1))] = m.group(2)
+    return [got[i] for i in range(len(paths))] if all(i in got for i in range(len(paths))) else None
+
+
+def file_check(d: Path, meta: dict, text: str, cfg: dict | None = None) -> dict:
+    """FICHIER: / FILE: lines of a report checked as the desk will serve them, kept in meta["file_check"] (key: size and
+    mtime of out.json: a report is probed once): {"key", "fixed": {raw: absolute path} (relative path completed from the
+    project's folder on the PC, the worker's working directory, where the file exists), "bad": [[raw, reason]],
+    "unverified": machine not reachable}. The desk lists the fixed paths (web/files.py extract); task_result tells the
+    Producer. Never raises for a machine or project that disappeared."""
+    out = d / "out.json"
+    try:
+        st = out.stat()
+        key = [st.st_size, st.st_mtime_ns]
+    except OSError:
+        key = None
+    old = meta.get("file_check")
+    if isinstance(old, dict) and old.get("key") == key and not old.get("unverified"):
+        return old  # an unverified check is done again at the next reading (machine back)
+    res = {"key": key, "fixed": {}, "bad": [], "unverified": False}
+    lines = filepaths.declared(text)
+    if lines:
+        cfg = cfg or load_config()
+        machine = cfg.get("machines", {}).get(meta.get("machine")) or {}
+        base = (cfg.get("projects", {}).get(meta.get("project")) or {}).get("path")
+        shell = "posix" if machine.get("transport") == "local" else machine.get("shell", "posix")
+        name = meta.get("machine") or "?"
+        todo, seen = [], set()
+        for _m, raw in lines:
+            path, why, joined = filepaths.check(raw, base, shell)
+            if path and path.lower() in seen:
+                continue
+            if why == "os" and shell == "posix":
+                res["bad"].append([raw, i18n.t("core.fichier_os_windows", name)])
+            elif why == "os":
+                res["bad"].append([raw, i18n.t("core.fichier_os_linux", name)])
+            elif why == "variable":
+                res["bad"].append([raw, i18n.t("core.fichier_variable")])
+            elif why == "relative":
+                res["bad"].append([raw, i18n.t("core.fichier_relative")])
+            elif why:
+                res["bad"].append([raw, i18n.t("core.fichier_invalid")])
+            elif len(seen) >= filepaths.MAX_FILES:
+                res["bad"].append([raw, i18n.t("core.fichier_trop_nombreux", filepaths.MAX_FILES)])
+            else:
+                todo.append((raw, path, joined))
+            if path:
+                seen.add(path.lower())
+        states = probe_paths(machine, [p for _, p, _ in todo])
+        if states is None:
+            res["unverified"] = True
+            states = ["?"] * len(todo)
+        for (raw, path, joined), s in zip(todo, states):
+            if s.startswith("SIZE ") and int(s[5:]) > filepaths.MAX_SIZE:
+                res["bad"].append([raw, i18n.t("core.fichier_trop_gros", int(s[5:]) // 2**20, filepaths.MAX_SIZE // 2**20)])
+            elif joined and s.startswith("SIZE "):
+                res["fixed"][raw] = path
+            elif joined:
+                res["bad"].append([raw, i18n.t("core.fichier_relatif_non_verifie", path) if s == "?"
+                                   else i18n.t("core.fichier_relatif_introuvable", base, name)])
+            elif s == "DIR":
+                res["bad"].append([raw, i18n.t("core.fichier_dossier")])
+            elif s == "MISSING":
+                res["bad"].append([raw, i18n.t("core.fichier_introuvable", name)])
+    meta["file_check"] = res
+    return res
+
+
+def file_lines(fc: dict, meta: dict) -> str:
+    """FICHIER: lines completed or refused, for task_result (above the report: never cut)."""
+    head = ""
+    if fc.get("fixed"):
+        head += i18n.t("core.fichiers_completes", len(fc["fixed"])) + "\n" + \
+            "".join(f"- {raw} → {path}\n" for raw, path in fc["fixed"].items())
+    if fc.get("bad"):
+        head += i18n.t("core.fichiers_refuses", len(fc["bad"])) + "\n" + "".join(f"- {raw} — {why}\n" for raw, why in fc["bad"])
+    if fc.get("unverified"):
+        head += i18n.t("core.fichiers_non_verifies", meta.get("machine") or "?") + "\n"
+    return head
+
+
 # ---------- tools ----------
 
 def list_projects() -> str:
@@ -3289,6 +3432,16 @@ def task_result(task_id: str, full: bool = False) -> str:
         err = (d / "err.log").read_text(encoding="utf-8", errors="replace")[-2000:] if (d / "err.log").exists() else ""
         return note + i18n.t("core.tache_pas_de_sortie_exploitable_erreurs", task_id, st, err)
     text = out.get("result") or ""
+    old_fc, fc = meta.get("file_check"), {}
+    try:  # a check that fails never hides the report
+        fc = file_check(d, meta, text)
+        if fc is not old_fc:  # meta re-read: the probe may have taken 40 s, others write meta.json meanwhile
+            fresh = read_meta(d)
+            fresh["file_check"] = fc
+            write_meta(d, fresh)
+        text = filepaths.rewrite(text, fc.get("fixed"))
+    except Exception as e:  # noqa: BLE001
+        print(f"dispatch: file_check {task_id}: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
     if not full:
         text = cut_report(text)
     cost = out.get("total_cost_usd")
@@ -3299,7 +3452,7 @@ def task_result(task_id: str, full: bool = False) -> str:
     leftover = note + leftover
     if st == "interrupted":
         leftover = ((i18n.t("core.interrompue_travail_non_termine_ne_pas", interruption_of(d)) + "\n") + leftover)
-    return (i18n.t("core.tache_session_reprise_sur_le_pc", task_id, meta['project'], meta['machine'], st, stats, session, session, leftover, slips_lines(d, meta) + denials_lines(d), text))
+    return (i18n.t("core.tache_session_reprise_sur_le_pc", task_id, meta['project'], meta['machine'], st, stats, session, session, leftover, slips_lines(d, meta) + denials_lines(d) + file_lines(fc, meta), text))
 
 
 def cancel_task(task_id: str) -> str:

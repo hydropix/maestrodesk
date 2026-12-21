@@ -54,7 +54,7 @@ class Docs:
             out = self.read_output(d) if (d / "exit").exists() or meta.get("cancelled") else None
         except (OSError, ValueError):
             out = None
-        found = files.extract((out or {}).get("result")) if out else []
+        found = files.task_extract(out, meta) if out else []
         return {"id": str(meta.get("task_id") or d.name), "started": str(meta.get("started") or ""),
                 "machine": str(meta.get("machine") or ""), "parent": meta.get("parent") if isinstance(meta.get("parent"), str) else None,
                 "files": [(f["n"], f["path"], f["name"]) for f in found]}

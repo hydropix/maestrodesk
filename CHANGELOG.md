@@ -99,6 +99,11 @@ once releases start.
 
 ### Fixed
 
+- Reports: a `FILE:` line with a path relative to the project's folder is completed by dispatch when the file exists
+  on the PC (absolute path in `task_result`, file served by the desk); every `FILE:` line the desk cannot serve
+  (relative path not found, variable, `..`, wrong system, missing, folder, too large, beyond 20) is reported to the
+  Producer above the report with its reason ([docs/tasks.md](docs/tasks.md#delivered-files)).
+
 - Tests: `tests/run.sh` and `tests/isolated.sh` no longer fail every Chromium test (« Chromium fermé ») when `TMPDIR`
   is a long path: Chromium's socket did not fit in the 107 bytes of a Unix socket path. A `TMPDIR` longer than 32
   characters is replaced by `/tmp`, with a warning (`tests_scratch` in `tests/isolation.sh`).
