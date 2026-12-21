@@ -19,6 +19,9 @@ one approval, review by the code owners listed in `.github/CODEOWNERS`).
 - Browser tests need Chromium or Chrome (`chromium`, `chromium-browser`, or `google-chrome` on `PATH`).
 - Fork the repository, then work on a branch of your fork. Run the tests from a clone of your branch (some tests
   read the repository's own files, and a Windows git worktree breaks git inside Linux).
+  On a Windows PC with WSL, a throwaway clone can live on the Windows side (for example in a temporary folder that is
+  purged automatically) and be tested from WSL through `/mnt/c/…`: `tests/run.sh rapide` passes there (120 modules,
+  about 105 s with `-j 6`, measured 2026-12-21), and nothing piles up inside WSL.
 - Install and layout of a real installation: [docs/install.md](docs/install.md),
   [docs/architecture.md](docs/architecture.md).
 
