@@ -122,6 +122,22 @@ class Detection(unittest.TestCase):
         self.assertIn(core.DONE_TAG, core.WORKER_BRIEF)
         self.assertIn("mode Play", core.unity_rule("C:\\p", "t", False))
 
+    def test_lanceur_appli(self):
+        """Frictions L8: a worker could not open an application on the user's screen (`schtasks /it` refused by
+        the permission check). Windows workers get the one allowed command, spelled like its permission rule."""
+        for shell in ("cmd", "powershell"):
+            rule = core.app_launch_rule({"transport": "ssh", "shell": shell})
+            self.assertIn("powershell -NoProfile -ExecutionPolicy Bypass -File "
+                          "C:/Users/<account>/Tools/app-launch/app-launch.ps1 <chemin du .exe ou du .lnk>", rule)
+            self.assertIn("jamais `schtasks`", rule)
+            self.assertIn("aucun argument", rule)
+        self.assertEqual(core.app_launch_rule({"transport": "ssh", "shell": "posix"}), "")
+        self.assertEqual(core.app_launch_rule({"transport": "ssh"}), "")
+        self.assertEqual(core.app_launch_rule({"transport": "local", "shell": "cmd"}), "")
+        en = (ROOT / "prompts" / "worker" / "en.md").read_text(encoding="utf-8")
+        self.assertIn("<!-- slot: app_launch_rule -->", en)
+        self.assertIn("never `schtasks`", en)
+
 
 class Evenements(unittest.TestCase):
     def test_atome_et_push(self):

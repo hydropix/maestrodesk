@@ -274,6 +274,9 @@ def hygiene_rule(task_id: str, local: bool) -> str:
 # the only one installed per user on the PCs: tools/unity-ensure/ (docs/tasks.md#unity-projects).
 UNITY_TOOLS = "%USERPROFILE%\\Tools\\unity-ensure"
 PLASTIC_TOOLS = "%USERPROFILE%\\Tools\\plastic-checkin"  # tools/plastic-checkin/: check-in without `--all`
+# Opening an application on the user's screen from SSH (session 0, no desktop): tools/app-launch/, allowed by one
+# permission rule on the PC that matches this exact spelling (forward slashes: Git Bash), never `schtasks` in general.
+APP_LAUNCH = "powershell -NoProfile -ExecutionPolicy Bypass -File C:/Users/<account>/Tools/app-launch/app-launch.ps1"
 
 
 def unity_rule(path: str, task_id: str, follow: bool) -> str:
@@ -286,6 +289,14 @@ def unity_rule(path: str, task_id: str, follow: bool) -> str:
     ensure = f'{ps}{UNITY_TOOLS}\\unity-ensure.ps1 -Project "{path}" -Json -OutDir "{out}"'
     checkin = f'{ps}{PLASTIC_TOOLS}\\plastic-checkin.ps1 -Workspace "{path}" -Comment "<message>"'
     return "\n\n" + _P("unity_first", probe=probe, ensure=ensure, checkin=checkin)
+
+
+def app_launch_rule(machine: dict) -> str:
+    """Windows worker (shell cmd / powershell): the only way to open an application on the user's screen
+    (tools/app-launch/README.md). Other machines: nothing."""
+    if machine.get("transport") == "local" or machine.get("shell", "posix") not in ("cmd", "powershell"):
+        return ""
+    return "\n\n" + _P("app_launch_rule", launch=APP_LAUNCH)
 
 
 # Waiting for an action from the Director ("blocked" status, docs/tasks.md#blocked-tasks; incident 2026-12-10: a task on
@@ -2421,6 +2432,7 @@ def launch(project: str, prompt: str, resume_session: str | None = None, parent:
     if proj.get("unity") and not local:  # Unity project: modal-window probe (docs/tasks.md#unity-projects)
         head += unity_rule(proj["path"], task_id, bool(resume_session))
     if not resume_session:
+        head += app_launch_rule(machine)
         head += project_rule(project, proj)
     head += quota_rule(cfg, proj["machine"])
     brief = head + hygiene_rule(task_id, local) + recovery + sep + tail

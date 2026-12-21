@@ -11,6 +11,11 @@ once releases start.
 - Desk: read-only mode `?readonly=1` for tests, measures and screenshots on a real desk (no layout send, nothing
   written on the host, badge), and backups of the layout `layout.json.bak1`…`5` before a write (one per 10 min at
   most). See [docs/desk-layout.md](docs/desk-layout.md).
+- `tools/app-launch/app-launch.ps1`: a worker opens an application on the logged-in user's screen (one-time
+  interactive scheduled task, deleted after), only an `.exe`, or a shortcut without arguments to one, under a project
+  folder of the PC's `projects.json`; no command, no arguments; paths resolved (`..`, links, junctions) before the
+  check. Allowed by one permission rule on the PC instead of `schtasks`; Windows workers get the command in their
+  preamble ([tools/app-launch/README.md](tools/app-launch/README.md)).
 - Quota: adaptive reserve of the Producer on its 5 h window (setting `quota_reserve_mode`, default `fixed`: no change
   of behaviour). The consumption outside tasks is measured per span (15 min to 5 h, P90 over 14 days) from
   `quota-history.jsonl`; reserve = expected consumption until the reset + 2 pts, between 4 and 15 pts; only the
