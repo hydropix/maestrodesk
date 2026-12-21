@@ -63,7 +63,7 @@ anything is sent (a failed copy sends nothing: 503 unreachable, 502 odd answer; 
 | Accepted | `pushfiles.upload_items(paths, core.UPLOADS)`: absolute host path (as in the `[pièce jointe : …]` line) or desk `date/name`, resolved (links followed) under `~/.dispatch/uploads/<YYYY-MM-DD>/<name>`, existing file ≤ 20 MB, `MAX_ATTACH` = 10. Refused at the call, before the quota route, nothing launched: other folder, `..`, other depth, missing (`core.pj_hors_uploads`, `core.pj_introuvable`) |
 | When copied | In `core.launch`, after the reachability and folder checks, before the task folder (`attach_to`): to the machine of the project that really runs it (twin of a quota reroute included). Queued task: host paths kept in `queue.json` `attachments`, checked again and copied by `start_queued` (purged meanwhile: task failed, `err.log`). Injected message (`follow_up` on a running session): copied to the running task's PC first, lines added to the message; a failed copy injects nothing |
 | Prompt | After the text: `core.pj_copiees_sur_le_pc` line, then one `[pièce jointe : <path on the PC>]` per file (`i18n.marker("attachment")`, same as the desk) |
-| Reading | Each `pj-<date>` folder in `--add-dir` (read whatever the permission mode, like meetings) |
+| Reading | Each `pj-<date>` folder in `--add-dir` (read whatever the permission mode, like meetings). Not for an injected message: the session already runs, so a `dontAsk` project cannot read it (mode `auto` decides) |
 | Trace | `meta.json` `attachments: [{host, pc}]` |
 | Failed copy | `ValueError` `core.pj_copie_impossible` (unreachable 503, odd answer 502 inside), nothing launched |
 
