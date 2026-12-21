@@ -795,7 +795,7 @@
  "core.attention_tache_annulee_cote_dispatch_ma": "WARNING — task {0} cancelled on the dispatch side, but {1}. To check on {2} (claude.exe launched for session {3}).{4}",
  "core.reunion_conclue_reunion_pc_fichier": "[meeting concluded] {0}{1} — {2} (meeting {3}, PC {4})\nFILE: {5}",
  "core.reunion_projets_associes_lus_a_partir": "Meeting {0}: associated projects {1} (read from the {user}'s next message).",
- "core.modele_non_reconnu_valeurs_ou_un": "model not recognized: {0}. Values: {1} or a full name (claude-opus-5-5…), or nothing for the default",
+ "core.modele_non_reconnu_valeurs_ou_un": "model not recognized: {0}. Values: {1} or a full name (claude-opus-5-6…), or nothing for the default",
  "core.coupee_en_plein_travail_un_nouveau": "cut off mid-work: a new turn had started after the last report",
  "core.tour_termine_avec_tache_s_de": "turn finished with {0} background task(s) still running ({1})",
  "core.reprise_sans_aucun_tour_0_tour": "resumed without any turn (0 turns): the session did not process the message",

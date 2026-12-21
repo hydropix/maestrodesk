@@ -1752,7 +1752,7 @@ function activityHtml(list) {
     : `<div class="act-text">${esc(a.text)}</div>`)).join('') + '</div>';
 }
 // Model and effort of the task (dispatch: run_task / follow_up model, effort): model read from the worker's init
-// event ("claude-opus-5-5[1m]" → "opus 5.5"), otherwise the requested one; effort "from the PC" = unspecified.
+// event ("claude-opus-5-6" → "opus 5.6", "[1m]" suffix of older versions dropped), otherwise the requested one; effort "from the PC" = unspecified.
 function modelLabel(d) {
   const m = (d.model_used || d.model || '').replace(/\[1m\]$/, '');
   const short = m.replace(/^claude-/, '').replace(/^([a-z]+)-(\d+)-(\d+)$/, '$1 $2.$3');

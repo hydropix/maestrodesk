@@ -131,6 +131,7 @@ class TaskUsage(unittest.TestCase):
         self.assertIsNone(u["sub"])
         self.assertEqual(u["subagents"], 1)
         self.assertEqual(u["sub_total"], 0)
+        self.assertEqual(u["context_max"], 1_000_000)  # 5.x name without the "[1m]" suffix (claude 2.1.354)
         w = 2 + 40 * 5 + 16846 * 0.05 + 13656 * 2
         self.assertAlmostEqual(u["cost_main"], w * core.INPUT_PRICE["sonnet"] / 1e6)
         self.assertEqual(u["context"], 2 + 16846 + 13656)

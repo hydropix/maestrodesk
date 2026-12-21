@@ -795,7 +795,7 @@
  "core.attention_tache_annulee_cote_dispatch_ma": "ATTENTION — tâche {0} annulée côté dispatch, mais {1}. À vérifier sur {2} (claude.exe lancé pour la session {3}).{4}",
  "core.reunion_conclue_reunion_pc_fichier": "[réunion conclue] {0}{1} — {2} (réunion {3}, PC {4})\nFICHIER: {5}",
  "core.reunion_projets_associes_lus_a_partir": "Réunion {0} : projets associés {1} (lus à partir du prochain message du {user}).",
- "core.modele_non_reconnu_valeurs_ou_un": "modèle non reconnu : {0}. Valeurs : {1} ou un nom complet (claude-opus-5-5…), ou rien pour le défaut",
+ "core.modele_non_reconnu_valeurs_ou_un": "modèle non reconnu : {0}. Valeurs : {1} ou un nom complet (claude-opus-5-6…), ou rien pour le défaut",
  "core.coupee_en_plein_travail_un_nouveau": "coupée en plein travail : un nouveau tour avait commencé après le dernier compte rendu",
  "core.tour_termine_avec_tache_s_de": "tour terminé avec {0} tâche(s) de fond encore en cours ({1})",
  "core.reprise_sans_aucun_tour_0_tour": "reprise sans aucun tour (0 tour) : la session n'a pas traité le message",

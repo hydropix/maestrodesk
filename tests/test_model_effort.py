@@ -116,9 +116,12 @@ class Launch(unittest.TestCase):
         with self.assertRaises(ValueError):
             core.follow_up(third, "x", effort="turbo")
 
-    def finish_big(self, tid, model="claude-opus-5-5[1m]", ctx=180_000):
-        """Realistic end: init event (real model), last main call with its usage, result."""
+    def finish_big(self, tid, model=None, ctx=180_000):
+        """Realistic end: init event (real model), last main call with its usage, result. model: by default the
+        one the task asked for, claude-opus-5-5[1m] when it asked for none."""
         d = core.task_dir(tid)
+        asked = core.read_meta(d).get("model")
+        model = model or core.MODEL_CURRENT.get(asked, asked) or "claude-opus-5-5[1m]"
         sid = core.read_meta(d)["session_id"]
         usage = {"input_tokens": 2, "cache_read_input_tokens": ctx - 1002, "cache_creation_input_tokens": 1000}
         lines = [{"type": "system", "subtype": "init", "model": model, "session_id": sid},
@@ -141,9 +144,11 @@ class Launch(unittest.TestCase):
         self.assertIn("≈ 0,04 $", out)   # 180k × 0,05 × 4 $/M (relecture en cache en Opus)
         second = out.split()[1]
         # No warning: same model (alias or full name), inherited model, small context, more than an hour
-        for kw, ctx, age in (({"model": "opus"}, 180_000, 0), ({"model": "claude-opus-5-5"}, 180_000, 0),
-                             ({}, 180_000, 0), ({"model": "sonnet"}, 30_000, 0), ({"model": "sonnet"}, 180_000, 3700)):
-            self.finish_big(second, ctx=ctx)
+        old = "claude-opus-5-5[1m]"
+        for kw, run, ctx, age in (({"model": "opus"}, "claude-opus-5-6", 180_000, 0),
+                                  ({"model": "claude-opus-5-5"}, old, 180_000, 0), ({}, old, 180_000, 0),
+                                  ({"model": "sonnet"}, old, 30_000, 0), ({"model": "sonnet"}, old, 180_000, 3700)):
+            self.finish_big(second, model=run, ctx=ctx)
             if age:
                 t = core.time.time() - age
                 for f in ("out.json", "exit"):
@@ -265,6 +270,54 @@ class Launch(unittest.TestCase):
         self.assertIn("a expiré", msg)
         self.assertIn("le modèle change", msg)
 
+    def test_garde_cout_changement_de_version(self):
+        """The cache is per exact model: a 5.5 session resumed with an alias that now gives 5.6 loses it."""
+        first = core.run_task("p", "x", model="opus").split()[1]
+        why = "le modèle change (claude-opus-5-5 → claude-opus-5-6)"
+        for run in ("claude-opus-5-5", "claude-opus-5-5[1m]"):
+            self.finish_big(first, model=run, ctx=75_000)
+            for kw in ({}, {"model": "opus"}):  # alias inherited from the previous task, or asked again
+                msg = self.refused(first, **kw)
+                self.assertIn(why, msg)
+                self.assertIn("follow_cost_switch", msg)
+        self.finish_big(first, model="claude-opus-5-5", ctx=180_000)
+        self.assertIn(why, self.refused(first))
+        out = core.follow_up(first, "x", confirm_cost=True)
+        self.assertIn("⚠ cache : changement de modèle (claude-opus-5-5 → claude-opus-5-6)", out)
+        tid = out.split()[1]
+        # Session's exact model asked, or a last run newer than MODEL_CURRENT (late table): cache kept, launched
+        for run, kw in (("claude-opus-5-5", {"model": "claude-opus-5-5"}), ("claude-opus-5-7", {"model": "opus"}),
+                        ("claude-opus-5-6", {})):
+            self.finish_big(tid, model=run, ctx=75_000)
+            out = core.follow_up(tid, "x", **kw)
+            self.assertNotIn("⚠ cache", out)
+            tid = out.split()[1]
+        self.finish_big(tid, model="claude-opus-5-6", ctx=75_000)
+        self.assertIn("(claude-opus-5-6 → claude-opus-5-5)", self.refused(tid, model="claude-opus-5-5"))
+
+    def test_garde_cout_sans_modele_demande(self):
+        """No model in the call, the task or the project: claude keeps the session's exact model, no switch. The
+        project's default model counts (launch applies it)."""
+        first = core.run_task("p", "x").split()[1]
+        self.finish_big(first, model="claude-opus-5-5", ctx=75_000)
+        cfg = core.load_config()
+        cfg["projects"]["p"]["model"] = "opus"
+        core.save_config(cfg)
+        self.assertIn("(claude-opus-5-5 → claude-opus-5-6)", self.refused(first))
+        cfg["projects"]["p"]["model"] = None
+        core.save_config(cfg)
+        self.assertNotIn("⚠ cache", core.follow_up(first, "x"))
+        self.assertNotIn("--model", self.remote())
+
+    def test_version_et_fenetre(self):
+        for name, v, window in (("claude-opus-5-6", (5, 6), 1_000_000), ("claude-opus-5-5[1m]", (5, 5), 1_000_000),
+                                ("claude-haiku-5-5", (5, 5), 1_000_000), ("claude-sonnet-4-5[1m]", (4, 5), 1_000_000),
+                                ("claude-haiku-4-5-20251001", (4, 5), None), ("claude-sonnet-4-20250514", (4, 0), None),
+                                ("opus", None, None), ("", None, None), (None, None, None)):
+            self.assertEqual((core.model_version(name), core.context_window(name)), (v, window), name)
+        for alias in core.MODEL_ALIASES:
+            self.assertIsNotNone(core.model_version(core.MODEL_CURRENT[alias]))
+
     def test_garde_cout_ancien_module_settings(self):
         """MCP server: core.py recompiled after a deploy, settings module still the old one (keys unknown)."""
         first = core.run_task("p", "x").split()[1]
@@ -298,7 +351,7 @@ class Launch(unittest.TestCase):
         self.finish_big(tid, ctx=240_000)
         tid = core.follow_up(tid, "x").split()[1]
         self.finish_big(tid, ctx=240_000)
-        tid = core.follow_up(tid, "x", model="opus").split()[1]
+        tid = core.follow_up(tid, "x", model="sonnet").split()[1]
         # Settings (instance or environment): threshold raised, 0 = off, longer cache lifetime
         for env in ({"MAESTRO_FOLLOW_COST_GUARD": "400000"}, {"MAESTRO_FOLLOW_COST_GUARD": "0"},
                     {"MAESTRO_PROMPT_CACHE_TTL": "7200"}):
@@ -517,12 +570,12 @@ class LabelJs(unittest.TestCase):
         fr = json.loads((ROOT / "i18n" / "fr.json").read_text(encoding="utf-8"))
         fn = ("const i18n = { t: (k, ...a) => (" + json.dumps({k: fr[k] for k in ("ui.modele_effort", "ui.modele_du_pc", "ui.du_pc")}, ensure_ascii=False)
               + r")[k].replace(/\{(\d+)\}/g, (m, i) => a[i]) };" + "\n" + fn)
-        cases = """const out = [modelLabel({model_used: 'claude-opus-5-5[1m]'}), modelLabel({model: 'sonnet', effort: 'low'}),
+        cases = """const out = [modelLabel({model_used: 'claude-opus-5-5[1m]'}), modelLabel({model_used: 'claude-opus-5-6'}), modelLabel({model: 'sonnet', effort: 'low'}),
           modelLabel({}), modelLabel({model_used: 'claude-haiku-5-5', model: 'haiku', effort: 'max'})];
         document.body.insertAdjacentHTML('beforeend', '<pre id="r">' + JSON.stringify(out) + '</pre>');"""
         with tempfile.TemporaryDirectory(prefix="label-js-") as tmp:
             got = tl.chromium_eval(tmp, f'<!doctype html><meta charset="utf-8"><body><script>{fn}\n{cases}</script>')
-        self.assertEqual(got, ["opus 5.5 · effort du PC", "sonnet · effort low", "", "haiku 5.5 · effort max"])
+        self.assertEqual(got, ["opus 5.5 · effort du PC", "opus 5.6 · effort du PC", "sonnet · effort low", "", "haiku 5.5 · effort max"])
 
 
 if __name__ == "__main__":

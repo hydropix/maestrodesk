@@ -306,6 +306,23 @@ HIDDEN = ("<task-notification", "<system-reminder", "<local-command", "<command-
 INTERRUPTED = "[Request interrupted by user"
 
 
+# `/model` typed in the Producer's session: "Set model to `Opus 5.6` for this session only" (claude 2.1.354, a
+# `system` / `local_command` line; a `user` line with the full name in older versions)
+MODEL_SET = re.compile(r"\s*<local-command-stdout>\s*Set model to (.{1,200})", re.S)
+
+
+def model_set(text):
+    """None when `text` is not the output of `/model`; otherwise the full name of the model it sets, "" if unreadable."""
+    m = MODEL_SET.match(text if isinstance(text, str) else "")
+    if not m:
+        return None
+    name = re.sub(r"\x1b\[[0-9;]*m", "", m.group(1)).lower()
+    if full := re.search(r"claude-[a-z]+-\d+(?:-\d+)*", name):
+        return full.group(0)
+    v = re.search(r"\b(opus|sonnet|haiku|fable)\s+(\d+)(?:\.(\d+))?", name)
+    return "claude-" + "-".join(x for x in v.groups() if x) if v else ""
+
+
 def tech_kind(text, origin=None):
     """Technical message: "hide" (hidden), "interrupt" or "auto" (grey line), otherwise None (real message).
     `origin` = `origin.kind` of the entry (absent for the Director)."""
@@ -397,6 +414,7 @@ class Transcript:
         self.path, self.offset = None, 0
         self.items, self.tasks_by_tool = [], {}
         self.busy, self.model, self.last_ts = False, None, None
+        self.model_ts = None  # ISO timestamp of the line that gave self.model (reply or /model)
         self.rc_url = None  # Remote Control address of the conversation (claude.ai/code/session_...)
         self.known = set()  # transcripts already seen: only a new file makes us switch session
         self.last_user = None  # like last_human, but kept from one session to the next (/clear): `absent` atom
@@ -417,7 +435,7 @@ class Transcript:
     def _reset(self, path):
         self.path, self.offset = path, 0
         self.items, self.tasks_by_tool = [], {}
-        self.busy, self.model, self.rc_url = False, None, None
+        self.busy, self.model, self.model_ts, self.rc_url = False, None, None, None
         self._session_state()
 
     def _ingest(self, path, offset=0):
@@ -479,6 +497,10 @@ class Transcript:
         ts = d.get("timestamp")
         if ts:
             self.last_ts = ts
+        if t in ("user", "system"):
+            chosen = model_set(d.get("content") if t == "system" else _flatten((msg or {}).get("content")))
+            if chosen is not None:
+                self.model, self.model_ts = chosen or None, ts
         if t == "user" and isinstance(msg, dict) and (d.get("isCompactSummary")
                                                       or _flatten(msg.get("content")).startswith(COMPACT_PREFIX)):
             # Summary unreadable for the Director: a discreet line, without the content
@@ -548,7 +570,9 @@ class Transcript:
             self.last_human, self.handoff_turn = ts, False
             self.last_user = ts
         elif t == "assistant" and isinstance(msg, dict):
-            self.model = msg.get("model") or self.model
+            m = msg.get("model") or ""
+            if m.startswith("claude-") and not d.get("isSidechain"):  # not "<synthetic>" (API error), not a sub-agent
+                self.model, self.model_ts = m, ts
             u = msg.get("usage")
             if isinstance(u, dict) and not d.get("isSidechain"):
                 ctx = sum(int(u.get(k) or 0) for k in
@@ -600,7 +624,7 @@ class Transcript:
             busy = self.busy
             if busy and self.path and time.time() - self.path.stat().st_mtime > 600:
                 busy = False  # nothing written for 10 min: turn interrupted
-            return {"items": self.items[-CHAT_LIMIT:], "busy": busy, "model": self.model, "rc_url": self.rc_url,
+            return {"items": self.items[-CHAT_LIMIT:], "busy": busy, "model": self.model, "model_ts": self.model_ts, "rc_url": self.rc_url,
                     "context": self.context, "base": self.base, "calls": self.calls, "last_human": self.last_human, "last_user": self.last_user,
                     "turn_end": self.turn_end, "handoff_at": self.handoff_at,
                     "queued": self.queued if (iso_age(self.queue_ts) or 1e9) < 600 else 0}
@@ -1609,6 +1633,26 @@ def tmux_alive():
         return False
 
 
+STARTED_CACHE = {"at": 0.0, "started": 0}
+
+
+def producer_model(chat):
+    """Model shown on the Producer's card: that of its last reply or /model; None when its tmux session was started
+    since (restart, maybe on another model): unknown until the next reply, rather than the old one."""
+    if not chat["model"]:
+        return None
+    if time.time() - STARTED_CACHE["at"] > MENU_TTL:
+        try:
+            r = subprocess.run([*TMUX, "display-message", "-p", "-t", TARGET, "#{session_created}"],
+                               capture_output=True, timeout=5)
+            started = int(r.stdout)
+        except (OSError, subprocess.TimeoutExpired, ValueError, TypeError, AttributeError):  # no tmux: not checked
+            started = 0
+        STARTED_CACHE.update(at=time.time(), started=started)
+    age = iso_age(chat.get("model_ts"))
+    return None if age is not None and time.time() - age < STARTED_CACHE["started"] else chat["model"]
+
+
 MENU_TTL = 3  # s: screen read again at most every 3 s (every browser polls /api/state)
 MENU_CACHE = {"at": 0.0, "hint": None}
 
@@ -1651,7 +1695,7 @@ def state():
                "auto_idle": AUTO_IDLE, "auto_context2": thr[3], "auto_idle2": AUTO_IDLE2,
                "base": thr[0], "growth": round(thr[1]), **RESET.public()}
     online = tmux_alive()
-    return {"now": time.time(), "online": online, "menu": pane_menu() if online else None, "busy": chat["busy"], "model": chat["model"], "rc_url": chat["rc_url"],
+    return {"now": time.time(), "online": online, "menu": pane_menu() if online else None, "busy": chat["busy"], "model": producer_model(chat), "rc_url": chat["rc_url"],
             "session": session,
             "boxes_rev": BOXES.rev(), "postits_rev": POSTITS.rev(), "mindmaps_rev": MINDMAPS.rev(), "layout_at": LAYOUT.ats(),
             "public_url": dispatch.settings.get("public_url"), **MODULES.values("state"),
