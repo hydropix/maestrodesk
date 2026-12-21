@@ -730,7 +730,7 @@ class TestBoutEnBout(unittest.TestCase):
         self.ready()
         self.assertTrue(b.js("MaestroLayout.readonly && !!document.querySelector('.ro-badge')"))
         b.js("document.getElementById('nav-btn').click()")
-        b.js("document.dispatchEvent(new Event('pagehide'))")
+        b.js("window.dispatchEvent(new Event('pagehide'))")  # flush path (listener on window)
         got = b.js("(async () => { const r = await fetch('/api/postits', { method: 'POST', headers: {'Content-Type': 'application/json', 'X-Maestro': '1'}, body: '{\"ops\": []}' }); return [r.status, (await r.json()).readonly]; })()")
         self.assertEqual(got, [403, True])
         time.sleep(3)

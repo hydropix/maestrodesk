@@ -29,6 +29,10 @@ For tests, measures and screenshots on a real desk: `https://<desk>/?readonly=1`
 | The browser's local copy (`localStorage` `maestro-layout-v1`) is not written | `app.js` (`saveNow`, `layoutStart`) |
 | Badge « Lecture seule » / « Read only » at the bottom centre (`.ro-badge`, texts `ui.lecture_seule*`) | `layout.js`, `app.css` |
 
+Not covered: GET requests still go out, with their headers (`X-Maestro-Typing` on `/api/state` updates the typing
+presence kept in memory if text is typed in the page). The refusal is a 403, not a 401: it does not show the
+"session expired" banner (`cfIntercepted`).
+
 Used by `tests/bench_fenetres.py` and `TestBoutEnBout.test_lecture_seule`. The other browser tests run on a fake
 instance and check that changes are saved: they do not use it.
 
