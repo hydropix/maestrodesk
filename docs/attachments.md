@@ -38,6 +38,9 @@ Ctrl+V of an image (or files), drag and drop, paperclip. One set of pieces on th
 
 ## To a worker
 
+The copy is `dispatch/pushfiles.py` `push_files`, shared by the desk (`web/files.py` re-exports it with `FileError`,
+`SSH_OPTS`) and by dispatch ([From the Producer](#from-the-producer)).
+
 `web/app.py` `worker_attachments(machine, rels)`, called by `direct_follow_up`, `meeting_post` `open` / `say` before
 anything is sent (a failed copy sends nothing: 503 unreachable, 502 odd answer; the page keeps text and pieces):
 
@@ -45,11 +48,24 @@ anything is sent (a failed copy sends nothing: 503 unreachable, 502 odd answer; 
 |---|---|
 | Validation | Only `date/name` of `/api/upload` (`UPLOADS.local`), at most `WORKER_ATTACH_MAX` = 10; never a path from the browser |
 | Folder on the PC | `<.dispatch/outputs>/pj-<date of the upload>/<name>`: Windows `%USERPROFILE%\.dispatch\outputs\pj-…`, posix `~/.dispatch/outputs/pj-…`, host (`transport: local`) `~/.dispatch/outputs/pj-…` (plain copy) |
-| Copy (`files.push_files`) | One `ssh` creates the folders and prints their absolute path (PowerShell `-EncodedCommand` on Windows), then one `scp -s` (SFTP, no remote shell) per folder, `PUSH_TIMEOUT` = 60 s (synchronous request behind a proxy) |
+| Copy (`pushfiles.push_files`) | One `ssh` creates the folders and prints their absolute path (PowerShell `-EncodedCommand` on Windows), then one `scp -s` (SFTP, no remote shell) per folder, `PUSH_TIMEOUT` = 60 s (synchronous request behind a proxy) |
 | Text | The Director's text, then one `[pièce jointe : <path on the PC>]` line per file; an image alone is accepted |
 | Meetings | `dontAsk` reads nothing outside the project ([pitfalls](pitfalls.md)): the folders go in `meeting.json` `pj_dirs` (`dispatch.meeting_open` / `meeting_say` `pj_dirs=`), added to `--add-dir` at every turn (`launch_turn`) |
 | Tasks | The project's permission mode (`auto` by default) decides whether the lead may read outside its folder |
 | Purge | Like a task's deliverables: host `hygiene.py`, Windows PCs `hygiene_win.ps1` (any child of `outputs`, 14 days after its newest file). Posix PCs: not purged (no hygiene there, like their deliverables) |
+
+## From the Producer
+
+`run_task(..., attachments=[...])` and `follow_up(..., attachments=[...])` (`dispatch/core.py`, MCP `dispatch/server.py`):
+
+| Step | Detail |
+|---|---|
+| Accepted | `pushfiles.upload_items(paths, core.UPLOADS)`: absolute host path (as in the `[pièce jointe : …]` line) or desk `date/name`, resolved (links followed) under `~/.dispatch/uploads/<YYYY-MM-DD>/<name>`, existing file ≤ 20 MB, `MAX_ATTACH` = 10. Refused at the call, before the quota route, nothing launched: other folder, `..`, other depth, missing (`core.pj_hors_uploads`, `core.pj_introuvable`) |
+| When copied | In `core.launch`, after the reachability and folder checks, before the task folder (`attach_to`): to the machine of the project that really runs it (twin of a quota reroute included). Queued task: host paths kept in `queue.json` `attachments`, checked again and copied by `start_queued` (purged meanwhile: task failed, `err.log`). Injected message (`follow_up` on a running session): copied to the running task's PC first, lines added to the message; a failed copy injects nothing |
+| Prompt | After the text: `core.pj_copiees_sur_le_pc` line, then one `[pièce jointe : <path on the PC>]` per file (`i18n.marker("attachment")`, same as the desk) |
+| Reading | Each `pj-<date>` folder in `--add-dir` (read whatever the permission mode, like meetings). Not for an injected message: the session already runs, so a `dontAsk` project cannot read it (mode `auto` decides) |
+| Trace | `meta.json` `attachments: [{host, pc}]` |
+| Failed copy | `ValueError` `core.pj_copie_impossible` (unreachable 503, odd answer 502 inside), nothing launched |
 
 ## Tests
 
@@ -57,6 +73,7 @@ anything is sent (a failed copy sends nothing: 503 unreachable, 502 odd answer; 
 |---|---|
 | `tests/test_coller_images.py` | Chromium (skipped in `rapide`): text paste not intercepted, image → strip under the answer of "To decide", kept by a re-render, ×, send → `/api/upload` + attachment line with the real host path; message to the lead: `attachments` in the request |
 | `tests/test_pj_worker.py` | `push_files` (exact ssh / scp argv on Windows, posix with two days, local copy, unreachable PC, odd answer, bad day), `worker_attachments` through the message to the lead and the meetings (lines with the PC path, image alone, refusals, nothing sent when the copy fails) |
+| `tests/test_pj_run_task.py` | `run_task` / `follow_up` `attachments`: refusals (outside uploads, `..`, link out, wrong depth, missing, > 10) with nothing launched, Windows / posix argv, desk `date/name`, local machine, prompt lines, `--add-dir`, `meta.attachments`, failed copy, twin on another PC, queue (copied at start, purged meanwhile), resumed and injected follow-up; `files.push_files` is `pushfiles.push_files` |
 | `tests/test_reunions.py` `test_dossiers_des_images` | `pj_dirs` in `--add-dir` at every turn, merged without duplicates |
 | `tests/test_discussions_ui.py` | Discussion pieces sent through `/api/upload` and copied into the session |
 
@@ -67,3 +84,5 @@ anything is sent (a failed copy sends nothing: 503 unreachable, 502 odd answer; 
 - A real Ctrl+V of a screenshot (system clipboard) in the "To do" fields, and the strip on a phone.
 - A real copy to a PC (ssh / `scp -s` upload to `/C:/…` on Windows OpenSSH, posix PC), and the lead actually reading
   the image: in a task (permission mode `auto`) and in a meeting (`--add-dir` of `pj-<date>`).
+- `run_task` / `follow_up` `attachments` (2026-12-21): only fakes ran; not verified a real copy to a PC, a worker
+  reading the file through `--add-dir`, nor the Producer passing the paths through the MCP tool.

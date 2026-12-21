@@ -39,7 +39,7 @@ ENGINE_DIR = Path(__file__).resolve().parent
 # Sibling modules re-read when their file changes (stateless: their caches are rebuilt). The MCP server recompiles
 # core.py on change but used to keep the siblings it imported first, until a Reconnect (KeyError on a new setting,
 # docs/pitfalls.md). `prompts` and `i18n` import `settings`: reloaded too when `settings` is replaced.
-SIBLING_DEPS = {"prompts": ("settings",), "i18n": ("settings",), "filepaths": ("i18n",)}
+SIBLING_DEPS = {"prompts": ("settings",), "i18n": ("settings",), "filepaths": ("i18n",), "pushfiles": ("i18n",)}
 SIBLING_CHECK_S = 1.0  # at most one stat per sibling and per second
 
 
@@ -2126,7 +2126,7 @@ def quota_route(cfg: dict, project: str, kind: str = "run", queued_id: str | Non
 
 def enqueue(cfg: dict, kind: str, project: str, prompt: str, route: dict, model: str | None = None,
             effort: str | None = None, parent: str | None = None, session_id: str | None = None,
-            at: float | None = None, extra: dict | None = None) -> str:
+            at: float | None = None, extra: dict | None = None, attachments: list[str] | None = None) -> str:
     """Task accepted but put in the quota queue: folder and id right away (followed by tasks,
     wait-any, `when task … ended`, cancellable by cancel_task); maestro-events launches it when the account allows."""
     model, effort = check_model(model), check_effort(effort)
@@ -2135,7 +2135,9 @@ def enqueue(cfg: dict, kind: str, project: str, prompt: str, route: dict, model:
     d.mkdir()
     (d / "prompt.txt").write_text(prompt, encoding="utf-8")  # title; replaced by the full prompt at start
     (d / "queue.json").write_text(json.dumps({"kind": kind, "project": project, "prompt": prompt, "model": model,
-                                              "effort": effort, "parent": parent}, ensure_ascii=False), encoding="utf-8")
+                                              "effort": effort, "parent": parent,
+                                              **({"attachments": list(attachments)} if attachments else {})},
+                                             ensure_ascii=False), encoding="utf-8")
     write_meta(d, {"task_id": task_id, "project": project, "machine": cfg["projects"][project]["machine"],
                    "session_id": session_id, "parent": parent, "started": time.strftime("%Y-%m-%d %H:%M:%S"),
                    "prompt_preview": prompt[:200], "seen": False, "model": model, "effort": effort,
@@ -2169,7 +2171,7 @@ def start_queued(task_id: str) -> str:
     try:
         if spec["kind"] == "follow":
             m = resume(spec["parent"], spec["prompt"], extra=extra, model=spec.get("model"),
-                       effort=spec.get("effort"), new_id=task_id)
+                       effort=spec.get("effort"), new_id=task_id, attachments=spec.get("attachments"))
         else:
             prompt = spec["prompt"]
             if target != spec["project"]:
@@ -2177,7 +2179,7 @@ def start_queued(task_id: str) -> str:
                 extra["rerouted_from"] = spec["project"]
                 prompt = _reroute_prompt(cfg, spec["project"], target) + prompt
             m = launch(target, prompt, model=spec.get("model"), effort=spec.get("effort"), extra=extra,
-                       task_id=task_id)
+                       task_id=task_id, attachments=spec.get("attachments"))
     except Exception as e:  # noqa: BLE001
         meta = read_meta(d)
         meta["queued"] = {**meta.get("queued", {}), "error": str(e)[:1000]}
@@ -2380,8 +2382,9 @@ def check_dir(machine: dict, path: str, create: bool = False) -> tuple[str, str]
 
 def launch(project: str, prompt: str, resume_session: str | None = None, parent: str | None = None,
            extra: dict | None = None, recovery: str = "", model: str | None = None,
-           effort: str | None = None, task_id: str | None = None) -> dict:
-    """task_id given = task of the quota queue (folder already created)."""
+           effort: str | None = None, task_id: str | None = None, attachments: list[str] | None = None) -> dict:
+    """task_id given = task of the quota queue (folder already created). attachments = host files under UPLOADS,
+    copied to the PC before anything is written (docs/attachments.md#from-the-producer)."""
     model, effort = check_model(model), check_effort(effort)  # before any effect (ssh, task folder)
     cfg = load_config()
     if project not in cfg["projects"]:
@@ -2399,6 +2402,11 @@ def launch(project: str, prompt: str, resume_session: str | None = None, parent:
         raise ValueError(i18n.t("core.dossier_du_projet_introuvable_sur_regist", proj['machine'], proj['path']))
     if state == "error" and machine.get("transport") == "local":
         raise ValueError(i18n.t("core.dossier_du_projet_refuse_sur", proj['machine'], detail))
+    pj_dirs: list[str] = []
+    if attachments:  # copied before the task folder: a failed copy launches nothing
+        prompt, pj_dirs, pj_meta = attach_to(machine, attachments, prompt)
+        if pj_meta:
+            extra = {**(extra or {}), "attachments": pj_meta}
 
     queued_dir = bool(task_id)
     task_id = task_id or new_task_id()
@@ -2410,6 +2418,8 @@ def launch(project: str, prompt: str, resume_session: str | None = None, parent:
     if proj.get("allowed_tools"):
         args += ["--allowedTools", ",".join(proj["allowed_tools"])]
     args += ["--disallowedTools", ",".join(TASK_DENIED)]
+    for p in pj_dirs:  # attachments readable whatever the permission mode (dontAsk reads nothing outside the project)
+        args += ["--add-dir", p]
     stream = cfg.get("glisser", True) is not False  # injected messages (docs/tasks.md#injecting-a-message-into-a-running-task); false = roll back
     if stream:
         args += ["--input-format", "stream-json", "--replay-user-messages"]
@@ -2944,6 +2954,25 @@ def denials_lines(d: Path) -> str:
 # ---------- FICHIER: lines of a report (docs/tasks.md#delivered-files) ----------
 
 filepaths = _Live("filepaths")  # rule shared with the desk (web/files.py): which FILE: paths it serves
+pushfiles = _Live("pushfiles")  # Director's attachments copied to a PC, shared with the desk (docs/attachments.md)
+UPLOADS = HOME / "uploads"  # files the Director uploaded on the desk (web/uploads.py): the only attachments accepted
+
+
+def attachment_items(attachments) -> list:
+    """run_task / follow_up `attachments`: host files under UPLOADS only (pushfiles.upload_items), else ValueError."""
+    return pushfiles.upload_items(attachments, UPLOADS)
+
+
+def attach_to(machine: dict, attachments, prompt: str) -> tuple[str, list[str], list[dict]]:
+    """Copies the attachments to the machine (validated again: a queued task may start after the purge) and adds one
+    `[attachment: <path on the PC>]` line per file to the prompt. Returns (prompt, folders on the PC, meta entries)."""
+    items = attachment_items(attachments)
+    lines, dirs, pcs = pushfiles.attach(machine, items, OUTPUTS)
+    if not lines:
+        return prompt, [], []
+    head = i18n.t("core.pj_copiees_sur_le_pc")
+    return (prompt.rstrip() + "\n\n" + head + "\n" + lines, dirs,
+            [{"host": str(src), "pc": pc} for (src, _, _), pc in zip(items, pcs)])
 FILE_PROBE_TIMEOUT = 40
 
 
@@ -3236,11 +3265,14 @@ def machine_check(cfg: dict, project: str, machine: str | None) -> None:
 
 
 def run_task(project: str, prompt: str, machine: str | None = None, model: str | None = None,
-             effort: str | None = None, allow_high: bool = False) -> str:
+             effort: str | None = None, allow_high: bool = False, attachments: list[str] | None = None) -> str:
     """Starts a new Claude Code session on the project's machine, in the background.
-    The prompt must stand on its own: the worker does not see this conversation."""
+    The prompt must stand on its own: the worker does not see this conversation.
+    attachments = files the Director uploaded on the desk (host paths under ~/.dispatch/uploads, as cited in the
+    `[pièce jointe : …]` lines), copied to the PC at launch; any other path is refused, nothing launched."""
     cfg = load_config()
     machine_check(cfg, project, machine)
+    pj = [str(p) for p, _, _ in attachment_items(attachments)] or None  # refused at once, before the queue
     if project in cfg["projects"]:
         obsolete_check(cfg, project)  # before the quota queue: never queued, never rerouted
     model, effort = check_model(model), check_effort(effort)
@@ -3250,13 +3282,13 @@ def run_task(project: str, prompt: str, machine: str | None = None, model: str |
         launch(project, prompt, model=model, effort=effort)  # raises "Projet inconnu"
     r = quota_route(cfg, project, "run", model=model, effort=effort)
     if r["action"] == "queue":
-        return warn + queue_text(enqueue(cfg, "run", project, prompt, r, model, effort), r)
+        return warn + queue_text(enqueue(cfg, "run", project, prompt, r, model, effort, attachments=pj), r)
     if r["action"] == "reroute":
         twin = r["project"]
         meta = launch(twin, _reroute_prompt(cfg, project, twin) + prompt, model=model, effort=effort,
-                      extra={"rerouted_from": project, "reroute_why": r["why"]})
+                      extra={"rerouted_from": project, "reroute_why": r["why"]}, attachments=pj)
         return (i18n.t("core.tache_lancee_sur_compte_au_lieu", warn, meta['task_id'], meta['machine'], twin, r['twin_account'], cfg['projects'][project]['machine'], project, r['account'], r['why'], _settings(meta), r['note']))
-    meta = launch(project, prompt, model=model, effort=effort)
+    meta = launch(project, prompt, model=model, effort=effort, attachments=pj)
     return i18n.t("core.tache_lancee_sur", warn, meta['task_id'], meta['machine'], project, _settings(meta), r['note'])
 
 
@@ -3276,7 +3308,8 @@ def _rule_follow(cfg: dict, prev: dict, model: str | None, effort: str | None, a
 
 
 def follow_up(task_id: str, message: str, model: str | None = None, effort: str | None = None,
-              allow_high: bool = False, confirm_cost: bool = False, relay: bool = False) -> str:
+              allow_high: bool = False, confirm_cost: bool = False, relay: bool = False,
+              attachments: list[str] | None = None) -> str:
     """Continues the same remote session (with all its context): answer to a worker's QUESTION or next
     instruction. If the session is still running (this task or a follow-up), the message is INJECTED into it: the
     worker reads it as soon as its current action ends, without being interrupted (resent as a follow_up if not read
@@ -3286,17 +3319,26 @@ def follow_up(task_id: str, message: str, model: str | None = None, effort: str 
     another model), or changes model within the cache lifetime on a context ≥ follow_cost_switch, or exceeds
     follow_cost_max even with a warm cache: confirm_cost=True launches it anyway. relay=True: the message passes on
     the user's request or decision; an injected message then says it comes from the user (header `slip_wrap_user`);
-    ignored when the session is resumed (the message is then the user turn itself)."""
+    ignored when the session is resumed (the message is then the user turn itself). attachments: like run_task
+    (copied to the task's PC; injected message: copied first, a failed copy injects nothing)."""
+    pj = [str(p) for p, _, _ in attachment_items(attachments)] or None
     live = live_task(task_id)
     if live:
+        if pj:
+            cfg, lm = load_config(), read_meta(task_dir(live))
+            mach = cfg["machines"].get(lm.get("machine"))
+            if not mach:
+                raise ValueError(i18n.t("srv.machine_inconnue", lm.get("machine")))
+            message = attach_to(mach, pj, message)[0]
         r = slip(live, message, by=i18n.t("core.le_producer"), relay=relay)
         note = (" " + i18n.t("core.model_effort_ignores_la_session_tourne")) if model or effort else ""
         return slip_reply(r) + note
-    return _follow(task_id, message, model, effort, allow_high, guard=not confirm_cost)[0]
+    return _follow(task_id, message, model, effort, allow_high, guard=not confirm_cost, attachments=pj)[0]
 
 
 def _follow(task_id: str, message: str, model: str | None = None, effort: str | None = None,
-            allow_high: bool = False, extra: dict | None = None, guard: bool = False) -> tuple[str, str | None]:
+            allow_high: bool = False, extra: dict | None = None, guard: bool = False,
+            attachments: list[str] | None = None) -> tuple[str, str | None]:
     """Body of follow_up when the session is not running: (text of the answer, id of the new task).
     guard: apply cost_guard (the Producer's follow_up only, never dispatch's own relaunches)."""
     cfg, prev = load_config(), read_meta(task_dir(task_id))
@@ -3318,18 +3360,21 @@ def _follow(task_id: str, message: str, model: str | None = None, effort: str | 
                 raise ValueError(i18n.t("core.la_tache_est_encore", task_id, i18n.t("ui.en_cours_3") if st == 'running' else i18n.t("ui.en_file")))
             session = (read_output(task_dir(task_id)) or {}).get("session_id") or prev.get("session_id")
             qid = enqueue(cfg, "follow", prev["project"], message, r, model or prev.get("model"),
-                          effort or prev.get("effort"), parent=task_id, session_id=session, extra=extra)
+                          effort or prev.get("effort"), parent=task_id, session_id=session, extra=extra,
+                          attachments=attachments)
             return warn + queue_text(qid, r) + cache + chain_note(qid, cfg), qid
         note = r["note"]
     else:
         note = ""
-    meta = resume(task_id, message, extra=extra, model=model, effort=effort, allow_high=allow_high)
+    meta = resume(task_id, message, extra=extra, model=model, effort=effort, allow_high=allow_high,
+                  attachments=attachments)
     return (i18n.t("core.tache_lancee_suite_de_meme_session", warn, meta['task_id'], task_id, _settings(meta), note, cache)
             + chain_note(meta["task_id"], cfg)), meta["task_id"]
 
 
 def resume(task_id: str, message: str, extra: dict | None = None, model: str | None = None,
-           effort: str | None = None, new_id: str | None = None, allow_high: bool = False) -> dict:
+           effort: str | None = None, new_id: str | None = None, allow_high: bool = False,
+           attachments: list[str] | None = None) -> dict:
     """Body of follow_up, shared with the web desk (extra = fields added to meta.json,
     e.g. {"direct": True} for a direct message from the Director). Empty model / effort = those of the
     previous task (without --model, claude already keeps the session's model; the effort, not)."""
@@ -3359,7 +3404,8 @@ def resume(task_id: str, message: str, extra: dict | None = None, model: str | N
     cause = interruption_of(d) if st == "interrupted" else ""
     recovery = recovery_rule(prev, cause) if st == "interrupted" or prev.get("leftover_processes") else ""
     return launch(prev["project"], message, resume_session=session, parent=task_id, extra=extra, task_id=new_id,
-                  recovery=recovery, model=model or prev.get("model"), effort=effort or _inherit_effort(prev))
+                  recovery=recovery, model=model or prev.get("model"), effort=effort or _inherit_effort(prev),
+                  attachments=attachments)
 
 
 def unreachable_text(meta: dict) -> str:

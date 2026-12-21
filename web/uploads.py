@@ -4,7 +4,8 @@ line "[pièce jointe : <absolute path>]" (Maestro reads the file by its path).
 
 Security: the browser chooses neither the folder nor the final name (sanitized name, never overwritten),
 only types readable by Maestro (images, PDF, text and code), MAX_SIZE per file.
-Re-reading goes through a validated "date/name", never a free path.
+Re-reading goes through a validated "date/name", never a free path; the Producer's run_task / follow_up
+`attachments` name host paths, accepted only once resolved under this folder (dispatch/pushfiles.py upload_items).
 """
 import datetime as dt
 import os
