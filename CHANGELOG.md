@@ -70,6 +70,8 @@ once releases start.
 
 ### Changed
 
+- Worker preamble: whatever was not actually tested (browser, rendering, execution) is marked « not verified » in
+  the report, never presented as done (slot `unverified_rule`, `prompts/worker/{en,fr}.md`).
 - Mind map: the unfolded map is a desk window (direction « A · Fenêtre »): chassis, inset screen, title bar with the
   map's title, « Mind map · n idées », « Replier » and ×; ideas are cards, the root a key, a main branch shows its
   tone as a LED, and the branch palette uses desk colours only (slate, sand, sage, greys). No settings to change
