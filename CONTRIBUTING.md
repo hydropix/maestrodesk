@@ -47,7 +47,9 @@ temporary `HOME` (a folder under the real `~/.cache` holding only a link to `~/d
 so it never reads `~/maestro-instance`, `~/dispatch`, `~/.dispatch` or `~/.claude`; `DISPATCH_CODE` is the checkout,
 `MAESTRO_JOURNALD=off`, and inherited `MAESTRO_*` / `DISPATCH_*` variables are removed (`MAESTRO_TEST*`,
 `MAESTRO_TESTS`, `MAESTRO_ENGINE`, `MAESTRO_SHOTS` are kept). Every process started by a module is stopped when the
-module ends (its process group) and when the suite ends (marker `MAESTRO_TEST_RUN`). Tests run outside `run.sh`,
+module ends (its process group) and when the suite ends (marker `MAESTRO_TEST_RUN`). Temporary files go under
+`$TMPDIR/maestro-tests-XXXXXX/` (removed at the end); a `TMPDIR` longer than 32 characters is replaced by `/tmp`,
+since Chromium and tmux put Unix sockets there (107 bytes at most). Tests run outside `run.sh`,
 such as the tests of a private module of an instance, get the same isolation through `tests/isolated.sh`:
 
 ```

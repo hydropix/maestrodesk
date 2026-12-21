@@ -90,11 +90,11 @@ if [[ ! -f $INSTANCE_DIR/producer.md ]]; then
     "the Producer-prompt checks (test_prompts.DirectorEquivalence and others) are skipped" >&2
 fi
 
-TMP=$(mktemp -d "${TMPDIR:-/tmp}/maestro-tests-XXXXXX")
-mkdir "$TMP/tmp"
 # Isolation from a MaestroDesk installed on this machine (tests/isolation.sh): temporary HOME, no instance,
 # DISPATCH_CODE = this checkout, journald off, inherited MAESTRO_* / DISPATCH_* removed; processes marked
 . "$ROOT/tests/isolation.sh"
+TMP=$(tests_scratch) # under $TMPDIR, or /tmp when $TMPDIR is too long for Chromium's socket
+mkdir "$TMP/tmp"
 isolate_tests "$ROOT" "$TMP"
 trap 'end_tests; rm -rf "$TMP"' EXIT
 export MAESTRO_I18N_STRICT=1 # dispatch/i18n.py: an unknown catalogue key raises KeyError instead of returning the key

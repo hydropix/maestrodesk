@@ -96,6 +96,10 @@ once releases start.
 
 ### Fixed
 
+- Tests: `tests/run.sh` and `tests/isolated.sh` no longer fail every Chromium test (« Chromium fermé ») when `TMPDIR`
+  is a long path: Chromium's socket did not fit in the 107 bytes of a Unix socket path. A `TMPDIR` longer than 32
+  characters is replaced by `/tmp`, with a warning (`tests_scratch` in `tests/isolation.sh`).
+
 - Desk: windows no longer flicker when they update or when zooming out. Every periodic render (task, meeting,
   discussion, discussions list, History, Memory, Journal, PC cards, tooltip, "To decide", clock thread) updates the
   window in place (`web/static/morph.js`, `domPatch`): elements, thumbnails, scroll and focus kept, only what changed is
