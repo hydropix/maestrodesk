@@ -592,6 +592,9 @@ html:not(.phone) .win.min:not(.dwin) .win-bar.mt-bar{margin-bottom:-12px;padding
 
 /* HUD */
 .hud{position:absolute;z-index:10}
+/* Read-only mode (?readonly=1, docs/desk-layout.md): badge, nothing clickable */
+.ro-badge{position:fixed;left:50%;bottom:6px;transform:translateX(-50%);z-index:9999;pointer-events:none;padding:2px 10px;border-radius:10px;
+  font:600 11px/1.6 system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase;background:#b4232a;color:#fff;opacity:.85}
 /* Interface scale outside the map: everything that is not in #world
    (children of #vp, and of body outside #vp: dialogs, menus, bubbles added in JS) follows --ui-k (uiScale, layout.js),
    edge margins included; a new element placed there inherits it. Exceptions: .wave (full-screen effect set in px

@@ -222,7 +222,7 @@ const snapshot = () => JSON.stringify({ ...layWins(), view: V, sizes, memo, nav:
 function saveNow() {
   clearTimeout(saveTimer); saveTimer = 0;
   const s = snapshot();
-  try { localStorage.setItem(LS, s); } catch (e) { /* plein */ }
+  if (!MaestroLayout.readonly) try { localStorage.setItem(LS, s); } catch (e) { /* plein */ } // read-only: the browser's copy stays too
   if (!layoutReady || layReloading) return;
   MaestroLayout.sync?.queue(s);
   // Send already refused (another PC wrote) and the Director is using this tab: their change goes out anyway
@@ -243,7 +243,7 @@ let layMigrated = false;
 function layoutStart() {
   layoutReady = true;
   const s = snapshot();
-  try { localStorage.setItem(LS, s); } catch (e) { /* plein */ }
+  if (!MaestroLayout.readonly) try { localStorage.setItem(LS, s); } catch (e) { /* plein */ } // read-only: the browser's copy stays too
   // layMigrated: an old window dropped at restore (d:<key> decision): this layout must reach the server, not become the baseline
   if (BOOT.push || layMigrated) MaestroLayout.sync?.queue(s); else MaestroLayout.sync?.baseline(s);
 }

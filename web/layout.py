@@ -7,12 +7,16 @@ then the up-to-date layout, or forces the send if the Director is using it right
 File: ~/.dispatch/web/layout.json = {"version": 1, "layouts": {class: {"at", "layout"}}},
 written atomically (temporary file then rename). Fallback: as long as the installed unit does not allow
 ~/.dispatch/web, ~/.dispatch/files/layout.json (root of the PC files cache, never purged).
-On read, for each class, the most recent entry ("at") of the files present."""
+On read, for each class, the most recent entry ("at") of the files present.
+Backups (docs/desk-layout.md): before a write replaces the file, a copy goes to <file>.bak1 (older ones shift to
+.bak2 ... .bak<BACKUPS>, the oldest dropped), at most once every BACKUP_EVERY seconds: a burst of writes (a tab that
+moves windows, a test browser on the real desk) uses one slot, so the layout from before the burst stays."""
 import datetime as dt
 import json
 import os
 import shutil
 import threading
+import time
 from pathlib import Path
 import os as _os  # noqa: E402
 import sys as _sys  # noqa: E402
@@ -23,6 +27,8 @@ import i18n  # noqa: E402
 
 CLASSES = ("desktop", "phone")
 MAX_BYTES = 256 * 1024  # serialized layout, per class
+BACKUPS = 5  # layout.json.bak1 (newest) ... .bak5
+BACKUP_EVERY = 600  # s: a new backup only if .bak1 is older than this
 
 
 class LayoutError(Exception):
@@ -85,8 +91,40 @@ def merge_lists(prev, layout):
     return {**layout, "auto": out}
 
 
+def backup_path(path, i):
+    return path.with_name(f"{path.name}.bak{i}")
+
+
+def rotate_backups(path, keep=BACKUPS, every=BACKUP_EVERY, clock=None):
+    """Copy of `path` to <path>.bak1 before it is replaced, older copies shifted, `keep` at most. Skipped if the file
+    is absent or .bak1 is younger than `every` seconds. Never raises: a failed backup does not block the save.
+    -> True if a copy was made."""
+    try:
+        if not path.is_file():
+            return False
+        first = backup_path(path, 1)
+        now = time.time() if clock is None else clock()
+        try:
+            if now - first.stat().st_mtime < every:
+                return False
+        except OSError:
+            pass  # no backup yet
+        backup_path(path, keep).unlink(missing_ok=True)
+        for i in range(keep - 1, 0, -1):
+            src = backup_path(path, i)
+            if src.exists():
+                src.replace(backup_path(path, i + 1))
+        tmp = first.with_name(f"{first.name}.{os.getpid()}.tmp")
+        shutil.copyfile(path, tmp)
+        os.utime(tmp, (now, now))  # age of the backup = moment it was taken
+        tmp.replace(first)
+        return True
+    except OSError:
+        return False
+
+
 class Store:
-    def __init__(self, paths, fix=None):
+    def __init__(self, paths, fix=None, clock=None):
         """paths: a path, a list, or a "main:fallback" string (MAESTRO_LAYOUT_FILE).
         Written to the first writable path; all of them are read.
         fix(layout) → number of changes: cards put back on their canonical key, at the
@@ -98,6 +136,7 @@ class Store:
         self.lock = threading.Lock()
         self._ats = (None, {})  # (file signature, {class: at}): ats() re-read only if a file changed
         self.fix = fix
+        self.clock = clock  # time.time by default (tests: injected, for the backup interval)
 
     def _fix(self, layout):
         if not self.fix or not isinstance(layout, dict):
@@ -155,6 +194,7 @@ class Store:
             try:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 tmp.write_text(body)
+                rotate_backups(path, clock=self.clock)
                 tmp.replace(path)
                 return
             except OSError as e:
