@@ -411,10 +411,11 @@ class Declarations(unittest.TestCase):
             src = ast.get_source_segment((ROOT / "dispatch" / "server.py").read_text(encoding="utf-8"), funcs[name])
             self.assertIn("model=model, effort=effort, allow_high=allow_high", src)
         self.assertIn("haiku", core.run_task.__doc__)
-        self.assertEqual([a.arg for a in funcs["follow_up"].args.args][-2:], ["confirm_cost", "relay"])
+        self.assertEqual([a.arg for a in funcs["follow_up"].args.args][-3:], ["confirm_cost", "relay", "attachments"])
         src = ast.get_source_segment((ROOT / "dispatch" / "server.py").read_text(encoding="utf-8"), funcs["follow_up"])
         self.assertIn("confirm_cost=confirm_cost", src)
         self.assertIn("relay=relay", src)
+        self.assertIn("attachments=attachments", src)  # docs/attachments.md#from-the-producer
         self.assertIn("confirm_cost=True", ast.get_docstring(funcs["follow_up"]))
 
 

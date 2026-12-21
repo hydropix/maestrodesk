@@ -146,7 +146,7 @@ def register_project(name: str, machine: str, path: str, notes: str = "",
 
 @mcp.tool()
 def run_task(project: str, prompt: str, machine: str | None = None, model: str | None = None,
-             effort: str | None = None, allow_high: bool = False) -> str:
+             effort: str | None = None, allow_high: bool = False, attachments: list[str] | None = None) -> str:
     """Starts a new Claude Code session on the project's machine, in the background.
     The prompt must stand on its own: the worker does not see this conversation.
     model = opus, sonnet, haiku (or fable, or a full name claude-…); effort = medium (default), high,
@@ -163,14 +163,19 @@ def run_task(project: str, prompt: str, machine: str | None = None, model: str |
     started (with a "⚠ quota …" line if the account is in caution), started on a twin project of another account
     ("… INSTEAD OF …"), or accepted "WAITING FOR QUOTA" (id given at once, state `queued`, automatic start in order
     of arrival, cancellable with cancel_task). Producer's account past the hard limit (90 %): queued even with an
-    override. Returns: the task id (to follow with tasks / wait-any.sh)."""
+    override. Returns: the task id (to follow with tasks / wait-any.sh).
+    attachments = files the user uploaded on the desk, to hand to the worker: their host paths as cited in the
+    "[pièce jointe : …]" / "[attachment: …]" lines (only files under ~/.dispatch/uploads, 10 at most; any other
+    path, a missing file or `..` is REFUSED, nothing launched). Copied to the worker's PC at launch (also when the
+    task waits in the queue or goes to a twin); the worker's prompt gives their path on that PC."""
     return _call("run_task", dict(project=project, prompt=prompt, machine=machine,
-                                  model=model, effort=effort, allow_high=allow_high))
+                                  model=model, effort=effort, allow_high=allow_high, attachments=attachments))
 
 
 @mcp.tool()
 def follow_up(task_id: str, message: str, model: str | None = None, effort: str | None = None,
-              allow_high: bool = False, confirm_cost: bool = False, relay: bool = False) -> str:
+              allow_high: bool = False, confirm_cost: bool = False, relay: bool = False,
+              attachments: list[str] | None = None) -> str:
     """Continues the same remote session (with all its context): answer to a worker's
     QUESTION or next instruction. If the task (or a follow-up of its session) is still running,
     the message is INJECTED into it: the worker reads it as soon as its current action ends, without
@@ -185,10 +190,11 @@ def follow_up(task_id: str, message: str, model: str | None = None, effort: str 
     the cache is per model), and any context > 250k tokens even with a warm cache (setting follow_cost_max).
     relay=True when the message passes on the user's own request, answer or decision (their words, their choice):
     an injected message then tells the worker it comes from the user. Never for your own instructions or corrections
-    (false authority). Ignored when the session is resumed instead of injected."""
+    (false authority). Ignored when the session is resumed instead of injected.
+    attachments: as in run_task, copied to the task's PC before the message is injected or the session resumed."""
     return _call("follow_up", dict(task_id=task_id, message=message,
                                    model=model, effort=effort, allow_high=allow_high, confirm_cost=confirm_cost,
-                                   relay=relay))
+                                   relay=relay, attachments=attachments))
 
 
 @mcp.tool()
