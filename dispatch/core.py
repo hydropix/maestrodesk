@@ -153,6 +153,11 @@ TASK_DENIED = [*BG_TOOLS, "PublishPlugin"]
 # (and ignores it) and rejects an unknown model only at the first API call: we validate before launching.
 MODEL_ALIASES = ("opus", "sonnet", "haiku", "fable")
 MODEL_FULL = re.compile(r"claude-[a-z0-9][a-z0-9.-]*(\[1m\])?")
+# Exact model behind each alias (read from the `init` event with claude 2.1.354, 2026-12-21). To update when an alias
+# moves to a new version: model_switch compares it with the model of the last run (docs/tasks.md).
+MODEL_CURRENT = {"opus": "claude-opus-5-6", "sonnet": "claude-sonnet-5-6", "haiku": "claude-haiku-5-5",
+                 "fable": "claude-fable-5-2"}
+MODEL_VERSION = re.compile(r"claude-[a-z]+-(\d{1,2})(?:-(\d{1,2}))?(?!\d)")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
 
@@ -470,8 +475,8 @@ def read_output(d: Path) -> dict | None:
 
 
 def run_model(d: Path) -> str:
-    """Model actually used: `init` event at the head of out.json ("claude-opus-5-5",
-    sometimes suffixed "[1m]"); empty if absent (task not started yet, old task)."""
+    """Model actually used: `init` event at the head of out.json ("claude-opus-5-6";
+    suffixed "[1m]" by claude before 2.1.354); empty if absent (task not started yet, old task)."""
     out = d / "out.json"
     try:
         with out.open("rb") as f:
@@ -487,7 +492,7 @@ def run_model(d: Path) -> str:
     return ""
 
 
-# Prompt cache specific to the model: a follow_up that changes model re-reads the whole conversation cold
+# Prompt cache specific to the exact model (5.5 and 5.6 do not share it): a follow_up that changes model re-reads the whole conversation cold
 # (1 h cache write = 2x the input price) instead of re-reading it from cache (0.05x); same after the cache lifetime.
 # Small contexts and heavy ones are warned about; the Producer's follow_up on a heavy one that would lose the cache
 # is refused unless confirm_cost=true (follow_cost_guard, follow_cost_switch, follow_cost_max).
@@ -511,9 +516,22 @@ def cache_ttl() -> int:
 
 
 def model_family(model: str | None) -> str:
-    """"opus", "claude-opus-5-5[1m]" → opus; empty if unknown."""
+    """"opus", "claude-opus-5-6", "claude-opus-5-5[1m]" → opus; empty if unknown."""
     m = (model or "").lower()
     return next((f for f in INPUT_PRICE if f in m), "")
+
+
+def model_version(model: str | None) -> tuple[int, int] | None:
+    """"claude-opus-5-6" → (5, 6), "claude-haiku-4-5-20251001" → (4, 5); None for an alias or an unknown form."""
+    m = MODEL_VERSION.match((model or "").lower())
+    return (int(m[1]), int(m[2] or 0)) if m else None
+
+
+def context_window(model: str | None) -> int | None:
+    """Context window known from the model name alone (running task, no `modelUsage` yet): 1M with the "[1m]" suffix
+    and for every 5.x model, suffix or not (contextWindow measured on opus, sonnet, haiku and fable, 2026-12-21)."""
+    v = model_version(model)
+    return 1_000_000 if "[1m]" in (model or "").lower() or (v and v[0] == 5) else None
 
 
 def last_context(d: Path) -> int:
@@ -734,7 +752,7 @@ def task_usage(d: Path, meta: dict | None = None, out: dict | None = None) -> di
     marks = {name: int(_setting(k, dflt) or 0) for name, k, dflt in
              (("switch", "follow_cost_switch", 50_000), ("guard", "follow_cost_guard", 150_000),
               ("max", "follow_cost_max", 250_000))}  # 0 = rule off
-    res = {"model": model, "context": s["context"], "context_max": 1_000_000 if "[1m]" in s["model"] else None,
+    res = {"model": model, "context": s["context"], "context_max": context_window(s["model"] or meta.get("model")),
            "marks": marks, "subagents": max(s["sub_started"], s["sub_ended"]),
            "approx": True, "main": None, "sub": None, "sub_total": s["sub_total"],
            "cost": None, "cost_main": None, "cost_sub": None}
@@ -744,9 +762,14 @@ def task_usage(d: Path, meta: dict | None = None, out: dict | None = None) -> di
         if isinstance(it, list) and isinstance(it[-1], dict):
             t = _tok(it[-1])
             res["context"] = t["in"] + t["read"] + t["write"]
+    mus = _model_usage(r)
+    # Exact window of this session's model, even when the parent's figures are missing
+    cw = next((v.get("contextWindow") for k, v in mus.items() if k.removesuffix("[1m]") == model), None)
+    if isinstance(cw, (int, float)) and cw > 0:
+        res["context_max"] = int(cw)
     if r and not (same and parent is None):
         main = _tok(r["usage"])
-        mus, pmus = _model_usage(r), _model_usage(parent)
+        pmus = _model_usage(parent)
         own = {k: _tok_minus(_tok(v, camel=True), _tok(pmus.get(k, {}), camel=True)) for k, v in mus.items()}
         cost, pcost = r.get("total_cost_usd"), (parent or {}).get("total_cost_usd")
         if isinstance(cost, (int, float)):
@@ -764,7 +787,7 @@ def task_usage(d: Path, meta: dict | None = None, out: dict | None = None) -> di
                 w = _tok_weight(own[mkey])
                 cost_main = min(cost, mcost * min(1.0, _tok_weight(main) / w) if w else mcost)
             cw = mus[mkey].get("contextWindow")
-            if isinstance(cw, (int, float)) and cw > 0:
+            if not model and isinstance(cw, (int, float)) and cw > 0:
                 res["context_max"] = int(cw)
             res["model"] = res["model"] or mkey.removesuffix("[1m]")
         res.update(approx=False, main={k: main[k] for k in USAGE_KINDS},
@@ -789,17 +812,23 @@ def session_age(d: Path, now: float | None = None) -> float | None:
     return (time.time() if now is None else now) - end
 
 
-def model_switch(d: Path, prev: dict, model: str | None) -> tuple[str, str] | None:
-    """(previous model name, new family) when `model` asks for another model than the previous task's (the cache is
-    per model); None when unchanged, not given or unknown."""
+def model_switch(d: Path, prev: dict, model: str | None) -> tuple[str, str, str] | None:
+    """(previous model, new model, new family) when `model` runs on another exact model than the previous task's (the
+    cache is per exact model: claude-opus-5-5 → claude-opus-5-6 loses it); None when unchanged, not given (claude then
+    keeps the session's exact model) or unknown. An alias of the same family is a switch only when MODEL_CURRENT is
+    newer than the last run: a table late on Claude Code never refuses anything."""
     new = model_family(model)
-    old_name = run_model(d) or prev.get("model") or ""
-    if not model or not new or not model_family(old_name):
+    old = (run_model(d) or prev.get("model") or "").removesuffix("[1m]")
+    if not model or not new or not model_family(old):
         return None
-    if new == model_family(old_name) and (model.lower() in MODEL_ALIASES
-                                          or model.lower() == old_name.lower().removesuffix("[1m]")):
-        return None
-    return old_name.removesuffix("[1m]"), new
+    if new != model_family(old):
+        return old, model, new
+    asked = model.lower().removesuffix("[1m]")
+    if asked in MODEL_ALIASES:
+        if old.lower() in MODEL_ALIASES or (model_version(old) or (0, 0)) >= model_version(MODEL_CURRENT[asked]):
+            return None
+        return old, MODEL_CURRENT[asked], new
+    return None if asked == old.lower() else (old, model, new)
 
 
 def cold_cost(ctx: int, family: str) -> float:
@@ -841,8 +870,8 @@ def cache_switch_warning(d: Path, prev: dict, model: str | None, now: float | No
     ctx = last_context(d)
     if age >= cache_ttl() or ctx < CACHE_SWITCH_MIN:
         return ""
-    old_name, new = sw
-    return (("\n" + i18n.t("core.cache_changement_de_modele_sur_un", old_name, model, ctx // 1000, int(age // 60),
+    old_name, target, new = sw
+    return (("\n" + i18n.t("core.cache_changement_de_modele_sur_un", old_name, target, ctx // 1000, int(age // 60),
                            _usd(cold_cost(ctx, new)), _usd(hot_cost(ctx, model_family(old_name))))))
 
 
@@ -860,7 +889,7 @@ def cost_guard(d: Path, prev: dict, model: str | None, now: float | None = None)
     ctx = last_context(d)
     age, sw = session_age(d, now), model_switch(d, prev, model)
     lost = age is None or age >= cache_ttl()
-    fam = sw[1] if sw else (model_family(model or run_model(d) or prev.get("model") or "") or "opus")
+    fam = sw[2] if sw else (model_family(model or run_model(d) or prev.get("model") or "") or "opus")
     if max_ctx > 0 and ctx > max_ctx:
         return i18n.t("core.garde_cout_refus_max", ctx // 1000, max_ctx // 1000,
                       _usd(cold_cost(ctx, fam) if lost or sw else hot_cost(ctx, fam)), _usd(hot_cost(ctx, fam)))
@@ -869,7 +898,7 @@ def cost_guard(d: Path, prev: dict, model: str | None, now: float | None = None)
         reasons.append(i18n.t("core.garde_cout_cache_expire", "?" if age is None else int(age // 60),
                               cache_ttl() // 60))
     if sw:
-        reasons.append(i18n.t("core.garde_cout_changement_modele", sw[0], model))
+        reasons.append(i18n.t("core.garde_cout_changement_modele", sw[0], sw[1]))
     threshold, key = limit, "follow_cost_guard"
     if limit <= 0 or ctx < limit or not reasons:
         # Rule 3: model change with a warm cache, on a smaller context
@@ -3346,10 +3375,12 @@ def _follow(task_id: str, message: str, model: str | None = None, effort: str | 
         obsolete_check(cfg, prev["project"])  # before the quota queue
     model, effort = check_model(model), check_effort(effort)
     _rule_follow(cfg, prev, model, effort, allow_high)
-    refused = cost_guard(task_dir(task_id), prev, model) if guard else ""
+    # Model that will really be asked (resume, launch): an inherited alias may have moved to a newer version
+    asked = model or prev.get("model") or cfg["projects"].get(prev.get("project"), {}).get("model")
+    refused = cost_guard(task_dir(task_id), prev, asked) if guard else ""
     if refused:
         raise ValueError(refused)
-    cache = cache_switch_warning(task_dir(task_id), prev, model) or heavy_context_warning(task_dir(task_id), prev, model)
+    cache = cache_switch_warning(task_dir(task_id), prev, asked) or heavy_context_warning(task_dir(task_id), prev, asked)
     prev = {**prev, "effort": _inherit_effort(prev)}
     warn = freeze_check(cfg, prev["project"]) if prev.get("project") in cfg["projects"] else ""
     if prev.get("project") in cfg["projects"]:

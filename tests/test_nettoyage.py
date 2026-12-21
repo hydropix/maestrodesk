@@ -370,5 +370,49 @@ class TestUserDAbord(Base):
         self.assertLess(snap["last_human"], snap["handoff_at"])
 
 
+class TestModele(Base):
+    """Model on the Producer's card: read from the transcript, never a stale or a foreign one."""
+
+    def shown(self, started=0):
+        run = self.tmux.run
+        self.app.STARTED_CACHE.update(at=0.0, started=0)
+        self.app.subprocess.run = lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, f"{started}\n".encode(), b"") \
+            if "#{session_created}" in cmd else run(cmd, **kw)
+        return self.app.producer_model(self.app.TRANSCRIPT.snapshot())
+
+    def reply(self, model, age=0.0, **kw):
+        self.write(type="assistant", timestamp=iso(age), message={"role": "assistant", "model": model, "content": [],
+                                                                  "stop_reason": "end_turn"}, **kw)
+
+    def test_derniere_reponse(self):
+        self.assertIsNone(self.shown())
+        self.reply("claude-opus-5-5", age=60)
+        self.assertEqual(self.shown(), "claude-opus-5-5")
+        self.reply("claude-opus-5-6", age=50)
+        self.reply("<synthetic>", age=40)  # API error written by Claude Code
+        self.reply("claude-haiku-5-5", age=30, isSidechain=True)
+        self.assertEqual(self.shown(), "claude-opus-5-6")
+
+    def test_commande_model(self):
+        self.reply("claude-opus-5-5", age=60)
+        out = "<local-command-stdout>Set model to %s</local-command-stdout>"
+        for text, want in (("`Opus 5.6` for this session only", "claude-opus-5-6"),
+                           ("\x1b[1mSonnet 5.6\x1b[22m", "claude-sonnet-5-6"), ("`claude-opus-5-5`", "claude-opus-5-5"),
+                           ("`Default`", None)):  # unreadable: nothing shown until the next reply
+            self.write(type="system", subtype="local_command", content=out % text)
+            self.assertEqual(self.shown(), want, text)
+        self.write(type="user", message={"role": "user", "content": out % "`claude-opus-5-6`"})  # older versions
+        self.assertEqual(self.shown(), "claude-opus-5-6")
+        self.user_msg("Set model to Haiku 5.5")  # an ordinary message changes nothing
+        self.assertEqual(self.shown(), "claude-opus-5-6")
+
+    def test_redemarrage(self):
+        self.reply("claude-opus-5-5", age=60)
+        self.assertEqual(self.shown(started=int(time.time()) - 3600), "claude-opus-5-5")
+        self.assertIsNone(self.shown(started=int(time.time()) - 30))  # restarted since: unknown until a reply
+        self.reply("claude-opus-5-6")
+        self.assertEqual(self.shown(started=int(time.time()) - 30), "claude-opus-5-6")
+
+
 if __name__ == "__main__":
     unittest.main()

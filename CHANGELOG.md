@@ -113,6 +113,12 @@ once releases start.
 
 ### Fixed
 
+- Claude 5.6 models (Claude Code 2.1.354): the context gauge of a running task has its maximum again (1M for every 5.x
+  model, the name no longer carries `[1m]`); the cost guard and the cache warning of `follow_up` see a change of exact
+  version (a 5.5 session resumed with the alias `opus`, asked, inherited or project default, runs on 5.6 and rewrites
+  its whole context). See [docs/tasks.md](docs/tasks.md#model-change-and-prompt-cache).
+- Desk, Producer's card: the model follows `/model` at once, ignores API errors and sub-agents, and is hidden after a
+  restart until the first reply instead of showing the previous one.
 - Desk, mind map: the × of the unfolded map's title bar only leaves the map (like « Replier »); it no longer closes
   its card on the desk.
 - Reports: a `FILE:` line with a path relative to the project's folder is completed by dispatch when the file exists

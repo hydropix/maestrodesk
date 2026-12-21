@@ -92,11 +92,11 @@ SETTINGS: tuple[Setting, ...] = (
             "api.github.com carrying the installed commit, the repository and the branch. 0 = off, no request."),
     Setting("follow_cost_guard", int, 150_000, ("MAESTRO_FOLLOW_COST_GUARD",),
             "Context (tokens) from which the Producer's follow_up is refused when it would lose the prompt cache "
-            "(last call older than prompt_cache_ttl, or another model): the first turn rewrites the whole context "
+            "(last call older than prompt_cache_ttl, or another exact model): the first turn rewrites the whole context "
             "cold. confirm_cost=true launches it anyway. Automatic relaunches are never refused. 0 = off."),
     Setting("follow_cost_switch", int, 50_000, ("MAESTRO_FOLLOW_COST_SWITCH",),
             "Context (tokens) from which the Producer's follow_up that changes model is refused even when the last "
-            "call is within prompt_cache_ttl (the cache is per model, the new one re-reads everything cold). "
+            "call is within prompt_cache_ttl (the cache is per exact model, the new one re-reads everything cold). "
             "confirm_cost=true launches it anyway. 0 = off."),
     Setting("follow_cost_max", int, 250_000, ("MAESTRO_FOLLOW_COST_MAX",),
             "Context (tokens) above which the Producer's follow_up is refused even with a warm cache and the same "

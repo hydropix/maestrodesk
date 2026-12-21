@@ -4,7 +4,7 @@
 Usage: python3 tools/mesure_couts.py --since 2026-12-06 --until "2026-12-10 17:30" [--json file]
 Used to compare before / after a change of the instructions.
 Task cost = `c` of the journal (API equivalent, parent of same session deducted); Producer cost = tokens
-of the transcripts x Opus 5.5 rate (API equivalent, Max plan: not a bill).
+of the transcripts x Opus 5.6 rate (same as 5.5) (API equivalent, Max plan: not a bill).
 """
 import argparse
 import datetime as dt
@@ -17,7 +17,7 @@ from pathlib import Path
 
 API = os.environ.get("MAESTRO_JOURNAL_URL", "http://127.0.0.1:8740/api/journal")  # desk URL, e.g. over Tailscale
 TRANSCRIPTS = Path.home() / ".claude/projects/-home-maestro-maestro"
-# $ per million tokens (Opus 5.5): input, output, cache read, 5 min cache write, 1 h cache write
+# $ per million tokens (Opus 5.5 and 5.6): input, output, cache read, 5 min cache write, 1 h cache write
 PRIX = {"in": 4.0, "out": 20.0, "read": 0.20, "w5m": 5.0, "w1h": 8.0}
 
 
