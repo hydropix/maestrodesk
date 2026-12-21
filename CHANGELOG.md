@@ -70,6 +70,8 @@ once releases start.
 
 ### Changed
 
+- Worker preamble: whatever was not actually tested (browser, rendering, execution) is marked « not verified » in
+  the report, never presented as done (slot `unverified_rule`, `prompts/worker/{en,fr}.md`).
 - Mind map: a click on the empty background (inside the window screen or outside the window) no longer folds the
   open map; it only validates an edit in progress. Fold with « Replier », ×, or Escape. Dragging still pans.
 
