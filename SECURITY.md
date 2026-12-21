@@ -65,3 +65,6 @@ Settings are described in [configuration](docs/configuration.md).
   (follow-up). The Producer's desk tools ([desk-tools](docs/desk-tools.md)) do send it (`MAESTRO_WEB_TOKEN` or the
   plain `web-token` file); their command route accepts only the host itself (no `Origin`, local source address).
 - Workers are Windows-only (OpenSSH and a `cmd` shell).
+- `tools/app-launch` limits where the launched `.exe` lives (a project folder), not what it does: a task that
+  builds an `.exe` in a project can open it on the user's desktop with the user's rights. Keep the PC's `Tools`
+  folder and its `projects.json` out of the tasks' reach ([tools/app-launch](tools/app-launch/README.md)).

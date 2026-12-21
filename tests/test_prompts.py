@@ -77,7 +77,7 @@ class Slots(Base):
         for k in prompts.slots("worker"):
             text = TOKENS.sub("", prompts.render(k, out="X", out_note="", tmp="T", keep_days=14, probe="P", ensure="E", checkin="K",
                                                  now="N", pct="P", pct7="P", account="A", task_id="T", why="W", cause="C",
-                                                 foreground_rule_lc="f", project="X", notes="X", repo="X"))
+                                                 foreground_rule_lc="f", project="X", notes="X", repo="X", launch="L"))
             self.assertIsNone(FRENCH.search(text), f"{k}: {FRENCH.search(text)}")
 
     def test_brief_keeps_board_letters_rule(self):

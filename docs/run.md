@@ -103,7 +103,7 @@ Tests only: `MAESTRO_RUN_TIMEOUT` (seconds, 1 to 600) and `MAESTRO_RUN_TEST_LOCA
 | Command | What happens |
 |---|---|
 | Opens a window (`notepad`, an `.exe`) | Runs in the SSH session, Windows session 0, which has no desktop: nothing appears on the screen (same cause as [tools/wincap](../tools/wincap/README.md)) |
-| `schtasks /run /tn <task>` of a task created with `/it` (interactive user) | The window opens on the logged-in user's desktop (pattern of `tools/unity-ensure`). Someone must be logged in |
+| `schtasks /run /tn <task>` of a task created with `/it` (interactive user) | The window opens on the logged-in user's desktop (pattern of `tools/unity-ensure`). Someone must be logged in. For a task, [tools/app-launch](../tools/app-launch/README.md) does it for an `.exe` of a project |
 | Asks for input (`pause`, `Read-Host`, `y/n`) | Gets end of file, or waits until the 60 s timeout |
 | Longer than 60 s | Stopped (`timeout`); use a task (`run_task`) |
 
