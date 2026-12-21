@@ -285,13 +285,33 @@ function inSight(id) {
 }
 // Rereading of window id by its timer: false (and marked stale) if it is out of sight
 function mayRead(id) {
-  if (inSight(id)) return true;
+  if (inSight(id)) { stale.delete(id); wakeQ.delete(id); return true; } // read by its timer: no longer waiting to wake
   stale.add(id);
   return false;
 }
+// Back in sight: reread once the view has stopped moving for WAKE_MS, then one window every WAKE_GAP ms. A zoom out
+// brings many windows into sight at once: they are not all reread and redrawn during the gesture (docs/desk-scale.md)
+const WAKE_MS = 350, WAKE_GAP = 60;
+const wakeQ = new Set();
+let wakeT = 0, viewAt = 0; // viewAt: last move of the view (applyView)
 function wake(id) {
   if (!stale.has(id) || !inSight(id)) return;
-  stale.delete(id);
+  wakeQ.add(id);
+  if (!wakeT) wakeT = setTimeout(wakeRun, WAKE_MS);
+}
+function wakeRun() {
+  wakeT = 0;
+  const still = performance.now() - viewAt;
+  if (still < WAKE_MS) { wakeT = setTimeout(wakeRun, WAKE_MS - still); return; }
+  for (const id of wakeQ) {
+    wakeQ.delete(id);
+    if (!stale.has(id) || !inSight(id)) continue;
+    stale.delete(id); wakeNow(id);
+    break;
+  }
+  if (wakeQ.size) wakeT = setTimeout(wakeRun, WAKE_GAP);
+}
+function wakeNow(id) {
   if (id.startsWith('t:')) refreshTaskWin(id.slice(2), true);
   else if (id.startsWith(TALK_PFX)) refreshTalkWin(id.slice(TALK_PFX.length), true);
   else if (id === MEM_ID) refreshMem();
@@ -362,6 +382,7 @@ restack();
 
 // ---------- vue ----------
 function applyView() {
+  viewAt = performance.now(); // rereadings of the windows back in sight wait for the view to stop (wakeRun)
   world.style.transform = `translate(${V.x}px,${V.y}px) scale(${V.z})`;
   setText($('#nav-pct'), Math.round(V.z * 100) + ' %');
   lodApply();
@@ -1802,7 +1823,7 @@ function renderTaskWin(id) {
   const pills = `<span class="mt-chip mt-chip-p" title="${i18n.t('ui.projet')}">${meetIco('proj')}<span class="mt-chip-t">${esc(d.project || '')}</span></span>` +
     `<span class="mt-chip mt-chip-m" title="${i18n.t('ui.machine')}">${meetIco('pc')}<span class="mt-chip-t">${esc(placeOf(d.machine))}</span></span>`;
   const pe = tw.el.querySelector('.twin-pills');
-  if (pe.innerHTML !== pills) pe.innerHTML = pills;
+  domPatch(pe, pills);
   tw.el.classList.toggle('busy', running);
   const st = bar.querySelector('.twin-st');
   setText(st, label); setStyle(st, 'color', color);
@@ -1821,7 +1842,7 @@ function renderTaskWin(id) {
   if (sig === tw.sig) return;
   tw.sig = sig;
   const atBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 40;
-  body.innerHTML = (blkBand(blk) +
+  domPatch(body, (blkBand(blk) +
     `<span class="lbl">${i18n.t('ui.demande')}</span><div class="twin-prompt">${esc(d.prompt)}</div>` +
     usageHtml(d.usage) +
     (showAct ? `<span class="lbl">${running ? i18n.t('ui.en_ce_moment_dernieres_actions') : i18n.t('ui.dernieres_actions')}</span>${activityHtml(d.activity)}` : '') +
@@ -1831,7 +1852,7 @@ function renderTaskWin(id) {
     (d.result ? `<span class="lbl">${i18n.t('ui.compte_rendu')}</span><div class="b-mae twin-md">${md(d.result)}</div>` : '') +
     (d.files && d.files.length ? `<span class="lbl">${i18n.t('ui.fichiers')}</span>${attHtml(d.id, d.files, d.machine)}` : '') +
     (d.errors ? `<span class="lbl">${i18n.t('ui.erreurs')}</span><pre class="twin-err">${esc(d.errors)}</pre>` : '') +
-    (d.session ? `<span class="lbl">${i18n.t('ui.reprendre_sur_le_pc')}</span><code>claude --resume ${esc(d.session)}</code>` : ''));
+    (d.session ? `<span class="lbl">${i18n.t('ui.reprendre_sur_le_pc')}</span><code>claude --resume ${esc(d.session)}</code>` : ''))); // in place: thumbnails and nodes kept
   if (running && atBottom) body.scrollTop = body.scrollHeight; // follows the activity if we were at the bottom
 }
 // Messages injected into the running task (dispatch.slip, docs/tasks.md#injecting-a-message-into-a-running-task): who, when, state.
@@ -2306,7 +2327,7 @@ function renderMeetWin(id, quick) {
   if (d.conclude_error) html += `<div class="mt-warn">${esc(d.conclude_error)}</div>`;
   if (mw.concludeErr && d.state === 'open') html += `<div class="mt-warn mt-conc-err">${esc(mw.concludeErr)}</div>`;
   if (d.plan_text) html += `<span class="lbl">${i18n.t('ui.plan', esc(d.plan || ''))}</span><article class="win-md mt-plan">${mdDoc(d.plan_text)}</article>`;
-  body.innerHTML = html;
+  domPatch(body, html); // in place: only the new lines are created
   if (atBottom || quick) body.scrollTop = body.scrollHeight;
 }
 // Meeting opened by Maestro (open_meeting): window placed on its own, once (autoSeen.meet, shared between PCs)
@@ -2481,7 +2502,7 @@ function renderTalkList() {
   nb.disabled = !ready.ok;
   nb.title = ready.ok ? i18n.t('ui.nouvelle_discussion_libre_avec_claude_op') : i18n.t('ui.indisponible_0', ready.why || i18n.t('ui.raison_inconnue'));
   const top = body.scrollTop;
-  body.innerHTML = html;
+  domPatch(body, html);
   body.scrollTop = top;
 }
 async function talkNew(btn) {
@@ -2780,7 +2801,7 @@ function renderTalkWin(id, quick) {
   const resets = q.resets ? hhmm(new Date(q.resets * 1000).toISOString()) : '';
   const bandTxt = !ready.ok ? [i18n.t('ui.discussions_indisponibles'), ready.why || ''] : q.blocked ? [i18n.t('ui.limite_de_quota_du_producer'), resets ? i18n.t('ui.reprise_apres_0', resets) : i18n.t('ui.reprise_au_reset_de_la_fenetre')] : null;
   setProp(band, 'hidden', !bandTxt);
-  if (bandTxt) { const bh = `<b>${esc(bandTxt[0])}</b><span>${esc(bandTxt[1])}</span>`; if (band.dataset.h !== bh) { band.dataset.h = bh; band.innerHTML = bh; } setProp(band, 'title', q.why || ''); }
+  if (bandTxt) { const bh = `<b>${esc(bandTxt[0])}</b><span>${esc(bandTxt[1])}</span>`; if (band.dataset.h !== bh) { band.dataset.h = bh; domPatch(band, bh); } setProp(band, 'title', q.why || ''); }
   const blocked = !ready.ok || !!q.blocked;
   el.querySelector('[data-dl=stop]').hidden = !running;
   el.querySelector('[data-dl=archive]').hidden = !!d.archived;
@@ -2795,9 +2816,9 @@ function renderTalkWin(id, quick) {
   const fsig = JSON.stringify(files);
   if (fd.dataset.sig !== fsig) {
     fd.dataset.sig = fsig;
-    fd.querySelector('.dl-flist').innerHTML = files.map((f) => `<a class="dl-f" href="${esc(talkFileUrl(d.id, f.name))}" target="_blank" rel="noopener" title="${esc(f.name)}">` +
+    domPatch(fd.querySelector('.dl-flist'), files.map((f) => `<a class="dl-f" href="${esc(talkFileUrl(d.id, f.name))}" target="_blank" rel="noopener" title="${esc(f.name)}">` +
       `<span class="att-ico">${esc(((/\.([^.]+)$/.exec(f.name) || [])[1] || '?').slice(0, 4).toUpperCase())}</span><span class="dl-fn">${esc(f.name)}</span>` +
-      `<span class="dl-fs">${f.pj ? i18n.t('ui.piece_jointe_0', sizeTxt(f.size)) : sizeTxt(f.size)}</span></a>`).join('');
+      `<span class="dl-fs">${f.pj ? i18n.t('ui.piece_jointe_0', sizeTxt(f.size)) : sizeTxt(f.size)}</span></a>`).join(''));
   }
   const sig = JSON.stringify([d.messages, tw.pendingText, tw.pendingFiles]);
   if (sig === tw.sig) return;
@@ -2812,7 +2833,7 @@ function renderTalkWin(id, quick) {
   if (tw.pendingText || tw.pendingFiles.length) html += `<div class="b-user mt-user dl-user pending">${esc(tw.pendingText)}${tw.pendingFiles.length ? `<span class="dl-att"><span class="dl-att-f">${esc(tw.pendingFiles.join(', '))}</span></span>` : ''}</div>`;
   if (!(d.messages || []).length && !tw.pendingText && !tw.pendingFiles.length) html += ('<div class="dl-hello"><b>' + i18n.t('ui.discussion_libre') + '</b><span>' + i18n.t('ui.claude_opus_sur_le_homelab_a') + '</span></div>');
   html += '</div>';
-  body.innerHTML = html;
+  domPatch(body, html); // in place: only the new lines are created
   if (atBottom || quick) body.scrollTop = body.scrollHeight;
 }
 
@@ -3183,10 +3204,10 @@ function renderMem() {
   const sameTab = mem.sig && JSON.parse(mem.sig)[0] === tab, top = body.scrollTop;
   const opened = new Map([...body.querySelectorAll('details[data-key]')].map((x) => [x.dataset.key, x.open]));
   mem.sig = sig;
-  if (tab === 'loops') body.innerHTML = memLoopsHtml(d.loops, sub);
-  else if (tab === 'memory') body.innerHTML = d.memory?.length ? d.memory.map((doc) => memDocHtml(doc, 'mem:' + doc.name)).join('') : ('<div class="win-msg">' + i18n.t('ui.aucune_note_de_memoire') + '</div>');
-  else if (tab === 'dictee') body.innerHTML = dicteeHtml(d.dictee);
-  else if (tab === 'courbe') body.innerHTML = memCurveHtml(d.courbe);
+  if (tab === 'loops') domPatch(body, memLoopsHtml(d.loops, sub));
+  else if (tab === 'memory') domPatch(body, d.memory?.length ? d.memory.map((doc) => memDocHtml(doc, 'mem:' + doc.name)).join('') : ('<div class="win-msg">' + i18n.t('ui.aucune_note_de_memoire') + '</div>'));
+  else if (tab === 'dictee') domPatch(body, dicteeHtml(d.dictee));
+  else if (tab === 'courbe') domPatch(body, memCurveHtml(d.courbe));
   else body.innerHTML = d.instructions ? `<div class="mem-foot">${i18n.t('ui.maestro_claude_md_modifie_le', whenFr(d.instructions.mtime))}</div><div class="b-mae win-md mem-md">${md(d.instructions.text)}</div>` : ('<div class="win-msg">' + i18n.t('ui.claude_md_introuvable_c1') + '</div>');
   for (const x of body.querySelectorAll('details[data-key]')) if (opened.has(x.dataset.key)) x.open = opened.get(x.dataset.key);
   body.scrollTop = sameTab ? top : 0;
@@ -3275,7 +3296,7 @@ function renderHist() {
   if (sig === hist.sig && tmPatch(body, html)) return;
   hist.sig = sig;
   const top = body.scrollTop;
-  body.innerHTML = html;
+  domPatch(body, html);
   body.scrollTop = top;
 }
 $('#hist-btn').addEventListener('click', () => openHistWin());
@@ -3444,17 +3465,17 @@ function renderJr() {
   jr.sig = sig;
   // Type chips (counters on the current view, machine included)
   const base = all.filter((e) => !w.mach || e.m === w.mach);
-  jr.el.querySelector('.jr-types').innerHTML = JR_TYPES.map(([k, t]) => {
+  domPatch(jr.el.querySelector('.jr-types'), JR_TYPES.map(([k, t]) => {
     const n = k === 'all' ? 0 : base.filter((e) => jrMatch(e, k)).length;
     return `<button type="button" class="jr-chip${w.ft === k ? ' on' : ''}" data-jr-ft="${k}" aria-pressed="${w.ft === k}">${t}${n ? ` <b>${n}</b>` : ''}</button>`;
-  }).join('');
+  }).join(''));
   const ms = jr.el.querySelector('.jr-mach'), machs = [...new Set([...(D?.machines || []).map((m) => m.name), ...all.map((e) => e.m)].filter(Boolean))].sort();
-  ms.innerHTML = '<option value="">' + i18n.t('ui.toutes_c1') + '</option>' + machs.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
+  domPatch(ms, '<option value="">' + i18n.t('ui.toutes_c1') + '</option>' + machs.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join(''));
   ms.value = w.mach || '';
   jr.el.querySelector('.jr-grp').value = w.grp || 'p';
   const dayEl = jr.el.querySelector('.jr-days'), dtop = dayEl.scrollTop;
-  dayEl.innerHTML = (d.days || []).map((x) => `<button type="button" class="jr-day${x.day === day && !jr.q ? ' on' : ''}" data-jr-day="${esc(x.day === d.today ? '' : x.day)}" title="${esc(x.day)}">` +
-    `<span class="jr-dn">${esc(jrDayLabel(x.day, d.today))}</span><span class="jr-dc">${x.n}</span>${jrSpark(x)}</button>`).join('');
+  domPatch(dayEl, (d.days || []).map((x) => `<button type="button" class="jr-day${x.day === day && !jr.q ? ' on' : ''}" data-jr-day="${esc(x.day === d.today ? '' : x.day)}" title="${esc(x.day)}">` +
+    `<span class="jr-dn">${esc(jrDayLabel(x.day, d.today))}</span><span class="jr-dc">${x.n}</span>${jrSpark(x)}</button>`).join(''));
   dayEl.scrollTop = dtop;
   const main = jr.el.querySelector('.jr-main'), same = main.dataset.view === (jr.q ? 'q:' + jr.q : 'd:' + day), top = main.scrollTop;
   main.dataset.view = jr.q ? 'q:' + jr.q : 'd:' + day;
@@ -3467,12 +3488,12 @@ function renderJr() {
   } else {
     html = jrKpis(base) + (list.length ? jrGroups(list, w.grp || 'p') : `<div class="win-msg">${all.length ? i18n.t('ui.rien_pour_ce_filtre') : i18n.t('ui.rien_ce_jour_la')}</div>`);
   }
-  main.innerHTML = html;
+  domPatch(main, html);
   main.scrollTop = same ? top : 0;
   const src = d.sources || {}, bad = Object.entries(src).filter(([, s]) => s.error).map(([k]) => jrSrcName(k));
-  jr.el.querySelector('.jr-foot').innerHTML = `<span>${esc(jr.q ? i18n.t('ui.tous_les_jours_gardes') : jrDayLabel(day, d.today))}</span><span class="grow"></span>` +
+  domPatch(jr.el.querySelector('.jr-foot'), `<span>${esc(jr.q ? i18n.t('ui.tous_les_jours_gardes') : jrDayLabel(day, d.today))}</span><span class="grow"></span>` +
     `<span title="${esc(Object.entries(src).map(([k, s]) => i18n.t('ui.source_etat_c1', jrSrcName(k), s.error ? i18n.t('ui.illisible_err_c1', s.error) : s.off ? i18n.t('ui.non_lu_c1') : (s.n || 0) + (s.since ? ' ' + i18n.t('ui.depuis_le_c1', s.since) : ''))).join('\n'))}">` +
-    `${i18n.many(Object.keys(src).length) ? i18n.t('ui.n_sources_c1', Object.keys(src).length) : i18n.t('ui.n_source_c1', Object.keys(src).length)}${bad.length ? ' ' + i18n.t('ui.illisible_liste_c1', esc(bad.join(', '))) : ''} ${i18n.t('ui.lu_en_c1', (d.took_ms / 1000).toFixed(2).replace('.', DECSEP))}</span>`;
+    `${i18n.many(Object.keys(src).length) ? i18n.t('ui.n_sources_c1', Object.keys(src).length) : i18n.t('ui.n_source_c1', Object.keys(src).length)}${bad.length ? ' ' + i18n.t('ui.illisible_liste_c1', esc(bad.join(', '))) : ''} ${i18n.t('ui.lu_en_c1', (d.took_ms / 1000).toFixed(2).replace('.', DECSEP))}</span>`);
 }
 // Journal sources: ids sent by web/journal.py (SOURCES, French words), shown in the desk's language
 const jrSrcName = (k) => ({ 'tâches': i18n.t('ui.src_taches'), 'réunions': i18n.t('ui.src_reunions'), 'registre': i18n.t('ui.src_registre'),
@@ -4599,7 +4620,7 @@ const unesc = (h) => { const t = document.createElement('textarea'); t.innerHTML
 // Writes el.innerHTML only if the HTML without the ages changed (key kept in st[k]); otherwise updates the ages in place
 function adPatch(el, html, st, k) {
   const key = html.replace(AD_AGE_RE, '');
-  if (key !== st[k]) { st[k] = key; el.innerHTML = html; return true; }
+  if (key !== st[k]) { st[k] = key; domPatch(el, html); return true; }
   const ages = [...html.matchAll(AD_AGE_RE)].map((m) => unesc(m[1])), spans = el.querySelectorAll('span.ad-age');
   ages.forEach((a, i) => setText(spans[i], a));
   return false;
@@ -4619,6 +4640,7 @@ const adOn = (c) => !adSkip.has(c.key) && !!adAns(c);
 // Picture row of a decision whose options carry pictures (card alone and chantier block): click = choose, "enlarge" =
 // viewer with ‹ › between the options; a picture that does not load leaves the label alone (qiBroken)
 const loopImg = (id, i) => `/api/loop/image?id=${encodeURIComponent(id)}&i=${i}`;
+const qiBroken = new Set(); // src of the pictures that failed: their card keeps qi-broken across in-place renders (domPatch)
 // Options with pictures. An option without a picture (others have one) is a text card in the same grid: no empty
 // frame, label + description + "recommended" inside the card, stretched to the height of the picture cards
 function qiRowHtml(s, pick, attr) {
@@ -4626,7 +4648,7 @@ function qiRowHtml(s, pick, attr) {
   const desc = (o) => (o.desc ? `<span class="qi-d">${inline(o.desc)}</span>` : '');
   return `<div class="qi-row">${s.opts.map((o) => {
     const a = ansOf(o), on = a === pick, head = `<span class="q-opt-k">${esc(o.key)}</span><span class="qi-l">${inline(o.label)}</span>`;
-    const cls = `qi-card${on ? ' on' : ''}${o.rec ? ' rec' : ''}${o.img ? '' : ' qi-txt'}`;
+    const cls = `qi-card${on ? ' on' : ''}${o.rec ? ' rec' : ''}${o.img ? (qiBroken.has(`${loopImg(s.loop, o.i)}&thumb=1`) ? ' qi-broken' : '') : ' qi-txt'}`;
     if (!o.img) {
       return `<div class="${cls}"><button type="button" class="qi-fig qi-tcard" ${attr}="${esc(a)}" aria-pressed="${on}" title="${esc(a)}">` +
         `<span class="qi-cap">${head}</span>${desc(o)}${rec(o)}<span class="qi-tick" aria-hidden="true">✓</span></button></div>`;
@@ -4642,7 +4664,7 @@ function qiZoom(s, i, proj) {
   const list = s.opts.filter((o) => o.img).map((o) => ({ url: loopImg(s.loop, o.i), name: ansOf(o), sub: proj || '', ext: 'png', kind: 'image', i: o.i }));
   lbOpen(list, Math.max(0, list.findIndex((x) => x.i === +i)));
 }
-document.addEventListener('error', (e) => { if (e.target.classList?.contains('qi-img')) e.target.closest('.qi-card')?.classList.add('qi-broken'); }, true);
+document.addEventListener('error', (e) => { if (e.target.classList?.contains('qi-img')) { qiBroken.add(e.target.getAttribute('src')); e.target.closest('.qi-card')?.classList.add('qi-broken'); } }, true);
 // Block of a decision in the chantier pane: tick, question, options as radios (recommended preselected) or pictures,
 // "Other…" with a free answer, details (task window)
 // scope: 'w' window, 'p' phone list — radio names unique per container (one document = one radio group per name:
@@ -6913,7 +6935,7 @@ async function onQSubmit(e) {
   // not sent: the card was rewritten when it came back; the typed answer returns to its field
   const back = [...document.querySelectorAll(`[data-card="${CSS.escape(c.key)}"] [data-sec="${CSS.escape(s.id)}"] .q-reply`)].find((f) => f.isConnected);
   const bi = back?.querySelector('input');
-  if (bi && bi !== inp) { back.hidden = false; bi.value = inp.value; bi.focus({ preventScroll: true }); }
+  if (bi) { back.hidden = false; if (bi !== inp) bi.value = inp.value; bi.focus({ preventScroll: true }); } // same field when the card was patched in place
 }
 $('#questions').addEventListener('click', onQClick); $('#questions').addEventListener('submit', onQSubmit);
 $('#questions').addEventListener('click', onAdClick); $('#questions').addEventListener('input', onAdInput);
@@ -7220,7 +7242,7 @@ function renderMachines() {
     // Same key: only durations / ages moved → patched in place (2026-12-15: a task's seconds rewrote the card every reading)
     const key = machKey(html);
     if (el._mk === key && tmPatch(el, html)) continue;
-    el._mk = key; el.innerHTML = html; dirty = true;
+    el._mk = key; domPatch(el, html); dirty = true; // in place: a changed metric does not recreate the card
   }
   const gone = [...objs.keys()].filter((id) => isMach(id) && !D.machines.some((m) => 'm:' + m.name === id));
   if (!dirty && !fresh.length && !gone.length) return; // nothing rewritten: no layout reads (offsetHeight, restack, minimap)
@@ -7293,7 +7315,7 @@ function renderTip() {
   if (!tipFor) return;
   const tip = $('#tip'), html = tipHtml(tipFor);
   // Durations patched in place; rewritten (and placed again) only when the list changes
-  if (changed('tip', [tipFor, tmKey(html)]) || !tmPatch(tip, html)) { tip.innerHTML = html; placeTip(); }
+  if (changed('tip', [tipFor, tmKey(html)]) || !tmPatch(tip, html)) { domPatch(tip, html); placeTip(); }
 }
 const tipLater = () => { clearTimeout(tipTimer); if (!tipPinned) tipTimer = setTimeout(hideTip, 300); };
 world.addEventListener('pointerover', (e) => { const a = e.pointerType === 'mouse' && e.target.closest('[data-run]'); if (a) showTip(a.dataset.run); });

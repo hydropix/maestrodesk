@@ -72,6 +72,9 @@ once releases start.
 
 - Worker preamble: whatever was not actually tested (browser, rendering, execution) is marked « not verified » in
   the report, never presented as done (slot `unverified_rule`, `prompts/worker/{en,fr}.md`).
+- Mind map: a click on the empty background (inside the window screen or outside the window) no longer folds the
+  open map; it only validates an edit in progress. Fold with « Replier », ×, or Escape. Dragging still pans.
+
 - Mind map: the unfolded map is a desk window (direction « A · Fenêtre »): chassis, inset screen, title bar with the
   map's title, « Mind map · n idées », « Replier » and ×; ideas are cards, the root a key, a main branch shows its
   tone as a LED, and the branch palette uses desk colours only (slate, sand, sage, greys). No settings to change
@@ -93,6 +96,10 @@ once releases start.
 
 ### Fixed
 
+- Desk: windows no longer flicker when they update or when zooming out. Every periodic render (task, meeting,
+  discussion, discussions list, History, Memory, Journal, PC cards, tooltip, "To decide", clock thread) updates the
+  window in place (`web/static/morph.js`, `domPatch`): elements, thumbnails, scroll and focus kept, only what changed is
+  written. Windows back in sight after a zoom out are reread once the view stops, one at a time.
 - Desk: mind map node texts no longer wrap out of their box: widths measured fractional + 1 px, main branches
   measured in their bold font (`layoutTree` gives `depth` to `measure`) ([docs/mindmap-desk.md](docs/mindmap-desk.md)).
 - Mind map page model: `reorder` down among plain siblings moved the node two steps instead of one.

@@ -206,5 +206,7 @@ are relative to the service user's home.
   the host.
 - Desk stability (2026-12-15): times patched in place (`tm` / `tmPatch`: PC cards, History, discussions list) and the
   stability measure (`window.__stab`, `?stab=1`) tested only by `tests/test_rendu_cible.py` (headless Chromium, not run
-  on the dev PC); not yet watched on a real desk with running tasks. Task / meeting / discussion threads are still
-  rebuilt whole on each new line (lot 2 of the flicker analysis, not done).
+  on the dev PC); not yet watched on a real desk with running tasks. Since 2026-12-20 every periodic render of a window (task,
+  meeting, discussion, discussions list, History, Memory, Journal, PC cards, tooltip, "To decide", clock thread) goes
+  through `domPatch` (`web/static/morph.js`: nodes kept, only what differs is written), guarded by `tests/test_morph.py`;
+  not yet watched on the Director's GPU screen.
