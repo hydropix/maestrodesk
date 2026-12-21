@@ -186,7 +186,7 @@ def run_size(root, n, idle, phases=PHASES):
     try:
         b.screen(1600, 1000)
         b.page("Performance.enable")
-        b.goto(desk.base + "/")
+        b.goto(desk.base + "/?readonly=1")  # read-only desk (docs/desk-layout.md): a measure never writes its layout
         b.wait("typeof MaestroLayout === 'object' && !!MaestroLayout.boot && document.getElementById('o-console').style.left !== ''", 30)
         b.js("for (const id of Object.keys(wins)) closeWin(id); navOpen(false)")
         n_pdf, n_task = min(8, max(2, n // 25)), round(n * 0.3)

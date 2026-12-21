@@ -57,7 +57,7 @@ class TestStore(unittest.TestCase):
         data = json.loads(self.path.read_text())
         self.assertEqual(data["version"], 1)
         self.assertEqual(set(data["layouts"]), {"desktop", "phone"})
-        self.assertEqual([p.name for p in self.path.parent.iterdir()], ["layout.json"])  # no .tmp left
+        self.assertEqual(sorted(p.name for p in self.path.parent.iterdir()), ["layout.json", "layout.json.bak1"])  # no .tmp left
 
     def test_derniere_ecriture_gagne(self):
         self.store.put("desktop", {"v": 1})
@@ -126,6 +126,72 @@ class TestStore(unittest.TestCase):
             self.assertEqual(cm.exception.code, 503)
         finally:
             ro.chmod(0o700)
+
+
+class TestSauvegardes(unittest.TestCase):
+    """Copies <file>.bak1..bak<BACKUPS> before a write, at most one per BACKUP_EVERY (docs/desk-layout.md)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="layout-bak-")
+        self.path = Path(self.tmp.name) / "web" / "layout.json"
+        self.now = 1_000_000.0
+        self.store = layout.Store(self.path, clock=lambda: self.now)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def bak(self, i):
+        return json.loads(layout.backup_path(self.path, i).read_text())["layouts"]["desktop"]["layout"]
+
+    def test_premiere_ecriture_sans_copie(self):
+        self.store.put("desktop", {"v": 0})
+        self.assertEqual(sorted(p.name for p in self.path.parent.iterdir()), ["layout.json"])
+
+    def test_copie_avant_ecriture(self):
+        self.store.put("desktop", {"v": 0})
+        self.store.put("desktop", {"v": 1})
+        self.assertEqual(self.bak(1), {"v": 0})
+        self.assertEqual(self.store.get("desktop")["layout"], {"v": 1})
+
+    def test_rafale_une_seule_place(self):
+        """A burst (test browser on the real desk) uses one slot: the layout from before it stays in .bak1."""
+        self.store.put("desktop", {"bon": 1})
+        for i in range(20):
+            self.now += 5
+            self.store.put("desktop", {"rafale": i})
+        self.assertEqual(self.bak(1), {"bon": 1})
+        self.assertFalse(layout.backup_path(self.path, 2).exists())
+
+    def test_rotation_bornee(self):
+        for i in range(layout.BACKUPS + 4):
+            self.store.put("desktop", {"v": i})
+            self.now += layout.BACKUP_EVERY + 1
+        names = sorted(p.name for p in self.path.parent.iterdir())
+        self.assertEqual(names, ["layout.json"] + [f"layout.json.bak{i}" for i in range(1, layout.BACKUPS + 1)])
+        last = layout.BACKUPS + 3
+        self.assertEqual([self.bak(i)["v"] for i in range(1, layout.BACKUPS + 1)], [last - i for i in range(1, layout.BACKUPS + 1)])
+
+    def test_copie_impossible_n_empeche_pas_l_ecriture(self):
+        self.store.put("desktop", {"v": 0})
+        layout.backup_path(self.path, 1).mkdir()  # .bak1 is a folder: the copy fails
+        self.now += layout.BACKUP_EVERY + 1
+        self.store.put("desktop", {"v": 1})
+        self.assertEqual(self.store.get("desktop")["layout"], {"v": 1})
+
+    def test_copie_dans_le_dossier_ecrit(self):
+        """Fallback: the backup goes next to the file actually written."""
+        web, files = Path(self.tmp.name) / "w2", Path(self.tmp.name) / "f2"
+        web.mkdir()
+        files.mkdir()
+        st = layout.Store(f"{web / 'layout.json'}:{files / 'layout.json'}", clock=lambda: self.now)
+        web.chmod(0o500)
+        try:
+            st.put("desktop", {"v": 0})
+            st.put("desktop", {"v": 1})
+        finally:
+            web.chmod(0o700)
+        self.assertEqual(sorted(p.name for p in files.iterdir()), ["layout.json", "layout.json.bak1"])
+        self.assertEqual(list(web.iterdir()), [])
 
 
 class TestRepli(unittest.TestCase):
@@ -402,6 +468,20 @@ out.classe = L.screenClass({ matches: true }) + '/' + L.screenClass({ matches: f
   reply = { ok: true, status: 200, json: async () => ({ ok: true, at: 'T10' }) };
   await c.force(); out.force = sent2.at(-1); out.baseForce = c.base; out.staleApresForce = c.stale;
   c.stop(); c.queue('{"b":4}'); await run2(); await c.flush(); out.rienApresStop = sent2.at(-1).layout;
+  // Read-only mode: no send, nothing pending; fetch refuses writes locally
+  const sent3 = [], timers3 = [];
+  const ro = L.makeSync('desktop', { readonly: true, delay: 100, setTimeout: (f) => { timers3.push(f); return timers3.length; }, clearTimeout: () => {},
+    fetch: async (url, o) => { sent3.push(o.body); return { ok: true }; } });
+  ro.queue('{"r":1}'); await ro.flush(); await ro.force();
+  out.roEnvois = sent3.length; out.roMinuteurs = timers3.length; out.roPending = ro.pending;
+  out.roUrl = ['?readonly=1', '?a=2&readonly', '?readonly=0', '?readonly=false', '', '?x=1'].map(L.readonlyFrom);
+  const seen = [];
+  const f = L.readonlyFetch(async (input, init) => { seen.push((init?.method || 'GET') + ' ' + input); return new Response('{}'); }, 'http://desk.test', 'non');
+  const posts = await Promise.all([f('/api/layout', { method: 'POST', body: '{}' }), f('http://desk.test/api/desk/ack', { method: 'post' }),
+    f(new Request('http://desk.test/api/boxes', { method: 'POST', body: '{}' }))]);
+  out.roRefus = await Promise.all(posts.map(async (r) => [r.status, (await r.json()).readonly]));
+  await f('/api/state'); await f('/api/layout?c=desktop', { method: 'HEAD' }); await f('http://other.test/x', { method: 'POST' });
+  out.roPasses = seen;
   document.body.insertAdjacentHTML('beforeend', '<pre id="r">' + JSON.stringify(out).replace(/</g, '\\u003c') + '</pre>');
 })();
 """
@@ -448,6 +528,10 @@ class TestLayoutJs(unittest.TestCase):
         self.assertEqual(got["force"], {"c": "desktop", "base": "T2", "force": True, "layout": {"b": 3}})
         self.assertEqual((got["baseForce"], got["staleApresForce"]), ("T10", False))
         self.assertEqual(got["rienApresStop"], {"b": 3})
+        self.assertEqual((got["roEnvois"], got["roMinuteurs"], got["roPending"]), (0, 0, False))
+        self.assertEqual(got["roUrl"], [True, True, False, False, False, False])
+        self.assertEqual(got["roRefus"], [[403, True]] * 3)
+        self.assertEqual(got["roPasses"], ["GET /api/state", "HEAD /api/layout?c=desktop", "POST http://other.test/x"])
 
 
 class Cdp:
@@ -633,6 +717,30 @@ class TestBoutEnBout(unittest.TestCase):
                 break
             time.sleep(0.2)
         self.assertTrue(self.server("desktop")["nav"])
+
+    def test_lecture_seule(self):
+        """?readonly=1 (docs/desk-layout.md): a desk loaded on another screen size, a window moved: the layout
+        on the host and the browser's copy stay as they were; no request other than GET reaches the host."""
+        b, base = self.b, self.web.base
+        lay = {"pos": {"console": [0, 0]}, "order": ["console"], "view": {"x": 0, "y": 0, "z": 1},
+               "wins": {}, "sizes": {}, "nav": False, "screen": {"w": 1600, "h": 1000}}
+        at = self.web.call("/api/layout", {"c": "desktop", "layout": lay})[1]["at"]
+        b.screen(1000, 800)
+        b.goto(base + "/?readonly=1")
+        self.ready()
+        self.assertTrue(b.js("MaestroLayout.readonly && !!document.querySelector('.ro-badge')"))
+        b.js("document.getElementById('nav-btn').click()")
+        b.js("window.dispatchEvent(new Event('pagehide'))")  # flush path (listener on window)
+        got = b.js("(async () => { const r = await fetch('/api/postits', { method: 'POST', headers: {'Content-Type': 'application/json', 'X-Maestro': '1'}, body: '{\"ops\": []}' }); return [r.status, (await r.json()).readonly]; })()")
+        self.assertEqual(got, [403, True])
+        time.sleep(3)
+        self.assertEqual(self.web.call("/api/layout?c=desktop")[1]["at"], at)
+        self.assertEqual(self.server("desktop"), lay)
+        self.assertIsNone(b.js("localStorage.getItem('maestro-layout-v1')"))
+        # Same page without the parameter: writes again
+        b.goto(base + "/")
+        self.ready()
+        self.assertFalse(b.js("MaestroLayout.readonly || !!document.querySelector('.ro-badge')"))
 
     def test_autre_ecran_et_telephone(self):
         b, base = self.b, self.web.base

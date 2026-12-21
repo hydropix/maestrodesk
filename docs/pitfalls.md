@@ -17,7 +17,7 @@ building and running MaestroDesk; they are generic and carry no dates, machines 
 | After a `getComputedStyle().opacity` read right after a change, the start value comes back | Wait for the end of the `transition` (at least its duration) before reading the computed style |
 | A test with a real mouse click does not reach the element | Use real CDP mouse events (`Input.dispatchMouseEvent`); `el.click()` or `.open = true` do not exercise the drag logic |
 | `elementFromPoint` on the floor returns the viewport, not the floor element | The floor is the target outside `[data-obj]` / `.hud` (often the viewport); do not aim at the floor element |
-| Browser tests on the real desk change its layout | Test on a desk with a fake `HOME`. On a real desk, block layout writes (CDP `Fetch.enable` + `failRequest`) or do not move anything |
+| Browser tests on the real desk change its layout (a headless Chromium at 1600×1000 rewrote `layout.json` just by loading it) | Test on a desk with a fake `HOME`. On a real desk, open it with `?readonly=1` ([desk-layout](desk-layout.md)); to recover, `layout.json.bak1`…`5` |
 | Chromium on Linux without Google keys: Web Push subscription is refused or answered 410 | Check the send path with `webpush.send` on a real subscribed device; the headless browser cannot subscribe |
 | A Web Push subscription never answers in headless Chrome, sometimes for minutes | Use a visible Chrome placed off screen (`--window-position=-32000,-32000`) with a dedicated profile, and wait at least 200 s for the first subscription; no `confirm()` in the tested path (it blocks CDP) |
 | A test needs a command that lasts (`sleep`) and the worker refuses it as a standalone sleep | Give a real small job in several steps |

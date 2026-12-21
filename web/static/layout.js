@@ -4,7 +4,9 @@
    (it is authoritative), otherwise takes the browser's one (migration, or offline fallback), then starts
    app.js. Batched sends (debounce) with `base` (the "at" of the layout the tab started from): refused
    (409) if another tab has written since; app.js then re-reads the layout (reload) or forces
-   the send if the Director is using this tab. */
+   the send if the Director is using this tab.
+   Read-only mode (?readonly=1, docs/desk-layout.md): for tests, measures and screenshots on a real desk; no layout
+   send, and every request other than GET/HEAD to the desk is answered 403 here without leaving the browser. */
 (function () {
   const PHONE_MQ = '(max-width: 760px), (pointer: coarse) and (max-height: 520px)';
   const LOCAL_KEY = { desktop: 'maestro-layout-v1', phone: 'maestro-layout-phone-v1' };
@@ -64,24 +66,42 @@
   // opts.base: "at" of the layout read at startup (null: new browser, migration, offline →
   // last write wins until the first successful send). 409 (another tab wrote since): no more
   // sends (stale) until force(); onConflict(at) warns app.js. stop(): nothing goes out anymore (reload).
+  // ?readonly=1 (or any value but 0 / false) in the address
+  function readonlyFrom(search) {
+    try { const v = new URLSearchParams(search || '').get('readonly'); return v != null && v !== '0' && v !== 'false'; } catch (e) { return false; }
+  }
+  // fetch for the read-only mode: GET / HEAD and other origins go through; any other method to the desk's origin
+  // gets a local 403 {ok: false, readonly: true, error} (nothing reaches the host: layout, boxes, post-its, desk acks...)
+  function readonlyFetch(fetchFn, origin, error) {
+    return (input, init) => {
+      const req = typeof Request === 'function' && input instanceof Request ? input : null;
+      const method = String(init?.method || req?.method || 'GET').toUpperCase();
+      let same = true;
+      try { same = new URL(req ? req.url : String(input), origin).origin === new URL(origin).origin; } catch (e) { /* relative: same origin */ }
+      if (method === 'GET' || method === 'HEAD' || !same) return fetchFn(input, init);
+      return Promise.resolve(new Response(JSON.stringify({ ok: false, readonly: true, error: error || 'read-only' }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } }));
+    };
+  }
+
   function makeSync(cls, opts) {
     const o = Object.assign({ fetch: (...a) => fetch(...a), delay: DEBOUNCE, setTimeout: (f, d) => setTimeout(f, d), clearTimeout: (t) => clearTimeout(t) }, opts || {});
     let timer = 0, pending = null, last = null, sending = false, base = o.base || null, stale = false, forcing = false, stopped = false;
     const api = {
       onConflict: null,
       baseline(json) { last = json; },
-      queue(json) { pending = json; if (json === last || stale || stopped) return; o.clearTimeout(timer); timer = o.setTimeout(send, o.delay); },
+      queue(json) { pending = json; if (json === last || stale || stopped || o.readonly) return; o.clearTimeout(timer); timer = o.setTimeout(send, o.delay); },
       flush() { return send(true); },
       force() { if (stopped) return Promise.resolve(); stale = false; forcing = true; return send(); },
       stop() { stopped = true; o.clearTimeout(timer); timer = 0; },
-      get pending() { return pending !== null && pending !== last; },
+      get pending() { return !o.readonly && pending !== null && pending !== last; },
       get base() { return base; },
       get busy() { return sending; },
       get stale() { return stale; },
     };
     async function send(keepalive) {
       o.clearTimeout(timer); timer = 0;
-      if (pending == null || pending === last || sending || stale || stopped) return;
+      if (pending == null || pending === last || sending || stale || stopped || o.readonly) return;
       const body = pending, force = forcing; sending = true;
       let conflict;
       try {
@@ -98,9 +118,20 @@
     return api;
   }
 
-  const api = { PHONE_MQ, LOCAL_KEY, UI_REF, screenClass, readLocal, choose, adaptView, uiScale, uiFloor, anchorScale, uiK: () => uiK, makeSync };
+  const api = { PHONE_MQ, LOCAL_KEY, UI_REF, screenClass, readLocal, choose, adaptView, uiScale, uiFloor, anchorScale, uiK: () => uiK, makeSync, readonlyFrom, readonlyFetch, readonly: false };
   window.MaestroLayout = api;
   if (!document.currentScript || document.currentScript.dataset.boot !== '1') return; // tests : fonctions seules
+
+  // Read-only mode: set before anything else can send (app.js wraps this fetch), badge in a corner
+  api.readonly = readonlyFrom(location.search);
+  if (api.readonly) {
+    const tr = typeof i18n === 'object';
+    window.fetch = readonlyFetch(window.fetch.bind(window), location.origin, tr ? i18n.t('ui.lecture_seule_refus') : 'read-only');
+    document.documentElement.classList.add('readonly');
+    const b = Object.assign(document.createElement('div'), { className: 'ro-badge', textContent: tr ? i18n.t('ui.lecture_seule') : 'Read only' });
+    b.title = tr ? i18n.t('ui.lecture_seule_detail') : '';
+    document.body.appendChild(b);
+  }
 
   // Interface scaled from load, redone at each window change (browser zoom, other screen: resize)
   applyUiScale();
@@ -122,7 +153,7 @@
       }
       const local = readLocal(cls, localStorage);
       api.boot = Object.assign({ cls, at: server?.at || null }, choose(server, local));
-      api.sync = makeSync(cls, { base: api.boot.source === 'server' ? api.boot.at : null });
+      api.sync = makeSync(cls, { base: api.boot.source === 'server' ? api.boot.at : null, readonly: api.readonly });
       const s = document.createElement('script');
       s.src = '/app.js';
       document.body.appendChild(s);
