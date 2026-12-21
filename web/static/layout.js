@@ -125,11 +125,11 @@
   // Read-only mode: set before anything else can send (app.js wraps this fetch), badge in a corner
   api.readonly = readonlyFrom(location.search);
   if (api.readonly) {
-    const t = (k) => (typeof i18n === 'object' ? i18n.t(k) : k);
-    window.fetch = readonlyFetch(window.fetch.bind(window), location.origin, t('ui.lecture_seule_refus'));
+    const tr = typeof i18n === 'object';
+    window.fetch = readonlyFetch(window.fetch.bind(window), location.origin, tr ? i18n.t('ui.lecture_seule_refus') : 'read-only');
     document.documentElement.classList.add('readonly');
-    const b = Object.assign(document.createElement('div'), { className: 'ro-badge', textContent: t('ui.lecture_seule') });
-    b.title = t('ui.lecture_seule_detail');
+    const b = Object.assign(document.createElement('div'), { className: 'ro-badge', textContent: tr ? i18n.t('ui.lecture_seule') : 'Read only' });
+    b.title = tr ? i18n.t('ui.lecture_seule_detail') : '';
     document.body.appendChild(b);
   }
 

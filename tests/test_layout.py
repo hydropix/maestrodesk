@@ -57,7 +57,7 @@ class TestStore(unittest.TestCase):
         data = json.loads(self.path.read_text())
         self.assertEqual(data["version"], 1)
         self.assertEqual(set(data["layouts"]), {"desktop", "phone"})
-        self.assertEqual([p.name for p in self.path.parent.iterdir()], ["layout.json"])  # no .tmp left
+        self.assertEqual(sorted(p.name for p in self.path.parent.iterdir()), ["layout.json", "layout.json.bak1"])  # no .tmp left
 
     def test_derniere_ecriture_gagne(self):
         self.store.put("desktop", {"v": 1})
