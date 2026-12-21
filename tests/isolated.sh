@@ -8,7 +8,7 @@ set -u
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 (($#)) || { sed -n '2,6p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 . "$ROOT/tests/isolation.sh"
-SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/maestro-tests-XXXXXX")
+SCRATCH=$(tests_scratch)
 mkdir "$SCRATCH/tmp"
 isolate_tests "$ROOT" "$SCRATCH"
 export TMPDIR=$SCRATCH/tmp PYTHONDONTWRITEBYTECODE=1 MAESTRO_I18N_STRICT=1
