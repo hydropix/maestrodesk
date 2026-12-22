@@ -1445,9 +1445,12 @@ while kill -0 $p 2>/dev/null; do
   pw=0
   sleep 2
 done
+# before `wait`, which waits for the whole pipeline: `feed` only stops on inbox.closed
+track; closed
 wait $p
 c=$?
-track; closed
+# ssh cut during a turn: the worker may go on alone on the PC (docs/tasks.md)
+[ $c != 255 ] || [ -n "$UNIT_STOPS_ALL" ] || [ ! -s "$T/out.json" ] || [ -n "$(ended)" ] || : > "$T/leftover"
 echo $c > "$T/exit"
 """
 
