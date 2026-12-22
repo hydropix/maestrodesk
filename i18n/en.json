@@ -1467,6 +1467,8 @@
  "srv.reunions": "meetings: {0}",
  "srv.origine_refusee": "origin refused",
  "srv.pas_une_video": "not a video",
+ "srv.boites_mises_de_cote": "boxes: {0} copies set aside in {1} before the first cleanup",
+ "srv.boites_mise_de_cote_en_echec": "boxes: copies not all set aside, nothing deleted in {0} ({1})",
  "srv.boites_copies_gardees": "boxes: {0} — copies kept",
  "srv.boites_copie_des_fichiers_ranges_en": "boxes: copy of the filed files failed ({0})",
  "srv.worker": "Worker:",

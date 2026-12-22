@@ -117,6 +117,10 @@ once releases start.
 
 ### Fixed
 
+- Desk: the copies of the host's documents taken out of a box (`u/h:…`, at the root or two folders deep) are cleaned
+  like the others; one of them no longer stops the whole cleanup. **Upgrading**: at the first start, the desk sets
+  every existing copy aside before deleting anything, and deletes nothing if that is incomplete
+  ([docs/architecture.md](docs/architecture.md#box-copies-set-aside)).
 - Desk: the Producer's documents in a subfolder of `~/.dispatch/files` (notes, images of a decision) are no longer
   deleted after 7 days or by the 3 GB quota: only the copies of the tasks' files (`<task_id>/`) are purged. A
   subfolder or a refused deletion no longer stops the purge nor the opening of a file
