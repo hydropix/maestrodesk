@@ -78,6 +78,7 @@ building and running MaestroDesk; they are generic and carry no dates, machines 
 | Renaming a session with `/rename` is lost after `/clear` | Send `/rename <title>` again after each `/clear` |
 | `/exit` sent by tmux has no effect: the session stays open | With a background shell or scheduled task, the CLI asks "Exit and stop tasks / Stay": send Enter to confirm |
 | A session gets stuck on a permission request visible only in tmux | Use `allow` plus a confirmation in the conversation; no tool of the Producer should be in `ask` |
+| A `PreToolUse` hook that rewrites `<registry update> && wait-any.sh &` (final `&` removed, `run_in_background` set through `updatedInput`) lets a broken registry through | Tried on 2026-12-22 (claude 2.1.354, throwaway session): the rewrite works, the wake-up comes and the permission rules still apply without `permissionDecision`, but `PostToolUse` fires when the background command is **launched**, before the registry is written, so `check-loops.sh` sees the old valid file and never runs again. `bash-guard.sh` therefore keeps refusing the command |
 
 ## Host and systemd
 
