@@ -55,6 +55,7 @@ a comma-separated list, e.g. `presence,voice,-aside`.
 | `task_tag(pattern, label)` | Task tag, listed by `GET /api/modules` (`tags`) |
 | `on_send(fn, order)` | Note added to the message sent to the Producer: `fn(text, data, handler)` returns the text or `(text, cancel)`. Run in order (`voice` 10, `presence` 90) |
 | `on_poll(fn)` | Called on each `GET /api/state` |
+| `frame_src(fn)` | `fn()` returns the origins (`https://host[:port]`) that the desk page may show in a frame. Added to the page's policy as `frame-src 'self' <origins>`, asked again each time the page is served (`Host.csp`). Anything but a plain origin (wildcard, path, `;`) is left out and logged; no origin = policy unchanged |
 | `thread(fn)` | Thread started by `main()` |
 | `keep_dir(name)` | Folder of `~/.dispatch/files` that is never purged or served (`files.KEEP_DIRS`); `files/modules/<id>` (`api.data_dir`) always is |
 | `export(obj)` / `module(id)` | Object shared between modules (`None` if the module is disabled) |
@@ -92,10 +93,11 @@ global name); `Maestro.modules.get(id)` returns `exports` (tests); also `.active
 
 | `desk.` | Effect |
 |---|---|
-| `window(type, {restore(id, w), close(id), title, tool, prefix})` | Window type of the module: reopened on load (`restore`; `false` = forgotten), cleaned up on close (`closeWin`), short title on phones. `tool`: single window whose id equals the type (position remembered in `MEMO_IDS`, no × on phones, not in the "Open" list). `prefix`: prefix of window ids (e.g. `tn:`). A type already taken, or a prefix that clashes with the core prefixes (`t: r: mt: d: a: f: u: m: q: dl: bx:`), is an error. Modules keep the keys they had before (for the Director's saved layout) |
+| `window(type, {restore(id, w), close(id), min(id, on), busy(id), title, tool, prefix})` | Window type of the module: reopened on load (`restore`; `false` = forgotten), cleaned up on close (`closeWin`; `close` may return a promise: the element is hidden, then removed once it settles, 3 s at most), told about the fold (`min`), short title on phones. `tool`: single window whose id equals the type (position remembered in `MEMO_IDS`, no × on phones, not in the "Open" list). `busy(id)` true: no page reload by the layout sync meanwhile. `prefix`: prefix of window ids (e.g. `tn:`). A type already taken, or a prefix that clashes with the core prefixes (`t: r: mt: d: a: f: u: m: q: dl: bx:`), is an error. Modules keep the keys they had before (for the Director's saved layout) |
 | `button({id, icon, title, label, visible(D), click})` | Round button under the console title; hidden while `visible(D)` is false |
 | `menu({id, icon, label, sub, visible(D), click})` | Entry of the phone menu (`data-ph="mod:<module>:<id>"`) |
 | `cardLink({id, label, title(m), href(m, D)})` | Link in the header of a PC card (`m`: row of `D.machines`), opened in a new tab without opener; absent while `href` returns nothing or anything but an `http(s)://` address. Built by the core because a card is rewritten at each change: a node added by a script would be lost |
+| `cardButton({id, label, title(m), visible(m, D), click(m, D)})` | Button at the same place, built by the core for the same reason |
 | `onState(fn)` | `fn(D)` at each `/api/state` refresh |
 | `icon(name, paths)` | Icon (24 × 24 SVG paths) for `winTile(name)` and the phone menu |
 | `dictKind(name, spec)` | Kind of dictable field (`DICT_KINDS`, `data-dict`); `pieces: true`: Ctrl+V of an image in the field, sent by `send(text, input)` or read in `fieldPieces` ([attachments](attachments.md)) |
@@ -117,7 +119,7 @@ on phones) appears only with `voice`. "Ask…" appears only with `aside`. `prese
 | `voice` | off | `voice.py`, `dictee.py`; speech service in `voice/` (`maestro-voice`); interface in the core | `POST /api/m/voice/dictate`, `POST /api/m/voice/dictee/delete`, `POST /api/m/voice/dictee/learn`, `/add`, `/ignore`; `voice` key of the state; `dictee` key of the memory; corrections note |
 | `aside` | on | Throwaway side question on a selection of the desk; interface in the core | `POST /api/m/aside/ask` (body ≤ 400 kB) |
 | `run` | off | "Run on <machine>" on the `run:<machine>` blocks of the Producer's messages: confirmed command run over SSH, output, exit code, journal — [run](run.md) | `POST /api/m/run/start`, `GET /api/m/run/status`, `GET /api/m/run/list` |
-| `screen` | off | "View screen" on the card of the PCs that have an address in `screen_urls`: opens it in a new tab; only a link, the security of the access depends on the tool behind it — [README](../modules/screen/README.md) | `screen_urls` key of the state |
+| `screen` | off | "View screen" on the card of the PCs that have an address in `screen_urls`: opens it in a new tab, or in a window of the desk for the machines of `screen_window`; the security of the access depends on the tool behind it — [README](../modules/screen/README.md) | `screen_urls` and `screen_window` keys of the state; `frame-src` of the page |
 
 A private module can live in the instance folder (`$MAESTRO_INSTANCE/modules/<id>/`): it is discovered after the
 engine's modules, with the same manifest rules. The instance's `config.json` enables it with `"modules"`.

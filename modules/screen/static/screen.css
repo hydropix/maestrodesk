@@ -1,0 +1,6 @@
+/* Module screen: window of the desk that shows the screen of a PC */
+.scr-win .win-body{overflow:hidden;background:#000}
+.scr-win .win-frame{background:#000}
+.scr-off{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;height:100%;padding:20px;box-sizing:border-box;color:#d6d6d6;font:14px/1.5 Inter,sans-serif;text-align:center}
+.scr-off[hidden],.scr-win [data-scr][hidden]{display:none}
+html:not(.phone) .scr-win.min [data-scr="full"]{display:none}

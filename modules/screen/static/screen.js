@@ -1,11 +1,181 @@
 'use strict';
-// Module screen (README.md): link on the card of a PC to the page that shows its screen (setting screen_urls).
-// Addresses are checked by web.py; the core builds the link (new tab, no opener).
+// Module screen (README.md): on the card of a PC, link to the page that shows its screen (setting screen_urls) and, for
+// the machines of screen_window, a window of the desk that shows this page in a frame.
+// Addresses are checked by web.py; the core builds the link (new tab, no opener) and the button.
 Maestro.modules.define('screen', (desk) => {
+  const { t, esc } = desk, PFX = 'screen:';
+  const opts = { foldMs: 30000, blankMs: 1500 }; // folded this long: stream cut; longest wait for the page to leave its frame
+  // No top navigation, popup, dialog nor download for the framed page; allow-same-origin = its own origin, never the
+  // desk's (refused by web.py and by where()). No microphone, camera nor clipboard.
+  const SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-pointer-lock';
+  const ALLOW = 'local-network; fullscreen; autoplay';
+  const recs = new Map(); // window id -> {id, machine, el, frame, origin, url, keys, fold (timer), cut, blocked}
+
+  const hrefOf = (name) => (Object.hasOwn(desk.D?.screen_urls || {}, name) ? desk.D.screen_urls[name] : '');
+  const originOf = (u) => { try { return new URL(u).origin; } catch (e) { return ''; } };
+  // What stops this machine's screen from showing here: '' = nothing, 'tab' = new tab only, 'unset' = not set up
+  function where(name) {
+    if (desk.isPhone() || location.origin !== originOf(desk.D?.public_url)) return 'tab';
+    return (desk.D?.screen_window || []).includes(name) && hrefOf(name) && originOf(hrefOf(name)) !== location.origin ? '' : 'unset';
+  }
+
+  // ---------- frame ----------
+  function start(r) {
+    if (r.frame || !desk.D || where(r.machine)) return;
+    clearTimeout(r.fold); r.fold = 0;
+    Object.assign(r, { url: hrefOf(r.machine), origin: originOf(hrefOf(r.machine)), cut: false, blocked: false, keys: undefined });
+    const f = r.frame = Object.assign(document.createElement('iframe'), { className: 'win-frame', title: t('ui.ecran_de_0', nameOf(r.machine)), referrerPolicy: 'no-referrer' });
+    f.setAttribute('sandbox', SANDBOX); f.setAttribute('allow', ALLOW);
+    f.src = r.url;
+    r.el.querySelector('.win-body').appendChild(f);
+    watch(); draw(r);
+  }
+  // A frame removed at once does not let its page close the stream (no beforeunload): it is emptied first, then removed.
+  // location.replace: no entry in the history of the desk. Promise: the frame is gone.
+  function stop(r) {
+    clearTimeout(r.fold); r.fold = 0;
+    const f = r.frame; if (!f) return Promise.resolve();
+    r.frame = null;
+    if (document.fullscreenElement === f) document.exitFullscreen().catch(() => {});
+    Object.assign(f.style, { visibility: 'hidden', position: 'absolute' }); // out of the way of a frame opened meanwhile
+    draw(r); watch();
+    return new Promise((done) => {
+      const end = () => { clearTimeout(tm); f.remove(); done(); };
+      const tm = setTimeout(end, opts.blankMs);
+      f.addEventListener('load', end, { once: true });
+      try { f.contentWindow.location.replace('about:blank'); } catch (e) { end(); }
+    });
+  }
+
+  // ---------- window ----------
+  const nameOf = (name) => desk.placeOf(name) || name;
+  function build(id, machine, restore) {
+    const old = desk.wins[id], w = old?.w || 1120, h = old?.h || 720;
+    desk.wins[id] = { type: 'screen', machine, w, h, min: old?.min || undefined };
+    const el = document.createElement('section'), title = t('ui.ecran_de_0', nameOf(machine));
+    el.className = 'dev obj win scr-win';
+    el.setAttribute('aria-label', title);
+    el.style.width = w + 'px'; el.style.height = h + 'px';
+    const close = esc(t('ui.fermer'));
+    el.innerHTML = `<div class="win-bar">${desk.winTile('screen')}
+      <div class="win-t"><div class="win-name">${esc(title)}</div><div class="lbl">${esc(machine)}</div></div>
+      <button type="button" class="key win-btn" data-scr="full" title="${esc(t('ui.ecran_plein_aide'))}" hidden>${esc(t('ui.ecran_plein'))}</button>
+      <a class="key win-btn" data-scr="tab" target="_blank" rel="noopener noreferrer" title="${esc(t('ui.ecran_nouvel_onglet'))}" hidden>${esc(t('ui.onglet'))}</a>
+      ${desk.MIN_BTN}<button type="button" class="key win-btn win-x" aria-label="${close}" title="${close}">×</button></div>
+      <div class="win-body"><div class="scr-off"><span class="scr-txt"></span><button type="button" class="key hot win-dl" data-scr="show">${esc(t('ui.ecran_afficher'))}</button></div></div>
+      <div class="win-rs" aria-hidden="true"></div>`;
+    const r = { id, machine, el, frame: null, origin: '', url: '', keys: undefined, fold: 0, cut: false, blocked: false };
+    recs.set(id, r);
+    el.querySelector('[data-scr="show"]').addEventListener('click', () => start(r));
+    el.querySelector('[data-scr="full"]').addEventListener('click', () => full(r));
+    desk.world.appendChild(el);
+    desk.register(id, el, () => desk.winPlace(w, h));
+    draw(r);
+    desk.winEnter(id, restore);
+    return r;
+  }
+  function draw(r) {
+    const why = desk.D ? where(r.machine) : '', href = hrefOf(r.machine), q = (k) => r.el.querySelector(`[data-scr="${k}"]`);
+    const a = q('tab');
+    if (href && a.getAttribute('href') !== href) a.href = href;
+    a.hidden = !href;
+    q('full').hidden = !r.frame;
+    q('show').hidden = !!why;
+    r.el.querySelector('.scr-off').hidden = !!r.frame && !r.blocked;
+    const text = t(r.blocked ? 'ui.ecran_refusee' : why === 'tab' ? 'ui.ecran_onglet_seul' : why ? 'ui.ecran_plus_reglee' : r.cut ? 'ui.ecran_coupe_repli' : 'ui.ecran_arrete');
+    const s = r.el.querySelector('.scr-txt'); if (s.textContent !== text) s.textContent = text;
+  }
+  function open(name) { // click on the card: the stream starts with the window
+    const id = PFX + name;
+    let r = recs.get(id);
+    if (!r) r = build(id, name);
+    else { desk.winMin(id, false); desk.toFront(id); if (!desk.isVisible(id)) desk.centerOn(id); desk.save(); }
+    start(r);
+  }
+
+  desk.icon('screen', '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>');
+  desk.window('screen', {
+    title: t('ui.ecran_titre'), prefix: PFX,
+    // Desk loaded: the window comes back without its stream, which waits for a click (« Show the screen »)
+    restore(id, w) { if (!w.machine || id !== PFX + w.machine) return false; if (!recs.has(id)) build(id, w.machine, true); return true; },
+    close(id) { const r = recs.get(id); recs.delete(id); return r && stop(r); },
+    min(id, on) {
+      const r = recs.get(id); if (!r) return;
+      clearTimeout(r.fold); r.fold = 0;
+      // A folded frame believes it is still visible and would go on streaming
+      if (on && r.frame) r.fold = setTimeout(() => { r.cut = true; stop(r); }, opts.foldMs);
+      else if (!on && r.cut) start(r);
+    },
+    busy: (id) => !!recs.get(id)?.frame, // no takeover of the layout (page reload) while a screen shows
+  });
+
+  // ---------- full screen, keyboard ----------
+  // Only the top page may capture the reserved keys (Alt+Tab, Windows, Esc), and only in full screen: the desk does it for
+  // the frame, whoever asked for full screen (button of the window, or the framed page itself).
+  const lock = (keys) => { try { navigator.keyboard?.lock?.(keys)?.catch(() => {}); } catch (e) { /* not supported */ } };
+  let locked = false;
+  function full(r) {
+    const f = r.frame; if (!f) return;
+    f.requestFullscreen({ navigationUI: 'hide', keyboardLock: 'browser' }).then(() => f.focus(), () => desk.toast(t('ui.ecran_plein_refuse')));
+  }
+  document.addEventListener('fullscreenchange', () => {
+    const f = document.fullscreenElement, r = f && [...recs.values()].find((x) => x.frame === f);
+    if (r) { locked = true; lock(r.keys); } else if (locked) { locked = false; navigator.keyboard?.unlock?.(); }
+  });
+  // Request of the framed page: {type: 'REQUEST_KEYBOARD_LOCK', requestId, keys: undefined or [codes]}; it waits for no answer.
+  // Accepted only from the frame itself, at the origin it was opened on.
+  const goodKeys = (k) => k == null || (Array.isArray(k) && k.length <= 200 && k.every((x) => typeof x === 'string' && /^[A-Za-z0-9]{1,32}$/.test(x)));
+  addEventListener('message', (e) => {
+    const r = e.source && [...recs.values()].find((x) => x.frame?.contentWindow === e.source);
+    if (!r || e.origin !== r.origin || e.data?.type !== 'REQUEST_KEYBOARD_LOCK' || !goodKeys(e.data.keys)) return;
+    r.keys = e.data.keys?.length ? [...e.data.keys] : undefined;
+    if (document.fullscreenElement === r.frame) lock(r.keys); // otherwise when full screen begins
+  });
+
+  // ---------- click in the image: window to the front ----------
+  // The desk receives no pointer event from the frame, only the focus that moves into it: window blur, and a slow check for
+  // a click that goes from one screen to another (no blur then).
+  let last = null, timer = 0;
+  function focusSeen() {
+    const a = document.activeElement, r = [...recs.values()].find((x) => x.frame && x.frame === a);
+    if (r && r.id !== last) { desk.toFront(r.id); desk.save(); }
+    last = r ? r.id : null;
+  }
+  function watch() {
+    const live = [...recs.values()].some((r) => r.frame);
+    if (live && !timer) timer = setInterval(focusSeen, 400);
+    else if (!live && timer) { clearInterval(timer); timer = 0; last = null; }
+  }
+  addEventListener('blur', () => setTimeout(focusSeen));
+  // Click elsewhere on the desk: the frame gives the focus back (keys no longer go to the PC, next click in it is seen)
+  addEventListener('pointerdown', () => { const a = document.activeElement; last = null; if ([...recs.values()].some((r) => r.frame && r.frame === a)) a.blur(); }, true);
+
+  // Frame refused by the policy of the desk page: address changed in the settings since the page was loaded, or the framed
+  // page redirected to another site (sign-in): the browser then reports the address asked first
+  document.addEventListener('securitypolicyviolation', (e) => {
+    if (e.effectiveDirective !== 'frame-src') return;
+    for (const r of recs.values()) if (r.frame && originOf(e.blockedURI) === r.origin) { stop(r); r.blocked = true; draw(r); }
+  });
+
+  function check() { // each state, and at once when the window takes the phone layout (it would move the frame, hence reload it)
+    if (!desk.D) return;
+    for (const r of recs.values()) { if (r.frame && (where(r.machine) || hrefOf(r.machine) !== r.url)) stop(r); else draw(r); }
+  }
+  desk.onState(check);
+  addEventListener('resize', () => { if (desk.isPhone()) check(); });
+
   desk.cardLink({
     id: 'screen',
-    label: desk.t('ui.voir_lecran'),
-    title: (m) => desk.t('ui.voir_lecran_de_0', m.place || m.name),
-    href: (m, D) => (Object.hasOwn(D.screen_urls || {}, m.name) ? D.screen_urls[m.name] : ''),
+    label: t('ui.voir_lecran'),
+    title: (m) => t('ui.voir_lecran_de_0', m.place || m.name),
+    href: (m) => hrefOf(m.name),
   });
+  desk.cardButton({
+    id: 'window',
+    label: t('ui.ecran_dans_une_fenetre'),
+    title: (m) => t('ui.ecran_dans_une_fenetre_de_0', m.place || m.name),
+    visible: (m) => !where(m.name),
+    click: (m) => open(m.name),
+  });
+  return { open, recs, opts, SANDBOX, ALLOW };
 });

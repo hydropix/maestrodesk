@@ -1,10 +1,14 @@
-"""Screen module: address of the web page that shows each PC's screen (setting screen_urls), given to the desk.
+"""Screen module: address of the web page that shows each PC's screen (setting screen_urls), given to the desk, and the
+machines whose page may also be framed in a window of the desk (setting screen_window).
 
-Off by default. It only provides links: access to the screen is protected by the tool behind the address (README.md).
+Off by default. Access to the screen is protected by the tool behind the address, not here (README.md).
 """
+import re
 import sys
 import urllib.parse
 
+LOOPBACK = ("localhost", "127.0.0.1")
+HOST = re.compile(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?", re.ASCII)
 _warned = set()  # (machine, repr of the value) already reported: /api/state is read every 2 s
 
 
@@ -37,13 +41,55 @@ def urls(raw):
     return out
 
 
+def origin(url):
+    """Origin of an address as a browser writes it (default port left out), for frame-src; None when the address cannot
+    be framed: not https (http only on loopback), or a host that is not a plain ASCII name (wildcard, `;`, IPv6...)."""
+    if not valid_url(url):
+        return None
+    u = urllib.parse.urlsplit(url)
+    if not HOST.fullmatch(u.hostname) or (u.scheme == "http" and u.hostname not in LOOPBACK):
+        return None
+    default = {"http": 80, "https": 443}[u.scheme]
+    return f"{u.scheme}://{u.hostname}" + (f":{u.port}" if u.port not in (None, default) else "")
+
+
+def windows(names, addresses, desk):
+    """{machine: origin} of the screens a window of the desk may show. `desk` = public_url: without it, nothing (the page
+    could not tell its usual address), and its own origin is refused (the frame's sandbox would protect nothing)."""
+    out = {}
+    home = origin(desk) if desk else None
+    if names and not home:
+        _warn(("", "public_url"), "setting screen_window ignored: public_url is empty or not an https address")
+        return out
+    for machine in names:
+        o = origin(addresses.get(machine)) if isinstance(machine, str) else None
+        if o and o != home:
+            out[machine] = o
+        else:
+            _warn((repr(machine), "window", repr(o)), f"no window for {machine!r} (screen_window: needs an https address in "
+                  "screen_urls, on another origin than the desk)")
+    return out
+
+
 def register(api):
-    def state():
+    get = api.dispatch.settings.get
+
+    def addresses(cfg):
         try:
-            raw = api.dispatch.settings.get("screen_urls", api.dispatch.load_config())
+            return urls(get("screen_urls", cfg))
         except ValueError as e:
             _warn(("", type(e).__name__), "setting screen_urls is not a JSON object {machine: address}")
             return {}
-        return urls(raw)
 
-    api.state("screen_urls", state)
+    def framed():
+        cfg = api.dispatch.load_config()
+        try:
+            names = get("screen_window", cfg)
+        except ValueError:
+            _warn(("", "screen_window"), "setting screen_window is not a list of machines")
+            return {}
+        return windows(names, addresses(cfg), get("public_url", cfg)) if names else {}
+
+    api.state("screen_urls", lambda: addresses(api.dispatch.load_config()))
+    api.state("screen_window", lambda: list(framed()))
+    api.frame_src(lambda: framed().values())
