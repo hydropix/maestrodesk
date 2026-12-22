@@ -164,6 +164,8 @@ def item_key(it):
     k = it.get("k")
     if k in ("report", "task", "meet", "dec", "gal", "note", "mindmap"):
         return {"report": "r:", "task": "t:", "meet": "mt:", "dec": "d:", "gal": "g:", "note": "n:", "mindmap": "m:"}[k] + str(it.get("id"))
+    if k == "mod":  # window of a module: its id is the key
+        return str(it.get("id"))
     f = it.get("f")
     if isinstance(f, dict) and f.get("rel"):
         return "u:" + str(f["rel"])

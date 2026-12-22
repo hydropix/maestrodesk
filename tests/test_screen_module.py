@@ -81,20 +81,29 @@ class Windows(unittest.TestCase):
     def windows(self, *a):
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
-            return screen.windows(*a), err.getvalue()
+            return *screen.windows(*a), err.getvalue()
 
     def test_windows(self):
         ok = screen.urls({"pc-a": URL_A, "pc-b": "http://192.0.2.1/", "pc-desk": "https://desk.example.com/screen"})
-        got, log = self.windows(["pc-a", "pc-b", "pc-desk", "pc-none", 5, ["x"]], ok, "https://desk.example.com")
-        self.assertEqual(got, {"pc-a": RELAY})
+        got, refused, log = self.windows(["pc-a", "pc-b", "pc-desk", "pc-none", 5, ["x"]], ok, "https://desk.example.com")
+        self.assertEqual((got, refused), ({"pc-a": RELAY}, {"pc-b": "address", "pc-desk": "address"}))
         for name in ("pc-b", "pc-desk", "pc-none"):
             self.assertIn(name, log)
         self.assertNotIn("192.0.2.1", log)
 
     def test_without_public_url(self):
         for home in ("", None, "http://desk.example.com", "nope"):
-            self.assertEqual(self.windows(["pc-a"], {"pc-a": URL_A}, home)[0], {})
-        self.assertEqual(self.windows([], {"pc-a": URL_A}, ""), ({}, ""), "nothing set, nothing logged")
+            self.assertEqual(self.windows(["pc-a", "pc-none"], {"pc-a": URL_A}, home)[:2], ({}, {"pc-a": "public_url"}))
+        self.assertEqual(self.windows([], {"pc-a": URL_A}, ""), ({}, {}, ""), "nothing set, nothing logged")
+
+    def test_box_key(self):
+        sys.path.insert(0, str(ROOT / "web"))
+        import boxes
+        import fiches
+        for k, ok in (("screen:pc-a", True), ("screen:PC_1.b", True), ("screen:", False), ("screen:../x", False), ("screen:a b", False),
+                      ("bx:alpha", False), ("nd:x", False), ("x:y", False), ("screen:" + "a" * 65, False)):
+            self.assertEqual(bool(boxes.KEY_RE.match(k)), ok, k)
+        self.assertEqual(fiches.item_key({"k": "mod", "type": "screen", "id": "screen:pc-a"}), "screen:pc-a")
 
     def test_policy(self):
         sys.path.insert(0, str(ROOT / "web"))
@@ -177,7 +186,7 @@ class Server(unittest.TestCase):
 
     def test_policy_unchanged_without_public_url(self):
         s = self.serve("screen", public="", screen_window=["pc-a"])
-        self.assertEqual((self.csp(s), self.state(s)["screen_window"]), (CSP, []))
+        self.assertEqual((self.csp(s), self.state(s)["screen_window"], self.state(s)["screen_refused"]), (CSP, [], {"pc-a": "public_url"}))
 
     def test_setting_not_a_list(self):
         s = self.serve("screen", screen_window={"pc-a": 1})
@@ -321,11 +330,13 @@ class Window(unittest.TestCase):
 
     def test_open_then_close(self):
         self.open()
-        self.assertEqual(self.b.js(f"[...document.querySelectorAll('{self.BTN}')].map((x) => x.dataset.machine)"), ["pc-a"])
-        self.assertEqual(self.b.js(f"document.querySelectorAll('{LINK}').length"), 2, "the links stay")
+        # one action per PC: the button for the listed one, the link for the other
+        self.assertEqual(sorted(self.actions()), [["m:pc-a", "BUTTON"], ["m:pc-b", "A"]])
+        self.assertEqual(self.b.js(f"document.querySelector('{self.BTN}').textContent === i18n.t('ui.voir_lecran')"), True)
         self.show()
         self.assertEqual(self.frames(), [[self.relay.origin + "/?host=1", "allow-scripts allow-same-origin allow-forms allow-pointer-lock",
                                           "local-network; fullscreen; autoplay"]])
+        self.assertEqual(self.b.js(f"document.querySelector('{self.WIN} [data-scr=tab]').getAttribute('href')"), self.relay.origin + "/?host=1")
         self.assertEqual(self.b.js(f"[laySafe(), document.querySelector('{self.WIN} .scr-off').hidden]"), [False, True], "no page reload meanwhile")
         self.b.js(f"document.querySelector('{self.BTN}').click()")  # again: the same window
         self.assertEqual(len(self.frames()), 1)
@@ -420,19 +431,76 @@ class Window(unittest.TestCase):
         self.b.wait(f"!document.querySelector('{self.WIN} iframe') && !document.querySelector('{self.WIN} .scr-off').hidden", 5)
         self.assertEqual(other.hits, [])
 
+    def explained(self, key):
+        """Click on the button of the card: a sentence and the tab as an offer, never opened by itself, no card."""
+        self.b.js(f"window.__opened = []; window.open = (...a) => {{ window.__opened.push(a); return null; }}; document.querySelector('{self.BTN}').click()")
+        self.assertEqual(self.b.js(f"[window.__opened.length, objs.has('screen:pc-a'), document.querySelector('#toast').hidden, "
+                                   f"document.querySelector('#toast').textContent.startsWith(i18n.t('ui.ecran_{key}', new URL(D.public_url || location.origin).host)), "
+                                   "document.querySelector('#toast button').textContent === i18n.t('ui.ecran_nouvel_onglet')]"), [0, False, False, True, True])
+        self.b.js("document.querySelector('#toast button').click()")
+        self.assertEqual(self.b.js("window.__opened"), [[self.b.js("D.screen_urls['pc-a']"), "_blank", "noopener,noreferrer"]])
+
     def test_other_address_of_the_desk(self):
         self.open(public="https://desk.example.com", urls={"pc-a": URL_A})
         self.assertEqual(self.b.js("D.screen_window"), ["pc-a"])
-        self.assertEqual(self.b.js(f"[document.querySelectorAll('{self.BTN}').length, document.querySelectorAll('{LINK}').length]"), [0, 1])
-        self.b.js("Maestro.modules.get('screen').open('pc-a')")
+        self.assertEqual(self.actions(), [["m:pc-a", "BUTTON"]])
+        self.explained("autre_adresse")
+        self.assertIn("desk.example.com", self.b.js("document.querySelector('#toast').textContent"))
+        # card that comes back here from a box: it opens, says why and keeps the tab in its header, no stream
+        self.b.js("MOD.types.screen.box.open('screen:pc-a')")
         self.assertEqual(self.frames(), [])
-        self.assertEqual(self.b.js(f"[document.querySelector('{self.WIN} [data-scr=show]').hidden, document.querySelector('{self.WIN} [data-scr=tab]').href === {json.dumps(URL_A)} || document.querySelector('{self.WIN} [data-scr=tab]').getAttribute('href') === {json.dumps(URL_A)}]"), [True, True])
+        self.assertEqual(self.b.js(f"[document.querySelector('{self.WIN} [data-scr=show]').hidden, document.querySelector('{self.WIN} [data-scr=tab]').getAttribute('href')]"), [True, URL_A])
+
+    def test_no_public_url(self):
+        self.open(public="")
+        self.assertEqual(self.b.js("[D.screen_window, D.screen_refused]"), [[], {"pc-a": "public_url"}])
+        self.explained("sans_public_url")
 
     def test_phone(self):
         self.open(390, 844, mobile=True)
-        self.assertEqual(self.b.js(f"[isPhone(), document.querySelectorAll('{self.BTN}').length, document.querySelectorAll('{LINK}').length]"), [True, 0, 2])
-        self.b.js("Maestro.modules.get('screen').open('pc-a')")
+        self.assertEqual(self.b.js("isPhone()"), True)
+        self.assertEqual(sorted(self.actions()), [["m:pc-a", "BUTTON"], ["m:pc-b", "A"]])
+        self.explained("telephone")
         self.assertEqual(self.frames(), [])
+
+    def actions(self):
+        return self.b.js("[...document.querySelectorAll('.m-links > *')].map((x) => [x.closest('[data-obj]').dataset.obj, x.tagName])")
+
+    def test_filed_in_a_box_like_any_card(self):
+        self.open()
+        self.b.wait("mbLoaded", 10)
+        self.show()
+        self.b.js("""mbOp({op: 'new', id: 'alpha', name: 'Alpha', x: 0, y: 0}); objs.get('screen:pc-a').style.width = '800px'; wins['screen:pc-a'].w = 800; 1""")
+        self.b.wait("objs.has('bx:alpha')", 5)
+        self.assertEqual(self.b.js("boxStorable('screen:pc-a')"), True)
+        self.b.js("boxStore('screen:pc-a', 'bx:alpha', 0)")
+        self.assertEqual(self.relay.wait(["load", "stop"]), ["load", "stop"])
+        self.b.wait("mbSrv.boxes[0]?.items[0]?.key === 'screen:pc-a' && !wins['screen:pc-a']", 10)  # kept by the server
+        self.assertEqual(self.b.js("[mbSrv.boxes[0].items[0].it.k, mbSrv.boxes[0].items[0].it.t === i18n.t('ui.ecran_de_0', 'Atelier')]"), ["mod", True])
+        # still there after a reload; a click opens a preview, with its stream, at the size it had
+        self.load()
+        self.b.wait("mbLoaded && !!document.querySelector('.fcard[data-box=\"screen:pc-a\"]')", 10)
+        self.b.js("mbOpen('bx:alpha', 'screen:pc-a', true)")
+        self.assertEqual(self.relay.wait(["load", "stop", "load"]), ["load", "stop", "load"])
+        self.assertEqual(self.b.js("[peekId, wins['screen:pc-a'].w]"), ["screen:pc-a", 800])
+        self.b.js("peekGone()")  # pointer gone (or in the image, which hides it): a live screen is not closed for that
+        self.assertEqual(self.b.js("objs.has('screen:pc-a')"), True)
+        self.b.js("document.querySelector('.peek-pin').click()")  # pinned: out of the box
+        self.b.wait("!mbWhere('screen:pc-a') && objs.has('screen:pc-a') && !peekId", 10)
+        self.assertEqual(self.relay.hits, ["load", "stop", "load"], "pinned without a new stream")
+        # automatic box, then taken out
+        self.b.js("boxStore('screen:pc-a')")
+        self.assertEqual(self.b.js("[boxHas('screen:pc-a'), objs.has('screen:pc-a')]"), [True, False])
+        self.b.js("boxTake('screen:pc-a', [100, 100])")
+        self.assertEqual(self.b.js("[boxHas('screen:pc-a'), objs.has('screen:pc-a'), pos['screen:pc-a']]"), [False, True, [100, 100]])
+
+    def test_filed_card_with_the_module_off(self):
+        self.open()
+        self.b.wait("mbLoaded", 10)
+        self.b.js("""mbOp({op: 'new', id: 'alpha', name: 'Alpha', x: 0, y: 0},
+          {op: 'put', id: 'alpha', key: 'screen:pc-a', o: 0, it: {k: 'mod', type: 'screen', id: 'screen:pc-a', t: 'Screen', at: 1}}); delete MOD.types.screen; mbCompose()""")
+        self.b.js("mbTake('bx:alpha', 'screen:pc-a', [0, 0])")
+        self.assertEqual(self.b.js("[!!mbWhere('screen:pc-a'), objs.has('screen:pc-a'), !!wins['screen:pc-a'], document.querySelector('#toast').hidden]"), [True, False, False, False])
 
 
 if __name__ == "__main__":

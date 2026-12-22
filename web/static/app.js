@@ -2387,13 +2387,13 @@ function deskFile(c) {
   const rel = c.target, name = rel.split('/').pop(), ext = (name.split('.').pop() || '').toLowerCase();
   return { rel, name, ext, path: rel, inline: true, kind: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'].includes(ext) ? 'image' : undefined };
 }
-function deskToast(text, undo, label) { // label: button text (default « Annuler »)
+function deskToast(text, undo, label, ms = 8000) { // label: button text (default « Annuler »)
   const el = $('#toast'); clearTimeout(toastTimer);
   el.onmouseenter = el.onmouseleave = null; el.textContent = text + ' ';
   const b = document.createElement('button'); b.type = 'button'; b.className = 'key win-btn'; b.textContent = label || i18n.t('ui.annuler');
   b.onclick = () => { undo(); el.hidden = true; };
   el.append(b); el.hidden = false;
-  toastTimer = setTimeout(() => { el.hidden = true; }, 8000);
+  toastTimer = setTimeout(() => { el.hidden = true; }, ms);
 }
 async function deskClaim(c, status) {
   try {
@@ -3820,10 +3820,14 @@ const BOX_NEW_ICO = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none"
 const BOX_TAB = { report: i18n.t('ui.rapport'), task: i18n.t('ui.tache_2'), meet: i18n.t('ui.reunion_2'), dec: i18n.t('html.a_decider') };
 const BOX_SEC = 4; // cards shown per section before "+ n others"
 const BOX_GRIP = '<svg class="fcard-grip" viewBox="0 0 12 20" aria-hidden="true"><g fill="currentColor"><circle cx="3.5" cy="4" r="1.6"/><circle cx="8.5" cy="4" r="1.6"/><circle cx="3.5" cy="10" r="1.6"/><circle cx="8.5" cy="10" r="1.6"/><circle cx="3.5" cy="16" r="1.6"/><circle cx="8.5" cy="16" r="1.6"/></g></svg>';
-const boxWin = (it) => (it.k === 'report' ? 'r:' + it.id : it.k === 'task' ? 't:' + it.id : it.k === 'meet' ? 'mt:' + it.id : it.k === 'dec' ? 'd:' + it.id : it.k === 'gal' ? GAL_PFX + it.id : it.k === 'note' ? 'n:' + it.id : it.k === 'mindmap' ? MMUI.PFX + it.id : winId(it.f));
+const boxWin = (it) => (it.k === 'report' ? 'r:' + it.id : it.k === 'task' ? 't:' + it.id : it.k === 'meet' ? 'mt:' + it.id : it.k === 'dec' ? 'd:' + it.id : it.k === 'gal' ? GAL_PFX + it.id : it.k === 'note' ? 'n:' + it.id : it.k === 'mindmap' ? MMUI.PFX + it.id : it.k === 'mod' ? it.id : winId(it.f));
 const boxHas = (wid) => !!wins[BOX_ID]?.items?.some((it) => boxWin(it) === wid);
 const boxKind = (id) => /^(r|t|mt|f|u|g|n|m):/.test(id) && !!wins[id]; // placed on their own, counted for the threshold: report, task, meeting, file, gallery, post-it, mind map (m: without wins = PC card)
-const boxStorable = boxKind; // a decision has a box card (d:<key>, absent Director) but no window of its own to file
+// Window of a module that can be filed (desk.window `box`): same key rule as the server (web/boxes.py KEY_RE)
+const boxMod = (id) => /^[a-z][a-z0-9-]{2,39}:[\w][\w.-]{0,63}$/.test(id) && Object.values(MOD.types).some((t) => t.box && t.prefix && id.startsWith(t.prefix));
+const boxStorable = (id) => boxKind(id) || (boxMod(id) && !!wins[id]); // a decision has a box card (d:<key>, absent Director) but no window of its own to file
+// Card of a module that is off: it stays in its box, a toast says why
+const modOff = (it) => { if (it.k !== 'mod' || MOD.types[it.type]?.box) return false; toast(i18n.t('ui.fiche_module_absent', it.t)); return true; };
 const autoCount = () => Object.entries(wins).filter(([id, w]) => w.auto && objs.has(id) && boxKind(id)).length;
 let boxDrag = null; // card being dragged (the poll does not rewrite the box meanwhile)
 // Automatic opening, a single rule (Director 2026-12-21): already BOX_AT cards placed on their own and not taken in
@@ -3859,6 +3863,8 @@ function boxFill(it) {
     const n = piNote(it.id); if (n) { it.t = piTitle(n); it.s = piWho(n.by) + ' · ' + piCount(n); }
   } else if (it.k === 'mindmap') {
     const m = MMUI.sum(it.id); if (m) { it.t = MMUI.titleOf(m); it.s = MMUI.ideas(m.count); }
+  } else if (it.k === 'mod') {
+    try { Object.assign(it, MOD.types[it.type]?.box?.head?.(it.id)); } catch (e) { /* header kept as it was */ }
   } else if (it.f && !it.s) {
     const f = it.f, t = f.task && taskById()[f.task];
     it.t = it.t || f.name; it.s = f.rel ? relLbl(f) : t ? leadOf(t.project, t.machine) : f.machine ? machShort(f.machine) : '';
@@ -3885,6 +3891,7 @@ function boxTabOf(it) {
   if (it.k === 'gal') return [i18n.t('ui.gal_images'), ''];
   if (it.k === 'note') return [i18n.t('ui.pi_kicker_court'), ''];
   if (it.k === 'mindmap') return [i18n.t('ui.mm_kicker'), ''];
+  if (it.k === 'mod') return [MOD.types[it.type]?.title || i18n.t('ui.fiche'), ''];
   const ko = boxKo(it);
   if (ko) return [STATES[it.st][0], ' ko'];
   if (it.k === 'file') { const v = viewOf(it.f); return [v === 'md' ? i18n.t('ui.document') : v === 'image' ? i18n.t('ui.image') : v === 'video' ? i18n.t('ui.video_2') : v === 'audio' ? i18n.t('ui.son') : (it.f.ext || i18n.t('ui.fichier')), '']; }
@@ -3894,7 +3901,7 @@ const dayMonth = (ms) => { const d = new Date(ms); return isNaN(d) ? '' : d.toLo
 function boxCard(it, manual) {
   const st = it.st && STATES[it.st], led = st?.[2] || '';
   const v = it.k === 'file' ? viewOf(it.f) : '';
-  const ico = it.k === 'file' ? (v === 'md' || v === 'pdf' ? 'doc' : v === 'image' ? 'img' : v === 'text' ? 'code' : 'file') : it.k === 'meet' ? 'meet' : it.k === 'gal' ? 'img' : it.k;
+  const ico = it.k === 'file' ? (v === 'md' || v === 'pdf' ? 'doc' : v === 'image' ? 'img' : v === 'text' ? 'code' : 'file') : it.k === 'meet' ? 'meet' : it.k === 'gal' ? 'img' : it.k === 'mod' ? (WIN_ICO[MOD.types[it.type]?.box?.icon] ? MOD.types[it.type].box.icon : 'file') : it.k;
   let tile = winTile(ico, !!led || it.k === 'dec'); if (it.k === 'dec') tile = tile.replace('class="led"', 'class="led led-s"'); if (led) tile = tile.replace('class="led"', `class="led ${led}"`);
   const [tab, cls] = boxTabOf(it), key = boxWin(it);
   const hint = manual ? i18n.t('ui.cliquer_pour_louvrir_glisser_pour_la') : i18n.t('ui.glisser_hors_de_la_boite_pour');
@@ -3989,7 +3996,7 @@ world.addEventListener('click', (e) => {
 // Take a card out: removed from the box, full window opened at `at` (top-left corner, map coordinates) or
 // to the right of the box; opened by the Director (no ripple, no edge glow). Empty box: closed.
 function boxTake(key, at) {
-  const b = wins[BOX_ID], it = b?.items?.find((x) => boxWin(x) === key); if (!it) return;
+  const b = wins[BOX_ID], it = b?.items?.find((x) => boxWin(x) === key); if (!it || modOff(it)) return;
   b.items = b.items.filter((x) => x !== it);
   const wid = boxWin(it);
   if (!objs.has(wid) && !isPhone() && it.k !== 'dec') { // decision: opens the "To decide" window, which keeps its place
@@ -4003,7 +4010,7 @@ function boxTake(key, at) {
 // Full window of a card (position already set in pos if wanted)
 function boxOpenIt(it) {
   if (it.k === 'report') openReportWin(it.id); else if (it.k === 'task') openTaskWin(it.id);
-  else if (it.k === 'meet') openMeetWin(it.id); else if (it.k === 'dec') openDecWin(it.id); else if (it.k === 'gal') openGalWin(it); else if (it.k === 'note') openNoteWin(it.id); else if (it.k === 'mindmap') MMUI.openCard(it.id); else openWin(it.f);
+  else if (it.k === 'meet') openMeetWin(it.id); else if (it.k === 'dec') openDecWin(it.id); else if (it.k === 'gal') openGalWin(it); else if (it.k === 'note') openNoteWin(it.id); else if (it.k === 'mindmap') MMUI.openCard(it.id); else if (it.k === 'mod') MOD.types[it.type].box.open(it.id); else openWin(it.f);
 }
 // Card header of an open window (to file it)
 function boxItemOf(id) {
@@ -4012,6 +4019,7 @@ function boxItemOf(id) {
     : id.startsWith(GAL_PFX) ? boxFill({ k: 'gal', id: w.msg, files: w.files, at: Date.now() })
     : id.startsWith(PI_PFX) ? boxFill({ k: 'note', id: w.note, at: Date.now() })
     : w.type === 'mindmap' ? boxFill({ k: 'mindmap', id: w.map, at: Date.now() })
+    : boxMod(id) ? boxFill({ k: 'mod', type: w.type, id, at: Date.now() })
     : boxFill({ k: 'file', f: { task: w.task, n: w.n, name: w.name, ext: w.ext, kind: w.kind, inline: w.inline, machine: w.machine, path: w.path, rel: w.rel, doc: w.doc }, at: Date.now() });
   const name = objs.get(id)?.querySelector('.win-name')?.textContent;
   if (name && (!it.t || it.t === it.id)) it.t = name;
@@ -4217,7 +4225,7 @@ const mbItems = (b) => [...b.items].sort((a, c) => a.o - c.o);
 // here, the box is authoritative: filed on another PC while this tab had it open, rebuilt from a layout written by
 // such a tab, or old "open and kept" window (kept mark from before 2026-12-08, migrated this way). Card of the
 // automatic box filed in a Director box elsewhere: removed from the automatic one.
-const mbFiche = (id) => /^(r|t|mt|f|u|d|n|m):/.test(id); // m: PC cards have no wins entry: never filed
+const mbFiche = (id) => /^(r|t|mt|f|u|d|n|m):/.test(id) || boxMod(id); // m: PC cards have no wins entry: never filed
 const PEEK_PIN = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/></svg>';
 // Window id that has just opened: filed card → preview (the previous preview is closed, its place reused)
 function peekOn(id) {
@@ -4283,6 +4291,7 @@ let peekT = 0, peekD = Infinity;
 const PEEK_GRACE = 450;
 function peekGone() {
   peekT = 0; peekD = Infinity;
+  if (peekId && modBusy(peekId)) return; // live screen: the frame hides the pointer from the page, closed by hand
   if (peekId && peekHov === peekId && !mode && !document.querySelector('.win.sizing')) closeWin(peekId);
 }
 function peekWatch(x, y, t) {
@@ -4364,7 +4373,7 @@ function mbItemOf(from, key) { const x = mbBox(mbIdOf(from))?.items.find((y) => 
 // otherwise to the right of the box; phone: preview panel, closed on return
 // hover (mouse click on the card, PC): the preview follows the hover (peekHov, peekWatch); 2nd click on the same card = closed
 function mbOpen(from, key, hover) {
-  const it = mbItemOf(from, key); if (!it) return;
+  const it = mbItemOf(from, key); if (!it || modOff(it)) return;
   if (objs.has(key)) { if (isPhone()) phOpen(key); else if (key === peekId) closeWin(key); else refocus(key); return; }
   peekHov = hover && !isPhone() ? key : null; peekOpening = isPhone() ? null : key; // the preview does not move the view
   if (!isPhone() && objs.has(from)) {
@@ -4376,7 +4385,7 @@ function mbOpen(from, key, hover) {
 }
 // Take a card out (dragged out of the box): removed, opened at the drop point
 function mbTake(from, key, at) {
-  const it = mbItemOf(from, key); if (!it) return;
+  const it = mbItemOf(from, key); if (!it || modOff(it)) return;
   mbOp({ op: 'out', id: mbIdOf(from), key });
   if (!objs.has(key) && at) { pos[key] = at.map((v) => Math.round(v / 20) * 20); if (it.w) wins[key] = { w: it.w, h: it.h }; }
   if (objs.has(key)) refocus(key); else boxOpenIt(it);
@@ -7754,7 +7763,7 @@ var laySeen = Date.now(), layReloading = false, layChecking = false; // var: rea
 function laySync() { return MaestroLayout.sync; }
 function layInUse() { return Date.now() - lastUse < LAY_IDLE; }
 // A module window that a reload would interrupt (live screen: the page sees no gesture made inside the frame)
-const modBusy = () => Object.entries(wins).some(([id, w]) => { try { return !!MOD.types[w.type]?.busy?.(id); } catch (e) { return false; } });
+const modBusy = (one) => Object.entries(wins).some(([id, w]) => { try { return (!one || id === one) && !!MOD.types[w.type]?.busy?.(id); } catch (e) { return false; } });
 function laySafe() {
   return !(modBusy() || mode || boxDrag || rec || dictDirect || !dpEl.hidden || sending || pieces.length || asides.size || mbPend.length || mbFlight);
 }
@@ -7856,7 +7865,8 @@ window.__stab = { report: () => stabReport(), reset: () => { stab.t0 = Date.now(
 // A module script (manifest `static`, served at /api/m/<id>/static/) runs after this file and calls
 //   Maestro.modules.define(id, (desk) => { ...; return exports; })
 // desk: the declarations below, the page state (D, wins, objs, pos, phStack) and the helpers listed in DESK.
-// Declarations: desk.window(type, {restore(id, w), close(id), min(id, on), busy(id), title, tool, prefix}), desk.button({id, icon, title,
+// Declarations: desk.window(type, {restore(id, w), close(id), min(id, on), busy(id), title, tool, prefix,
+// box: {icon, head(id), open(id)}}), desk.button({id, icon, title,
 // label, visible(D), click}), desk.menu({id, icon, label, sub, visible(D), click}), desk.cardLink({id, label, title(m),
 // href(m, D)}), desk.cardButton({id, label, title(m), visible(m, D), click(m, D)}), desk.onState(fn(D)),
 // desk.icon(name, svgPaths), desk.dictKind(name, spec). Exports: Maestro.modules.get(id).
@@ -7884,7 +7894,7 @@ function modButtons() { for (const b of MOD.buttons) b.el.hidden = !modShown(b, 
 const DESK = {
   get D() { return D; }, wins, objs, pos, phStack, world, msgEl,
   $, esc, md, hhmm, whenFr, dur, toast, post, send, poll, save, copyText, cpBubble, autosize, isPhone, placeOf, lbOpen,
-  register, winEnter, winPlace, memoSize, memoPlace, winTile, winMin, toFront, isVisible, centerOn, closeWin, drawMini, winRename,
+  register, winEnter, winPlace, memoSize, memoPlace, winTile, winMin, toFront, isVisible, centerOn, closeWin, drawMini, winRename, arrived, refocus, deskToast,
   phOpen, phBack, phHome, dictKit, dictPrefixOf, dictClear, dictTarget, micClick, touchKb, fieldPieces,
   MIN_BTN, MIC_SVG, MEET_LOCK, STATES, DICT_KINDS,
   active: modActive,
