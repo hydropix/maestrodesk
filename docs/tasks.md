@@ -201,10 +201,11 @@ waited for `feed` too, which only stops on `inbox.closed`, so a `ssh` killed by 
 
 Desk: a `failed` or `interrupted` task with `meta.unreachable` has a `cause` (`unreachable_cause`, `web/app.py`): "PC X
 unreachable…", or that it answers again since `back`. Shown first in the task window, in the report window's header, in the
-history row and on the chat card; the raw `ssh` error stays under "Errors".
+history row and on the chat card (there a short version, on lines of its own that wrap: `.row-why`); the raw `ssh`
+error stays under "Errors".
 
 Tests: `tests/test_pc_injoignable.py`, `tests/test_attente_cause.py` (desk). Not verified: on a real PC switched off
-during a task; the desk's rendering in a browser.
+during a task.
 
 ### Connection lost
 

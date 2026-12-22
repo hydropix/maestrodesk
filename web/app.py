@@ -764,20 +764,26 @@ def task_row(d, meta, st, now):
         "blocked": dispatch.blocked_of(d, st) if st == "running" else None,  # worker ATTENTE: line (docs/tasks.md#blocked-tasks)
         "dismissed": dismissed_of(meta) if st == "needs_input" else None,
         "files": files.public(files.task_extract(out, meta)),
-        "cause": unreachable_cause(meta, st),
+        "cause": unreachable_cause(meta, st, short=True),
         **quota_info(meta, st),
     }
 
 
-def unreachable_cause(meta, st):
+def unreachable_cause(meta, st, short=False):
     """Failure because the PC stopped answering (`unreachable`, docs/tasks.md#unreachable-machine): the sentence the
-    desk shows before the raw ssh error, otherwise "". The Producer's text (core.unreachable_text) names its tools."""
+    desk shows before the raw ssh error, otherwise "". The Producer's text (core.unreachable_text) names its tools.
+    short: the lists' version (history, chat card), the windows have the full one."""
     u = meta.get("unreachable")
     if st not in ("failed", "interrupted") or not isinstance(u, dict) or meta.get("survival_cut"):
         return ""
     machine, hm = u.get("machine") or meta.get("machine"), lambda t: time.strftime("%H:%M", time.localtime(t or 0))
+    lost = hm(u.get("at") if u.get("ssh") else u.get("since"))
     if u.get("back"):
-        return i18n.t("srv.pc_injoignable_revenu", machine, hm(u.get("at") if u.get("ssh") else u.get("since")), hm(u["back"]))
+        back = hm(u["back"])
+        return i18n.t("srv.pc_injoignable_revenu_court", machine, lost, back) if short else \
+            i18n.t("srv.pc_injoignable_revenu", machine, lost, back)
+    if short:
+        return i18n.t("srv.pc_injoignable_court", machine, lost)
     if u.get("ssh"):
         return i18n.t("srv.pc_injoignable_coupure", machine, hm(u.get("at")))
     return i18n.t("srv.pc_injoignable_depuis", machine, hm(u.get("since")), u.get("minutes"))

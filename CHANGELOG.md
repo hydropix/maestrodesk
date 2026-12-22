@@ -132,7 +132,8 @@ once releases start.
   behaviour ([docs/tasks.md](docs/tasks.md#connection-lost)).
 - Desk: a task failed because its PC stopped answering says so in plain words (task and report windows, history, chat
   card) before the raw `ssh` error; a follow-up waiting for the end of the task that uses its session shows « ATTEND UNE
-  TÂCHE » / "WAITING FOR A TASK" and that task's title instead of a wait for quota. **Upgrading**: restart `maestro-web`
+  TÂCHE » / "WAITING FOR A TASK" and that task's title instead of a wait for quota. In the history and on the chat card,
+  these reasons (and a wait for quota, in the history) have lines of their own and are no longer cut. **Upgrading**: restart `maestro-web`
   ([docs/tasks.md](docs/tasks.md#unreachable-machine), [docs/quota.md](docs/quota.md#queue)).
 - Tasks: a task whose launcher died on the host (reboot, service restarted) no longer stays `running` for ever: it
   fails about a minute later, with the cause, and the Producer is woken. The launcher is recognized by its start time,

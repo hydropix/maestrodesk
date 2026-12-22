@@ -19,6 +19,9 @@ ROOT = Path(__file__).resolve().parent.parent
 JS = (ROOT / "web" / "static" / "app.js").read_text(encoding="utf-8")
 FR = json.loads((ROOT / "i18n" / "fr.json").read_text(encoding="utf-8"))
 NODE = shutil.which("node")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import test_layout as tl  # noqa: E402
+import test_decisions as td  # noqa: E402  (Server)
 TMP = tempfile.TemporaryDirectory(prefix="attente-cause-")
 _env = os.environ.get("DISPATCH_HOME")
 os.environ["DISPATCH_HOME"] = TMP.name + "/dispatch"
@@ -74,17 +77,20 @@ class Server(unittest.TestCase):
         return app.task_detail(tid), row
 
     def test_connexion_coupee(self):
-        for v in self.views(self.task(ssh_lost=True)):
-            self.assertEqual((v["state"], v["cause"]), ("failed", "PC pc injoignable : connexion coupée à 14:03."))
+        win, row = self.views(self.task(ssh_lost=True))
+        self.assertEqual((win["state"], win["cause"]), ("failed", "PC pc injoignable : connexion coupée à 14:03."))
+        self.assertEqual((row["state"], row["cause"]), ("failed", "PC pc injoignable depuis 14:03"))
         self.assertEqual(app.task_detail(self.task(ssh_lost=True))["errors"], RAW, "l'erreur brute reste en détail")
 
     def test_arretee_par_maestro_events_puis_revenu(self):
         u = {"machine": "pc", "since": AT, "at": AT + 660, "minutes": 11}
-        for v in self.views(self.task(err="", unreachable=u)):
-            self.assertEqual(v["cause"], "PC pc injoignable depuis 14:03 : tâche arrêtée après 11 min sans réponse.")
-        for v in self.views(self.task(unreachable={**u, "back": AT + 1800})):
-            self.assertEqual(v["cause"], "PC pc injoignable à 14:03, de nouveau joignable depuis 14:33 : "
-                                         "le travail a pu y continuer.")
+        win, row = self.views(self.task(err="", unreachable=u))
+        self.assertEqual(win["cause"], "PC pc injoignable depuis 14:03 : tâche arrêtée après 11 min sans réponse.")
+        self.assertEqual(row["cause"], "PC pc injoignable depuis 14:03")
+        win, row = self.views(self.task(unreachable={**u, "back": AT + 1800}))
+        self.assertEqual(win["cause"], "PC pc injoignable à 14:03, de nouveau joignable depuis 14:33 : "
+                                       "le travail a pu y continuer.")
+        self.assertEqual(row["cause"], "PC pc revenu à 14:33 (injoignable à 14:03) : le travail a pu continuer")
 
     def test_pas_de_cause(self):
         for tid in (self.task(code="1", err="boom"), self.task(ssh_lost=True, cancelled=True),
@@ -105,7 +111,7 @@ class Server(unittest.TestCase):
 class Page(unittest.TestCase):
     @unittest.skipUnless(NODE, "node missing")
     def test_libelles(self):
-        src = "\n".join(re.search(rf"^const {n} = .*$", JS, re.M).group(0) for n in ("waitedTitle", "quotaNote", "stateKey"))
+        src = "\n".join(re.search(rf"^const {n} = .*$", JS, re.M).group(0) for n in ("waitedTitle", "waitNote", "quotaNote", "stateKey"))
         states = re.search(r"^const STATES = \{.*?^\};", JS, re.M | re.S).group(0)
         script = f"""
 const FR = {json.dumps(FR)};
@@ -131,7 +137,76 @@ console.log(JSON.stringify([
             self.assertIn("esc(d.cause", body, name)
             self.assertLess(body.index("esc(d.cause"), body.index("esc(d.errors)"), name)
         self.assertIn("d.errors, d.cause,", JS)  # signature of the task window: redrawn when the cause changes
-        self.assertIn("const sub = [t.cause,", JS)  # history row
+        self.assertIn("${whyHtml(t.cause || waitNote(t))}<small>", JS)  # history row: before the project and time
+        self.assertIn("${t ? whyHtml(cardWhy(t)) : ''}", JS)  # chat card
+
+
+@unittest.skipUnless(tl.CHROMIUM and tl.VENV_PY.exists(), "Chromium ou venv de dispatch absent")
+class Lists(unittest.TestCase):
+    """History and chat cards in Chromium, PC and phone: the reason is whole, the project and time stay visible."""
+    TITLE = "Refaire le menu principal et la page des réglages"
+    WHY = {"cut": "PC atelier injoignable depuis 14:03",
+           "back": "PC atelier revenu à 14:33 (injoignable à 14:03) : le travail a pu continuer",
+           "wait": f"attend la fin de la tâche « {TITLE} »", "quota": "en attente de quota : plafond atteint"}
+
+    def measure(self, w, h, mobile):
+        srv = td.Server()
+        self.addCleanup(srv.close)
+        (srv.home / "tasks").mkdir(parents=True)
+        (srv.home / "config.json").write_text(json.dumps({"machines": {}, "projects": {}}), encoding="utf-8")
+        srv.start()
+        prof = tempfile.TemporaryDirectory(prefix="attente-cause-cdp-")
+        self.addCleanup(prof.cleanup)
+        b = tl.Cdp(prof.name)
+        self.addCleanup(b.close)
+        b.screen(w, h, mobile=mobile)
+        b.goto(srv.base + "/")
+        b.wait("typeof D !== 'undefined' && !!D && typeof histRow === 'function'")
+        b.js("document.fonts.ready.then(() => true)")
+        base = {"project": "appli-web", "machine": "atelier", "age": 5000, "duration": 600, "ended_ago": 4400}
+        tasks = [{**base, "id": "cut", "title": "Essai", "state": "failed", "cause": self.WHY["cut"]},
+                 {**base, "id": "back", "title": "Essai", "state": "failed", "cause": self.WHY["back"]},
+                 {**base, "id": "wait", "title": "Essai", "state": "queued", "ended_ago": None, "queued": "x", "waits_task": "run"},
+                 {**base, "id": "quota", "title": "Essai", "state": "queued", "ended_ago": None, "queued": "plafond atteint"},
+                 {**base, "id": "run", "title": self.TITLE, "state": "running", "ended_ago": None}]
+        # one synchronous call: no reading of /api/state in between
+        return b.js("""(() => { const T = %s; const was = D; D = JSON.parse(JSON.stringify(D));
+          D.tasks = T; D.older = []; D.online = true; D.busy = false;
+          D.chat = T.map((t) => ({ k: 'task', id: 'i-' + t.id, task_id: t.id, project: t.project, ts: new Date().toISOString() }));
+          try {
+            openHistWin(); hist.sig = ''; renderHist();
+            const cut = (e, top) => { for (let x = e; x && x !== top.parentElement; x = x.parentElement) {
+              const s = getComputedStyle(x); if (s.display !== 'inline' && s.overflow !== 'visible' && (x.scrollWidth > x.clientWidth + 1 || x.scrollHeight > x.clientHeight + 1)) return true; }
+              const a = e.getBoundingClientRect(), z = top.getBoundingClientRect();
+              return !a.width || a.right > z.right + 1 || a.bottom > z.bottom + 1; };
+            const read = (row) => { const e = row.querySelector('.row-why'), m = row.querySelector('small, .t2');
+              return { why: e && e.textContent, cut: !!e && cut(e, row), meta: m.textContent, metaCut: cut(m, row) }; };
+            const res = { hist: {}, card: {} };
+            for (const t of T) res.hist[t.id] = read(hist.el.querySelector(`[data-open-task="${t.id}"]`));
+            if (isPhone()) { phStack.length = 0; phRender(true); } // back to the conversation
+            renderChat(true);
+            for (const t of T) res.card[t.id] = read(chatEl.querySelector(`[data-task="${t.id}"]`));
+            return res;
+          } finally { D = was; } })()""" % json.dumps(tasks))
+
+    def check(self, w, h, mobile=False):
+        res = self.measure(w, h, mobile)
+        for where, ids in (("hist", self.WHY), ("card", ("cut", "back", "wait"))):
+            for i in ids:
+                with self.subTest(where=where, task=i, width=w):
+                    r = res[where][i]
+                    self.assertEqual(r["why"], self.WHY[i])
+                    self.assertFalse(r["cut"], r)
+                    self.assertIn("appli-web", r["meta"])
+                    self.assertFalse(r["metaCut"], r)
+        self.assertIsNone(res["card"]["quota"]["why"], "carte : attente de quota inchangée")
+        self.assertIsNone(res["hist"]["run"]["why"])
+
+    def test_pc(self):
+        self.check(1500, 950)
+
+    def test_telephone(self):
+        self.check(390, 844, mobile=True)
 
 
 @unittest.skipUnless(sys.platform.startswith("linux"), "bash on Linux")
