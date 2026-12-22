@@ -171,7 +171,7 @@ class World:
                 if out is None or self.now - (d / "out.json").stat().st_mtime < 15:
                     return "running"
                 info = core.scan_stream(d)  # intermediate `result` (next turn, background tasks)
-                if info["after"] or (info["bg"] and self.now - (d / "out.json").stat().st_mtime < core.BG_WAIT):
+                if info["after"] or ((info["bg"] or info["bg_now"]) and self.now - (d / "out.json").stat().st_mtime < core.BG_WAIT):
                     return "running"
                 code = "1" if out.get("is_error") else "0"
             else:

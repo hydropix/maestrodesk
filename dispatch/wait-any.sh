@@ -1,7 +1,7 @@
 #!/bin/sh
 # Blocks until at least one dispatch task finishes, then prints which ones.
 # Maestro launches it in the background: it is woken when the script exits.
-# Finished = `exit` present, or (without inbox.jsonl) `result` as the last useful line of out.json for 15 s, with no
+# Finished = `exit` present, or (without inbox.jsonl) a `result` with no turn after it, out.json quiet for 15 s and no
 # background task (task launched by an old wrapper still connected: dispatch closes it on the next tasks / task_result).
 D="${DISPATCH_HOME:-$HOME/.dispatch}/tasks"
 INTERVAL="${1:-20}"
@@ -21,10 +21,28 @@ finished() {
   [ -f "$1/exit" ] && return 0
   # Box mode (injected messages): claude waits for its input, only the wrapper (or settle) closes by writing `exit`
   [ -f "$1/inbox.jsonl" ] && return 1
-  # `result` as the last useful line (`ui_*` lines ignored), with no background task running: otherwise claude -p goes on
-  tail -n 40 "$1/out.json" 2>/dev/null | grep -v '"subtype":"ui_' | tail -n 1 | grep '"type":"result"' | grep -q '"duration_api_ms"' &&
-    ! grep '"subtype":"background_tasks_changed"' "$1/out.json" | tail -n 1 | grep -qv '"tasks":\[\]' &&
-    [ $(( $(date +%s) - $(stat -c %Y "$1/out.json") )) -ge 15 ]
+  # Last `result` with no new turn after it and no background task running (otherwise claude -p goes on); any other
+  # event after it is ignored. Same awk program as `ended` of the WRAPPER (dispatch/core.py): change both together.
+  grep -q '"type":"result"' "$1/out.json" 2>/dev/null || return 1
+  e=$(
+  LC_ALL=C awk '
+  function id(s) { return match(s, /"task_id":"[^"]*"/) ? substr(s, RSTART + 11, RLENGTH - 12) : "" }
+  /"type":"result"/ && /"duration_api_ms"/ { end = NR; next }
+  { head = substr($0, 1, 400); type = match(head, /"type":"[a-z_]*"/) ? substr(head, RSTART + 8, RLENGTH - 9) : "" }
+  type == "assistant" || type == "user" { end = 0; next }
+  type != "system" { next }
+  head ~ /"subtype":"init"/ { end = 0; next }
+  head ~ /"subtype":"background_tasks_changed"/ {
+    for (k in bg) delete bg[k]
+    for (s = $0; (k = id(s)) != ""; s = substr(s, RSTART + RLENGTH)) bg[k] = 1
+    next
+  }
+  head ~ /"subtype":"task_started"/ && /"is_backgrounded":true/ { bg[id($0)] = 1; next }
+  head ~ /"subtype":"task_(notification|updated)"/ && /"status":"(completed|stopped|failed|killed|cancelled|error)"/ { delete bg[id($0)] }
+  END { n = 0; for (k in bg) n++; if (end) print end, n }' "$1/out.json"
+  )
+  case $e in *' 0') ;; *) return 1 ;; esac
+  [ $(( $(date +%s) - $(stat -c %Y "$1/out.json") )) -ge 15 ]
 }
 while :; do
   done_now=""

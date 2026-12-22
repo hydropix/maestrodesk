@@ -75,6 +75,8 @@ def turn(l):
     emit({"type": "result", "subtype": "success", "is_error": False, "duration_api_ms": 5, "num_turns": 1,
           "result": "Fait : " + " | ".join(seen), "session_id": "s1"})
     emit({"type": "system", "subtype": "ui_status"})
+    if mode == "changed":  # frictions 2026-12-21: event that is not a turn, after the final result
+        emit({"type": "system", "subtype": "commands_changed", "commands": [{"name": "x", "type": "user"}]})
 first = line()
 turn(first)
 while True:
@@ -165,6 +167,21 @@ class Fin(Base):
         self.assertIn('"subtype":"ui_status"', (d / "out.json").read_text().splitlines()[-1])
         self.assertFalse((d / "leftover").exists())
         self.assertEqual(core.state_of(d), "done")
+
+    def test_evenement_etranger_apres_result(self):
+        """`commands_changed` after the `result`: the task ends; a message injected in the meantime is still read."""
+        tid, d = new_task()
+        self.run_task(d, fake="changed").wait(20)
+        self.assertEqual((d / "exit").read_text().strip(), "0")
+        self.assertEqual(core.state_of(d), "done")
+        tid, d = new_task()
+        p = self.run_task(d, fake="changed", grace=4)
+        self.assertTrue(wait_for(lambda: '"commands_changed"' in (d / "out.json").read_text()))
+        core.slip(tid, "TRAVAIL M11")
+        p.wait(40)
+        self.assertEqual(len(results(d)), 2)
+        self.assertIn("M11", results(d)[-1]["result"])
+        self.assertEqual((core.slips_of(d)[0]["state"], core.state_of(d)), ("read", "done"))
 
     def test_glisse_pendant_un_outil_lu_dans_le_meme_tour(self):
         tid, d = new_task("TRAVAIL")

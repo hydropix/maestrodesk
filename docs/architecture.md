@@ -80,7 +80,7 @@ maestro-events (user service): `when` conditions of the registry → `[event]` m
 - A meeting's final plan arrives as `[meeting concluded] … FILE: …`. These markers are protocol strings: the
   engine writes them in the `lang` language and reads the English and the French forms (`FICHIER:`, `ATTENTE:`,
   `REPRISE:`, `[réunion conclue]`…) whatever the setting. See [i18n](i18n.md#protocol-markers).
-- A worker's last output line is the result: `dispatch` reads the last useful line (ignoring `ui_*` events) to
+- A worker's last output line is the result: `dispatch` reads the last useful line (ignoring every event that is not a turn) to
   know a task has ended.
 
 ### Menu left open
