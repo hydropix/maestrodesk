@@ -113,7 +113,8 @@ backing up the installed file; a rollback is the reverse.
 
 Running tasks survive a restart of the dispatch server (detached wrapper). They do not survive a restart of
 `maestro.service` when they run from its cgroup (worker tasks over SSH); local tasks run in their own transient
-units and do survive. Check `/api/state` for running tasks before restarting `maestro`.
+units and do survive. A task killed this way becomes `failed` about a minute later
+([tasks](tasks.md#lost-launcher)), its worker possibly still running on the PC. Check `/api/state` for running tasks before restarting `maestro`.
 
 ## Not verified
 

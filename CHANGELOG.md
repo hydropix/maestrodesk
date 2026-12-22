@@ -117,6 +117,11 @@ once releases start.
 
 ### Fixed
 
+- Tasks: a task whose launcher died on the host (reboot, service restarted) no longer stays `running` for ever: it
+  fails about a minute later, with the cause, and the Producer is woken. The launcher is recognized by its start time,
+  not only its process number. Relaunches of unread injected messages run in their own unit, and `maestro-events` is no
+  longer held (up to 180 s) by the output of a task it starts. **Upgrading**: tasks already stuck become `failed`, and
+  their unread injected messages are relaunched ([docs/tasks.md](docs/tasks.md#lost-launcher)).
 - Desk: the copies of the host's documents taken out of a box (`u/h:…`, at the root or two folders deep) are cleaned
   like the others; one of them no longer stops the whole cleanup. **Upgrading**: at the first start, the desk sets
   every existing copy aside before deleting anything, and deletes nothing if that is incomplete

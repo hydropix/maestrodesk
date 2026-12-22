@@ -53,7 +53,7 @@ Three-valued logic: stale (`metrics.json` over 180 s, quota over 45 min) or miss
 | Settings | `MAESTRO_EVENTS_SEND` (`off`: nothing pasted, events kept queued), `MAESTRO_EVENTS_INTERVAL` (15), `_GATHER` (30), `_MAX_WAKES` (6), `_QUIET` (30). |
 | Files (`~/.dispatch/events/`) | `state.json` (subscriptions, pending, wakes, quota alerts), `events.jsonl` (journal, 2000 lines), `alive`, `send.lock` (shared with the desk). |
 | Registry | Never written; unreadable (mid-write) means the last readable version is used. |
-| Other duties | Starts queued tasks ([quota](quota.md#queue)); re-sends unread injected messages of a finished task as a follow-up ([tasks](tasks.md#injecting-a-message-into-a-running-task)); fails a running task whose machine stopped answering, and marks its return ([tasks](tasks.md#unreachable-machine)); Web Push alerts of quota levels ([quota](quota.md#alerts-and-hard-limit)) and of budget projections ([quota-budget](quota-budget.md#alerts)). |
+| Other duties | Starts queued tasks ([quota](quota.md#queue)); re-sends unread injected messages of a finished task as a follow-up, in its own unit ([tasks](tasks.md#injecting-a-message-into-a-running-task)); closes a task whose launcher died ([tasks](tasks.md#lost-launcher)); fails a running task whose machine stopped answering, and marks its return ([tasks](tasks.md#unreachable-machine)); Web Push alerts of quota levels ([quota](quota.md#alerts-and-hard-limit)) and of budget projections ([quota-budget](quota-budget.md#alerts)). |
 
 ## Waking the Producer
 

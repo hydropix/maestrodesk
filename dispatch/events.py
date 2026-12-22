@@ -161,8 +161,9 @@ class World:
         else:
             out = core.read_output(d)
             ex = d / "exit"
-            if not ex.exists() and (d / "inbox.jsonl").exists():
+            if not ex.exists() and (out is None or (d / "inbox.jsonl").exists()):
                 # box mode (injected messages): the wrapper closes; core.state_of = settle if the wrapper is dead
+                # no `result`: only a dead launcher ends it (core.launcher_lost)
                 if core.state_of(d) == "running" or not ex.exists():
                     return "running"
                 out = core.read_output(d)
@@ -171,6 +172,8 @@ class World:
                 if out is None or self.now - (d / "out.json").stat().st_mtime < 15:
                     return "running"
                 info = core.scan_stream(d)  # intermediate `result` (next turn, background tasks)
+                if info["after"] and core.state_of(d) != "running" and ex.exists():
+                    return self.task_state(tid)  # dead launcher, just closed
                 if info["after"] or ((info["bg"] or info["bg_now"]) and self.now - (d / "out.json").stat().st_mtime < core.BG_WAIT):
                     return "running"
                 code = "1" if out.get("is_error") else "0"
@@ -1086,7 +1089,7 @@ def slip_pass(state, now):
         if now - retry.get(d.name, 0) < SLIP_RETRY or not core.late_slips(d):
             continue
         try:
-            text = core.slip_flush(d.name)
+            text = SLIP_FLUSH(d.name)
         except Exception as e:  # noqa: BLE001  (freeze, unreachable, session resumed…: later)
             retry[d.name] = now
             log({"slip_flush": d.name, "error": str(e)[:500]})
@@ -1100,13 +1103,44 @@ def slip_pass(state, now):
     return done
 
 
+START_TIMEOUT = 180  # s for a launch in its own unit (reachability, folder check, copy of attachments)
+
+
+def run_scoped(unit, *args):
+    """events.py <args> in its own unit (systemd scope): the processes it launches (wrapper, ssh) are neither in the
+    cgroup of maestro-events (MemoryMax 128M) nor killed if it restarts."""
+    return subprocess.run(["systemd-run", "--user", "--scope", "--collect", "--quiet", f"--unit={unit}",
+                           sys.executable, str(Path(__file__).resolve()), *args],
+                          capture_output=True, text=True, timeout=START_TIMEOUT)
+
+
+SLIP_REFUSED = 3  # exit code of --slip-flush: refused by core (freeze, unreachable machine…), tried again later
+
+
+def slip_detached(task_id):
+    """core.slip_flush in its own unit. Refusal, or launch whose end is not known: exception (retried after SLIP_RETRY s;
+    core then finds the session running). In this process only when systemd-run cannot start the unit."""
+    try:  # unique name: the unit lives as long as the worker it launched
+        r = run_scoped(f"maestro-slip-{task_id}-{int(time.time())}", "--slip-flush", task_id)
+    except OSError as e:
+        why = repr(e)
+    else:
+        if r.returncode == 0:
+            return r.stdout.strip() or None
+        if r.returncode != 1:
+            raise RuntimeError((r.stdout + r.stderr).strip()[-500:] or f"code {r.returncode}")
+        why = (r.stdout + r.stderr).strip()[-500:]
+    log({"slip_flush": task_id, "fallback": i18n.t("evt.dans_maestro_events"), "why": why})
+    return core.slip_flush(task_id)
+
+
+SLIP_FLUSH = slip_detached
+
+
 def start_detached(task_id):
-    """Launches a task of the queue in its own unit (systemd scope): its processes (wrapper, ssh) are neither in
-    the cgroup of maestro-events (MemoryMax 128M) nor killed if it restarts. Without systemd-run: in this process."""
-    cmd = ["systemd-run", "--user", "--scope", "--collect", "--quiet", f"--unit=maestro-queue-{task_id}",
-           sys.executable, str(Path(__file__).resolve()), "--start-queued", task_id]
+    """Launches a task of the queue in its own unit (run_scoped). Without systemd-run: in this process."""
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+        r = run_scoped(f"maestro-queue-{task_id}", "--start-queued", task_id)
         log({"queue_start": task_id, "code": r.returncode, "out": (r.stdout + r.stderr).strip()[-500:]})
         if r.returncode == 0:
             return
@@ -1389,7 +1423,15 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--check", action="store_true", help=i18n.t("evt.evaluer_une_fois_et_afficher_sans"))
     ap.add_argument("--start-queued", metavar="TASK_ID", help=i18n.t("evt.lancer_une_tache_de_la_file"))
+    ap.add_argument("--slip-flush", metavar="TASK_ID", help=i18n.t("evt.relancer_les_messages_non_lus"))
     a = ap.parse_args()
+    if a.slip_flush:
+        try:
+            print(core.slip_flush(a.slip_flush) or "")
+        except Exception as e:  # noqa: BLE001
+            print(e)
+            return SLIP_REFUSED
+        return 0
     if a.start_queued:
         print(core.start_queued(a.start_queued))
         return 0

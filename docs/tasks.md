@@ -46,7 +46,8 @@ strings, not translated; see the i18n page.
   the last paragraph of the result, trailer lines `Subagents:` / `FILE:` / `RESUME:` left out: impersonal states like "still running", "encore en cours", "une fois les tests
   terminés", "the hook will check" do not count), `needs_input` (the result holds a
   `QUESTION:`), `done`; plus `queued` ([quota](quota.md#queue)) and `blocked` (below). `failed` also covers a task
-  stopped because its machine no longer answers ([below](#unreachable-machine)).
+  stopped because its machine no longer answers ([below](#unreachable-machine)) or whose launcher died on the host
+  ([below](#lost-launcher)).
 - `core.py` is recompiled on the next tool call when it changes and replaced only if it loads; a failing new
   version is reported with a warning and the old one is kept. Changing `server.py` (a tool, a signature) needs a
   Reconnect.
@@ -118,7 +119,9 @@ is read right after it, in the same turn; after the final `result` it starts a n
 wrapper feeds `inbox.jsonl` line by line to claude and records the lines read in `inbox.read`. At the end it
 closes the box (`inbox.closed`, under `inbox.lock`) only when every line is read; a message that arrives later
 goes to `after.jsonl`. An injected message not read by the end is sent again as a `follow_up` by `maestro-events`
-(`slip_pass`); a cancelled task is never restarted. `"glisser": false` in `config.json` restores the older
+(`slip_pass`), in its own unit (`systemd-run --user --scope --unit=maestro-slip-<id>-<time>`, `events.py --slip-flush`):
+neither limited by nor killed with the events service. A refusal (frozen account, unreachable machine) is retried
+every 120 s; only a `systemd-run` that cannot start falls back to the service's own process. A cancelled task is never restarted. `"glisser": false` in `config.json` restores the older
 behaviour. Injecting is refused for a frozen account and in survival mode ([quota](quota.md#alerts-and-hard-limit)).
 
 Header of an injected message (`core.slip_text`, slots of `prompts/worker/<lang>.md`), chosen by the record of
@@ -174,6 +177,23 @@ waits for `feed` too, which only stops on `inbox.closed`, so a `ssh` killed by `
 `exit` ([pitfalls](pitfalls.md#host-and-systemd)). The pass above ends such tasks.
 
 Tests: `tests/test_pc_injoignable.py`. Not verified: on a real PC switched off during a task.
+
+## Lost launcher
+
+The launcher (`WRAPPER`) dies without writing `exit`: host rebooted, `maestro.service` restarted (tasks over SSH),
+killed for lack of memory. `state_of` (`settle` → `launcher_lost`, so the desk, `maestro-events` and the Producer's
+tools alike) fails the task instead of leaving it `running`. A final `result` already in `out.json` still closes it normally.
+
+| Step | Rule |
+|---|---|
+| Identity | `meta.pid` + `meta.pid_start` (`<boot id>:<start tick>` from `/proc`, `launcher_id`): a reused number is not the launcher, and `stop_worker` never signals it. A zombie is dead. Task from before `pid_start`: the number alone. Unit without pid: `systemctl --user show -p ActiveState`. No pid or no answer: unknown, stays `running`. |
+| Grace | `LOST_GRACE` (60 s) from the first reading that finds it dead (mtime of `launcher_gone`) and from the last write of `out.json`: a stop in progress writes `exit` itself. |
+| Failure | Rest of its process group stopped on the host; `meta.launcher_lost` = `{at}`, `leftover` (not for a worker on the host), `inbox.closed`, then `exit` 255 → `failed`; `wait-any.sh` wakes the Producer. `tasks`, `task_result` and the desk's task window show the cause (`core.launcher_lost_text`). |
+| Worker on a PC | It may go on alone; nothing is stopped there (no SSH in a state reading). `follow_up`, or the relaunch of an unread injected message, carries the recovery instruction: stop the leftover processes of the session first. `cancel_task` answers "already finished". |
+
+A launcher still alive whose `ssh` has died is another case ([pitfalls](pitfalls.md#host-and-systemd)). Tests:
+`tests/test_lanceur_mort.py`. Not verified: a real reboot, a real restart of `maestro` or `maestro-events` during a
+task (the relaunch in a real scope was tried once on WSL on 2026-12-22, from a stand-in service: it survived its stop).
 
 ## Unity projects
 
