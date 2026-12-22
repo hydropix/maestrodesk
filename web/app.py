@@ -764,8 +764,23 @@ def task_row(d, meta, st, now):
         "blocked": dispatch.blocked_of(d, st) if st == "running" else None,  # worker ATTENTE: line (docs/tasks.md#blocked-tasks)
         "dismissed": dismissed_of(meta) if st == "needs_input" else None,
         "files": files.public(files.task_extract(out, meta)),
+        "cause": unreachable_cause(meta, st),
         **quota_info(meta, st),
     }
+
+
+def unreachable_cause(meta, st):
+    """Failure because the PC stopped answering (`unreachable`, docs/tasks.md#unreachable-machine): the sentence the
+    desk shows before the raw ssh error, otherwise "". The Producer's text (core.unreachable_text) names its tools."""
+    u = meta.get("unreachable")
+    if st not in ("failed", "interrupted") or not isinstance(u, dict) or meta.get("survival_cut"):
+        return ""
+    machine, hm = u.get("machine") or meta.get("machine"), lambda t: time.strftime("%H:%M", time.localtime(t or 0))
+    if u.get("back"):
+        return i18n.t("srv.pc_injoignable_revenu", machine, hm(u.get("at") if u.get("ssh") else u.get("since")), hm(u["back"]))
+    if u.get("ssh"):
+        return i18n.t("srv.pc_injoignable_coupure", machine, hm(u.get("at")))
+    return i18n.t("srv.pc_injoignable_depuis", machine, hm(u.get("since")), u.get("minutes"))
 
 
 def quota_info(meta, st):
@@ -774,6 +789,8 @@ def quota_info(meta, st):
     q = meta.get("queued") if st == "queued" else None
     if isinstance(q, dict):
         res["queued"] = str(q.get("why") or "quota")
+        if q.get("wait") == "session":  # follow-up waiting for the task that uses its session: nothing to do with quota
+            res["waits_task"] = str(q.get("blocker") or "?")
     fq = meta.get("from_queue")
     if isinstance(fq, dict) and fq.get("waited_s") is not None:
         res["waited"] = round(fq["waited_s"])
@@ -943,7 +960,7 @@ def task_detail(task_id):
         used = ""
     res.update(model=meta.get("model") or "", effort=meta.get("effort") or "", model_used=used,
                dismissed=dismissed_of(meta) if st == "needs_input" else None)
-    res.update(quota_info(meta, st))
+    res.update(quota_info(meta, st), cause=unreachable_cause(meta, st))
     if st == "interrupted":
         try:  # core.interruption_of: absent from a dispatch older than the desk
             res["interrupted"] = dispatch.interruption_of(d)

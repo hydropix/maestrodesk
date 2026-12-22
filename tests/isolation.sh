@@ -11,7 +11,8 @@
 #                                                  inherited MAESTRO_INSTANCE is removed), DISPATCH_CODE = the
 #                                                  engine, journald off,
 #                                                  inherited MAESTRO_* / DISPATCH_* removed (MAESTRO_TEST*,
-#                                                  MAESTRO_TESTS, MAESTRO_ENGINE, MAESTRO_SHOTS kept), XDG_* moved
+#                                                  MAESTRO_TESTS, MAESTRO_ENGINE, MAESTRO_SHOTS kept), UNIT_STOPS_ALL
+#                                                  removed (set in a task's unit on the host), XDG_* moved
 #   tests_scratch                                  creates and prints the scratch folder (maestro-tests-XXXXXX) under
 #                                                  $TMPDIR, or under /tmp when $TMPDIR is too long for Unix sockets
 #   reap_tests                                     stops every process still carrying this run's marker
@@ -32,6 +33,7 @@ isolate_tests() {
       MAESTRO_* | DISPATCH_*) unset "$v" ;;
     esac
   done
+  unset UNIT_STOPS_ALL                           # suite run from a task: the wrapper under test is not in that unit
   export MAESTRO_REAL_HOME=$HOME
   export HOME=$home
   export XDG_CONFIG_HOME=$home/.config XDG_CACHE_HOME=$home/.cache XDG_DATA_HOME=$home/.local/share XDG_STATE_HOME=$home/.local/state

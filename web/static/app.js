@@ -989,12 +989,13 @@ const evLine = (t) => { const ids = [...t.matchAll(/^- \[([^\]]+)\] ([^:]+)/gm)]
 const prettyModel = (m) => { const r = /claude-(\w+)-(\d+)-(\d+)/.exec(m || ''); return r ? r[1][0].toUpperCase() + r[1].slice(1) + ' ' + r[2] + '.' + r[3] : (m || ''); };
 const STATES = {
   running: [i18n.t('ui.en_cours'), 'var(--o3)', 'on'], needs_input: [i18n.t('ui.a_decider'), 'var(--sig-t)', 'led-s'], done: [i18n.t('ui.etat_fait'), 'var(--t3)', 'led-t'],
-  blocked: [i18n.t('ui.bloquee'), 'var(--sig-t)', 'led-s'], failed: [i18n.t('ui.echec'), 'var(--r3)', 'led-r'], interrupted: [i18n.t('ui.etat_interrompue'), 'var(--r3)', 'led-r'], cancelled: [i18n.t('ui.annulee'), 'var(--lbl)', ''], queued: [i18n.t('ui.en_attente_de_quota'), 'var(--o3)', ''], answered: [i18n.t('ui.repondu'), 'var(--lbl)', ''], dismissed: [i18n.t('ui.classee'), 'var(--lbl)', ''],
+  blocked: [i18n.t('ui.bloquee'), 'var(--sig-t)', 'led-s'], failed: [i18n.t('ui.echec'), 'var(--r3)', 'led-r'], interrupted: [i18n.t('ui.etat_interrompue'), 'var(--r3)', 'led-r'], cancelled: [i18n.t('ui.annulee'), 'var(--lbl)', ''], queued: [i18n.t('ui.en_attente_de_quota'), 'var(--o3)', ''], queued_task: [i18n.t('ui.attend_une_tache'), 'var(--o3)', ''], answered: [i18n.t('ui.repondu'), 'var(--lbl)', ''], dismissed: [i18n.t('ui.classee'), 'var(--lbl)', ''],
   refused: [i18n.t('ui.etat_refuse'), 'var(--lbl)', ''], // chat card of a run_task / follow_up that started nothing
 };
-// Quota queue and rerouting (dispatch, docs/quota.md)
-const quotaNote = (t) => [t.queued ? i18n.t('ui.en_attente_de_quota_0', t.queued) : '', t.rerouted ? i18n.t('ui.reroutee_depuis_0', t.rerouted) : '', t.waited ? i18n.t('ui.partie_apres_0', dur(t.waited)) : ''].filter(Boolean).join(' · ');
-const stateKey = (t) => (t.state === 'needs_input' && t.dismissed ? 'dismissed' : t.state === 'needs_input' && t.answered ? 'answered' : t.state === 'running' && t.blocked ? 'blocked' : t.state);
+// Quota queue and rerouting (dispatch, docs/quota.md); waits_task = follow-up waiting for the task using its session
+const waitedTitle = (id) => { const w = taskById()[id]; return w ? taskTitle(w) : id; };
+const quotaNote = (t) => [t.waits_task ? i18n.t('ui.attend_la_fin_de_0', waitedTitle(t.waits_task)) : t.queued ? i18n.t('ui.en_attente_de_quota_0', t.queued) : '', t.rerouted ? i18n.t('ui.reroutee_depuis_0', t.rerouted) : '', t.waited ? i18n.t('ui.partie_apres_0', dur(t.waited)) : ''].filter(Boolean).join(' · ');
+const stateKey = (t) => (t.state === 'needs_input' && t.dismissed ? 'dismissed' : t.state === 'needs_input' && t.answered ? 'answered' : t.state === 'running' && t.blocked ? 'blocked' : t.state === 'queued' && t.waits_task ? 'queued_task' : t.state);
 // Blocked task: the worker waits for an action from the Director (ATTENTE: line, docs/tasks.md#blocked-tasks); "It's done" = injected
 // message containing "[c'est fait]": the block drops at once server-side, the worker checks and resumes
 const BLK_ICO = '<path d="M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>';
@@ -1831,7 +1832,7 @@ function renderTaskWin(id) {
   const tw = taskWins.get(id), d = tw?.data;
   if (!d) return;
   const t = taskById()[id];
-  const key = t ? stateKey(t) : d.state;
+  const key = stateKey(t || d);
   const [label, color, led] = STATES[key] || STATES.running;
   const running = d.state === 'running';
   const time = t ? (running ? i18n.t('ui.depuis_0', dur(t.duration)) : i18n.t('ui.duree', dur(t.duration)) + (t.ended_ago != null ? ' · ' + i18n.t('ui.finie_il_y_a_0', dur(t.ended_ago)) : '')) : '';
@@ -1858,12 +1859,13 @@ function renderTaskWin(id) {
   const showAct = d.activity && d.activity.length && (running || !d.result);
   const dis = t ? t.dismissed : d.dismissed; // question filed with no follow-up (dispatch.dismiss_question)
   const blk = running && t && t.blocked ? t : null; // "Your turn" banner of the blocked task
-  const sig = JSON.stringify([d.state, d.prompt.length, d.result.length, d.activity, d.files, d.errors, dis, d.slips, blk && blk.blocked, d.usage]);
+  const sig = JSON.stringify([d.state, d.prompt.length, d.result.length, d.activity, d.files, d.errors, d.cause, dis, d.slips, blk && blk.blocked, d.usage]);
   const body = tw.el.querySelector('.twin-body');
   if (sig === tw.sig) return;
   tw.sig = sig;
   const atBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 40;
   domPatch(body, (blkBand(blk) +
+    (d.cause ? `<div class="twin-dis" role="note"><b>${esc(d.cause)}</b></div>` : '') + // PC unreachable: before the raw ssh error
     `<span class="lbl">${i18n.t('ui.demande')}</span><div class="twin-prompt">${esc(d.prompt)}</div>` +
     usageHtml(d.usage) +
     (showAct ? `<span class="lbl">${running ? i18n.t('ui.en_ce_moment_dernieres_actions') : i18n.t('ui.dernieres_actions')}</span>${activityHtml(d.activity)}` : '') +
@@ -3299,7 +3301,7 @@ function histStart(t) {
 function histRow(t, onPc) {
   const [label, color, led] = STATES[stateKey(t)] || STATES.running;
   const when = t.state === 'running' ? i18n.t('ui.depuis_duree_c1', dur(t.duration)) : t.ended_ago != null ? i18n.t('ui.finie_il_y_a_c1', dur(t.ended_ago)) : '';
-  const sub = [(t.direct ? i18n.t('ui.direct_c1') + ' · ' : '') + (onPc ? i18n.t('ui.lead_projet_c1', t.project) : leadOf(t.project, t.machine)), histStart(t), when, quotaNote(t)].filter(Boolean).join(' · ');
+  const sub = [t.cause, (t.direct ? i18n.t('ui.direct_c1') + ' · ' : '') + (onPc ? i18n.t('ui.lead_projet_c1', t.project) : leadOf(t.project, t.machine)), histStart(t), when, quotaNote(t)].filter(Boolean).join(' · ');
   return `<button type="button" class="rpile-it hist-it" data-open-task="${esc(t.id)}" title="${esc(t.id)}"><span class="led ${led}"></span>` +
     `<span class="rpile-t"><b>${esc(taskTitle(t))}</b><small>${tm(esc(sub))}</small></span><span class="twin-st" style="color:${color}">${esc(label)}</span></button>`;
 }
@@ -3790,7 +3792,7 @@ function renderReportWin(id) {
   const cut = d.state === 'interrupted', failed = d.state === 'failed' || cut;
   rw.el.querySelector('.rwin-body').innerHTML =
     `<div class="rwin-stamp ${failed ? 'ko' : 'ok'}"><span class="rwin-ico" aria-hidden="true">${failed ? '!' : '✓'}</span>` +
-      `<div><b>${cut ? i18n.t('ui.tache_interrompue_travail_non_termine') : failed ? i18n.t('ui.tache_en_echec') : i18n.t('ui.tache_terminee')}</b><span>${esc(cut && d.interrupted ? d.interrupted : hd.time || hd.sub)}</span></div></div>` +
+      `<div><b>${cut ? i18n.t('ui.tache_interrompue_travail_non_termine') : failed ? i18n.t('ui.tache_en_echec') : i18n.t('ui.tache_terminee')}</b><span>${esc(d.cause || (cut && d.interrupted ? d.interrupted : hd.time || hd.sub))}</span></div></div>` +
     (report ? `<article class="win-md rwin-md">${mdDoc(report)}</article>` : `<div class="act-none">${failed ? i18n.t('ui.pas_de_compte_rendu_du_lead') : i18n.t('ui.compte_rendu_vide')}</div>`) +
     (d.files && d.files.length ? `<span class="lbl">${i18n.t('ui.fichiers_produits')}</span>${attHtml(d.id, d.files, d.machine)}` : '') +
     (d.errors ? `<span class="lbl">${i18n.t('ui.erreurs')}</span><pre class="twin-err">${esc(d.errors)}</pre>` : '');
@@ -6408,7 +6410,7 @@ function renderChat(force) {
   const tasks = taskById(), typing = !!(D && D.online && D.busy);
   // Producer's turn (typing dots) outside the signature: toggled on its own below, the conversation is not rebuilt
   const sig = [items.map((i) => i.id + (i.task_id || '') + (i.slip_st ? i.slip_st.state + (i.slip_st.read_at || '') : '') + (i.files ? i.files.length : '') + (i.uploads ? 'u' + i.uploads.length : '')), pending.map((p) => p.at + (p.ok ? 'ok' : '') + (p.unsure ? '?' : '') + (p.checking ? 'c' : '')), items.length || pending.length ? null : typing, D && D.online && D.menu, menuClosing,
-    items.filter((i) => i.task_id).map((i) => tasks[i.task_id] && stateKey(tasks[i.task_id]))];
+    items.filter((i) => i.task_id).map((i) => tasks[i.task_id] && stateKey(tasks[i.task_id]) + (tasks[i.task_id].cause || ''))];
   renderSugg();
   if (!changed('chat', sig) && !force) return chatTyping(typing);
   const atBottom = chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight < 120;
@@ -6440,7 +6442,7 @@ function renderChat(force) {
       const pc = !t ? (it.refused ? 100 : 15) : t.state === 'running' ? Math.min(90, 10 + t.duration / 6) : 100;
       html += `<button type="button" class="card" data-task="${esc(it.task_id || '')}"${it.refused ? ` title="${esc(it.refused)}"` : ''}>
         <div class="ring" style="background:conic-gradient(${color} 0 ${pc}%,var(--track) ${pc}% 100%)"><div></div></div>
-        <div style="flex:1;min-width:0"><div class="t1">${esc(t ? taskTitle(t) : it.project || it.text || '')}</div><div class="t2">${it.parent ? i18n.t('ui.suite_ze', esc(it.project || it.parent)) : esc(it.project || '')}${t ? ' · ' + esc(placeOf(t.machine)) : it.refused ? ' · ' + esc(it.refused) : ''}</div></div>
+        <div style="flex:1;min-width:0"><div class="t1">${esc(t ? taskTitle(t) : it.project || it.text || '')}</div><div class="t2">${it.parent ? i18n.t('ui.suite_ze', esc(it.project || it.parent)) : esc(it.project || '')}${t ? ' · ' + esc(placeOf(t.machine)) + (t.cause ? ' · ' + esc(t.cause) : '') : it.refused ? ' · ' + esc(it.refused) : ''}</div></div>
         <span class="lbl" style="color:${color}">${label}${t && t.state === 'running' ? ' · ' + dur(t.duration) : ''}</span><span class="led ${led}"></span></button>`;
       if (t && t.files && t.files.length) html += attHtml(t.id, t.files, t.machine);
     }

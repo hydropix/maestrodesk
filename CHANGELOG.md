@@ -130,6 +130,10 @@ once releases start.
   is woken again when the PC is back, unless the session was already resumed, and the resume first asks the worker to
   stop what it left on the PC. **Upgrading**: restart `maestro-events` and `maestro-web`; running tasks keep the old
   behaviour ([docs/tasks.md](docs/tasks.md#connection-lost)).
+- Desk: a task failed because its PC stopped answering says so in plain words (task and report windows, history, chat
+  card) before the raw `ssh` error; a follow-up waiting for the end of the task that uses its session shows « ATTEND UNE
+  TÂCHE » / "WAITING FOR A TASK" and that task's title instead of a wait for quota. **Upgrading**: restart `maestro-web`
+  ([docs/tasks.md](docs/tasks.md#unreachable-machine), [docs/quota.md](docs/quota.md#queue)).
 - Tasks: a task whose launcher died on the host (reboot, service restarted) no longer stays `running` for ever: it
   fails about a minute later, with the cause, and the Producer is woken. The launcher is recognized by its start time,
   not only its process number. Relaunches of unread injected messages run in their own unit, and `maestro-events` is no
