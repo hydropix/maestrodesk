@@ -5,15 +5,20 @@ Usage: python3 tools/mesure_couts.py --since 2026-12-06 --until "2026-12-10 17:3
 Used to compare before / after a change of the instructions.
 Task cost = `c` of the journal (API equivalent, parent of same session deducted); Producer cost = tokens
 of the transcripts x Opus 5.6 rate (same as 5.5) (API equivalent, Max plan: not a bill).
+Desk in `token` mode: the secret is read like the engine does (core.desk_headers: MAESTRO_WEB_TOKEN, else the plain
+`web-token` file of the instance) and only sent as a request header, never printed or written.
 """
 import argparse
 import datetime as dt
 import json
 import os
 import statistics
+import sys
+import urllib.error
 import urllib.request
 from collections import defaultdict
 from pathlib import Path
+from urllib.parse import urlsplit
 
 API = os.environ.get("MAESTRO_JOURNAL_URL", "http://127.0.0.1:8740/api/journal")  # desk URL, e.g. over Tailscale
 TRANSCRIPTS = Path.home() / ".claude/projects/-home-maestro-maestro"
@@ -26,9 +31,17 @@ def ts(s: str) -> float:
 
 
 def journal_day(day: str) -> dict:
-    req = urllib.request.Request(f"{API}?day={day}", headers={"X-Maestro": "1"})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        return json.load(r)
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "dispatch"))
+    from core import desk_headers  # Linux only (fcntl), like the host
+    req = urllib.request.Request(f"{API}?day={day}", headers=desk_headers(urlsplit(API).netloc))
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        if e.code != 401:
+            raise
+        sys.exit("The desk refused the request (401): set MAESTRO_WEB_TOKEN to the desk secret in the environment "
+                 "(a hashed `web-token` file cannot be sent).")
 
 
 def taches(t0: float, t1: float) -> dict:
