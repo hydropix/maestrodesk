@@ -51,10 +51,12 @@ Maestro.modules.define('screen', (desk) => {
 
   // ---------- window ----------
   const nameOf = (name) => desk.placeOf(name) || name;
+  const titleOf = (name, kept) => (desk.D || !kept ? t('ui.ecran_de_0', nameOf(name)) : kept);
   function build(id, machine, restore) {
     const old = desk.wins[id], w = old?.w || 1120, h = old?.h || 720;
-    desk.wins[id] = { type: 'screen', machine, w, h, min: old?.min || undefined };
-    const el = document.createElement('section'), title = t('ui.ecran_de_0', nameOf(machine));
+    const title = titleOf(machine, old?.name); // desk just loaded: PCs not read yet, the name of last time
+    desk.wins[id] = { type: 'screen', machine, name: title, w, h, min: old?.min || undefined };
+    const el = document.createElement('section');
     el.className = 'dev obj win scr-win';
     el.setAttribute('aria-label', title);
     el.style.width = w + 'px'; el.style.height = h + 'px';
@@ -65,7 +67,7 @@ Maestro.modules.define('screen', (desk) => {
       <a class="key win-btn" data-scr="tab" target="_blank" rel="noopener noreferrer" title="${esc(t('ui.ecran_nouvel_onglet'))}" hidden>${esc(t('ui.onglet'))}</a>
       ${desk.MIN_BTN}<button type="button" class="key win-btn win-x" aria-label="${close}" title="${close}">×</button></div>
       <div class="win-body"><div class="scr-off"><span class="scr-txt"></span><button type="button" class="key hot win-dl" data-scr="show">${esc(t('ui.ecran_afficher'))}</button></div></div>
-      <div class="win-rs" aria-hidden="true"></div>`;
+      <div class="win-rs" title="${esc(t('ui.redimensionner'))}" aria-hidden="true"></div>`;
     const r = { id, machine, el, frame: null, origin: '', url: '', keys: undefined, fold: 0, cut: false, blocked: false };
     recs.set(id, r);
     el.querySelector('[data-scr="show"]').addEventListener('click', () => start(r));
@@ -79,6 +81,9 @@ Maestro.modules.define('screen', (desk) => {
   }
   function draw(r) {
     const why = desk.D ? where(r.machine) : '', href = hrefOf(r.machine), q = (k) => r.el.querySelector(`[data-scr="${k}"]`);
+    const w = desk.wins[r.id], title = titleOf(r.machine, w?.name), nm = r.el.querySelector('.win-name');
+    if (w) w.name = title;
+    if (nm.textContent !== title) { nm.textContent = title; r.el.setAttribute('aria-label', title); }
     const a = q('tab');
     if (href && a.getAttribute('href') !== href) a.href = href;
     a.hidden = !href;

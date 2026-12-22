@@ -374,6 +374,8 @@ class Window(unittest.TestCase):
         self.b.wait(f"!!document.querySelector('{self.WIN}')", 10)
         time.sleep(3)  # a poll
         self.assertEqual(self.frames(), [])
+        self.assertEqual(self.b.js(f"[document.querySelector('{self.WIN} .win-name').textContent === i18n.t('ui.ecran_de_0', 'Atelier'), phTitle('screen:pc-a', true) === i18n.t('ui.ecran_de_0', 'Atelier')]"),
+                         [True, True], "place of the PC, not its registry name")
         self.assertEqual(self.relay.hits.count("load"), 1)
         self.b.js("winMin('screen:pc-a', true); winMin('screen:pc-a', false)")  # folded by hand: not a cut stream
         self.assertEqual(self.frames(), [])
@@ -493,6 +495,32 @@ class Window(unittest.TestCase):
         self.assertEqual(self.b.js("[boxHas('screen:pc-a'), objs.has('screen:pc-a')]"), [True, False])
         self.b.js("boxTake('screen:pc-a', [100, 100])")
         self.assertEqual(self.b.js("[boxHas('screen:pc-a'), objs.has('screen:pc-a'), pos['screen:pc-a']]"), [False, True, [100, 100]])
+
+    def test_dragged_by_its_bar_onto_a_box(self):
+        """The gesture itself, over a live frame: moved, then dropped on a box."""
+        self.open()
+        self.b.wait("mbLoaded", 10)
+        self.show()
+        self.b.js("""mbOp({op: 'new', id: 'alpha', name: 'Alpha', x: 900, y: 0}); 1""")
+        self.b.wait("objs.has('bx:alpha')", 5)
+        self.b.js("""(() => { const id = 'screen:pc-a', el = objs.get(id); el.style.width = '700px'; el.style.height = '400px'; pos[id] = [0, 0]; placeObj(id);
+          stopAnim(); V.z = 1; V.x = 60; V.y = 120; applyView(); toFront(id); })()""")
+        self.b.settle()
+
+        def drag(x0, y0, x1, y1):
+            self.b.page("Input.dispatchMouseEvent", type="mouseMoved", x=x0, y=y0)
+            self.b.page("Input.dispatchMouseEvent", type="mousePressed", x=x0, y=y0, button="left", clickCount=1, buttons=1)
+            for k in range(1, 15):
+                self.b.page("Input.dispatchMouseEvent", type="mouseMoved", x=x0 + (x1 - x0) * k / 14, y=y0 + (y1 - y0) * k / 14, button="left", buttons=1)
+                time.sleep(0.02)
+            self.b.page("Input.dispatchMouseEvent", type="mouseReleased", x=x1, y=y1, button="left", clickCount=1, buttons=0)
+        x, y = self.center(self.WIN + " .win-name")
+        drag(x, y, x + 40, y + 200)
+        self.b.wait("pos['screen:pc-a'][0] === 40 && pos['screen:pc-a'][1] === 200", 5)
+        self.assertEqual(self.relay.hits, ["load"], "moved without a new stream")
+        drag(*self.center(self.WIN + " .win-name"), *self.center('[data-obj="bx:alpha"] .fbox-well'))
+        self.b.wait("!objs.has('screen:pc-a') && mbSrv.boxes[0]?.items[0]?.key === 'screen:pc-a'", 10)
+        self.assertEqual(self.relay.wait(["load", "stop"]), ["load", "stop"])
 
     def test_filed_card_with_the_module_off(self):
         self.open()
