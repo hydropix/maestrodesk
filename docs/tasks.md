@@ -41,8 +41,8 @@ strings, not translated; see the i18n page.
   was launched with: a deployment changes only the next ones. Not verified: a real worker whose session writes
   `commands_changed` after its result (tests use a fake `claude`).
 - `ssh` or `claude` stops without a final `result` (network cut, crash): the wrapper closes the mailbox, writes the
-  exit code, and the task is `failed` at once; unread injected messages are relaunched. Code 255 (`ssh`) during a turn
-  also sets `leftover`: the worker may go on alone on the PC, so the resume asks it to stop its processes first.
+  exit code, and the task is `failed` at once; unread injected messages are relaunched. Code 255 is the
+  [connection lost](#connection-lost).
 - States: `cancelled`, `running` (no `exit`), `failed` (`exit` non-zero, no output or `is_error`), `interrupted`
   (apparent end with background work, an announced continuation, or zero turns; announced continuation =
   `CONTINUES`, a first-person promise such as "I'll continue", "je reprendrai", "je vais vérifier", searched only in
@@ -184,10 +184,8 @@ It is lifted by `RESUME:`, a `result`, the end of the task, or an injected messa
 A PC switched off or cut from the network during a task: `maestro-events` (`unreachable_pass`, each run) fails the
 task instead of leaving it `running`.
 
-Since 2026-12-22 the wrapper itself ends a task whose `ssh` stops (`ServerAliveInterval=30`: about 90 s of silence):
-`failed`, `exit` 255, `leftover` ([life of a task](#life-of-a-task)). That task is no longer `running`, so this pass
-does not see it: no `meta.unreachable`, no wake-up when the PC returns. The table applies when `ssh` stays
-hung, and to tasks launched with an older wrapper.
+A task whose `ssh` ends by itself is already `failed` when this pass runs: see [connection lost](#connection-lost).
+The table applies when `ssh` stays hung, and to tasks launched with a wrapper from before 2026-12-22.
 
 | Step | Rule |
 |---|---|
@@ -202,6 +200,21 @@ waited for `feed` too, which only stops on `inbox.closed`, so a `ssh` killed by 
 `exit` ([pitfalls](pitfalls.md#host-and-systemd)). Fixed on 2026-12-22 (mailbox closed first).
 
 Tests: `tests/test_pc_injoignable.py`. Not verified: on a real PC switched off during a task.
+
+### Connection lost
+
+`ssh` gives up after about 90 s of silence (`ServerAliveInterval=30`) or a reset, and exits with 255: the wrapper ends
+the task without waiting for `maestro-events`, whether or not the metrics ever showed the machine `offline`.
+
+| Step | Rule |
+|---|---|
+| Marker | Code 255 before the final `result` (a `result` left with background tasks is not final), worker not on the host: the wrapper writes `leftover` and `ssh_lost`, then `exit`. Nothing received yet: `ssh_lost` alone, and only if `err.log` holds a connection error (not a refused key). |
+| Cause | `read_meta` derives `meta.unreachable` = `{machine, at, ssh: true}` from `ssh_lost`: `tasks` / `task_result` say "PC unreachable, SSH connection lost at" as soon as `exit` is there (`core.unreachable_text`). |
+| Return | Same as above: `unreachable_pass` watches the task 7 days (`events.lost_connections`); the first good reading after the cut sets `back` and wakes the Producer, once. No wake if the session was already resumed or has a queued follow-up (`meta.unreachable.resumed`), nor for a cancelled task or one cut by the hard limit. |
+
+`leftover`: the worker may go on alone on the PC, so the resume asks it to stop its processes first. Tests:
+`tests/test_glisser.py` (`SansResultat`), `tests/test_pc_injoignable.py` (`ConnectionLost`). Not verified: a real
+network cut to a real PC.
 
 ## Lost launcher
 

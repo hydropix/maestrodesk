@@ -194,6 +194,35 @@ class SansResultat(Base):
         _, d = self.end(self.TURN + "exit 0")
         self.assertFalse((d / "leftover").exists())
 
+    # What ssh writes on its stderr when it cannot connect at all
+    NO_ROUTE = "echo 'ssh: connect to host pc port 22: Connection timed out' >&2; "
+
+    def test_cause_pc_injoignable(self):
+        """Cut during a turn, during background tasks, or connection never made: the cause is there with `exit`,
+        before any pass of maestro-events."""
+        bg = """echo '{"type":"result","is_error":false,"duration_api_ms":1,"result":"x"}'; """ \
+             """echo '{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"b1"}]}'; """
+        for name, script in (("tour", self.TURN), ("arrière-plan", self.TURN + bg), ("départ", "read x; " + self.NO_ROUTE)):
+            with self.subTest(name):
+                tid, _ = self.end(script + "exit 255")
+                self.assertIn("PC pc injoignable, connexion SSH coupée à", core.tasks(only_active=False).split(tid)[1].split("\n")[0])
+                self.assertIn("PC pc injoignable, connexion SSH coupée à", core.task_result(tid))
+
+    def test_autre_echec_sans_cause_reseau(self):
+        denied = "echo 'user@pc: Permission denied (publickey).' >&2; "
+        for name, script in (("plantage", self.TURN + "exit 1"), ("clé refusée", "read x; " + denied + "exit 255")):
+            with self.subTest(name):
+                tid, d = self.end(script)
+                self.assertNotIn("unreachable", core.read_meta(d))
+                self.assertNotIn("injoignable", core.task_result(tid))
+
+    def test_resultat_final_puis_coupure(self):
+        """Connection lost after the final result: the report is there, no network cause."""
+        tid, d = new_task()
+        p = self.run_task(d, cmd=["sh", "-c", self.TURN + """echo '{"type":"result","is_error":false,"duration_api_ms":1,"result":"ok"}'; exit 255"""])
+        p.wait(10)
+        self.assertNotIn("unreachable", core.read_meta(d))
+
 
 class Fin(Base):
     def test_fin_normale_ui_status_apres_result(self):

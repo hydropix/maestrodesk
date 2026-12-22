@@ -881,6 +881,7 @@
  "core.question_classee_sans_suite": "[question dismissed]",
  "core.en_attente_de_quota": "[waiting for quota: {0}]",
  "core.reroutee_depuis_faute_de_quota": "[rerouted from {0} for lack of quota]",
+ "core.echec_connexion_coupee": "failed: PC {0} unreachable, SSH connection lost at {1}",
  "core.echec_pc_injoignable": "failed: PC {0} unreachable since {1} ({2} min without an SSH answer), task stopped by maestro-events",
  "core.echec_lanceur_mort": "failed: the task's launcher died on the host without a final report (noticed at {0}; host or service restarted?)",
  "core.lanceur_mort_session_peut_continuer": "The worker may still be running on {0}: `follow_up({1})` resumes the session and asks it to stop its leftover processes first.",
