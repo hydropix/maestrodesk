@@ -261,6 +261,36 @@ class DeuxSuitesEnFile(Base):
         self.assertEqual(core.state_of(TASKS / b), "running")
         self.assertIn("deux", (TASKS / b / "prompt.txt").read_text(encoding="utf-8"))
 
+    def test_premiere_suite_coupee(self):
+        """The first follow-up lost its connection (its worker may live on): the second resumes from it."""
+        now = time.time()
+        a, b = self.queue("un", at=now - 20), self.queue("deux", at=now - 10)
+        core.dequeue()
+        self.launches(1)
+        (TASKS / a / "out.json").write_text('{"type":"system","subtype":"init"}\n', encoding="utf-8")
+        (TASKS / a / "leftover").touch()
+        (TASKS / a / "exit").write_text("255")
+        self.assertEqual(core.dequeue(), [b])
+        self.assertEqual(self.meta(b)["parent"], a)
+        rule = core.recovery_rule({"task_id": a}, "").strip()
+        self.assertIn(rule, (TASKS / b / "prompt.txt").read_text(encoding="utf-8"))
+
+    def test_tache_illisible_ignoree(self):
+        self.queue()
+        state = core.state_of
+
+        def state_of(d):
+            if d.name == "1222-000001-casse":
+                raise ValueError("illisible")
+            return state(d)
+        self.task("1222-000001-casse")
+        (TASKS / "1222-000001-casse" / "exit").unlink()
+        core.state_of = state_of
+        try:
+            self.assertIsNone(core.session_task("s1"))
+        finally:
+            core.state_of = state
+
     def test_ne_retient_pas_le_compte(self):
         now = time.time()
         a, b = self.queue("un", at=now - 20), self.queue("deux", at=now - 10)

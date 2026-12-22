@@ -1372,11 +1372,24 @@ def session_task(session: str | None, but: str | None = None) -> str | None:
             continue
         try:
             meta = read_meta(d)
+            if meta.get("session_id") == session and not meta.get("cancelled") and state_of(d) == "running":
+                return d.name
+        except (OSError, ValueError):  # one unreadable task never stops the queue
+            continue
+    return None
+
+
+def session_last(session: str | None) -> str | None:
+    """Last task started on the session (never one that stayed in the queue); None = unknown."""
+    runs = []
+    for d in TASKS.iterdir() if session else ():
+        try:
+            meta = read_meta(d)
         except (OSError, ValueError):
             continue
-        if meta.get("session_id") == session and not meta.get("cancelled") and state_of(d) == "running":
-            return d.name
-    return None
+        if meta.get("session_id") == session and not meta.get("queued"):
+            runs.append((meta.get("started") or "", d.name))
+    return max(runs)[1] if runs else None
 
 
 # ---------- launching ----------
@@ -2371,7 +2384,8 @@ def start_queued(task_id: str) -> str:
     target = spec.get("target") or spec["project"]
     try:
         if spec["kind"] == "follow":
-            m = resume(spec["parent"], spec["prompt"], extra=extra, model=spec.get("model"),
+            # after another follow-up of the session, resume that one: its leftover processes, its cost
+            m = resume(session_last(meta.get("session_id")) or spec["parent"], spec["prompt"], extra=extra, model=spec.get("model"),
                        effort=spec.get("effort"), new_id=task_id, attachments=spec.get("attachments"))
         else:
             prompt = spec["prompt"]
