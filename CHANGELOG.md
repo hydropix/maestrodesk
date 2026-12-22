@@ -124,6 +124,10 @@ once releases start.
   that is not a new turn) stayed "running" for ever and blocked the queue; it now ends after the grace period, 30 s at
   most if such events never stop. New turns, background tasks and unread injected messages still hold the end
   ([docs/tasks.md](docs/tasks.md#life-of-a-task)).
+- Desk: holes and flicker with many windows in view, mostly after a zoom out: the plane is drawn again at the scale
+  shown instead of keeping the drawing of the closest zoom, which filled the graphics memory; the conversation and the
+  card boxes are updated in place. `?rendu=a|b|c` in the address compares drawing modes
+  ([docs/desk-scale.md](docs/desk-scale.md#drawing-load)).
 - Claude 5.6 models (Claude Code 2.1.354): the context gauge of a running task has its maximum again (1M for every 5.x
   model, the name no longer carries `[1m]`); the cost guard and the cache warning of `follow_up` see a change of exact
   version (a 5.5 session resumed with the alias `opus`, asked, inherited or project default, runs on 5.6 and rewrites
