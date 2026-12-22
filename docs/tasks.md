@@ -184,17 +184,22 @@ It is lifted by `RESUME:`, a `result`, the end of the task, or an injected messa
 A PC switched off or cut from the network during a task: `maestro-events` (`unreachable_pass`, each run) fails the
 task instead of leaving it `running`.
 
+Since 2026-12-22 the wrapper itself ends a task whose `ssh` stops (`ServerAliveInterval=30`: about 90 s of silence):
+`failed`, `exit` 255, `leftover` ([life of a task](#life-of-a-task)). That task is no longer `running`, so this pass
+does not see it: no `meta.unreachable`, no wake-up when the PC returns. The table applies when `ssh` stays
+hung, and to tasks launched with an older wrapper.
+
 | Step | Rule |
 |---|---|
 | Silence | `metrics.json` fresh (≤ 180 s) and the machine `offline` (last probe of `maestro-metrics` failed); measured from the latest of: its last good reading (`at`), the task start, the last write of `out.json`. Local machine (`transport: "local"`), stale metrics, queued or cancelled task: never. |
-| Limit | Machine's `unreachable_minutes` in the registry, otherwise setting `unreachable_fail_minutes` (default 10, [configuration](configuration.md#settings)); `0` = off. A shorter cut changes nothing: the next good reading resets the clock. |
+| Limit | Machine's `unreachable_minutes` in the registry, otherwise setting `unreachable_fail_minutes` (default 10, [configuration](configuration.md#settings)); `0` = off. For this pass, a shorter cut changes nothing: the next good reading resets the clock. |
 | Confirmation | TCP connection to the SSH port (`core.tcp_reachable`, 3 s): open = busy PC whose probe timed out, nothing done. |
 | Failure | Wrapper and `ssh` stopped on the host (`stop_worker`); a final `result` already in `out.json` is then closed normally (`settle`), never failed. Otherwise `meta.unreachable` = `{machine, since, at, minutes}`, `inbox.closed`, `exit` 255 → `failed`; `wait-any.sh` wakes the Producer. `tasks` / `task_result` show the cause (`core.unreachable_text`). Nothing is stopped on the PC. |
 | Return | The task stays watched 7 days (`unreachable_watch` in the events state). First fresh online reading after the failure: `meta.unreachable.back`, `seen` reset, `notified` removed so `wait-any.sh` reports the task again; `task_result` says the session may have gone on on the PC and that `follow_up(<id>)` resumes it. `exit` is never rewritten: once `ssh` is stopped, no result can reach the host. |
 
 Probable root cause (mechanism reproduced on 2026-12-16): in box mode the wrapper ran `wait $p` on the pipeline `feed | ssh`; under `dash` this
-waits for `feed` too, which only stops on `inbox.closed`, so a `ssh` killed by `ServerAliveInterval` never led to
-`exit` ([pitfalls](pitfalls.md#host-and-systemd)). The pass above ends such tasks.
+waited for `feed` too, which only stops on `inbox.closed`, so a `ssh` killed by `ServerAliveInterval` never led to
+`exit` ([pitfalls](pitfalls.md#host-and-systemd)). Fixed on 2026-12-22 (mailbox closed first).
 
 Tests: `tests/test_pc_injoignable.py`. Not verified: on a real PC switched off during a task.
 
@@ -211,7 +216,7 @@ tools alike) fails the task instead of leaving it `running`. A final `result` al
 | Failure | Rest of its process group stopped on the host; `meta.launcher_lost` = `{at}`, `leftover` (not for a worker on the host), `inbox.closed`, then `exit` 255 → `failed`; `wait-any.sh` wakes the Producer. `tasks`, `task_result` and the desk's task window show the cause (`core.launcher_lost_text`). |
 | Worker on a PC | It may go on alone; nothing is stopped there (no SSH in a state reading). `follow_up`, or the relaunch of an unread injected message, carries the recovery instruction: stop the leftover processes of the session first. `cancel_task` answers "already finished". |
 
-A launcher still alive whose `ssh` has died writes `exit` itself ([above](#lifecycle)). Tests:
+A launcher still alive whose `ssh` has died writes `exit` itself ([above](#life-of-a-task)). Tests:
 `tests/test_lanceur_mort.py`. Not verified: a real reboot, a real restart of `maestro` or `maestro-events` during a
 task (the relaunch in a real scope was tried once on WSL on 2026-12-22, from a stand-in service: it survived its stop).
 
