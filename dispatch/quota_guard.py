@@ -102,7 +102,8 @@ def current_points(home: Path | None = None) -> dict:
 
 
 def live_points(account_of_machine, now: float, home: Path | None = None) -> dict:
-    """Last rate_limit_event of task streams modified in the last 45 min → {account: [points]} (time = mtime)."""
+    """Last rate_limit_event of task streams modified in the last 45 min → {account: [points]}. The event has
+    no time: the point is dated by the mtime, so a reading made long ago may look recent (see current_reading)."""
     res = {}
     tasks = (home or HOME) / "tasks"
     try:
@@ -159,6 +160,26 @@ def policy(account: str, cfg: dict, producer: str) -> dict:
     return res
 
 
+def current_reading(pts: list[tuple], now: float) -> tuple[tuple, list[tuple]]:
+    """(reading that counts, earlier points of its window) among the (at, used, resets) of one window type, not empty.
+    `at` may be later than the real reading (live_points), so the latest point is not always the right one: a window
+    still running wins over a finished one, the latest reset over another; within the window, the highest usage read
+    less than STALE ago (usage only goes up; bounded so that a usage lowered before the reset is seen). No such
+    reading: the last point of a running window, else the last one (the caller sees it is too old or over)."""
+    live = [p for p in pts if p[2] > now and now - p[0] <= STALE]
+    if live:
+        reset = max(p[2] for p in live)
+        best = max((p for p in live if reset - p[2] <= SLACK), key=lambda p: (p[1], p[0]))
+    else:
+        best = max([p for p in pts if p[2] > now] or pts)
+    before, top = [], 0.0
+    for p in sorted(p for p in pts if abs(p[2] - best[2]) <= SLACK and p[0] < best[0]):
+        if p[1] >= top:  # below an earlier point: an old reading dated too late
+            before.append(p)
+            top = p[1]
+    return best, before
+
+
 def window_state(points: list[dict], win: str, pol: dict, now: float) -> dict:
     """Level of a window. points: all those of the account (any order); pol: thresholds of the window (policy()[win]).
     Returns {level, used, resets, goal (goal point = % of the window elapsed, like the desk gauge),
@@ -171,7 +192,7 @@ def window_state(points: list[dict], win: str, pol: dict, now: float) -> dict:
     if not pts:
         res["why"] = i18n.t("quota.aucun_releve")
         return res
-    at, u, r = pts[-1]
+    (at, u, r), before = current_reading(pts, now)
     if now - at > STALE:
         res["why"] = i18n.t("quota.releve_vieux_de_min", round((now - at) / 60))
         return res
@@ -182,7 +203,7 @@ def window_state(points: list[dict], win: str, pol: dict, now: float) -> dict:
     goal = min(100.0, max(0.0, 100 * (1 - (r - now) / length)))
     ahead = used - goal
     res.update(known=True, used=used, resets=r, goal=goal, ahead=ahead)
-    same = [(t, uu) for t, uu, rr in pts if abs(rr - r) <= SLACK and at - back <= t <= at - gap]
+    same = [(t, uu) for t, uu, _ in before if at - back <= t <= at - gap]
     if same:
         res["rate"] = max((u - uu) * 100 / ((at - t) / 60) for t, uu in (same[0], same[-1]))
     over = i18n.t("quota.objectif_points", _pct(used), _pct(goal), round(ahead))

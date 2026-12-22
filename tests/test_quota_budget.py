@@ -123,6 +123,14 @@ class Budget(unittest.TestCase):
         self.assertIsNone(qb.fits(b, 1))
         self.assertIn("budget inconnu", qb.short_text(b))
 
+    def test_vitesse_sans_vieux_releve_redate(self):
+        """Old readings (20 %) of task streams still writing, dated too late: neither the last point nor a slope."""
+        r5, r7 = NOW + 2 * H, NOW + 3 * 86400
+        good = [pt(NOW - 25 * 60, 0.60, r5, 0.5, r7), pt(NOW - 5 * 60, 0.70, r5, 0.5, r7)]
+        for late in (0, 15 * 60):
+            v = qb.velocity(good + [pt(NOW - late, 0.20, r5, 0.5, r7)], NOW)
+            self.assertAlmostEqual(v, 10 / 20, places=3)
+
     def test_vitesse_et_projection(self):
         r5, r7 = NOW + 2 * H, NOW + 86400
         pts = [pt(NOW - 30 * 60, 0.20, r5, 0.50, r7), pt(NOW - 60, 0.35, r5, 0.51, r7)]

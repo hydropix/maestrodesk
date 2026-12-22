@@ -20,8 +20,18 @@ setting `quota_mode` = `budget`, it decides the launch instead of the levels bel
 | `~/.dispatch/quota-history.jsonl`, `~/.dispatch/quota.json` (probe every 15 min) | latest point per account and window |
 | `tasks/<id>/out.json` modified less than 45 min ago | latest `rate_limit_event` (account = machine of the task) |
 
-The most recent point wins. A point older than 45 min is **unknown** (never blocking); a passed reset means a fresh
-window (usage 0). No tokens, no network.
+A `rate_limit_event` carries no time: it is dated by the last write of `out.json`, so an old reading of a task still
+writing looks recent. Which reading counts, per window (`quota_guard.current_reading`, also used by the velocity of
+the [budget](quota-budget.md)):
+
+| Case | Reading |
+|---|---|
+| Readings less than 45 min old of a window still running | the **highest** usage of the window with the latest reset (usage only goes up within a window) |
+| Only older ones | **unknown** (never blocking), even if a finished window has a recent point |
+| No running window known, recent point whose reset has passed | fresh window (usage 0) |
+
+A usage lowered before its reset is therefore seen once the old readings are 45 min old (or the task that carries one ends). No tokens, no network. Not verified: how often
+real task streams carry an old reading.
 
 ## Roles and thresholds
 

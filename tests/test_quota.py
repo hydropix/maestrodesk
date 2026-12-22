@@ -131,6 +131,28 @@ class Levels(unittest.TestCase):
         self.assertTrue(s["known"])
         self.assertEqual((s["level"], s["used"]), ("vert", 0.0))
 
+    def test_vieux_releve_redate_ne_cache_pas_le_plus_haut(self):
+        """A task stream that keeps writing dates its old reading "now": the highest usage of the window wins."""
+        s = self.level([pt(NOW - 300, 0.96), pt(NOW, 0.20)])
+        self.assertEqual((s["level"], round(s["used"])), ("plafond", 96))
+        s = self.level([pt(NOW - 300, 0.1, u7=0.93), pt(NOW, 0.1, u7=0.40)], "7d")
+        self.assertEqual((s["level"], round(s["used"])), ("plafond", 93))
+
+    def test_fenetre_en_cours_avant_la_fenetre_finie(self):
+        s = self.level([pt(NOW - 300, 0.96), pt(NOW, 0.50, NOW - 60)])
+        self.assertEqual((s["level"], round(s["used"])), ("plafond", 96))
+        s = self.level([pt(NOW - 300, 0.05), pt(NOW, 0.97, RESET - 5 * 3600)])
+        self.assertEqual((s["level"], round(s["used"])), ("vert", 5), "la fenêtre finie ne compte plus")
+        s = self.level([pt(NOW - 3600, 0.96), pt(NOW, 0.50, NOW - 60)])
+        self.assertFalse(s["known"], "fenêtre en cours connue par un relevé trop vieux : inconnu, pas 0 %")
+
+    def test_remise_a_zero_anticipee(self):
+        """Usage lowered before the reset: the old maximum only counts while it is recent (45 min)."""
+        s = self.level([pt(NOW - 3600, 0.96), pt(NOW - 60, 0.05)])
+        self.assertEqual(round(s["used"]), 5)
+        s = self.level([pt(NOW - 300, 0.1, u7=0.95), pt(NOW - 60, 0.1, u7=0.02, r7=NOW + 7 * 86400)], "7d")
+        self.assertEqual(round(s["used"]), 2, "nouvelle fenêtre : le reset le plus tardif")
+
     def test_politique(self):
         self.assertEqual(PROD["role"], "prioritaire")
         self.assertEqual(PROD["5h"], {"cap": 85, "prudence": 10, "tendu": 20, "near": 10})
@@ -173,6 +195,19 @@ class Sources(unittest.TestCase):
         self.assertEqual(sts["Personal"]["level"], "tendu")
         st = sts["Work"]                               # historique seul (20 min < 45 min : frais)
         self.assertEqual((st["known"], st["level"], st["windows"]["5h"]["used"]), (True, "vert", 50))
+
+    def test_flux_ancien_encore_ecrit(self):
+        """Long task whose only quota event is old, still writing: the probe's higher reading decides."""
+        write_quota({"Personal": (0.96, 0.6, 300)})
+        d = HOME / "tasks" / "1208-170000-long"
+        d.mkdir()
+        (d / "meta.json").write_text(json.dumps({"task_id": d.name, "machine": "maison"}))
+        for reset in (RESET, NOW - 60):
+            ev = {"type": "rate_limit_event", "rate_limit_info": {"unifiedWindows": {
+                "five_hour": {"utilization": 0.20, "resetsAt": reset}}}}
+            (d / "out.json").write_text(json.dumps(ev) + '\n{"type":"assistant"}\n')
+            st = qg.states(CFG, "Personal")["Personal"]
+            self.assertEqual((st["level"], round(st["windows"]["5h"]["used"])), ("plafond", 96))
 
 
 class Dispatch(unittest.TestCase):
