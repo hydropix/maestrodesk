@@ -53,6 +53,10 @@ SETTINGS: tuple[Setting, ...] = (
             "Optional modules to switch on or off, applied in order to each module's default: \"id\" or \"+id\" = on, "
             "\"-id\" = off, \"all\" / \"none\". Env form is comma-separated, e.g. presence,voice,-aside "
             "(dispatch/modules.py)."),
+    Setting("screen_urls", dict, {}, ("MAESTRO_SCREEN_URLS",),
+            "Module screen: http(s) address opened by the \"View screen\" link of each PC card, by machine name of the "
+            "registry, e.g. {\"pc-a\": \"https://screen.example.com/\"}. The link is not an access control "
+            "(modules/screen/README.md). Empty = no link."),
     Setting("web_auth", str, "none", ("MAESTRO_WEB_AUTH",),
             "Desk authentication, comma-separated modes, any one suffices: none | token | cloudflare-access | "
             "tailscale. 'none' is accepted only when the desk listens on loopback addresses (web/auth.py)."),
@@ -181,6 +185,12 @@ def _coerce(s: Setting, value):
         if not isinstance(value, list):
             raise ValueError(f"setting {s.key}: list expected")
         return value
+    if s.type is dict:
+        if isinstance(value, str):
+            value = json.loads(value)
+        if not isinstance(value, dict):
+            raise ValueError(f"setting {s.key}: object expected")
+        return value
     if s.type is bool and isinstance(value, str):
         return value.strip().lower() in ("1", "true", "yes", "on")
     return s.type(value)
@@ -198,7 +208,7 @@ def source(key: str, cfg: dict | None = None) -> tuple[object, str]:
     inst = instance_config()
     if key in inst:
         return _coerce(s, inst[key]), "instance"
-    return (list(s.default) if isinstance(s.default, list) else s.default), "default"
+    return (s.type(s.default) if s.type in (list, dict) else s.default), "default"
 
 
 def get(key: str, cfg: dict | None = None):

@@ -157,6 +157,7 @@ const MOD = {
   defs: new Map(), // id -> what define() returned (Maestro.modules.get)
   types: {}, tools: new Set(), // window type -> {restore, close, title, prefix, module}; tool windows (id = type)
   buttons: [], menu: [], state: [], // console buttons, phone menu entries, state handlers (run at each poll)
+  cards: [], // links on the PC cards (desk.cardLink)
   parked: [], failed: false, ready: false, // module windows of the saved layout, restored once the scripts ran
 };
 function modSetList(list) {
@@ -7167,6 +7168,17 @@ function drawerHtml(m, idle) {
 }
 const HEALTH_FRESH = 600;  // s: maximum age of health.json (daily check) to say off / online
 const LAST = { running: i18n.t('ui.en_cours_3'), done: i18n.t('ui.terminee_2'), failed: i18n.t('ui.en_echec'), interrupted: i18n.t('ui.interrompue'), needs_input: i18n.t('ui.attend_une_reponse'), cancelled: i18n.t('ui.annulee_2') };
+// Links of the modules on a PC card (desk.cardLink): [module, id, href, label, title], http(s) only; one that fails is left out
+const cardLinks = (m) => MOD.cards.flatMap((c) => {
+  try {
+    const href = String(c.href(m, D) || '');
+    return /^https?:\/\//i.test(href) ? [[c.module, c.id, href, c.label, String(c.title?.(m) || c.label)]] : [];
+  } catch (e) { return []; }
+});
+function cardLinksHtml(m) {
+  const l = cardLinks(m);
+  return l.length ? `<div class="m-links">${l.map(([mid, id, href, label, title]) => `<a class="key win-btn" data-card-link="${esc(mid + ':' + id)}" href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="${esc(title)}" aria-label="${esc(title)}">${esc(label)} ↗</a>`).join('')}</div>` : '';
+}
 function machineHtml(m) {
   const h = m.health || {};
   const Q = quotaParts(m.quota, m.account);
@@ -7193,7 +7205,7 @@ function machineHtml(m) {
       ${dialHtml(Q, m.running, Q.aria + Q.seen + (conn ? ' · ' + conn : ''))}
       <div class="m-id">
         ${heroHtml(m, P.act, off, offTxt, lastTxt, live || (hFresh && h.state === 'ok'))}${badges}
-        <div class="m-q" data-tm title="${esc((i18n.t('ui.compte') + ' ') + (m.account || m.name) + Q.seen)}">${chipsHtml(Q, i18n.t('ui.quota_releve_a_la_prochaine_tache'))}</div>
+        <div class="m-q" data-tm title="${esc((i18n.t('ui.compte') + ' ') + (m.account || m.name) + Q.seen)}">${chipsHtml(Q, i18n.t('ui.quota_releve_a_la_prochaine_tache'))}</div>${cardLinksHtml(m)}
       </div>
     </div>
     ${resHtml(R)}
@@ -7227,7 +7239,7 @@ world.addEventListener('click', (e) => {
 // time strings (tm / data-tm, patched in place by tmPatch): the key that says whether a PC card must be rewritten
 const machKey = (html) => tmKey(html).replace(/--p[hc]:-\d+ms/g, '');
 function renderMachines() {
-  if (!changed('machines', [D.machines, D.machines.map((m) => machineTasks(m.name).map((t) => [t.id, t.state, t.answered, tasksRead.has(t.id), t.title, t.blocked])), D.meetings, mhShown, Math.floor(Date.now() / 6e4)])) return;
+  if (!changed('machines', [D.machines, D.machines.map(cardLinks), D.machines.map((m) => machineTasks(m.name).map((t) => [t.id, t.state, t.answered, tasksRead.has(t.id), t.title, t.blocked])), D.meetings, mhShown, Math.floor(Date.now() / 6e4)])) return;
   const fresh = [];
   let dirty = false;
   for (const m of D.machines) {
@@ -7825,7 +7837,8 @@ window.__stab = { report: () => stabReport(), reset: () => { stab.t0 = Date.now(
 //   Maestro.modules.define(id, (desk) => { ...; return exports; })
 // desk: the declarations below, the page state (D, wins, objs, pos, phStack) and the helpers listed in DESK.
 // Declarations: desk.window(type, {restore(id, w), close(id), title, tool, prefix}), desk.button({id, icon, title,
-// label, visible(D), click}), desk.menu({id, icon, label, sub, visible(D), click}), desk.onState(fn(D)),
+// label, visible(D), click}), desk.menu({id, icon, label, sub, visible(D), click}), desk.cardLink({id, label, title(m),
+// href(m, D)}), desk.onState(fn(D)),
 // desk.icon(name, svgPaths), desk.dictKind(name, spec). Exports: Maestro.modules.get(id).
 const MOD_RESERVED = ['t:', 'r:', 'mt:', 'd:', 'a:', 'f:', 'u:', 'm:', 'q:', 'g:', TALK_PFX, MB_PFX]; // window keys of the core
 const modShown = (x, d) => { try { return x.visible ? !!x.visible(d) : true; } catch (e) { return false; } };
@@ -7865,6 +7878,7 @@ function deskFor(mid) {
     window: (type, spec) => modWindow(mid, type, spec || {}),
     button: (b) => modButton(mid, b),
     menu: (m) => { MOD.menu.push({ ...m, id: mid + ':' + m.id, module: mid }); },
+    cardLink: (c) => { if (!c.id || MOD.cards.some((x) => x.module === mid && x.id === c.id)) throw new Error(i18n.t('ui.bouton_deja_pris', c.id)); MOD.cards.push({ ...c, module: mid }); },
     onState: (fn) => { MOD.state.push((d2) => fn(d2)); },
     icon: (name, paths) => { WIN_ICO[name] ??= paths; PH_ICON[name] ??= paths; },
     dictKind: (name, spec) => { if (DICT_KINDS[name]) throw new Error(i18n.t('ui.sorte_de_champ_deja_prise', name)); DICT_KINDS[name] = { ...spec, micTitle: spec.micTitle || (i18n.t('ui.dicter') + ' ') + (spec.to || '') }; },

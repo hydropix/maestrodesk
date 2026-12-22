@@ -68,6 +68,17 @@ class Settings(unittest.TestCase):
         with self.assertRaises(ValueError):
             settings.get("twins", {"twins": "not-a-list"})
 
+    def test_dict_setting(self):
+        settings.get("screen_urls")["x"] = "y"
+        self.assertEqual(settings.get("screen_urls"), {}, "the default is a copy")
+        self.write({"screen_urls": {"pc-a": "https://a.example"}})
+        self.assertEqual(settings.source("screen_urls"), ({"pc-a": "https://a.example"}, "instance"))
+        os.environ["MAESTRO_SCREEN_URLS"] = '{"pc-b": "https://b.example"}'
+        self.assertEqual(settings.get("screen_urls"), {"pc-b": "https://b.example"})
+        for bad in ("nope", "[]", ["pc-a"]):
+            with self.assertRaises(ValueError):
+                settings.get("screen_urls", {"screen_urls": bad})
+
     def test_bad_or_missing_instance_file(self):
         (self.inst / "config.json").write_text("{not json", encoding="utf-8")
         settings._cache.update(path=None)

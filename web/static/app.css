@@ -539,7 +539,7 @@ html:not(.phone) .win.min:not(.dwin) .win-bar.mt-bar{margin-bottom:-12px;padding
 .hero .h1{display:flex;align-items:center;gap:9px;min-width:0;font:600 18px Inter,sans-serif;color:var(--txt-h);white-space:nowrap}
 .hero .h2{font-size:14px;color:var(--txt2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .hero.idle .h1,.hero.off .h1{font-weight:500;color:var(--txt2)}
-.m-badges{display:flex;flex-wrap:wrap;gap:6px}
+.m-badges,.m-links{display:flex;flex-wrap:wrap;gap:6px}
 .machine.c-ask{box-shadow:var(--dev-sh),0 0 0 1.5px var(--sig-rim),0 0 60px var(--sig-halo)}
 .m-proj{display:flex;flex-direction:column;gap:8px}
 .m-proj:empty{display:none}

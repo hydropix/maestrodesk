@@ -19,6 +19,7 @@ Notes:
 
 - A list setting (`twins`, `modules`, `tailscale_users`, `user_aliases`) given as an environment string is
   either comma-separated (`modules`, `user_aliases`) or a JSON array (`twins`, `tailscale_users`).
+- `screen_urls` given as an environment string is a JSON object.
 - An empty environment variable is ignored (the next source applies).
 - `MAESTRO_INSTANCE` itself is read before any setting. It is not in the table.
 
@@ -33,6 +34,7 @@ Notes:
 | `docs_url` | `MAESTRO_DOCS_URL` | empty | Base URL of the documentation linked from the desk. Empty = no link |
 | `cf_proxy` | `MAESTRO_CF_PROXY` | empty | Network (CIDR) of the Cloudflare tunnel bridge. Requests from it are located by `CF-Connecting-IP`. Empty = no Cloudflare tunnel |
 | `modules` | `MAESTRO_MODULES` | `[]` | Modules to switch on or off, applied in order on top of each module's default: `id` or `+id` = on, `-id` = off, `all`, `none`. Environment form: comma-separated, e.g. `presence,voice,-aside`. See [modules](modules.md#discovery-and-activation) |
+| `screen_urls` | `MAESTRO_SCREEN_URLS` | `{}` | Module `screen`: http(s) address opened by "View screen" on a PC card, by machine name of the registry, e.g. `{"pc-a": "https://screen.example.com/"}`. Only a link, not an access control. Rules: [module `screen`](../modules/screen/README.md) |
 | `web_auth` | `MAESTRO_WEB_AUTH` | `none` | Desk authentication: comma-separated modes, any one is enough: `none`, `token`, `cloudflare-access`, `tailscale`. `none` is accepted only when the desk listens on a loopback address. See [SECURITY](../SECURITY.md) |
 | `cf_access_team` | `MAESTRO_CF_ACCESS_TEAM` | empty | Cloudflare Access team name or domain (`myteam` or `myteam.cloudflareaccess.com`), for `cloudflare-access` |
 | `cf_access_aud` | `MAESTRO_CF_ACCESS_AUD` | empty | Audience (AUD) tag of the Cloudflare Access application, for `cloudflare-access` |

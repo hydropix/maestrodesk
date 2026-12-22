@@ -1,0 +1,13 @@
+{
+  "id": "screen",
+  "version": "1.0.0",
+  "name": "View the screen of a PC",
+  "description": "\"View screen\" link on the card of each PC that has an address in the screen_urls setting: opens that address in a new tab. It only opens a link: access is protected by the remote-screen tool you chose, not by the desk.",
+  "requires_engine": ">=0.1",
+  "default_enabled": false,
+  "web": "web.py",
+  "docs": "README.md",
+  "static": [
+    "screen.js"
+  ]
+}
