@@ -8,6 +8,9 @@ once releases start.
 
 ### Added
 
+- Module `screen` (off by default): "View screen" on the card of each PC that has an address in the new setting
+  `screen_urls`, opened in a new tab. It only opens a link: the security of the access depends on the tool you chose.
+  Module API: `desk.cardLink`. See [modules/screen/README.md](modules/screen/README.md).
 - `run_task` and `follow_up` take `attachments`: files the Director uploaded on the desk (host paths under
   `~/.dispatch/uploads` only; any other path, `..` or a missing file is refused, nothing launched), copied to the
   worker's PC at launch with the desk's mechanism (now `dispatch/pushfiles.py`, shared with `web/files.py`), with

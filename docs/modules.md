@@ -95,6 +95,7 @@ global name); `Maestro.modules.get(id)` returns `exports` (tests); also `.active
 | `window(type, {restore(id, w), close(id), title, tool, prefix})` | Window type of the module: reopened on load (`restore`; `false` = forgotten), cleaned up on close (`closeWin`), short title on phones. `tool`: single window whose id equals the type (position remembered in `MEMO_IDS`, no × on phones, not in the "Open" list). `prefix`: prefix of window ids (e.g. `tn:`). A type already taken, or a prefix that clashes with the core prefixes (`t: r: mt: d: a: f: u: m: q: dl: bx:`), is an error. Modules keep the keys they had before (for the Director's saved layout) |
 | `button({id, icon, title, label, visible(D), click})` | Round button under the console title; hidden while `visible(D)` is false |
 | `menu({id, icon, label, sub, visible(D), click})` | Entry of the phone menu (`data-ph="mod:<module>:<id>"`) |
+| `cardLink({id, label, title(m), href(m, D)})` | Link in the header of a PC card (`m`: row of `D.machines`), opened in a new tab without opener; absent while `href` returns nothing or anything but an `http(s)://` address. Built by the core because a card is rewritten at each change: a node added by a script would be lost |
 | `onState(fn)` | `fn(D)` at each `/api/state` refresh |
 | `icon(name, paths)` | Icon (24 × 24 SVG paths) for `winTile(name)` and the phone menu |
 | `dictKind(name, spec)` | Kind of dictable field (`DICT_KINDS`, `data-dict`); `pieces: true`: Ctrl+V of an image in the field, sent by `send(text, input)` or read in `fieldPieces` ([attachments](attachments.md)) |
@@ -116,6 +117,7 @@ on phones) appears only with `voice`. "Ask…" appears only with `aside`. `prese
 | `voice` | off | `voice.py`, `dictee.py`; speech service in `voice/` (`maestro-voice`); interface in the core | `POST /api/m/voice/dictate`, `POST /api/m/voice/dictee/delete`, `POST /api/m/voice/dictee/learn`, `/add`, `/ignore`; `voice` key of the state; `dictee` key of the memory; corrections note |
 | `aside` | on | Throwaway side question on a selection of the desk; interface in the core | `POST /api/m/aside/ask` (body ≤ 400 kB) |
 | `run` | off | "Run on <machine>" on the `run:<machine>` blocks of the Producer's messages: confirmed command run over SSH, output, exit code, journal — [run](run.md) | `POST /api/m/run/start`, `GET /api/m/run/status`, `GET /api/m/run/list` |
+| `screen` | off | "View screen" on the card of the PCs that have an address in `screen_urls`: opens it in a new tab; only a link, the security of the access depends on the tool behind it — [README](../modules/screen/README.md) | `screen_urls` key of the state |
 
 A private module can live in the instance folder (`$MAESTRO_INSTANCE/modules/<id>/`): it is discovered after the
 engine's modules, with the same manifest rules. The instance's `config.json` enables it with `"modules"`.

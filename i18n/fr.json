@@ -2049,6 +2049,8 @@
  "ui.tu_estimation": "Estimation tant que la tâche n'a pas rendu son compte rendu : sortie sous-comptée, sous-agents en total seulement et hors coût.",
  "ui.attend_une_tache": "ATTEND UNE TÂCHE",
  "ui.attend_la_fin_de_0": "attend la fin de la tâche « {0} »",
+ "ui.voir_lecran": "Voir l’écran",
+ "ui.voir_lecran_de_0": "Voir l’écran de {0} (nouvel onglet)",
  "srv.pc_injoignable_coupure": "PC {0} injoignable : connexion coupée à {1}.",
  "srv.pc_injoignable_depuis": "PC {0} injoignable depuis {1} : tâche arrêtée après {2} min sans réponse.",
  "srv.pc_injoignable_revenu": "PC {0} injoignable à {1}, de nouveau joignable depuis {2} : le travail a pu y continuer.",
