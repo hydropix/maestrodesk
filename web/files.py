@@ -29,8 +29,9 @@ MAX_SIZE = filepaths.MAX_SIZE
 MAX_FILES = filepaths.MAX_FILES
 CACHE_DAYS = 7
 CACHE_QUOTA = 3 * 1024 * 1024 * 1024
-KEEP_DIR = "boxfiles"  # subfolder of the Director's box copies (web/boxes.py Keep): never purged by clean()
-MODULES_DIR = "modules"  # data of the optional modules (files/modules/<id>, web/modhost.py): never purged nor served
+KEEP_DIR = "boxfiles"  # subfolder of the Director's box copies (web/boxes.py Keep): never served
+MODULES_DIR = "modules"  # data of the optional modules (files/modules/<id>, web/modhost.py): never served
+TASK_DIR = re.compile(r"\d{4}-\d{6}-[0-9a-f]{4}")  # core.new_task_id: the only folders that are a cache, purged by clean()
 KEEP_DIRS = {KEEP_DIR, MODULES_DIR}  # a module adds its own legacy folder with api.keep_dir
 COPY_TIMEOUT = 1800  # scp of a file up to MAX_SIZE (500 MB at ~1 MB/s over a relayed tailnet: ~8 min)
 COPY_TRIES = 2  # a failed scp is tried once more
@@ -308,33 +309,41 @@ class Cache:
             self.fails.pop(key, None)
             return dest
 
-    def clean(self, force=False):  # KEEP_DIRS (box copies, ticket state) never purged
-        """Deletes what has not been used for CACHE_DAYS, then the oldest beyond the quota."""
+    def clean(self, force=False):
+        """Copies of the tasks' files (folders TASK_DIR): deletes what has not been used for CACHE_DAYS, then the oldest
+        beyond the quota. Everything else under root (Producer's documents, modules, box copies) is never touched.
+        Never raises: a failed deletion must not prevent opening a file."""
         now = time.time()
         if not force and now - self.last_clean < 600 or not self.root.is_dir():
             return
         self.last_clean = now
+        dirs = [d for d in self.root.iterdir() if TASK_DIR.fullmatch(d.name) and d.is_dir() and not d.is_symlink()]
         files = []
-        for f in self.root.glob("*/*"):
-            if f.parent.name in KEEP_DIRS:
-                continue
+        for f in (f for d in dirs for f in d.glob("*")):
             try:
+                if not f.is_file():
+                    continue
                 st = f.stat()
+                if now - st.st_mtime > CACHE_DAYS * 86400 or (f.name.endswith(".part") and now - st.st_mtime > 3600):
+                    f.unlink(missing_ok=True)
+                else:
+                    files.append((st.st_mtime, st.st_size, f))
             except OSError:
                 continue
-            if now - st.st_mtime > CACHE_DAYS * 86400 or (f.name.endswith(".part") and now - st.st_mtime > 3600):
-                f.unlink(missing_ok=True)
-            else:
-                files.append((st.st_mtime, st.st_size, f))
         total = sum(s for _, s, _ in files)
         for _, size, f in sorted(files):
             if total <= CACHE_QUOTA:
                 break
-            f.unlink(missing_ok=True)
-            total -= size
-        for d in self.root.iterdir():
-            if d.is_dir() and not any(d.iterdir()):
-                d.rmdir()
+            try:
+                f.unlink(missing_ok=True)
+                total -= size
+            except OSError:
+                continue
+        for d in dirs:
+            try:
+                d.rmdir()  # refused by the system when not empty
+            except OSError:
+                continue
 
 
 # ---------- video thumbnails ----------

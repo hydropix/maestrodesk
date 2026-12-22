@@ -117,6 +117,10 @@ once releases start.
 
 ### Fixed
 
+- Desk: the Producer's documents in a subfolder of `~/.dispatch/files` (notes, images of a decision) are no longer
+  deleted after 7 days or by the 3 GB quota: only the copies of the tasks' files (`<task_id>/`) are purged. A
+  subfolder or a refused deletion no longer stops the purge nor the opening of a file
+  ([docs/architecture.md](docs/architecture.md)).
 - `tools/mesure_couts.py` works on a desk in `token` mode (it answered 401): the secret is read like the engine does
   and sent as a header only, never printed or written.
 - Tests: no `git` is run any more on the clone under test (it raised Windows notifications when run from WSL).

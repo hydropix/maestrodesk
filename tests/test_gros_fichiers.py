@@ -67,7 +67,7 @@ class TestLimites(unittest.TestCase):
             root = Path(t)
             now = time.time()
             for i in range(4):  # 4 x 1 GB (sparse) = 4 GB > 3 GB quota: the oldest goes
-                d = root / f"t{i}"
+                d = root / f"1201-00000{i}-abcd"
                 d.mkdir()
                 f = d / "0-clip.mp4"
                 with f.open("wb") as fh:
@@ -75,8 +75,8 @@ class TestLimites(unittest.TestCase):
                 os.utime(f, (now - 100 + i, now - 100 + i))
             F.Cache(root).clean(force=True)
             left = sorted(p.parent.name for p in root.glob("*/0-clip.mp4"))
-            self.assertEqual(left, ["t1", "t2", "t3"])
-            self.assertFalse((root / "t0").exists())  # empty folder removed
+            self.assertEqual(left, [f"1201-00000{i}-abcd" for i in (1, 2, 3)])
+            self.assertFalse((root / "1201-000000-abcd").exists())  # empty folder removed
 
 
 class TestRangeGros(unittest.TestCase):

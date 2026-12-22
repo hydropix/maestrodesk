@@ -92,7 +92,7 @@ building and running MaestroDesk; they are generic and carry no dates, machines 
 | `tmux` says "no server running" under `sudo -u <user>` | `TMUX_TMPDIR=<dir>` and `-L <socket>` must be the same for every caller |
 | Stopping the Producer kills the tmux server brutally | Send `/exit` first (what `ExecStop` does), then `kill-server` only after a delay |
 | A unit cannot write its state: `ProtectHome=read-only` refuses writes | Add the folder to `ReadWritePaths`, and check it with `systemctl show <unit> -p ReadWritePaths` before deploying. Durable state goes in a writable folder |
-| A new state folder under the data folder is not purged or kept as intended | Exclude it from the cache cleaner explicitly |
+| A new state folder under the data folder is not purged or kept as intended | `files/`: only folders named like a task id are purged (`files.TASK_DIR`), so never name a state or document folder like one. A cleaner lists what it may delete, never what it must keep |
 | A file written by a task on the host is missing from the desk | The web unit has `PrivateTmp=yes`: write deliverables in the task's own output folder, and check them through the API, not with a shell `ls` |
 | A long-running Python service grows to its `MemoryMax` | Check `memory.stat` of the cgroup (`anon` vs `file`) and `smaps` before calling it a leak. Read a file that grows by blocks from the end and only the appended part |
 | Dictation service slower than the same code run by hand | `CPUQuota` ≈ 100 % × threads, and idle threads throttled by it: measure the average CPU and set `CPUQuota` ≥ 2 × threads |
