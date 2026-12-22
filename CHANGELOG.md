@@ -11,11 +11,12 @@ once releases start.
 - Module `screen` (off by default): "View screen" on the card of each PC that has an address in the new setting
   `screen_urls`, opened in a new tab. It only opens a link: the security of the access depends on the tool you chose.
   Module API: `desk.cardLink`. See [modules/screen/README.md](modules/screen/README.md).
-- Module `screen`: the screen of a PC in a window of the desk ("In a window" on its card), for the machines of the new
+- Module `screen`: "View screen" opens the screen of a PC in a card of the desk (moved, folded, filed in boxes like any
+  card; when it cannot, the click says why and offers the tab), for the machines of the new
   setting `screen_window` (empty by default: nothing changes, security policy included). Full screen with the reserved
-  keys, stream cut after 30 s folded, never started by itself. Module API: `api.frame_src`, `desk.cardButton`, `min` and
-  `busy` of `desk.window`, `close` that may return a promise. See
-  [modules/screen/README.md](modules/screen/README.md#window).
+  keys, stream cut after 30 s folded, never started by itself. Module API: `api.frame_src`, `desk.cardButton`, `min`,
+  `busy` and `box` of `desk.window`, `close` that may return a promise. See
+  [modules/screen/README.md](modules/screen/README.md#card-of-the-desk).
 - `run_task` and `follow_up` take `attachments`: files the Director uploaded on the desk (host paths under
   `~/.dispatch/uploads` only; any other path, `..` or a missing file is refused, nothing launched), copied to the
   worker's PC at launch with the desk's mechanism (now `dispatch/pushfiles.py`, shared with `web/files.py`), with

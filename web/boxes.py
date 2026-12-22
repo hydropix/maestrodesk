@@ -42,8 +42,10 @@ MAX_DEAD = 5000
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 # Key of a card = id of its window: r:<task>, t:<task>, mt:<meeting>, d:t:<task> / d:l:<id> (decision: opens "To decide"),
 # g:<message> (gallery of images of a Producer message), f:<task>:<n>, u:<date>/<name>, n:<id> (post-it, web/postits.py),
-# m:<id> (mind map, web/mindmaps.py)
+# m:<id> (mind map, web/mindmaps.py), <prefix>:<name> with a prefix of 3 letters or more = window of a module
+# (desk.window `box`, docs/modules.md)
 KEY_RE = re.compile(r"^(?:r|t|mt):[\w-]{1,64}$|^[nm]:[\w-]{1,40}$|^d:[tl]:[\w.-]{1,80}$|^g:[\w-]{1,80}$|^f:[\w-]{1,64}:\d{1,3}$|^u:\d{4}-\d{2}-\d{2}/[\w][\w.-]{0,100}$"
+                    r"|^[a-z][a-z0-9-]{2,39}:[\w][\w.-]{0,63}$"
                     r"|^u:h:(?!.*\.\.)[\w][\w./-]{0,200}$")  # u:h:... = file of the host under ~/.dispatch/files
 COORD = 10_000_000
 

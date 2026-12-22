@@ -1,6 +1,6 @@
 'use strict';
-// Module screen (README.md): on the card of a PC, link to the page that shows its screen (setting screen_urls) and, for
-// the machines of screen_window, a window of the desk that shows this page in a frame.
+// Module screen (README.md): "View screen" on the card of a PC. For the machines of screen_window, a card (window) of the
+// desk that shows the page of its screen in a frame; for the others of screen_urls, a link to this page (new tab).
 // Addresses are checked by web.py; the core builds the link (new tab, no opener) and the button.
 Maestro.modules.define('screen', (desk) => {
   const { t, esc } = desk, PFX = 'screen:';
@@ -13,11 +13,13 @@ Maestro.modules.define('screen', (desk) => {
 
   const hrefOf = (name) => (Object.hasOwn(desk.D?.screen_urls || {}, name) ? desk.D.screen_urls[name] : '');
   const originOf = (u) => { try { return new URL(u).origin; } catch (e) { return ''; } };
-  // What stops this machine's screen from showing here: '' = nothing, 'tab' = new tab only, 'unset' = not set up
-  function where(name) {
-    if (desk.isPhone() || location.origin !== originOf(desk.D?.public_url)) return 'tab';
-    return (desk.D?.screen_window || []).includes(name) && hrefOf(name) && originOf(hrefOf(name)) !== location.origin ? '' : 'unset';
-  }
+  const refusedOf = (name) => (Object.hasOwn(desk.D?.screen_refused || {}, name) ? desk.D.screen_refused[name] : '');
+  const listed = (name) => !!hrefOf(name) && ((desk.D?.screen_window || []).includes(name) || !!refusedOf(name)); // in screen_window
+  // What stops this machine's screen from showing here: '' = nothing, else the reason (WHY)
+  const where = (name) => (!listed(name) ? 'unset' : desk.isPhone() ? 'phone' : refusedOf(name)
+    || (originOf(hrefOf(name)) === location.origin ? 'address' : location.origin !== originOf(desk.D?.public_url) ? 'home' : ''));
+  const WHY = { unset: 'ui.ecran_plus_reglee', phone: 'ui.ecran_telephone', home: 'ui.ecran_autre_adresse', public_url: 'ui.ecran_sans_public_url', address: 'ui.ecran_adresse_refusee' };
+  const whyText = (why) => t(WHY[why] || WHY.unset, (desk.D?.public_url || '').replace(/^https?:\/\//, '').replace(/\/.*$/, ''));
 
   // ---------- frame ----------
   function start(r) {
@@ -49,10 +51,12 @@ Maestro.modules.define('screen', (desk) => {
 
   // ---------- window ----------
   const nameOf = (name) => desk.placeOf(name) || name;
+  const titleOf = (name, kept) => (desk.D || !kept ? t('ui.ecran_de_0', nameOf(name)) : kept);
   function build(id, machine, restore) {
     const old = desk.wins[id], w = old?.w || 1120, h = old?.h || 720;
-    desk.wins[id] = { type: 'screen', machine, w, h, min: old?.min || undefined };
-    const el = document.createElement('section'), title = t('ui.ecran_de_0', nameOf(machine));
+    const title = titleOf(machine, old?.name); // desk just loaded: PCs not read yet, the name of last time
+    desk.wins[id] = { type: 'screen', machine, name: title, w, h, min: old?.min || undefined };
+    const el = document.createElement('section');
     el.className = 'dev obj win scr-win';
     el.setAttribute('aria-label', title);
     el.style.width = w + 'px'; el.style.height = h + 'px';
@@ -63,7 +67,7 @@ Maestro.modules.define('screen', (desk) => {
       <a class="key win-btn" data-scr="tab" target="_blank" rel="noopener noreferrer" title="${esc(t('ui.ecran_nouvel_onglet'))}" hidden>${esc(t('ui.onglet'))}</a>
       ${desk.MIN_BTN}<button type="button" class="key win-btn win-x" aria-label="${close}" title="${close}">×</button></div>
       <div class="win-body"><div class="scr-off"><span class="scr-txt"></span><button type="button" class="key hot win-dl" data-scr="show">${esc(t('ui.ecran_afficher'))}</button></div></div>
-      <div class="win-rs" aria-hidden="true"></div>`;
+      <div class="win-rs" title="${esc(t('ui.redimensionner'))}" aria-hidden="true"></div>`;
     const r = { id, machine, el, frame: null, origin: '', url: '', keys: undefined, fold: 0, cut: false, blocked: false };
     recs.set(id, r);
     el.querySelector('[data-scr="show"]').addEventListener('click', () => start(r));
@@ -72,31 +76,42 @@ Maestro.modules.define('screen', (desk) => {
     desk.register(id, el, () => desk.winPlace(w, h));
     draw(r);
     desk.winEnter(id, restore);
+    desk.arrived(id, false, restore); // like any card: leaves the automatic box; filed in a box = preview
     return r;
   }
   function draw(r) {
     const why = desk.D ? where(r.machine) : '', href = hrefOf(r.machine), q = (k) => r.el.querySelector(`[data-scr="${k}"]`);
+    const w = desk.wins[r.id], title = titleOf(r.machine, w?.name), nm = r.el.querySelector('.win-name');
+    if (w) w.name = title;
+    if (nm.textContent !== title) { nm.textContent = title; r.el.setAttribute('aria-label', title); }
     const a = q('tab');
     if (href && a.getAttribute('href') !== href) a.href = href;
     a.hidden = !href;
     q('full').hidden = !r.frame;
     q('show').hidden = !!why;
     r.el.querySelector('.scr-off').hidden = !!r.frame && !r.blocked;
-    const text = t(r.blocked ? 'ui.ecran_refusee' : why === 'tab' ? 'ui.ecran_onglet_seul' : why ? 'ui.ecran_plus_reglee' : r.cut ? 'ui.ecran_coupe_repli' : 'ui.ecran_arrete');
+    const text = why ? whyText(why) : t(r.blocked ? 'ui.ecran_refusee' : r.cut ? 'ui.ecran_coupe_repli' : 'ui.ecran_arrete');
     const s = r.el.querySelector('.scr-txt'); if (s.textContent !== text) s.textContent = text;
   }
-  function open(name) { // click on the card: the stream starts with the window
-    const id = PFX + name;
+  function show(id) { // card opened by the Director (PC card, box): the stream starts with it
     let r = recs.get(id);
-    if (!r) r = build(id, name);
-    else { desk.winMin(id, false); desk.toFront(id); if (!desk.isVisible(id)) desk.centerOn(id); desk.save(); }
-    start(r);
+    if (!r) r = build(id, id.slice(PFX.length));
+    else if (!desk.isPhone()) { desk.refocus(id); desk.save(); }
+    desk.phOpen(id); // phone only
+    start(r); // does nothing when the screen cannot show here: the card says why
+  }
+  // "View screen" on the card of a PC. Not possible here: said in one sentence, the tab is only offered
+  function open(name) {
+    const why = where(name), href = hrefOf(name);
+    if (!why || recs.has(PFX + name)) return show(PFX + name);
+    desk.deskToast(whyText(why), () => window.open(href, '_blank', 'noopener,noreferrer'), t('ui.ecran_nouvel_onglet'), 20000);
   }
 
   desk.icon('screen', '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>');
   desk.window('screen', {
     title: t('ui.ecran_titre'), prefix: PFX,
-    // Desk loaded: the window comes back without its stream, which waits for a click (« Show the screen »)
+    box: { icon: 'screen', head: (id) => { const m = id.slice(PFX.length); return { t: t('ui.ecran_de_0', nameOf(m)), s: m, p: nameOf(m) }; }, open: show },
+    // Desk loaded: the window comes back without its stream, which waits for a click (« Resume »)
     restore(id, w) { if (!w.machine || id !== PFX + w.machine) return false; if (!recs.has(id)) build(id, w.machine, true); return true; },
     close(id) { const r = recs.get(id); recs.delete(id); return r && stop(r); },
     min(id, on) {
@@ -168,13 +183,14 @@ Maestro.modules.define('screen', (desk) => {
     id: 'screen',
     label: t('ui.voir_lecran'),
     title: (m) => t('ui.voir_lecran_de_0', m.place || m.name),
-    href: (m) => hrefOf(m.name),
+    href: (m) => (listed(m.name) ? '' : hrefOf(m.name)),
   });
+  // One action per PC: this button when it is listed in screen_window (always, to say why when it cannot open), else the link
   desk.cardButton({
     id: 'window',
-    label: t('ui.ecran_dans_une_fenetre'),
-    title: (m) => t('ui.ecran_dans_une_fenetre_de_0', m.place || m.name),
-    visible: (m) => !where(m.name),
+    label: t('ui.voir_lecran'),
+    title: (m) => t('ui.ecran_voir_de_0', m.place || m.name),
+    visible: (m) => listed(m.name),
     click: (m) => open(m.name),
   });
   return { open, recs, opts, SANDBOX, ALLOW };

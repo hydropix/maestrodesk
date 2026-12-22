@@ -58,7 +58,7 @@ SETTINGS: tuple[Setting, ...] = (
             "registry, e.g. {\"pc-a\": \"https://screen.example.com/\"}. The link is not an access control "
             "(modules/screen/README.md). Empty = no link."),
     Setting("screen_window", list, [], ("MAESTRO_SCREEN_WINDOW",),
-            "Module screen: machines of screen_urls whose screen may also open in a window of the desk (a frame), e.g. "
+            "Module screen: machines of screen_urls whose screen opens in a card of the desk (a frame), not in a new tab, e.g. "
             "[\"pc-a\"]. Their addresses are then allowed in the desk's frame-src; needs public_url "
             "(modules/screen/README.md). Env form is comma-separated. Empty = new tab only."),
     Setting("web_auth", str, "none", ("MAESTRO_WEB_AUTH",),
