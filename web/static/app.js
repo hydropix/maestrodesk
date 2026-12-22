@@ -994,7 +994,11 @@ const STATES = {
 };
 // Quota queue and rerouting (dispatch, docs/quota.md); waits_task = follow-up waiting for the task using its session
 const waitedTitle = (id) => { const w = taskById()[id]; return w ? taskTitle(w) : id; };
-const quotaNote = (t) => [t.waits_task ? i18n.t('ui.attend_la_fin_de_0', waitedTitle(t.waits_task)) : t.queued ? i18n.t('ui.en_attente_de_quota_0', t.queued) : '', t.rerouted ? i18n.t('ui.reroutee_depuis_0', t.rerouted) : '', t.waited ? i18n.t('ui.partie_apres_0', dur(t.waited)) : ''].filter(Boolean).join(' · ');
+const waitNote = (t) => (t.waits_task ? i18n.t('ui.attend_la_fin_de_0', waitedTitle(t.waits_task)) : t.queued ? i18n.t('ui.en_attente_de_quota_0', t.queued) : '');
+const quotaNote = (t, wait = waitNote(t)) => [wait, t.rerouted ? i18n.t('ui.reroutee_depuis_0', t.rerouted) : '', t.waited ? i18n.t('ui.partie_apres_0', dur(t.waited)) : ''].filter(Boolean).join(' · ');
+// Lists (history, chat card): why the task failed or waits, on lines of its own that wrap, never cut
+const whyHtml = (why) => (why ? `<span class="row-why">${esc(why)}</span>` : '');
+const cardWhy = (t) => t.cause || (t.waits_task ? waitNote(t) : '');
 const stateKey = (t) => (t.state === 'needs_input' && t.dismissed ? 'dismissed' : t.state === 'needs_input' && t.answered ? 'answered' : t.state === 'running' && t.blocked ? 'blocked' : t.state === 'queued' && t.waits_task ? 'queued_task' : t.state);
 // Blocked task: the worker waits for an action from the Director (ATTENTE: line, docs/tasks.md#blocked-tasks); "It's done" = injected
 // message containing "[c'est fait]": the block drops at once server-side, the worker checks and resumes
@@ -3301,9 +3305,9 @@ function histStart(t) {
 function histRow(t, onPc) {
   const [label, color, led] = STATES[stateKey(t)] || STATES.running;
   const when = t.state === 'running' ? i18n.t('ui.depuis_duree_c1', dur(t.duration)) : t.ended_ago != null ? i18n.t('ui.finie_il_y_a_c1', dur(t.ended_ago)) : '';
-  const sub = [t.cause, (t.direct ? i18n.t('ui.direct_c1') + ' · ' : '') + (onPc ? i18n.t('ui.lead_projet_c1', t.project) : leadOf(t.project, t.machine)), histStart(t), when, quotaNote(t)].filter(Boolean).join(' · ');
+  const sub = [(t.direct ? i18n.t('ui.direct_c1') + ' · ' : '') + (onPc ? i18n.t('ui.lead_projet_c1', t.project) : leadOf(t.project, t.machine)), histStart(t), when, quotaNote(t, '')].filter(Boolean).join(' · ');
   return `<button type="button" class="rpile-it hist-it" data-open-task="${esc(t.id)}" title="${esc(t.id)}"><span class="led ${led}"></span>` +
-    `<span class="rpile-t"><b>${esc(taskTitle(t))}</b><small>${tm(esc(sub))}</small></span><span class="twin-st" style="color:${color}">${esc(label)}</span></button>`;
+    `<span class="rpile-t"><b>${esc(taskTitle(t))}</b>${whyHtml(t.cause || waitNote(t))}<small>${tm(esc(sub))}</small></span><span class="twin-st" style="color:${color}">${esc(label)}</span></button>`;
 }
 function renderHist() {
   if (!hist.el || !D) return;
@@ -6410,7 +6414,7 @@ function renderChat(force) {
   const tasks = taskById(), typing = !!(D && D.online && D.busy);
   // Producer's turn (typing dots) outside the signature: toggled on its own below, the conversation is not rebuilt
   const sig = [items.map((i) => i.id + (i.task_id || '') + (i.slip_st ? i.slip_st.state + (i.slip_st.read_at || '') : '') + (i.files ? i.files.length : '') + (i.uploads ? 'u' + i.uploads.length : '')), pending.map((p) => p.at + (p.ok ? 'ok' : '') + (p.unsure ? '?' : '') + (p.checking ? 'c' : '')), items.length || pending.length ? null : typing, D && D.online && D.menu, menuClosing,
-    items.filter((i) => i.task_id).map((i) => tasks[i.task_id] && stateKey(tasks[i.task_id]) + (tasks[i.task_id].cause || ''))];
+    items.filter((i) => i.task_id).map((i) => tasks[i.task_id] && stateKey(tasks[i.task_id]) + cardWhy(tasks[i.task_id]))];
   renderSugg();
   if (!changed('chat', sig) && !force) return chatTyping(typing);
   const atBottom = chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight < 120;
@@ -6442,7 +6446,7 @@ function renderChat(force) {
       const pc = !t ? (it.refused ? 100 : 15) : t.state === 'running' ? Math.min(90, 10 + t.duration / 6) : 100;
       html += `<button type="button" class="card" data-task="${esc(it.task_id || '')}"${it.refused ? ` title="${esc(it.refused)}"` : ''}>
         <div class="ring" style="background:conic-gradient(${color} 0 ${pc}%,var(--track) ${pc}% 100%)"><div></div></div>
-        <div style="flex:1;min-width:0"><div class="t1">${esc(t ? taskTitle(t) : it.project || it.text || '')}</div><div class="t2">${it.parent ? i18n.t('ui.suite_ze', esc(it.project || it.parent)) : esc(it.project || '')}${t ? ' · ' + esc(placeOf(t.machine)) + (t.cause ? ' · ' + esc(t.cause) : '') : it.refused ? ' · ' + esc(it.refused) : ''}</div></div>
+        <div style="flex:1;min-width:0"><div class="t1">${esc(t ? taskTitle(t) : it.project || it.text || '')}</div><div class="t2">${it.parent ? i18n.t('ui.suite_ze', esc(it.project || it.parent)) : esc(it.project || '')}${t ? ' · ' + esc(placeOf(t.machine)) : it.refused ? ' · ' + esc(it.refused) : ''}</div>${t ? whyHtml(cardWhy(t)) : ''}</div>
         <span class="lbl" style="color:${color}">${label}${t && t.state === 'running' ? ' · ' + dur(t.duration) : ''}</span><span class="led ${led}"></span></button>`;
       if (t && t.files && t.files.length) html += attHtml(t.id, t.files, t.machine);
     }
