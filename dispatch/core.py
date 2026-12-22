@@ -1332,6 +1332,66 @@ def blocked_text(b: dict, now: float | None = None) -> str:
     return i18n.t("core.attend_le_director_depuis_min", mins, b.get('action'))
 
 
+# ---------- one launch at a time (docs/tasks.md#simultaneous-launches-and-cancellations) ----------
+# The Producer's server, the desk and maestro-events are separate processes: a check made before the slow steps of a
+# launch (SSH, copy of attachments) is out of date when the worker starts. launch() checks again under this lock.
+
+class SessionBusy(ValueError):
+    """The session is already used by a running task: nothing launched."""
+
+
+class NotQueued(ValueError):
+    """Task of the queue cancelled, or started by someone else, in the meantime: nothing launched."""
+
+
+class _LaunchLock:
+    """Lock (flock) from the last check to the write of meta.json, shared by every process; also held to change the
+    `queued` block. Short: never around an SSH call. Not reentrant. Its file is never deleted."""
+
+    def __enter__(self):
+        folder = TASKS / "locks"  # under tasks/: the only folder the desk can write; no meta.json: not a task
+        folder.mkdir(exist_ok=True)
+        self.f = open(folder / "launch.lock", "a")
+        fcntl.flock(self.f, fcntl.LOCK_EX)
+        return self
+
+    def __exit__(self, *exc):
+        self.f.close()  # releases the lock
+
+
+def _in_queue(d: Path, meta: dict) -> bool:
+    return isinstance(meta.get("queued"), dict) and not meta.get("cancelled") and not (d / "exit").exists()
+
+
+def session_task(session: str | None, but: str | None = None) -> str | None:
+    """Running task (other than `but`) that uses the session, the most recent first; None = free."""
+    if not session:
+        return None
+    for d in sorted(TASKS.iterdir(), reverse=True):
+        if d.name == but or not (d / "meta.json").exists() or (d / "exit").exists():
+            continue
+        try:
+            meta = read_meta(d)
+            if meta.get("session_id") == session and not meta.get("cancelled") and state_of(d) == "running":
+                return d.name
+        except (OSError, ValueError):  # one unreadable task never stops the queue
+            continue
+    return None
+
+
+def session_last(session: str | None) -> str | None:
+    """Last task started on the session (never one that stayed in the queue); None = unknown."""
+    runs = []
+    for d in TASKS.iterdir() if session else ():
+        try:
+            meta = read_meta(d)
+        except (OSError, ValueError):
+            continue
+        if meta.get("session_id") == session and not meta.get("queued"):
+            runs.append((meta.get("started") or "", d.name))
+    return max(runs)[1] if runs else None
+
+
 # ---------- launching ----------
 
 GRACE = 8  # s left to the worker to finish after its `result`
@@ -2159,10 +2219,17 @@ def quota_route(cfg: dict, project: str, kind: str = "run", queued_id: str | Non
         except Exception:  # noqa: BLE001
             return False
 
+    held = {}  # queued id -> its session is in use
+
+    def session_waits(q):
+        if q["id"] not in held:
+            held[q["id"]] = q["kind"] == "follow" and bool(session_task(q["meta"].get("session_id"), q["id"]))
+        return held[q["id"]]
+
     def ahead(acc):
         return [q for q in queue if q["id"] != queued_id and (me is None or (q["at"], q["id"]) < (me["at"], me["id"]))
                 and account_of(cfg, cfg["projects"].get(q["project"], {}).get("machine", "")) == acc
-                and not unity_waits(q)]  # waiting for its Unity project: does not hold the account's queue
+                and not unity_waits(q) and not session_waits(q)]  # waits for something else than the quota: holds nobody
 
     def override(acc):
         return next((o for o in ovs if ol.account_matches(o["account"], acc)), None)
@@ -2309,7 +2376,7 @@ def start_queued(task_id: str) -> str:
     d = task_dir(task_id)
     meta = read_meta(d)
     q = meta.get("queued")
-    if not isinstance(q, dict) or (d / "exit").exists() or meta.get("cancelled"):
+    if not _in_queue(d, meta):
         return i18n.t("core.tache_plus_en_file", task_id)
     spec = json.loads((d / "queue.json").read_text(encoding="utf-8"))
     extra = {"from_queue": {**q, "started_at": time.time(), "waited_s": round(time.time() - q.get("at", time.time()))},
@@ -2317,7 +2384,8 @@ def start_queued(task_id: str) -> str:
     target = spec.get("target") or spec["project"]
     try:
         if spec["kind"] == "follow":
-            m = resume(spec["parent"], spec["prompt"], extra=extra, model=spec.get("model"),
+            # after another follow-up of the session, resume that one: its leftover processes, its cost
+            m = resume(session_last(meta.get("session_id")) or spec["parent"], spec["prompt"], extra=extra, model=spec.get("model"),
                        effort=spec.get("effort"), new_id=task_id, attachments=spec.get("attachments"))
         else:
             prompt = spec["prompt"]
@@ -2327,14 +2395,41 @@ def start_queued(task_id: str) -> str:
                 prompt = _reroute_prompt(cfg, spec["project"], target) + prompt
             m = launch(target, prompt, model=spec.get("model"), effort=spec.get("effort"), extra=extra,
                        task_id=task_id, attachments=spec.get("attachments"))
+    except NotQueued as e:
+        return str(e)
+    except SessionBusy as e:  # resumed by someone else meanwhile: stays in the queue, dequeue waits for its end
+        with _LaunchLock():
+            meta = read_meta(d)
+            if _in_queue(d, meta):
+                meta["queued"].pop("starting", None)
+                write_meta(d, meta)
+        return str(e)
     except Exception as e:  # noqa: BLE001
-        meta = read_meta(d)
-        meta["queued"] = {**meta.get("queued", {}), "error": str(e)[:1000]}
-        write_meta(d, meta)
-        (d / "err.log").write_text((i18n.t("core.depart_de_la_file_d_attente", e) + "\n"), encoding="utf-8")
-        (d / "exit").write_text("1")
+        with _LaunchLock():
+            meta = read_meta(d)
+            if not _in_queue(d, meta):  # cancelled or started meanwhile: its state is not ours to change
+                return i18n.t("core.tache_plus_en_file", task_id)
+            meta["queued"]["error"] = str(e)[:1000]
+            write_meta(d, meta)
+            (d / "err.log").write_text((i18n.t("core.depart_de_la_file_d_attente", e) + "\n"), encoding="utf-8")
+            (d / "exit").write_text("1")
         return i18n.t("core.tache_depart_impossible", task_id, e)
     return i18n.t("core.tache_partie_sur", task_id, m['machine'], target)
+
+
+def _update_queued(d: Path, spec: dict | None = None, **fields) -> bool:
+    """Changes the `queued` block (value None = field removed) and, if given, queue.json. False: no longer queued."""
+    with _LaunchLock():
+        meta = read_meta(d)
+        if not _in_queue(d, meta):
+            return False
+        q = {k: v for k, v in {**meta["queued"], **fields}.items() if v is not None}
+        if q != meta["queued"]:
+            meta["queued"] = q
+            write_meta(d, meta)
+        if spec is not None:
+            (d / "queue.json").write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+    return True
 
 
 def dequeue(start=None, now: float | None = None) -> list[str]:
@@ -2358,6 +2453,10 @@ def dequeue(start=None, now: float | None = None) -> list[str]:
             continue
         if p and unity_blocker(cfg, q["project"], q["id"], queue):
             continue  # waits for its Unity project, without holding the other tasks of the account
+        busy = session_task(q["meta"].get("session_id"), q["id"]) if q["kind"] == "follow" else None
+        if busy:  # same rule: one worker at a time on a session
+            _update_queued(TASKS / q["id"], wait="session", blocker=busy, why=i18n.t("core.session_occupee", busy))
+            continue
         blocked.add(acc)
         if not p:
             continue
@@ -2373,17 +2472,11 @@ def dequeue(start=None, now: float | None = None) -> list[str]:
         r = quota_route(cfg, q["project"], q["kind"] or "run", queued_id=q["id"], model=spec.get("model"),
                         effort=spec.get("effort"))
         if r["action"] == "queue":
-            if q["meta"]["queued"].get("wait") == "unity":  # its Unity project is free, the quota now holds it
-                meta = read_meta(d)
-                meta["queued"] = {k: v for k, v in meta["queued"].items() if k not in ("wait", "blocker")}
-                meta["queued"]["why"] = r.get("why")
-                write_meta(d, meta)
+            if q["meta"]["queued"].get("wait"):  # its Unity project or session is free, the quota now holds it
+                _update_queued(d, wait=None, blocker=None, why=r.get("why"))
             continue
-        meta = read_meta(d)
-        meta["queued"]["starting"] = now
-        write_meta(d, meta)
-        spec["target"] = r["project"]
-        (d / "queue.json").write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+        if not _update_queued(d, {**spec, "target": r["project"]}, starting=now):
+            continue  # cancelled during this pass
         start(q["id"])
         started.append(q["id"])
     return started
@@ -2531,7 +2624,8 @@ def launch(project: str, prompt: str, resume_session: str | None = None, parent:
            extra: dict | None = None, recovery: str = "", model: str | None = None,
            effort: str | None = None, task_id: str | None = None, attachments: list[str] | None = None) -> dict:
     """task_id given = task of the quota queue (folder already created). attachments = host files under UPLOADS,
-    copied to the PC before anything is written (docs/attachments.md#from-the-producer)."""
+    copied to the PC before anything is written (docs/attachments.md#from-the-producer).
+    SessionBusy / NotQueued: nothing launched, checked again right before the start."""
     model, effort = check_model(model), check_effort(effort)  # before any effect (ssh, task folder)
     cfg = load_config()
     if project not in cfg["projects"]:
@@ -2579,7 +2673,6 @@ def launch(project: str, prompt: str, resume_session: str | None = None, parent:
     wenv = worker_env(cfg)
 
     d = TASKS / task_id
-    d.mkdir(exist_ok=queued_dir)
     brief = FOLLOW_UP_BRIEF if resume_session else WORKER_BRIEF
     local = machine.get("transport") == "local"
     head, sep, tail = brief.rpartition("\n\n" + TASK_LABEL + "\n")
@@ -2593,28 +2686,35 @@ def launch(project: str, prompt: str, resume_session: str | None = None, parent:
         head += project_rule(project, proj)
     head += quota_rule(cfg, proj["machine"])
     brief = head + hygiene_rule(task_id, local) + recovery + sep + tail
-    (d / "prompt.txt").write_text(brief + prompt, encoding="utf-8")
-    if stream:  # mailbox read by the WRAPPER: 1st line = the prompt, then the injected messages
-        (d / "inbox.jsonl").write_text(_inbox_line(brief + prompt), encoding="utf-8")
+    with _LaunchLock():  # what was checked before the slow steps may have changed: nothing starts without this
+        if queued_dir and not _in_queue(d, read_meta(d)):
+            raise NotQueued(i18n.t("core.tache_plus_en_file", task_id))
+        other = session_task(resume_session, task_id)
+        if other:
+            raise SessionBusy(i18n.t("core.la_session_de_est_deja_reprise", parent or task_id, other))
+        d.mkdir(exist_ok=queued_dir)
+        (d / "prompt.txt").write_text(brief + prompt, encoding="utf-8")
+        if stream:  # mailbox read by the WRAPPER: 1st line = the prompt, then the injected messages
+            (d / "inbox.jsonl").write_text(_inbox_line(brief + prompt), encoding="utf-8")
 
-    if machine.get("transport") == "local":
-        run = launch_local(d, task_id, [machine.get("claude", "claude"), *args], proj["path"], wenv)
-    else:
-        remote = remote_command(machine, proj["path"], args, {TASK_MARK: task_id, **wenv})  # mark: stop_remote
-        cmd = ["ssh", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=30", machine["host"], remote]
-        proc = subprocess.Popen(["sh", "-c", WRAPPER, "sh", *cmd], cwd=d, start_new_session=True,
-                                env={**os.environ, "T": str(d), "GRACE": str(GRACE), "BG_WAIT": str(BG_WAIT),
-                                     "PENDING_WAIT": str(PENDING_WAIT)}, **NO_STDIO)
-        run = launcher_id(proc.pid)
+        if machine.get("transport") == "local":
+            run = launch_local(d, task_id, [machine.get("claude", "claude"), *args], proj["path"], wenv)
+        else:
+            remote = remote_command(machine, proj["path"], args, {TASK_MARK: task_id, **wenv})  # mark: stop_remote
+            cmd = ["ssh", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=30", machine["host"], remote]
+            proc = subprocess.Popen(["sh", "-c", WRAPPER, "sh", *cmd], cwd=d, start_new_session=True,
+                                    env={**os.environ, "T": str(d), "GRACE": str(GRACE), "BG_WAIT": str(BG_WAIT),
+                                         "PENDING_WAIT": str(PENDING_WAIT)}, **NO_STDIO)
+            run = launcher_id(proc.pid)
 
-    meta = {
-        "task_id": task_id, "project": project, "machine": proj["machine"],
-        "session_id": session_id, "parent": parent, **run,
-        "started": time.strftime("%Y-%m-%d %H:%M:%S"),
-        "prompt_preview": prompt[:200], "seen": False, "model": model, "effort": effort,
-        **({"input": "stream"} if stream else {}), **(extra or {}),
-    }
-    write_meta(d, meta)
+        meta = {
+            "task_id": task_id, "project": project, "machine": proj["machine"],
+            "session_id": session_id, "parent": parent, **run,
+            "started": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "prompt_preview": prompt[:200], "seen": False, "model": model, "effort": effort,
+            **({"input": "stream"} if stream else {}), **(extra or {}),
+        }
+        write_meta(d, meta)
     return meta
 
 
@@ -2765,18 +2865,7 @@ def live_task(task_id: str) -> str | None:
         return task_id
     meta = read_meta(d)
     session = (read_output(d) or {}).get("session_id") or meta.get("session_id")
-    if not session:
-        return None
-    for other in sorted(TASKS.iterdir(), reverse=True):
-        if other.name == task_id or not (other / "meta.json").exists() or (other / "exit").exists():
-            continue
-        try:
-            om = read_meta(other)
-        except (OSError, ValueError):
-            continue
-        if om.get("session_id") == session and not om.get("cancelled") and state_of(other) == "running":
-            return other.name
-    return None
+    return session_task(session, task_id)
 
 
 def slip(task_id: str, text: str, by: str | None = None, live_only: bool = False, relay: bool = False,
@@ -3479,18 +3568,24 @@ def follow_up(task_id: str, message: str, model: str | None = None, effort: str 
     ignored when the session is resumed (the message is then the user turn itself). attachments: like run_task
     (copied to the task's PC; injected message: copied first, a failed copy injects nothing)."""
     pj = [str(p) for p, _, _ in attachment_items(attachments)] or None
-    live = live_task(task_id)
-    if live:
-        if pj:
-            cfg, lm = load_config(), read_meta(task_dir(live))
-            mach = cfg["machines"].get(lm.get("machine"))
-            if not mach:
-                raise ValueError(i18n.t("srv.machine_inconnue", lm.get("machine")))
-            message = attach_to(mach, pj, message)[0]
-        r = slip(live, message, by=i18n.t("core.le_producer"), relay=relay)
-        note = (" " + i18n.t("core.model_effort_ignores_la_session_tourne")) if model or effort else ""
-        return slip_reply(r) + note
-    return _follow(task_id, message, model, effort, allow_high, guard=not confirm_cost, attachments=pj)[0]
+    for last in (False, True):
+        live = live_task(task_id)
+        if live:
+            break
+        try:
+            return _follow(task_id, message, model, effort, allow_high, guard=not confirm_cost, attachments=pj)[0]
+        except SessionBusy:  # resumed by someone else (desk, maestro-events) meanwhile: the message is injected there
+            if last:
+                raise
+    if pj:
+        cfg, lm = load_config(), read_meta(task_dir(live))
+        mach = cfg["machines"].get(lm.get("machine"))
+        if not mach:
+            raise ValueError(i18n.t("srv.machine_inconnue", lm.get("machine")))
+        message = attach_to(mach, pj, message)[0]
+    r = slip(live, message, by=i18n.t("core.le_producer"), relay=relay)
+    note = (" " + i18n.t("core.model_effort_ignores_la_session_tourne")) if model or effort else ""
+    return slip_reply(r) + note
 
 
 def _follow(task_id: str, message: str, model: str | None = None, effort: str | None = None,
@@ -3545,21 +3640,16 @@ def resume(task_id: str, message: str, extra: dict | None = None, model: str | N
         survival_block(cfg, read_meta(d).get("project"))
     st = state_of(d)
     if st == "running":
-        raise ValueError(i18n.t("core.la_tache_tourne_encore", task_id))
+        raise SessionBusy(i18n.t("core.la_tache_tourne_encore", task_id))
     if st == "queued":
         raise ValueError(i18n.t("core.la_tache_est_encore_en_file", task_id))
     prev = read_meta(d)
     out = read_output(d) or {}
     session = out.get("session_id") or prev["session_id"]
     # Two claudes on the same session (continuation of an older task of the chain) would step on each other
-    for other in TASKS.iterdir():
-        if other.name != task_id and (other / "meta.json").exists():
-            try:
-                om = read_meta(other)
-            except (OSError, ValueError):
-                continue
-            if om.get("session_id") == session and not om.get("cancelled") and state_of(other) == "running":
-                raise ValueError(i18n.t("core.la_session_de_est_deja_reprise", task_id, om['task_id']))
+    other = session_task(session, task_id)
+    if other:
+        raise SessionBusy(i18n.t("core.la_session_de_est_deja_reprise", task_id, other))
     cause = interruption_of(d) if st == "interrupted" else ""
     recovery = recovery_rule(prev, cause) if st == "interrupted" or prev.get("leftover_processes") else ""
     return launch(prev["project"], message, resume_session=session, parent=task_id, extra=extra, task_id=new_id,
@@ -3613,6 +3703,8 @@ def tasks(only_active: bool = True, project: str | None = None) -> str:
         if st == "queued":
             flag += (" " + (i18n.t("core.en_attente_unity", meta['queued'].get('blocker') or '?')
                             if meta['queued'].get('wait') == 'unity'
+                            else i18n.t("core.en_attente_session", meta['queued'].get('blocker') or '?')
+                            if meta['queued'].get('wait') == 'session'
                             else i18n.t("core.en_attente_de_quota", meta['queued'].get('why') or '?')))
         if meta.get("rerouted_from"):
             flag += (" " + i18n.t("core.reroutee_depuis_faute_de_quota", meta['rerouted_from']))
@@ -3649,6 +3741,8 @@ def task_result(task_id: str, full: bool = False) -> str:
     if st == "queued":
         if meta['queued'].get('wait') == 'unity':
             return i18n.t("core.tache_en_file_unity", task_id, meta['queued'].get('blocker') or '?')
+        if meta['queued'].get('wait') == 'session':
+            return i18n.t("core.tache_en_file_session", task_id, meta['queued'].get('blocker') or '?')
         return i18n.t("core.tache_en_file_d_attente_de", task_id, meta['queued'].get('why') or '?')
     meta["seen"] = True
     write_meta(d, meta)
@@ -3689,15 +3783,18 @@ def cancel_task(task_id: str) -> str:
     """Stops a running task: cuts the SSH connection, then stops the worker and everything it launched
     on the machine and verifies it. "stopped" only if verified; otherwise says so clearly."""
     d = task_dir(task_id)
-    meta = read_meta(d)
     if state_of(d) == "queued":
-        meta["cancelled"], meta["seen"] = True, True
-        write_meta(d, meta)
-        (d / "exit").write_text("143")
-        (d / "notified").touch()
-        return i18n.t("core.tache_retiree_de_la_file_d", task_id)
+        with _LaunchLock():
+            meta = read_meta(d)
+            if _in_queue(d, meta):  # launch() checks it under the same lock: it will not start
+                meta["cancelled"], meta["seen"] = True, True
+                write_meta(d, meta)
+                (d / "exit").write_text("143")
+                (d / "notified").touch()
+                return i18n.t("core.tache_retiree_de_la_file_d", task_id)
     if state_of(d) != "running":
         return i18n.t("core.tache_deja_terminee", task_id)
+    meta = read_meta(d)  # after the lock: with the pid of a task that has just left the queue
     stop_worker(meta)
     meta["cancelled"] = True
     meta["seen"] = True

@@ -228,7 +228,8 @@ class PjRunTask(unittest.TestCase):
     def test_follow_up_reprise(self):
         tid = self.done_task()
         out = core.follow_up(tid, "et celle-ci", attachments=[str(self.img)])
-        new = next(d.name for d in core.TASKS.iterdir() if core.read_meta(d).get("parent") == tid)
+        new = next(d.name for d in core.TASKS.iterdir()
+                   if (d / "meta.json").exists() and core.read_meta(d).get("parent") == tid)
         self.assertIn(new, out)
         self.assertEqual(self.ssh[0][-2], "pcwin")
         self.assertIn("[pièce jointe : " + WIN_DIR + "\\capture.png]", self.prompt(new))

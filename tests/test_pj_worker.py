@@ -5,6 +5,7 @@ sent when the copy fails). Fake `run` and fake dispatch functions, no PC, no bro
 Run: ~/dispatch/.venv/bin/python -m unittest tests.test_pj_worker"""
 import base64
 import importlib.util
+import json
 import os
 import sys
 import tempfile
@@ -112,7 +113,7 @@ class Api(unittest.TestCase):
         self.pushed, self.sent = [], []
         d = app.dispatch
         self.saved = {k: getattr(d, k) for k in ("load_config", "task_dir", "read_meta", "state_of", "live_task",
-                                                  "slip", "meeting_dir", "read_meeting", "meeting_say", "meeting_open",
+                                                  "slip", "resume", "read_output", "TASKS", "meeting_dir", "read_meeting", "meeting_say", "meeting_open",
                                                   "meeting_summary")}
         self.saved_store, self.saved_push = app.UPLOADS, app.files.push_files
         app.UPLOADS = self.store
@@ -155,6 +156,39 @@ class Api(unittest.TestCase):
         self.assertEqual(self.sent, [self.line()])
         with self.assertRaises(ValueError):
             app.direct_follow_up("0101-000000-test", "", [])
+
+    def finished(self, resume, other):
+        """Finished task of session "s"; `other` = meta of another task of the same session."""
+        d = app.dispatch
+        d.TASKS = Path(self.tmp.name) / "tasks"
+        for tid, meta in (("0101-000000-test", {}), ("0101-000001-next", other)):
+            (d.TASKS / tid).mkdir(parents=True)
+            (d.TASKS / tid / "meta.json").write_text(json.dumps({"task_id": tid, "machine": "pc1", "project": "proj",
+                                                                 "prompt_preview": "x", "session_id": "s", **meta}))
+        (d.TASKS / "0101-000000-test" / "exit").write_text("0")
+        d.task_dir = lambda tid: d.TASKS / tid
+        d.read_meta = lambda p: json.loads((p / "meta.json").read_text())
+        d.read_output = lambda p: None
+        d.state_of = lambda p: "done"
+        d.live_task = lambda tid: None
+        d.resume = resume
+
+    def test_devance_par_une_autre_reprise(self):
+        """The Producer resumes the session while the desk's message starts: injected there, not lost."""
+        def resume(*a, **k):
+            app.dispatch.live_task = lambda tid: "0101-000001-next"
+            raise app.dispatch.SessionBusy("occupée")
+        self.finished(resume, {"session_id": "another"})
+        r = app.direct_follow_up("0101-000000-test", "regarde")
+        self.assertEqual((r["mode"], r["task"]), ("slip", "0101-000001-next"))
+        self.assertEqual(self.sent, ["regarde"])
+
+    def test_suite_deja_en_file_refusee(self):
+        started = []
+        self.finished(lambda *a, **k: started.append(a), {"queued": {"at": 1}})
+        with self.assertRaises(ValueError):
+            app.direct_follow_up("0101-000000-test", "regarde")
+        self.assertEqual((started, self.sent), ([], []))
 
     def test_reunion(self):
         app.meeting_post("say", {"id": "r1", "text": "et ça ?", "attachments": [self.rel]})

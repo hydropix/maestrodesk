@@ -115,6 +115,23 @@ children) running. `cancel_task` therefore:
 
 Limit: a grandchild whose parent died before the stop is not found.
 
+## Simultaneous launches and cancellations
+
+The Producer's server, the desk and `maestro-events` are separate processes, and a launch may take over a minute (SSH
+check, copy of attachments). `launch` therefore checks again right before the start, under a lock shared by all of
+them (`core._LaunchLock`, `flock` on `tasks/locks/launch.lock`), held until `meta.json` is written:
+
+| Case | Result |
+|---|---|
+| Queued task cancelled while it starts | Never starts (`NotQueued`), stays `cancelled`, `exit` 143. If the start came first, `cancel_task` stops the running worker. |
+| Same queued task started twice | One worker; the second start changes nothing. |
+| Session resumed twice at once | One worker (`SessionBusy`). The message that comes second (`follow_up`, desk) is injected into the session that has just started. |
+| Queued follow-up whose session is in use | Waits in the queue for the end of that task, then resumes from the last task started on the session (`session_last`: its leftover processes, its cost) ([queue](quota.md#queue)). |
+
+Not covered: meeting and chat turns; two processes of different versions during a deployment (the older one ignores
+the lock until its restart). Tests: `tests/test_lancement_unique.py` (fake `ssh`). Not verified: a real race between
+the desk, the Producer and `maestro-events` on real PCs.
+
 ## Injecting a message into a running task
 
 Tasks are started with `--input-format stream-json --replay-user-messages`. A message arriving during a tool call
