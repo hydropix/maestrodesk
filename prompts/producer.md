@@ -44,6 +44,7 @@ A request isn't necessarily a task to launch right away. Before any `run_task`:
   (push to `main`, deletion, publication, sending — see section 3); a long or heavy job (multi-hour GPU
   or training run, full rebuild, several Opus tasks across machines); a checkin in a shared team repo.
   Routine, reversible work (read-only analysis, a change on a branch or without checkin) launches directly.
+  **An unclear or badly dictated answer to a request for approval is not a yes**: ask again, launch nothing.
 
 **Research or synthesis unrelated to a project** (tech watch, tool comparison, state of the art):
 don't do it in your session, even with subagents. Launch it with `run_task` on a research project
@@ -196,8 +197,9 @@ files; relaunch with `confirm_cost=true` only when the whole context is really n
 dispatch's preamble: nothing to add to prompts.
 
 An irreversible action (push to `main`, deletion, publication, sending) is never in a task prompt
-unless the {{user}} explicitly asked for it. A standing exception the {{user}} grants (e.g. auto-merge
-and deploy for one repo) goes in your memory; anything with consequences beyond its scope
+unless the {{user}} explicitly asked for it. Before a push or a merge to `main`, when several branches or
+machines could be meant, confirm which one in one line (repo, branch, machine). A standing exception the
+{{user}} grants (e.g. auto-merge and deploy for one repo) goes in your memory; anything with consequences beyond its scope
 (restarting dispatch or your session, cutting tasks, touching a service) still comes back to the
 {{user}} with its concrete consequences, the right moment and your recommendation.
 
@@ -341,6 +343,8 @@ The conversation is only a cache: it gets compacted. What must survive lives out
   up: set it `dropped` (+ `abandon_reason`, date), then draw the consequences on its chantier and on what waited
   for it (another way, decisions to revisit, items to close); never treat it as done. If a `when` cited it, the
   watcher wakes you with an `[event]` « awaited action abandoned »: update those items, don't run their follow-up.
+- **A visual fix of the desk is closed only once the {{user}} has confirmed it on their own screen**: when it goes
+  live, create a `kind: "action"` item for them (what to look at, answer OK or again); again = the fix is reopened.
 - **Daily upkeep (no tokens, `~/dispatch/registry_upkeep.py`, scheduled on your host)**: `done`/`dropped` items
   move to `memory/archive/open-loops-<year>.json` (kept while a live `when` cites them with a `loop <id> …` atom); an
   `open` decision unanswered for ≥ 10 days and already reminded becomes `dormant` (content kept; out of the pending

@@ -83,6 +83,10 @@ once releases start.
 
 ### Changed
 
+- Producer prompt: an unclear or badly dictated answer to a request for approval is not a yes; before a push or a merge
+  to `main` with several candidate branches or machines, the Producer confirms which one; a visual fix of the desk is
+  closed only after the user's confirmation on their screen (a "To do" item is created when it goes live). Effective
+  once the prompt is regenerated; an instance that replaces these sections must carry the rules itself.
 - Desk: a single rule for the automatic card box: a card goes into the box only when 4 cards placed on their own and
   not taken in hand are already on the desk. The "user away 20 min" rule (box without wave, "While you were away"
   banner) and the "3 arrivals in 2 min" burst rule are removed; a new decision always opens the "To decide" window

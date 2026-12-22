@@ -145,6 +145,9 @@ class Producer(Base):
         text = prompts.producer()
         self.assertNotIn("{{", text)
         self.assertIn("Director", text)
+        engine = (ROOT / "prompts" / "producer.md").read_text(encoding="utf-8")
+        for rule in ("is not a yes", "confirm which one in one line", "has confirmed it on their own screen"):
+            self.assertIn(rule, engine)
         if (PREP / "producer.md").exists():
             heads = re.findall(r"^## .*$", (PREP / "producer.md").read_text(encoding="utf-8"), re.M)
             self.assertEqual(re.findall(r"^## .*$", text, re.M), heads)
