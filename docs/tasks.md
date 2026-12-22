@@ -40,6 +40,9 @@ strings, not translated; see the i18n page.
   is set) and writes `exit`. Same rule in `scan_stream`, `_turn_ended` and `wait-any.sh`. A task keeps the wrapper it
   was launched with: a deployment changes only the next ones. Not verified: a real worker whose session writes
   `commands_changed` after its result (tests use a fake `claude`).
+- `ssh` or `claude` stops without a final `result` (network cut, crash): the wrapper closes the mailbox, writes the
+  exit code, and the task is `failed` at once; unread injected messages are relaunched. Code 255 (`ssh`) during a turn
+  also sets `leftover`: the worker may go on alone on the PC, so the resume asks it to stop its processes first.
 - States: `cancelled`, `running` (no `exit`), `failed` (`exit` non-zero, no output or `is_error`), `interrupted`
   (apparent end with background work, an announced continuation, or zero turns; announced continuation =
   `CONTINUES`, a first-person promise such as "I'll continue", "je reprendrai", "je vais vérifier", searched only in
@@ -191,7 +194,7 @@ tools alike) fails the task instead of leaving it `running`. A final `result` al
 | Failure | Rest of its process group stopped on the host; `meta.launcher_lost` = `{at}`, `leftover` (not for a worker on the host), `inbox.closed`, then `exit` 255 → `failed`; `wait-any.sh` wakes the Producer. `tasks`, `task_result` and the desk's task window show the cause (`core.launcher_lost_text`). |
 | Worker on a PC | It may go on alone; nothing is stopped there (no SSH in a state reading). `follow_up`, or the relaunch of an unread injected message, carries the recovery instruction: stop the leftover processes of the session first. `cancel_task` answers "already finished". |
 
-A launcher still alive whose `ssh` has died is another case ([pitfalls](pitfalls.md#host-and-systemd)). Tests:
+A launcher still alive whose `ssh` has died writes `exit` itself ([above](#lifecycle)). Tests:
 `tests/test_lanceur_mort.py`. Not verified: a real reboot, a real restart of `maestro` or `maestro-events` during a
 task (the relaunch in a real scope was tried once on WSL on 2026-12-22, from a stand-in service: it survived its stop).
 

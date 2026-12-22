@@ -117,6 +117,9 @@ once releases start.
 
 ### Fixed
 
+- Tasks: when `ssh` or `claude` stops without a result (short network cut, crash) while its launcher lives, the task
+  fails at once instead of staying `running`; after a cut connection, the resume first asks the worker to stop what it
+  left on the PC ([docs/tasks.md](docs/tasks.md)).
 - Tasks: a task whose launcher died on the host (reboot, service restarted) no longer stays `running` for ever: it
   fails about a minute later, with the cause, and the Producer is woken. The launcher is recognized by its start time,
   not only its process number. Relaunches of unread injected messages run in their own unit, and `maestro-events` is no

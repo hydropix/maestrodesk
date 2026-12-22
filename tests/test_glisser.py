@@ -156,6 +156,45 @@ class Base(unittest.TestCase):
         return p
 
 
+class SansResultat(Base):
+    """ssh or claude stops without a final `result` while the launcher lives: the task ends, with its exit code."""
+    # reads its instruction first: otherwise `feed` dies of SIGPIPE and the launcher is not held
+    TURN = """read x; echo '{"type":"system","subtype":"init"}'; echo '{"type":"assistant","message":{}}'; """
+
+    def end(self, script):
+        tid, d = new_task()
+        p = self.run_task(d, cmd=["sh", "-c", script])
+        try:
+            p.wait(10)
+        except subprocess.TimeoutExpired:
+            self.fail("le lanceur attend sa boîte de messages : la tâche reste en cours")
+        self.assertTrue((d / "inbox.closed").exists())
+        self.assertEqual(core.state_of(d), "failed")
+        return tid, d
+
+    def test_connexion_coupee_en_plein_tour(self):
+        tid, d = self.end(self.TURN + "exit 255")
+        self.assertEqual((d / "exit").read_text().strip(), "255")
+        self.assertTrue((d / "leftover").exists(), "le worker continue peut-être sur le PC")
+        r = core.slip(tid, "arrivé après")
+        self.assertEqual(r["via"], "after")
+        self.assertEqual([s["state"] for s in core.slips_of(d)], ["late"])
+
+    def test_claude_plante(self):
+        _, d = self.end(self.TURN + "exit 1")
+        self.assertEqual((d / "exit").read_text().strip(), "1")
+        self.assertFalse((d / "leftover").exists())
+
+    def test_connexion_refusee_au_depart(self):
+        _, d = self.end("read x; exit 255")
+        self.assertEqual((d / "exit").read_text().strip(), "255")
+        self.assertFalse((d / "leftover").exists(), "rien n'a démarré")
+
+    def test_arret_sans_erreur_ni_resultat(self):
+        _, d = self.end(self.TURN + "exit 0")
+        self.assertFalse((d / "leftover").exists())
+
+
 class Fin(Base):
     def test_fin_normale_ui_status_apres_result(self):
         tid, d = new_task()
