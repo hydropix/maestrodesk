@@ -952,12 +952,40 @@ def _started(meta):
         return 0
 
 
+def lost_connections(now):
+    """{task_id: time of the cut} of the tasks ended by the loss of their ssh (docs/tasks.md#connection-lost) whose
+    PC is still awaited."""
+    res = {}
+    for f in core.TASKS.glob("*/ssh_lost"):
+        try:
+            at, d = f.stat().st_mtime, f.parent
+            if now - at > UNREACHABLE_WATCH or not (d / "exit").exists():
+                continue
+            meta = core.read_meta(d)
+        except (OSError, ValueError):
+            continue
+        u = meta.get("unreachable") or {}
+        if u.get("ssh") and not (u.get("back") or u.get("resumed") or meta.get("cancelled") or meta.get("survival_cut")):
+            res[d.name] = {"machine": u.get("machine"), "at": at}
+    return res
+
+
+def resumed_by(tid, meta):
+    """Task that already resumes (or waits in the queue to resume) the session of `tid`, None otherwise."""
+    session = meta.get("session_id")
+    last = core.session_last(session)
+    if last and last != tid:
+        return last
+    return next((q["id"] for q in core.queued_tasks() if session and q["meta"].get("session_id") == session), None)
+
+
 def unreachable_pass(state, now, w=None):
     """Running task whose machine does not answer (docs/tasks.md#unreachable-machine): failed after the limit.
     Silence = metrics.json fresh and the machine `offline`, measured from the latest of: last good reading,
     task start, last write of out.json; confirmed by a TCP connection to the SSH port before acting.
-    A failed task stays watched: when its machine is online again, `unreachable.back` is set and `notified`
-    removed (wait-any.sh wakes the Producer again). Returns the ids failed by this run."""
+    A failed task, or one ended by the loss of its ssh, stays watched: when its machine is online again,
+    `unreachable.back` is set and `notified` removed (wait-any.sh wakes the Producer again), unless its session was
+    resumed meanwhile. Returns the ids failed by this run."""
     w = w or World(state, now)
     cfg = core.load_config()
     machines, fresh = w.metrics()
@@ -1007,6 +1035,8 @@ def unreachable_pass(state, now, w=None):
         watch[tid] = {"machine": machine, "at": now}
         failed.append(tid)
         log({"unreachable_fail": tid, "machine": machine, "since": since})
+    for tid, wi in lost_connections(now).items():
+        watch.setdefault(tid, wi)
     for tid, wi in list(watch.items()):
         info = machines.get(wi["machine"]) or {}
         if now - wi["at"] > UNREACHABLE_WATCH:
@@ -1020,7 +1050,11 @@ def unreachable_pass(state, now, w=None):
         except (OSError, ValueError):
             watch.pop(tid)
             continue
-        if "unreachable" in meta:
+        other = resumed_by(tid, meta) if "unreachable" in meta else None
+        if other:
+            meta["unreachable"]["resumed"] = other
+            core.write_meta(d, meta)
+        elif "unreachable" in meta:
             meta["unreachable"]["back"] = round(info["at"])
             meta["seen"] = False  # shown again as new by `tasks`
             core.write_meta(d, meta)

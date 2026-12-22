@@ -881,6 +881,7 @@
  "core.question_classee_sans_suite": "[question classée sans suite]",
  "core.en_attente_de_quota": "[en attente de quota : {0}]",
  "core.reroutee_depuis_faute_de_quota": "[reroutée depuis {0} faute de quota]",
+ "core.echec_connexion_coupee": "échec : PC {0} injoignable, connexion SSH coupée à {1}",
  "core.echec_pc_injoignable": "échec : PC {0} injoignable depuis {1} ({2} min sans réponse SSH), tâche arrêtée par maestro-events",
  "core.echec_lanceur_mort": "échec : le lanceur de la tâche est mort sur l'hôte sans compte rendu final (constaté à {0} ; hôte ou service redémarré ?)",
  "core.lanceur_mort_session_peut_continuer": "Le worker tourne peut-être encore sur {0} : `follow_up({1})` reprend la session et lui demande d'arrêter d'abord ses processus restants.",

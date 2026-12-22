@@ -49,7 +49,7 @@ def metrics(now, **machines):
     os.utime(p, (now, now))  # file freshness (STALE) is read on its mtime
 
 
-class Unreachable(unittest.TestCase):
+class Base(unittest.TestCase):
     n = 0
 
     def setUp(self):
@@ -61,11 +61,11 @@ class Unreachable(unittest.TestCase):
         self.port_open = False
 
     def task(self, machine="pc", age=3600, out_age=3000, inbox=False, pid=None):
-        Unreachable.n += 1
-        tid = f"1216-{230000 + Unreachable.n:06d}-{Unreachable.n:04x}"
+        Base.n += 1
+        tid = f"1216-{230000 + Base.n:06d}-{Base.n:04x}"
         d = HOME / "tasks" / tid
         d.mkdir(parents=True)
-        meta = {"task_id": tid, "project": "alpha", "machine": machine, "session_id": f"s{Unreachable.n}",
+        meta = {"task_id": tid, "project": "alpha", "machine": machine, "session_id": f"s{Base.n}",
                 "started": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - age)),
                 "prompt_preview": "bake", "title": "bake"}
         if pid:
@@ -81,6 +81,8 @@ class Unreachable(unittest.TestCase):
     def run_pass(self, state, now):
         return events.unreachable_pass(state, now, events.World(state, now))
 
+
+class Unreachable(Base):
     def test_seuil_atteint_echec(self):
         now = time.time()
         tid, d = self.task(inbox=True)
@@ -208,6 +210,91 @@ class Unreachable(unittest.TestCase):
         res = core.task_result(tid)
         self.assertIn("PC revenu", res)
         self.assertIn(f"follow_up({tid})", res)
+
+
+class ConnectionLost(Base):
+    """ssh ended by itself (about 90 s of silence): the launcher wrote `exit` 255 and `ssh_lost`, the task is already
+    failed. maestro-events only watches for the return of the PC."""
+
+    def lost(self, now, ago=60, **meta):
+        """Task cut `ago` s before `now`, by the real launcher."""
+        tid, d = self.task(age=600)
+        (d / "out.json").unlink()
+        turn = json.dumps(text_ev("Je lance le bake."))
+        (d / "prompt.txt").write_text("x")
+        subprocess.run(["sh", "-c", core.WRAPPER, "sh", "sh", "-c", f"echo '{turn}'; exit 255"], cwd=d, timeout=20,
+                       env={**os.environ, "T": str(d)}, stdin=subprocess.DEVNULL)
+        for n in ("exit", "ssh_lost"):
+            if (d / n).exists():
+                os.utime(d / n, (now - ago,) * 2)
+        if meta:
+            core.write_meta(d, {**core.read_meta(d), **meta})
+        (d / "notified").touch()  # wait-any.sh already reported the failure
+        self.assertEqual(core.state_of(d), "cancelled" if meta.get("cancelled") else "failed")
+        return tid, d
+
+    def woken(self, d):
+        return not (d / "notified").exists()
+
+    def test_retour_apres_releve_hors_ligne(self):
+        now, state = time.time(), {}
+        tid, d = self.lost(now)
+        core.task_result(tid)  # already read by the Producer
+        metrics(now, pc={"at": now - 3 * MIN, "offline": True})
+        self.assertEqual(self.run_pass(state, now), [], "déjà en échec")
+        self.assertFalse(self.woken(d))
+        back = now + 5 * MIN
+        metrics(back, pc={"at": back})
+        self.run_pass(state, back)
+        self.assertTrue(self.woken(d))
+        self.assertEqual((d / "exit").read_text().strip(), "255")
+        self.assertIn(tid, core.tasks(only_active=True), "réaffichée comme nouvelle")
+        res = core.task_result(tid)
+        self.assertIn("injoignable, connexion SSH coupée", res)
+        self.assertIn("PC revenu", res)
+        self.assertIn(f"follow_up({tid})", res)
+        (d / "notified").touch()
+        metrics(back + MIN, pc={"at": back + MIN})
+        self.run_pass(state, back + MIN)
+        self.run_pass({}, back + MIN)  # state of maestro-events lost
+        self.assertFalse(self.woken(d), "un seul réveil")
+
+    def test_coupure_jamais_vue_par_le_releve(self):
+        now, state = time.time(), {}
+        _, d = self.lost(now)
+        metrics(now, pc={"at": now - 90})  # last reading older than the cut: says nothing of the return
+        self.run_pass(state, now)
+        self.assertFalse(self.woken(d))
+        metrics(now + 30, pc={"at": now + 20})
+        self.run_pass(state, now + 30)
+        self.assertTrue(self.woken(d))
+
+    def test_session_deja_reprise_pas_de_reveil(self):
+        now = time.time()
+        for queued in (False, True):
+            with self.subTest(queued=queued):
+                _, d = self.lost(now)
+                _, d2 = self.task(age=10)
+                m = {**core.read_meta(d2), "session_id": core.read_meta(d)["session_id"]}
+                if queued:
+                    m["queued"] = {"at": now, "kind": "follow"}
+                    (d2 / "queue.json").write_text("{}")
+                core.write_meta(d2, m)
+                metrics(now, pc={"at": now})
+                self.run_pass({}, now)
+                self.assertFalse(self.woken(d))
+                (d2 / "exit").write_text("0")
+                self.run_pass({}, now)
+                self.assertFalse(self.woken(d), "jamais ensuite")
+
+    def test_tache_annulee_ou_trop_ancienne(self):
+        now = time.time()
+        metrics(now, pc={"at": now})
+        _, d = self.lost(now, cancelled=True)
+        _, d2 = self.lost(now, ago=8 * 86400)
+        _, d3 = self.lost(now, survival_cut={"requeued": "x"})
+        self.run_pass({}, now)
+        self.assertFalse(self.woken(d) or self.woken(d2) or self.woken(d3))
 
 
 if __name__ == "__main__":

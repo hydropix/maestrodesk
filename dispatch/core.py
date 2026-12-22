@@ -6,7 +6,8 @@ and the scheduled probes (via server.py, which forwards the attributes).
 
 State lives in $DISPATCH_HOME (default ~/.dispatch):
   config.json         machines + projects registry
-  tasks/<id>/         prompt.txt, meta.json, out.json (stream-json), err.log, exit, leftover, launcher_gone
+  tasks/<id>/         prompt.txt, meta.json, out.json (stream-json), err.log, exit, leftover, launcher_gone,
+                      ssh_lost
   tasks/meetings/<id>/ meetings: meeting.json, plan.md, one folder per turn (t01/, t02/… like a task)
 
 Machine `transport: "local"` = the host itself: task launched without SSH, in a
@@ -380,6 +381,12 @@ def read_meta(d: Path) -> dict:
     meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
     if (d / "leftover").exists():  # set by the wrapper, which does not write meta.json
         meta["leftover_processes"] = True
+    if "unreachable" not in meta and not meta.get("cancelled"):
+        try:  # set by the wrapper too: its ssh stopped by itself (docs/tasks.md#connection-lost)
+            at = round((d / "ssh_lost").stat().st_mtime)
+            meta["unreachable"] = {"machine": meta.get("machine"), "at": at, "ssh": True}
+        except OSError:
+            pass
     return meta
 
 
@@ -1509,8 +1516,18 @@ done
 track; closed
 wait $p
 c=$?
-# ssh cut during a turn: the worker may go on alone on the PC (docs/tasks.md)
-[ $c != 255 ] || [ -n "$UNIT_STOPS_ALL" ] || [ ! -s "$T/out.json" ] || [ -n "$(ended)" ] || : > "$T/leftover"
+# 255 = ssh itself, before the final result (docs/tasks.md#connection-lost). Once started, the worker may go on alone
+# on the PC; nothing received: only if ssh says that it could not connect (not a refused key)
+if [ $c = 255 ] && [ -z "$UNIT_STOPS_ALL" ]; then
+  case $(ended) in
+  *' 0') ;;
+  *)
+    if [ -s "$T/out.json" ]; then : > "$T/leftover"; : > "$T/ssh_lost"
+    elif grep -qiE 'timed out|not responding|no route|unreachable|connection (refused|reset|closed)|could not resolve|broken pipe' "$T/err.log"; then
+      : > "$T/ssh_lost"
+    fi ;;
+  esac
+fi
 echo $c > "$T/exit"
 """
 
@@ -3658,10 +3675,13 @@ def resume(task_id: str, message: str, extra: dict | None = None, model: str | N
 
 
 def unreachable_text(meta: dict) -> str:
-    """Cause of a task failed by maestro-events because its machine stopped answering (docs/tasks.md#unreachable-machine)."""
+    """Cause of a task failed because its machine stopped answering: by maestro-events (docs/tasks.md#unreachable-machine)
+    or by the end of its ssh (`ssh`, docs/tasks.md#connection-lost)."""
     u = meta.get("unreachable") or {}
     hm = lambda t: time.strftime("%H:%M", time.localtime(t or 0))  # noqa: E731
-    text = i18n.t("core.echec_pc_injoignable", u.get("machine") or meta.get("machine"), hm(u.get("since")), u.get("minutes"))
+    machine = u.get("machine") or meta.get("machine")
+    text = i18n.t("core.echec_connexion_coupee", machine, hm(u.get("at"))) if u.get("ssh") else \
+        i18n.t("core.echec_pc_injoignable", machine, hm(u.get("since")), u.get("minutes"))
     if u.get("back"):
         text += " " + i18n.t("core.pc_revenu_session_peut_avoir_continue", hm(u["back"]), meta.get("task_id"))
     return text
