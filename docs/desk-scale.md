@@ -4,7 +4,8 @@ Parent: [architecture](architecture.md). Related: [desk-tools](desk-tools.md) ·
 
 What keeps the desk light when many windows are open (as of 2026-12-18). Code: `web/static/app.js` (section "many
 windows"), `web/static/lod.js`, `web/static/app.css` (rules `.lod-*`). Tests: `tests/test_lod.py`,
-`tests/test_bureau_charge.py`. Measure: `tests/bench_fenetres.py`.
+`tests/test_bureau_charge.py`. `tests/test_charge_dessin.py`. Measures: `tests/bench_fenetres.py`,
+`tests/bench_dessin.py`.
 
 ## Windows out of sight
 
@@ -31,6 +32,34 @@ a large title below 0.33, colour tile below 0.19) were removed, they were unplea
   keeps a zoom hovering around it from flickering.
 - Class `lod-1` / `lod-2` on `#world`; the only rule on it is `#world.lod-2 .floor`.
 - Not on the phone layout (`html.phone`).
+
+## Drawing load
+
+Cause of the holes and flicker seen when many windows are in view (2026-12-21): with a permanent `will-change:
+transform` on `#world`, Chromium keeps the plane drawn at the scale of before a zoom out, so the graphics memory grows
+as (1 / zoom)² up to the budget of the page (512 MB in the measures); past it, pieces are left undrawn.
+
+| Piece | Rule |
+|---|---|
+| `rasterStep` (`app.js`, called by `applyView`) | Inline `will-change: transform` on `#world` only while the view moves; dropped for one frame when the zoom falls under `RASTER_STEP` (0.75) × the scale drawn, and `RASTER_REST` (180 ms) after the last movement: the plane is drawn again at the scale shown |
+| `translateZ(0)` | Keeps `#world` a layer of its own without `will-change` |
+| `?rendu=a` | As before (permanent `will-change`), to compare |
+| `?rendu=b` | Current + no blur behind the controls, no animation in the plane |
+| `?rendu=c` | No layer for the plane at all |
+
+`?rendu=` is read at load, never saved; it combines with `?readonly=1` and `?stab=1`.
+
+Figures (2026-12-22, `tests/bench_dessin.py`, emulated GPU, view 2560 × 1300 at density 1.5, 40 documents, zoom 1 → 0.15):
+
+| | Before (`a`) | Current |
+|---|---|---|
+| Runs with undrawn pieces | 6 of 6 | 1 of 10 |
+| Most pieces undrawn in a frame | 73 to 129 | 8 (that run), 0 otherwise |
+| Tiles at the end | 512 to 513 MB (budget reached) | 210 to 513 MB |
+
+Before, the same view reached the budget from 5 documents on and left pieces undrawn from 10 on. On a view of
+1280 × 695 at density 1.5, 20 documents, zoom 0.29: 174 MB before, 89 MB with a step of 0.6. Frames per second
+unchanged (`tests/bench_fenetres.py --sizes 40`).
 
 ## Mini-map
 
@@ -79,6 +108,7 @@ every zoom). Frames/s, p95 in ms in brackets.
 
 ## Not verified
 
+- Drawing load: holes reproduced, and nearly all removed, with an emulated GPU only; to be confirmed on the Director's screen.
 - Floor hidden far out: the shimmer it removes was not reproduced in a browser (headless captures wait for the full
   raster); to be confirmed on the Director's screen.
 

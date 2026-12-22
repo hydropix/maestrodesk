@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "web" / "static"
 RENDERS = ("renderTaskWin", "renderMeetWin", "renderTalkWin", "renderTalkList", "renderHist", "renderMem", "renderJr",
-           "renderMachines", "renderTip", "adPatch")
+           "renderMachines", "renderTip", "adPatch", "renderBox", "renderMBox", "renderChat")
 
 
 def body_of(src, name):

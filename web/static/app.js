@@ -381,9 +381,30 @@ delete pos.tasks; delete pos.questions;
 restack();
 
 // ---------- vue ----------
+// Drawing load (docs/desk-scale.md#drawing-load). With a permanent will-change, Chromium keeps the plane drawn at the
+// largest scale it has had: after a zoom out it covers the view at that scale, (1 / zoom)² times the screen, past the
+// graphics memory budget → pieces not drawn (holes, flicker). Here will-change (inline style) only lasts while the
+// view moves, and is dropped for one frame each time the zoom falls under RASTER_STEP × the scale drawn, so the plane
+// is drawn again at the scale shown. translateZ(0) keeps it a layer of its own in between.
+// ?rendu= in the address, to compare on a real screen: a = as before, b = without blur nor animation, c = no layer.
+const RASTER_STEP = 0.75, RASTER_REST = 180;
+const RENDU = (/[?&]rendu=([abc])(?:&|$)/.exec(location.search) || [])[1] || '';
+if (RENDU) document.documentElement.dataset.rendu = RENDU;
+const RASTER_Z = RENDU === 'a' || RENDU === 'c' ? '' : ' translateZ(0)';
+let rasterZ = 0, rasterT = 0;
+function rasterStep() {
+  if (!RASTER_Z) return;
+  clearTimeout(rasterT);
+  if (isPhone()) { world.style.willChange = ''; return; }
+  rasterT = setTimeout(() => { world.style.willChange = ''; rasterZ = V.z; }, RASTER_REST);
+  const redraw = !rasterZ || V.z < rasterZ * RASTER_STEP;
+  world.style.willChange = redraw ? '' : 'transform';
+  if (redraw || V.z > rasterZ) rasterZ = V.z;
+}
 function applyView() {
   viewAt = performance.now(); // rereadings of the windows back in sight wait for the view to stop (wakeRun)
-  world.style.transform = `translate(${V.x}px,${V.y}px) scale(${V.z})`;
+  world.style.transform = `translate(${V.x}px,${V.y}px) scale(${V.z})${RASTER_Z}`;
+  rasterStep();
   setText($('#nav-pct'), Math.round(V.z * 100) + ' %');
   lodApply();
   MMUI.view(); // unfolded mind map: veil kept on the screen
@@ -3936,7 +3957,7 @@ function renderBox() {
   const b = wins[BOX_ID], el = objs.get(BOX_ID); if (!b?.items || !el || boxDrag) return;
   b.items.forEach(boxFill);
   const html = boxGroups(b.items).map((g) => boxSecHtml(g, b)).join('');
-  if (el.boxSig !== html) { el.boxSig = html; el.querySelector('.fbox-cards').innerHTML = html; }
+  if (el.boxSig !== html) { el.boxSig = html; domPatch(el.querySelector('.fbox-cards'), html); }
   const n = b.items.length, ts = b.items.map((it) => it.end || it.at).filter(Number.isFinite);
   const span = ts.length > 1 && Math.max(...ts) - Math.min(...ts) >= 60e3 ? ` · ${hhmm(new Date(Math.min(...ts)).toISOString())} → ${hhmm(new Date(Math.max(...ts)).toISOString())}` : '';
   el.querySelector('.fbox-label b').textContent = boxTitle(b.items);
@@ -4294,7 +4315,7 @@ function renderMBox(id) {
   const items = mbItems(b).map((x) => boxFill({ ...x.it }));
   const html = items.length ? items.map((it) => boxCard(it, true)).join('')
     : ('<div class="mbox-empty">' + i18n.t('ui.glisse_une_fiche_ici') + '<small>' + i18n.t('ui.fenetre_ou_fiche_dune_autre_boite') + '</small></div>');
-  if (el.boxSig !== html) { el.boxSig = html; el.querySelector('.fbox-cards').innerHTML = html; }
+  if (el.boxSig !== html) { el.boxSig = html; domPatch(el.querySelector('.fbox-cards'), html); }
   el.setAttribute('aria-label', i18n.t('ui.boite_nom_d', b.name));
   if (!el.querySelector('.fbox-label input') && !el.classList.contains('asking')) {
     el.querySelector('.fbox-label b').textContent = b.name;
@@ -6431,7 +6452,7 @@ function renderChat(force) {
   }
   if (D && D.online && D.menu) html += menuHtml(); // before the typing dots: chatTyping() appends those at the end
   if (typing) html += TYPING_HTML();
-  chatEl.innerHTML = html || ('<div class="empty">' + i18n.t('ui.la_conversation_apparaitra_ici') + '</div>');
+  domPatch(chatEl, html || ('<div class="empty">' + i18n.t('ui.la_conversation_apparaitra_ici') + '</div>')); // in place: only the new messages are created
   if (atBottom || force) chatEl.scrollTop = chatEl.scrollHeight;
 }
 const TYPING_HTML = () => '<div class="typing" aria-label="' + i18n.t('ui.le_producer_reflechit') + '"><i></i><i></i><i></i></div>';
