@@ -113,6 +113,10 @@ once releases start.
 
 ### Fixed
 
+- Tasks: a session that wrote an event after its final result (`commands_changed` after a plugin install, or any other
+  that is not a new turn) stayed "running" for ever and blocked the queue; it now ends after the grace period, 30 s at
+  most if such events never stop. New turns, background tasks and unread injected messages still hold the end
+  ([docs/tasks.md](docs/tasks.md#life-of-a-task)).
 - Claude 5.6 models (Claude Code 2.1.354): the context gauge of a running task has its maximum again (1M for every 5.x
   model, the name no longer carries `[1m]`); the cost guard and the cache warning of `follow_up` see a change of exact
   version (a 5.5 session resumed with the alias `opus`, asked, inherited or project default, runs on 5.6 and rewrites

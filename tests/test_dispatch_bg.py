@@ -6,12 +6,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lang_fr  # noqa: E402,F401  (French texts checked: MAESTRO_LANG=fr, tests/lang_fr.py)
 import importlib.util
 import json
+import re
 import shutil
 import os
 import subprocess
 import tempfile
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -253,8 +255,34 @@ case "$MODE" in
     emit '{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"b1"}]}'
     emit '{"type":"result","is_error":false,"duration_api_ms":1,"num_turns":1,"result":"En cours."}'
     sleep 30 ;;
+  changed)         # frictions 2026-12-21: `commands_changed` (a plugin was installed) after the final result
+    emit "$RESULT"; emit "$CHANGED"; emit '{"type":"system","subtype":"ui_log"}'
+    sleep 30 ;;
+  changed_60)      # more unrelated events than any `tail`
+    emit "$RESULT"; for i in $(seq 60); do emit "$CHANGED"; done
+    sleep 30 ;;
+  chatter)         # events that never stop
+    emit "$RESULT"; for i in $(seq 60); do emit "$CHANGED"; sleep 0.5; done ;;
+  error_changed)
+    emit '{"type":"result","is_error":true,"duration_api_ms":1,"num_turns":1,"result":"boom"}'; emit "$CHANGED"
+    sleep 30 ;;
+  bg_after)        # background task started after the result, then the turn it wakes up
+    emit "$RESULT"; emit "$CHANGED"
+    emit '{"type":"system","subtype":"task_started","task_id":"b2","is_backgrounded":true}'
+    sleep 5
+    emit '{"type":"system","subtype":"task_notification","task_id":"b2","status":"completed"}'
+    emit '{"type":"system","subtype":"init"}'
+    emit '{"type":"result","is_error":false,"duration_api_ms":1,"num_turns":1,"result":"FIN"}' ;;
+  turn_after)      # new turn, busy in a long silent tool, unrelated events in the middle
+    emit "$RESULT"; emit "$CHANGED"; emit '{"type":"system","subtype":"init"}'
+    emit '{"type":"assistant","message":{"content":[]}}'; emit "$CHANGED"
+    sleep 6
+    emit '{"type":"result","is_error":false,"duration_api_ms":1,"num_turns":1,"result":"FIN"}' ;;
 esac
 '''
+# `type` nested in the payload of the event: must not be taken for a `user` turn
+CHANGED = ev(type="system", subtype="commands_changed", commands=[{"name": "x", "type": "user"}])
+RESULT = ev(type="result", is_error=False, duration_api_ms=1, num_turns=1, result="Fait.")
 
 
 class Wrapper(unittest.TestCase):
@@ -264,7 +292,8 @@ class Wrapper(unittest.TestCase):
         t0 = time.time()
         env = {k: v for k, v in os.environ.items() if k != "UNIT_STOPS_ALL"}  # set if the test runs inside a local task
         subprocess.run(["sh", "-c", core.WRAPPER, "sh", "sh", "-c", WORKER], timeout=60,
-                       env={**env, "T": str(d), "GRACE": "1", "BG_WAIT": str(bg_wait), "MODE": mode})
+                       env={**env, "T": str(d), "GRACE": "1", "BG_WAIT": str(bg_wait), "MODE": mode,
+                            "NOISE_WAIT": "3", "RESULT": RESULT, "CHANGED": CHANGED})
         return d, time.time() - t0
 
     def test_waits_for_turn_after_background(self):
@@ -288,6 +317,36 @@ class Wrapper(unittest.TestCase):
         self.assertTrue((d / "bg_timeout").exists())
         self.assertLess(dt, 15)
 
+    def test_unrelated_events_after_result_do_not_keep_the_task_open(self):
+        modes = {"changed": "0", "changed_60": "0", "chatter": "0", "error_changed": "1"}
+        with ThreadPoolExecutor() as pool:
+            runs = dict(zip(modes, pool.map(self.run_wrapper, modes)))
+        for mode, code in modes.items():
+            with self.subTest(mode):
+                d, dt = runs[mode]
+                self.assertLess(dt, 15)
+                self.assertEqual((d / "exit").read_text().strip(), code)
+                self.assertTrue((d / "leftover").exists())
+
+    def test_work_after_result_is_not_cut(self):
+        modes = ("bg_after", "turn_after")
+        with ThreadPoolExecutor() as pool:
+            runs = list(pool.map(self.run_wrapper, modes))
+        for mode, (d, _) in zip(modes, runs):
+            with self.subTest(mode):
+                self.assertFalse((d / "leftover").exists())
+                self.assertEqual(core.read_output(d)["result"], "FIN")
+
+    def test_settle_and_turn_ended_with_unrelated_events(self):
+        old = time.time() - 60
+        for after, state, ended in (([CHANGED] * 50, "done", True), ([CHANGED, init()], "running", False),
+                                    ([CHANGED, notif("x"), bg("b9")], "running", True),
+                                    ([CHANGED, init(), tool(), "x" * 70000, CHANGED], "running", False)):
+            d = make_task([init(), tool(), tool_res(), result("Fait."), *after], exit_code=None, result_seen=old)
+            os.utime(d / "out.json", (old, old))
+            self.assertEqual(core._turn_ended(d), ended, after)
+            self.assertEqual(core.state_of(d), state, after)
+
 
 class WaitAny(unittest.TestCase):
     def test_intermediate_result_not_finished(self):
@@ -306,6 +365,24 @@ class WaitAny(unittest.TestCase):
         r = subprocess.run(["timeout", "5", "sh", str(ROOT / "dispatch" / "wait-any.sh"), "1"],
                            env={**os.environ, "DISPATCH_HOME": str(home)}, capture_output=True, text=True)
         self.assertIn("Tasks finished: a", r.stdout)
+
+    def test_unrelated_events_after_result(self):
+        for after, finished in (([CHANGED] * 50, True), ([CHANGED, init()], False), ([CHANGED, bg("b1")], False)):
+            home = Path(tempfile.mkdtemp(dir=TMP.name))
+            t = home / "tasks" / "a"
+            t.mkdir(parents=True)
+            (t / "meta.json").write_text("{}")
+            (t / "out.json").write_text("\n".join([init(), result("x"), *after]) + "\n")
+            os.utime(t / "out.json", (time.time() - 60,) * 2)
+            r = subprocess.run(["timeout", "2", "sh", str(ROOT / "dispatch" / "wait-any.sh"), "1"],
+                               env={**os.environ, "DISPATCH_HOME": str(home)}, capture_output=True, text=True)
+            self.assertEqual("Tasks finished: a" in r.stdout, finished, after[-1])
+
+    def test_same_end_rule_as_the_wrapper(self):
+        prog = re.compile(r"  LC_ALL=C awk '\n.*?END \{.*?\}' ", re.S)
+        a = prog.search(core.WRAPPER)
+        self.assertIsNotNone(a)
+        self.assertEqual(a.group(), prog.search((ROOT / "dispatch" / "wait-any.sh").read_text()).group())
 
     @unittest.skipUnless(shutil.which("flock"), "flock absent")
     def test_un_seul_a_la_fois(self):

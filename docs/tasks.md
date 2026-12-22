@@ -32,9 +32,14 @@ strings, not translated; see the i18n page.
   publishing a plugin is an action for the Director in an interactive session (meetings deny it too). Not verified:
   a real worker trying `PublishPlugin` (the refusal is the CLI's, not tested here).
 - A detached `sh -c` wrapper writes `out.json` and `exit`; it survives a restart of the MCP server.
-- **A task ends at its final `result` line** (lines whose subtype starts with `ui_` are ignored), because a worker
-  may leave a test server that keeps the SSH connection open. The wrapper waits 8 s without writes, then cuts the
-  SSH connection on the host side (nothing is killed on the PC unless `kill_tree` is set) and writes `exit`.
+- **A task ends at its final `result` line**, because a worker may leave a test server that keeps the SSH connection
+  open. Only a new turn (`assistant`, `user`, `system/init`), a running background task or an unread injected message
+  cancels that end; any other event written after it (`ui_…`, `commands_changed` after a plugin install, unknown) does
+  not. The wrapper waits for 8 s without writes (`GRACE`; at most 30 s, `NOISE_WAIT`, if such events never stop), then
+  closes the session's input, cuts the SSH connection on the host side (nothing is killed on the PC unless `kill_tree`
+  is set) and writes `exit`. Same rule in `scan_stream`, `_turn_ended` and `wait-any.sh`. A task keeps the wrapper it
+  was launched with: a deployment changes only the next ones. Not verified: a real worker whose session writes
+  `commands_changed` after its result (tests use a fake `claude`).
 - States: `cancelled`, `running` (no `exit`), `failed` (`exit` non-zero, no output or `is_error`), `interrupted`
   (apparent end with background work, an announced continuation, or zero turns; announced continuation =
   `CONTINUES`, a first-person promise such as "I'll continue", "je reprendrai", "je vais vérifier", searched only in

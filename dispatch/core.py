@@ -940,8 +940,9 @@ def last_paragraph(text: str) -> str:
 
 def scan_stream(d: Path) -> dict:
     """Reads the whole stream-json stream: last `result`, number of `result`s, turn started after the last
-    (`after`), background tasks running at the time of the last `result` (`bg`: id → description)."""
-    info = {"result": None, "results": 0, "after": False, "bg": {}}
+    (`after`), background tasks running at the time of the last `result` (`bg`: id → description) and at the end of
+    the stream (`bg_now`). Any other event after a `result` (`commands_changed`, `ui_…`, unknown) changes nothing."""
+    info = {"result": None, "results": 0, "after": False, "bg": {}, "bg_now": {}}
     bg = {}
     try:
         f = (d / "out.json").open("rb")
@@ -976,6 +977,7 @@ def scan_stream(d: Path) -> dict:
                     info["after"] = True
             elif info["result"] is not None and any(k in key for k in NEW_TURN):
                 info["after"] = True
+    info["bg_now"] = bg
     return info
 
 
@@ -1055,7 +1057,7 @@ def settle(d: Path, meta: dict) -> bool:
     info = scan_stream(d)
     if info["after"]:  # a new turn has started: the `result` was intermediate
         return False
-    if info["bg"] and time.time() - (d / "out.json").stat().st_mtime < BG_WAIT:
+    if (info["bg"] or info["bg_now"]) and time.time() - (d / "out.json").stat().st_mtime < BG_WAIT:
         return False  # claude -p resumes by itself when its background tasks finish
     if not meta.get("result_seen") or meta["result_seen"] < (d / "out.json").stat().st_mtime - 1:
         meta["result_seen"] = (d / "out.json").stat().st_mtime  # ≈ time of the result (last line)
@@ -1257,12 +1259,15 @@ def blocked_text(b: dict, now: float | None = None) -> str:
 GRACE = 8  # s left to the worker to finish after its `result`
 BG_WAIT = 1800  # max s of waiting for a `result` left with background tasks (claude -p resumes by itself)
 PENDING_WAIT = 180  # max s of waiting, after a `result`, for an injected message sent but not yet read by claude
-# Detached wrapper: writes `exit` even if this server restarts in the meantime. End = a `result` that is the
-# last useful line of out.json (`"subtype":"ui_…"` lines ignored: claude 2.1.337 writes `ui_status` after
-# its `result`), no background task running, and nothing written for GRACE s. A `result` followed by another turn
+NOISE_WAIT = 30  # max s of waiting, after a `result`, for a stream that keeps writing events that are not a turn
+# Detached wrapper: writes `exit` even if this server restarts in the meantime. End = a `result` with no new turn
+# after it (`assistant`, `user`, `system/init`: same rule as scan_stream) and no background task running, still
+# true after GRACE s. Any other event after the `result` (`ui_status`, `commands_changed`, unknown) never cancels the
+# end: it only restarts the grace period, NOISE_WAIT s at most. A `result` followed by another turn
 # (background tasks, resume with pending notifications, injected message) closes nothing. Background tasks running:
 # wait up to BG_WAIT s, then cut (`bg_timeout`). Local unit (UNIT_STOPS_ALL): no `leftover`,
-# systemd stops the rest.
+# systemd stops the rest. `ended` prints "<line of the last result> <background tasks>", nothing if there is no
+# `result` or if a turn followed it; its awk program is copied in wait-any.sh (tests check that they are identical).
 # Two input modes (docs/tasks.md#injecting-a-message-into-a-running-task):
 # - `inbox.jsonl` present (tasks, since 2026-12-09): claude reads in `--input-format stream-json` the lines of
 #   the mailbox, sent as they come by `feed` (1st line = prompt; following = injected messages,
@@ -1274,9 +1279,24 @@ PENDING_WAIT = 180  # max s of waiting, after a `result`, for an injected messag
 # - otherwise (meetings, new ticket, earlier tasks): prompt.txt on standard input, as before.
 WRAPPER = r"""
 S=; [ -f "$T/inbox.jsonl" ] && S=1
-lastline() { tail -n 40 "$T/out.json" 2>/dev/null | grep -v '"subtype":"ui_' | tail -n 1; }
-last_result() { lastline | grep '"type":"result"' | grep -q '"duration_api_ms"'; }
-bg_pending() { grep '"subtype":"background_tasks_changed"' "$T/out.json" 2>/dev/null | tail -n 1 | grep -qv '"tasks":\[\]'; }
+ended() {
+  grep -q '"type":"result"' "$T/out.json" 2>/dev/null || return 0
+  LC_ALL=C awk '
+  function id(s) { return match(s, /"task_id":"[^"]*"/) ? substr(s, RSTART + 11, RLENGTH - 12) : "" }
+  /"type":"result"/ && /"duration_api_ms"/ { end = NR; next }
+  { head = substr($0, 1, 400); type = match(head, /"type":"[a-z_]*"/) ? substr(head, RSTART + 8, RLENGTH - 9) : "" }
+  type == "assistant" || type == "user" { end = 0; next }
+  type != "system" { next }
+  head ~ /"subtype":"init"/ { end = 0; next }
+  head ~ /"subtype":"background_tasks_changed"/ {
+    for (k in bg) delete bg[k]
+    for (s = $0; (k = id(s)) != ""; s = substr(s, RSTART + RLENGTH)) bg[k] = 1
+    next
+  }
+  head ~ /"subtype":"task_started"/ && /"is_backgrounded":true/ { bg[id($0)] = 1; next }
+  head ~ /"subtype":"task_(notification|updated)"/ && /"status":"(completed|stopped|failed|killed|cancelled|error)"/ { delete bg[id($0)] }
+  END { n = 0; for (k in bg) n++; if (end) print end, n }' "$T/out.json"
+}
 sent() { wc -l < "$T/inbox.jsonl"; }
 reads() { r=$(grep -c '"isReplay":true' "$T/out.json" 2>/dev/null); echo "${r:-0}"; }
 feed() {
@@ -1300,7 +1320,7 @@ cut() {
   [ -n "$UNIT_STOPS_ALL" ] || : > "$T/leftover"
   kill $p 2>/dev/null
   wait $p
-  if lastline | grep -q '"is_error":true'; then echo 1; else echo 0; fi > "$T/exit"
+  if grep '"type":"result"' "$T/out.json" | tail -n 1 | grep -q '"is_error":true'; then echo 1; else echo 0; fi > "$T/exit"
   exit 0
 }
 if [ -n "$S" ]; then
@@ -1311,31 +1331,39 @@ fi
 p=$!
 bgw=0
 pw=0
+nw=0
+prev=
 while kill -0 $p 2>/dev/null; do
   track
-  if last_result; then
-    if bg_pending; then
-      bgw=$((bgw + 2))
-      if [ $bgw -ge "${BG_WAIT:-1800}" ]; then : > "$T/bg_timeout"; cut; fi
-    else
-      size=$(wc -c < "$T/out.json")
-      i=0
-      while [ $i -lt "$GRACE" ] && kill -0 $p 2>/dev/null; do sleep 1; i=$((i + 1)); done
-      if kill -0 $p 2>/dev/null && last_result && [ "$(wc -c < "$T/out.json")" = "$size" ]; then
-        [ -n "$S" ] || cut
-        track
-        if close_in || [ $pw -ge "${PENDING_WAIT:-180}" ]; then
-          closed
-          i=0
-          while [ $i -lt $((GRACE + 5)) ] && kill -0 $p 2>/dev/null; do sleep 1; i=$((i + 1)); done
-          kill -0 $p 2>/dev/null && cut
-        else
-          pw=$((pw + GRACE))
-        fi
+  e=$(ended)
+  [ "$e" = "$prev" ] || nw=0
+  prev=$e
+  case $e in
+  '') ;;
+  *' 0')
+    size=$(wc -c < "$T/out.json")
+    i=0
+    while [ $i -lt "$GRACE" ] && kill -0 $p 2>/dev/null; do sleep 1; i=$((i + 1)); done
+    nw=$((nw + GRACE))
+    if kill -0 $p 2>/dev/null && { [ "$(wc -c < "$T/out.json")" = "$size" ] || [ $nw -ge "${NOISE_WAIT:-30}" ]; } &&
+      [ "$(ended)" = "$e" ]; then
+      [ -n "$S" ] || cut
+      track
+      if close_in || [ $pw -ge "${PENDING_WAIT:-180}" ]; then
+        closed
+        i=0
+        while [ $i -lt $((GRACE + 5)) ] && kill -0 $p 2>/dev/null; do sleep 1; i=$((i + 1)); done
+        # a turn or a background task started in the meantime: let it finish
+        kill -0 $p 2>/dev/null && [ "$(ended)" = "$e" ] && cut
+      else
+        pw=$((pw + GRACE))
       fi
-      continue
     fi
-  fi
+    continue ;;
+  *)
+    bgw=$((bgw + 2))
+    if [ $bgw -ge "${BG_WAIT:-1800}" ]; then : > "$T/bg_timeout"; cut; fi ;;
+  esac
   pw=0
   sleep 2
 done
@@ -2785,14 +2813,24 @@ def nudge_of(d: Path, cfg: dict | None = None) -> tuple[str, str, dict] | None:
 
 
 def _turn_ended(d: Path) -> bool:
-    """Last useful line of out.json is a `result` (the turn is over; `ui_…` lines ignored, as in the WRAPPER)."""
+    """The last turn of out.json is over: a `result` with no turn event after it (same rule as the WRAPPER; other events
+    ignored). Read from the last 64 KB, the whole stream only if they hold neither."""
     try:
         with (d / "out.json").open("rb") as f:
             f.seek(max(0, f.seek(0, 2) - 65536))
-            lines = [x for x in f.read().splitlines() if x.strip() and b'"subtype":"ui_' not in x]
+            lines = [x for x in f.read().splitlines() if x.strip()]
     except OSError:
         return True
-    return not lines or b'"type":"result"' in lines[-1]
+    if not lines:
+        return True
+    for raw in reversed(lines):
+        head = raw[:400].replace(b" ", b"").decode("utf-8", "replace")
+        if any(k in head for k in NEW_TURN) and ('"type":"system"' not in head or NEW_TURN[2] in head):
+            return False
+        if b'"type":"result"' in raw:
+            return True
+    info = scan_stream(d)
+    return info["result"] is not None and not info["after"]
 
 
 def nudge_sweep(cfg: dict | None = None) -> list[dict]:
