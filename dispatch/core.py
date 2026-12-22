@@ -6,7 +6,7 @@ and the scheduled probes (via server.py, which forwards the attributes).
 
 State lives in $DISPATCH_HOME (default ~/.dispatch):
   config.json         machines + projects registry
-  tasks/<id>/         prompt.txt, meta.json, out.json (stream-json), err.log, exit, leftover
+  tasks/<id>/         prompt.txt, meta.json, out.json (stream-json), err.log, exit, leftover, launcher_gone
   tasks/meetings/<id>/ meetings: meeting.json, plan.md, one folder per turn (t01/, t02/… like a task)
 
 Machine `transport: "local"` = the host itself: task launched without SSH, in a
@@ -1033,16 +1033,94 @@ def quota_of(event: dict) -> dict | None:
     return res or None
 
 
-def _alive(pid) -> bool:
+def _proc_stat(pid) -> tuple[str, str] | None:
+    """(state letter, identity "<boot id>:<start tick>") of a process; None if unknown (no such process, no /proc)."""
+    try:
+        rest = Path(f"/proc/{int(pid)}/stat").read_text(errors="replace").rpartition(")")[2].split()
+        return rest[0], Path("/proc/sys/kernel/random/boot_id").read_text().strip() + ":" + rest[19]
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def launcher_id(pid) -> dict:
+    """{"pid", "pid_start"} for meta.json: a number alone may belong to another process later (reboot, reuse)."""
+    st = _proc_stat(pid) if pid else None
+    return {"pid": pid or None, **({"pid_start": st[1]} if st else {})}
+
+
+def _alive(pid, start: str | None = None) -> bool:
+    """The process runs: not a zombie (a killed launcher whose parent has not reaped it still answers to kill 0) and,
+    when its identity was recorded (`pid_start`), still the same process."""
     if not pid:
         return False
     try:
         os.kill(int(pid), 0)
-        return True
     except PermissionError:
-        return True
+        pass
     except (ProcessLookupError, ValueError, OverflowError):
         return False
+    st = _proc_stat(pid)
+    return not st or (st[0] not in "ZX" and (not start or st[1] == start))
+
+
+def _launcher_alive(meta: dict) -> bool | None:
+    """The task's launcher (WRAPPER) runs; None = unknown (no pid recorded, no answer from systemd)."""
+    if meta.get("pid"):
+        return _alive(meta["pid"], meta.get("pid_start"))
+    if not meta.get("unit"):
+        return None
+    try:
+        r = subprocess.run(["systemctl", "--user", "show", "-p", "ActiveState", "--value", meta["unit"]],
+                           capture_output=True, text=True, timeout=10, env=user_bus_env())
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    st = r.stdout.strip()
+    return None if r.returncode or not st else st not in ("inactive", "failed")
+
+
+LOST_GRACE = 60  # s between a launcher first seen dead and the failure (a stop in progress writes `exit` itself)
+
+
+def _on_host(meta: dict) -> bool:
+    """The worker runs on the host itself: nothing of it can go on elsewhere."""
+    machine = load_config()["machines"].get(meta.get("machine") or "") or {}
+    return bool(meta.get("unit") or meta.get("local_fallback") or machine.get("transport") == "local")
+
+
+def launcher_lost(d: Path, meta: dict) -> bool:
+    """Task without a final `result` whose launcher is dead (host or service restarted): nothing will ever write
+    `exit`. Failed after LOST_GRACE s without a sign of life (docs/tasks.md#lost-launcher). True if closed. No SSH
+    here (state_of is polled): a worker left on a PC is said by `leftover`, never stopped."""
+    gone = d / "launcher_gone"  # its mtime = first seen dead; not in meta.json, which other processes rewrite
+    try:
+        if _launcher_alive(meta) is not False:
+            gone.unlink(missing_ok=True)
+            return False
+        if not gone.exists():
+            gone.touch()
+            return False
+        out = d / "out.json"
+        if time.time() - max(gone.stat().st_mtime, out.stat().st_mtime if out.exists() else 0) < LOST_GRACE:
+            return False
+        fresh, on_host = read_meta(d), _on_host(meta)
+        if (d / "exit").exists():
+            return True
+        if fresh.get("cancelled") or fresh.get("pid") != meta.get("pid"):
+            return False
+        stop_worker(fresh)  # what is left of its group on the host (feed, ssh)
+        fresh["launcher_lost"] = {"at": round(time.time())}
+        write_meta(d, fresh)
+        if not on_host:
+            (d / "leftover").touch()  # the resume asks the worker to stop the processes of its session first
+        if (d / "inbox.jsonl").exists():
+            (d / "inbox.closed").touch()
+        with (d / "exit").open("x") as f:  # last: wait-any.sh and slip_pass act as soon as it is there
+            f.write("255")
+    except FileExistsError:
+        return True
+    except (OSError, ValueError):  # file being written, read-only folder: next reading
+        return False
+    return True
 
 
 def settle(d: Path, meta: dict) -> bool:
@@ -1051,12 +1129,12 @@ def settle(d: Path, meta: dict) -> bool:
     still open = processes left on the PC (test server…) → leftover, without killing them."""
     out = read_output(d)
     if out is None:
-        return False
-    if (d / "inbox.jsonl").exists() and _alive(meta.get("pid")):
+        return launcher_lost(d, meta)
+    if (d / "inbox.jsonl").exists() and _alive(meta.get("pid"), meta.get("pid_start")):
         return False  # box mode: claude waits for its input; the living wrapper closes (injected messages read)
     info = scan_stream(d)
     if info["after"]:  # a new turn has started: the `result` was intermediate
-        return False
+        return launcher_lost(d, meta)
     if (info["bg"] or info["bg_now"]) and time.time() - (d / "out.json").stat().st_mtime < BG_WAIT:
         return False  # claude -p resumes by itself when its background tasks finish
     if not meta.get("result_seen") or meta["result_seen"] < (d / "out.json").stat().st_mtime - 1:
@@ -1378,6 +1456,11 @@ echo $c > "$T/exit"
 LOCAL_PATH = f"{Path.home()}/.local/bin:/usr/local/bin:/usr/bin:/bin"
 
 
+# The wrapper outlives its parent: with an inherited pipe (maestro-events reads the output of the process that
+# launches), the parent's parent would wait for the end of the task.
+NO_STDIO = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+
+
 def user_bus_env() -> dict:
     """Environment to reach the systemd --user manager (absent from system services)."""
     run = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
@@ -1411,11 +1494,11 @@ def launch_local(d: Path, task_id: str, cmd: list[str], cwd: str, wenv: dict | N
     if r is not None and r.returncode == 0:
         q = subprocess.run(["systemctl", "--user", "show", "-p", "MainPID", "--value", unit],
                            capture_output=True, text=True, timeout=10, env=user_bus_env())
-        return {"pid": int(q.stdout.strip() or 0) or None, "unit": unit}
+        return {**launcher_id(int(q.stdout.strip() or 0)), "unit": unit}
     env.pop("UNIT_STOPS_ALL")
     proc = subprocess.Popen(["sh", "-c", WRAPPER, "sh", *cmd], cwd=cwd, start_new_session=True,
-                            env=clean_env(env))
-    return {"pid": proc.pid, "local_fallback": reason}
+                            env=clean_env(env), **NO_STDIO)
+    return {**launcher_id(proc.pid), "local_fallback": reason}
 
 
 def stop_worker(meta: dict) -> bool:
@@ -1431,6 +1514,9 @@ def stop_worker(meta: dict) -> bool:
         except (OSError, subprocess.TimeoutExpired):
             return False
     if not meta.get("pid"):  # killpg(0) would target our own group
+        return False
+    st = _proc_stat(meta["pid"])
+    if st and meta.get("pid_start") and st[1] != meta["pid_start"]:  # number reused: someone else's process
         return False
     try:
         os.killpg(meta["pid"], signal.SIGTERM)
@@ -1552,7 +1638,7 @@ def stop_remote(d: Path, meta: dict) -> tuple[bool, str]:
     (the resume will ask the worker to stop the processes of its session first)."""
     name = meta.get("machine") or ""
     machine = load_config()["machines"].get(name)
-    if meta.get("unit") or meta.get("local_fallback") or (machine or {}).get("transport") == "local":
+    if _on_host(meta):
         return True, ""  # host: the systemd unit (or the wrapper's group) takes everything with it
     if not machine:
         res = {"error": i18n.t("core.machine_absente_du_registre", name)}
@@ -2515,8 +2601,8 @@ def launch(project: str, prompt: str, resume_session: str | None = None, parent:
         cmd = ["ssh", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=30", machine["host"], remote]
         proc = subprocess.Popen(["sh", "-c", WRAPPER, "sh", *cmd], cwd=d, start_new_session=True,
                                 env={**os.environ, "T": str(d), "GRACE": str(GRACE), "BG_WAIT": str(BG_WAIT),
-                                     "PENDING_WAIT": str(PENDING_WAIT)})
-        run = {"pid": proc.pid}
+                                     "PENDING_WAIT": str(PENDING_WAIT)}, **NO_STDIO)
+        run = launcher_id(proc.pid)
 
     meta = {
         "task_id": task_id, "project": project, "machine": proj["machine"],
@@ -3488,6 +3574,14 @@ def unreachable_text(meta: dict) -> str:
     return text
 
 
+def launcher_lost_text(meta: dict) -> str:
+    """Cause of a task failed because its launcher died on the host (docs/tasks.md#lost-launcher)."""
+    text = i18n.t("core.echec_lanceur_mort", time.strftime("%H:%M", time.localtime(meta["launcher_lost"].get("at") or 0)))
+    if not _on_host(meta):
+        text += " " + i18n.t("core.lanceur_mort_session_peut_continuer", meta.get("machine"), meta.get("task_id"))
+    return text
+
+
 def tasks(only_active: bool = True, project: str | None = None) -> str:
     """State of the tasks. only_active=True: running, plus the finished ones not yet read."""
     rows = []
@@ -3502,6 +3596,8 @@ def tasks(only_active: bool = True, project: str | None = None) -> str:
             continue
         if (d / "leftover").exists():
             meta["leftover_processes"] = True  # just set by state_of
+        if st == "failed" and (d / "launcher_gone").exists():
+            meta = read_meta(d)  # just closed by state_of: cause written in meta.json
         flag = ("" if meta.get("seen") or st in ("running", "queued") else " " + i18n.t("core.marque_nouveau")) + \
             ((" " + i18n.t("core.direct_message_du_director_depuis_le")) if meta.get("direct") else "") + \
             ((" " + i18n.t("core.processus_laisses_sur_le_pc")) if meta.get("leftover_processes") else "")
@@ -3521,6 +3617,8 @@ def tasks(only_active: bool = True, project: str | None = None) -> str:
             flag += (" " + i18n.t("core.coupee_par_la_limite_dure_de", meta['survival_cut'].get('requeued')))
         if meta.get("unreachable"):
             flag += " [" + unreachable_text(meta) + "]"
+        if meta.get("launcher_lost"):
+            flag += " [" + launcher_lost_text(meta) + "]"
         if meta.get("survival_resume"):
             flag += (" " + i18n.t("core.reprise_de_coupee_par_la_limite", meta['survival_resume']))
         if meta.get("slip_followup"):
@@ -3556,6 +3654,7 @@ def task_result(task_id: str, full: bool = False) -> str:
         sc = meta["survival_cut"]
         return (i18n.t("core.tache_coupee_par_la_limite_dure", task_id, sc.get('why'), sc.get('requeued')))
     note = (unreachable_text(meta) + "\n") if meta.get("unreachable") else ""
+    note += (launcher_lost_text(meta) + "\n") if meta.get("launcher_lost") else ""
     if out is None:
         err = (d / "err.log").read_text(encoding="utf-8", errors="replace")[-2000:] if (d / "err.log").exists() else ""
         return note + i18n.t("core.tache_pas_de_sortie_exploitable_erreurs", task_id, st, err)
@@ -3795,8 +3894,8 @@ def launch_turn(d: Path, m: dict, prompt: str, kind: str, text: str = "") -> dic
         remote = remote_command(machine, proj["path"], args, {TASK_MARK: tid, **WORKER_ENV})  # mark: stop_remote
         cmd = ["ssh", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=30", machine["host"], remote]
         proc = subprocess.Popen(["sh", "-c", WRAPPER, "sh", *cmd], cwd=td, start_new_session=True,
-                                env={**os.environ, "T": str(td), "GRACE": str(GRACE), "BG_WAIT": str(BG_WAIT)})
-        run = {"pid": proc.pid}
+                                env={**os.environ, "T": str(td), "GRACE": str(GRACE), "BG_WAIT": str(BG_WAIT)}, **NO_STDIO)
+        run = launcher_id(proc.pid)
     at = time.strftime("%Y-%m-%d %H:%M:%S")
     write_meta(td, {"task_id": tid, "meeting": m["id"], "project": m["project"], "machine": proj["machine"],
                     "session_id": m["session_id"], **run, "started": at, "prompt_preview": (text or kind)[:200],

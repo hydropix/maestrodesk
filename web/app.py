@@ -951,6 +951,8 @@ def task_detail(task_id):
             pass
     if st in ("failed", "interrupted") and (d / "err.log").exists():
         res["errors"] = (d / "err.log").read_text(encoding="utf-8", errors="replace")[-3000:]
+    if meta.get("launcher_lost") and hasattr(dispatch, "launcher_lost_text"):
+        res["errors"] = (dispatch.launcher_lost_text(meta) + "\n" + res.get("errors", "")).strip()
     res["files"] = DOCS.annotate(task_id, files.public(files.task_extract(out, meta)))
     res["slips"] = slips_view(d, meta)
     res["usage"] = usage_view(d, meta, out)

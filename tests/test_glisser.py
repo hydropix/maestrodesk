@@ -232,10 +232,11 @@ class Fin(Base):
         calls = []
         orig = core._follow
         core._follow = lambda task_id, msg, *a, **kw: (calls.append((task_id, msg, kw)) or ("Tâche X lancée", "1209-999999-xxxx"))
+        flush, events.SLIP_FLUSH = events.SLIP_FLUSH, core.slip_flush  # in this process: core is patched
         try:
             events.slip_pass({}, time.time())
         finally:
-            core._follow = orig
+            core._follow, events.SLIP_FLUSH = orig, flush
         calls = [c for c in calls if c[0] == tid]  # other tasks of the module with unread messages
         self.assertEqual(len(calls), 1)
         self.assertIn("M3", calls[0][1])

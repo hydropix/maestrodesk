@@ -306,7 +306,9 @@ class Chats:
             return {"launch_error": why}
         q = subprocess.run(["systemctl", "--user", "show", "-p", "MainPID", "--value", unit],
                            capture_output=True, text=True, timeout=10, env=core.user_bus_env())
-        return {"pid": int(q.stdout.strip() or 0) or None, "unit": unit}
+        pid = int(q.stdout.strip() or 0) or None
+        # core.launcher_id: absent from a dispatch older than the desk
+        return {**(core.launcher_id(pid) if hasattr(core, "launcher_id") else {"pid": pid}), "unit": unit}
 
     def stop(self, cid, why=None):
         """Stops the current turn (the discussion stays open)."""
