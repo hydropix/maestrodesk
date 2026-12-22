@@ -122,6 +122,9 @@ once releases start.
   follow-up queued on the same session waits for the first one to end instead of failing. **Upgrading**: restart
   `maestro-events` and `maestro-web` together, the protection needs both
   ([docs/tasks.md](docs/tasks.md#simultaneous-launches-and-cancellations)).
+- Quota: an old reading of a task still writing no longer hides a more recent, higher one, nor the current window behind
+  the finished one: an almost full account was seen as green and tasks started on it. Thresholds unchanged.
+  **Upgrading**: restart `maestro-events` and `maestro-web` ([docs/quota.md](docs/quota.md#data)).
 - Tasks: when `ssh` or `claude` stops without a result (short network cut, crash) while its launcher lives, the task
   fails at once instead of staying `running`; after a cut connection, the cause (PC unreachable) is shown, the Producer
   is woken again when the PC is back, unless the session was already resumed, and the resume first asks the worker to

@@ -446,10 +446,10 @@ def velocity(points: list, now: float) -> float | None:
     pts = sorted((p["at"], *p["five_hour"]) for p in points if "five_hour" in p and p["at"] <= now)
     if not pts:
         return None
-    at, u, r = pts[-1]
+    (at, u, _), before = qg.current_reading(pts, now)
     best = None
     for span in VELOCITY_SPANS:
-        same = [(t, uu) for t, uu, rr in pts if abs(rr - r) <= qg.SLACK and at - span <= t <= at - VELOCITY_MIN_GAP]
+        same = [(t, uu) for t, uu, _ in before if at - span <= t <= at - VELOCITY_MIN_GAP]
         if same:
             t0, u0 = same[0]
             v = (u - u0) * 100 / ((at - t0) / 60)
