@@ -1205,10 +1205,14 @@ def direct_follow_up(task_id, text, attachments=None):
         meta, st = dispatch.read_meta(d), dispatch.state_of(d)
         if attachments:  # copied to the task's PC before anything is sent: a failure sends nothing
             text = with_lines(text, worker_attachments(meta.get("machine", ""), attachments)[0])
-        live = dispatch.live_task(task_id) if st != "queued" else None
-        if live:  # the session is running (this task or a follow-up): injected message, read as soon as possible
+
+        def inject(live):
             r = dispatch.slip(live, text, by=i18n.t("srv.le_director_bureau"), desk=True)
             return {"task": live, "mode": "slip", "via": r["via"]}
+
+        live = dispatch.live_task(task_id) if st != "queued" else None
+        if live:  # the session is running (this task or a follow-up): injected message, read as soon as possible
+            return inject(live)
         if st not in FOLLOW_STATES:
             raise ValueError(i18n.t("srv.la_tache_doit_etre_finie_en"))
         session = (dispatch.read_output(d) or {}).get("session_id") or meta.get("session_id")
@@ -1220,7 +1224,13 @@ def direct_follow_up(task_id, text, attachments=None):
             if om.get("session_id") == session and not om.get("cancelled") and not (o / "exit").exists():
                 raise ValueError(i18n.t("srv.une_suite_de_cette_tache_tourne", om.get('task_id')))
         prompt = f"# {task_title(d, meta)}{DIRECT_SUFFIX}\n\n{text}"
-        return {"task": dispatch.resume(task_id, prompt, extra={"direct": True})["task_id"], "mode": "launch"}
+        try:
+            return {"task": dispatch.resume(task_id, prompt, extra={"direct": True})["task_id"], "mode": "launch"}
+        except dispatch.SessionBusy:  # resumed by the Producer or maestro-events meanwhile (another process)
+            live = dispatch.live_task(task_id)
+            if not live:
+                raise
+            return inject(live)
 
 
 def dismiss_task(task_id, note=""):

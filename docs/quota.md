@@ -78,7 +78,10 @@ queued tasks every pass (15 s): oldest first, **at most one per account per pass
 a task just started is not retried for 180 s. The start runs in its own scope (`systemd-run --user --scope
 --unit=maestro-queue-<id>`) so it is neither limited by nor killed with the events service. `"when": "task <id> ended"`
 works on queued tasks. The same queue holds tasks waiting for their Unity project ([tasks](tasks.md#one-task-at-a-time-per-unity-project)):
-skipped by the pass while the project is held, they do not count as "already queued" for their account.
+skipped by the pass while the project is held, they do not count as "already queued" for their account. Same rule for a
+follow-up whose session is used by a running task (several follow-ups queued on one task): `queued` block with
+`"wait": "session"` and `"blocker"`, `tasks` shows `[waiting for the end of task X, same session]`; it starts, as its
+own turn, once that task has ended.
 
 ## Alerts and hard limit
 

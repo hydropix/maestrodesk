@@ -206,7 +206,7 @@ class Dispatch(unittest.TestCase):
         d = HOME / "tasks" / name
         d.mkdir()
         (d / "meta.json").write_text(json.dumps({"task_id": name, "project": "beta", "machine": machine,
-                                                 "session_id": "s", "started": "2026-12-08 17:00:00",
+                                                 "session_id": "s-" + name, "started": "2026-12-08 17:00:00",
                                                  "prompt_preview": "x"}))
         (d / "out.json").write_text("")
         if not running:
@@ -304,7 +304,7 @@ class Dispatch(unittest.TestCase):
         self.assertIn("EN ATTENTE DE QUOTA", res)
         self.assertIn("réserve du Producer", res)
         q = core.queued_tasks()[0]
-        self.assertEqual((q["kind"], q["meta"]["parent"], q["meta"]["session_id"]), ("follow", "1208-170005-e", "s"))
+        self.assertEqual((q["kind"], q["meta"]["parent"], q["meta"]["session_id"]), ("follow", "1208-170005-e", "s-1208-170005-e"))
         self.assertEqual(len(self.launched), 1)
 
     def test_annuler_une_tache_en_file(self):

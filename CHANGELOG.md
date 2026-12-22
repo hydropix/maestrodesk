@@ -117,6 +117,11 @@ once releases start.
 
 ### Fixed
 
+- Tasks: a queued task cancelled while it was starting no longer starts; two resumes of the same session at the same
+  moment (desk, Producer, `maestro-events`) launch one worker, the second message being injected into it; a second
+  follow-up queued on the same session waits for the first one to end instead of failing. **Upgrading**: restart
+  `maestro-events` and `maestro-web` together, the protection needs both
+  ([docs/tasks.md](docs/tasks.md#simultaneous-launches-and-cancellations)).
 - Tasks: when `ssh` or `claude` stops without a result (short network cut, crash) while its launcher lives, the task
   fails at once instead of staying `running`; after a cut connection, the resume first asks the worker to stop what it
   left on the PC ([docs/tasks.md](docs/tasks.md)).
