@@ -199,7 +199,12 @@ Probable root cause (mechanism reproduced on 2026-12-16): in box mode the wrappe
 waited for `feed` too, which only stops on `inbox.closed`, so a `ssh` killed by `ServerAliveInterval` never led to
 `exit` ([pitfalls](pitfalls.md#host-and-systemd)). Fixed on 2026-12-22 (mailbox closed first).
 
-Tests: `tests/test_pc_injoignable.py`. Not verified: on a real PC switched off during a task.
+Desk: a `failed` or `interrupted` task with `meta.unreachable` has a `cause` (`unreachable_cause`, `web/app.py`): "PC X
+unreachable…", or that it answers again since `back`. Shown first in the task window, in the report window's header, in the
+history row and on the chat card; the raw `ssh` error stays under "Errors".
+
+Tests: `tests/test_pc_injoignable.py`, `tests/test_attente_cause.py` (desk). Not verified: on a real PC switched off
+during a task; the desk's rendering in a browser.
 
 ### Connection lost
 

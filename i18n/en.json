@@ -2046,5 +2046,10 @@
  "ui.tu_cout": "API-equivalent cost",
  "ui.tu_cout_principale": "main {0}",
  "ui.tu_cout_sous_agents": "sub-agents {0}",
- "ui.tu_estimation": "Estimate until the task returns its report: output undercounted, sub-agents as a total only and not in the cost."
+ "ui.tu_estimation": "Estimate until the task returns its report: output undercounted, sub-agents as a total only and not in the cost.",
+ "ui.attend_une_tache": "WAITING FOR A TASK",
+ "ui.attend_la_fin_de_0": "waiting for task “{0}” to end",
+ "srv.pc_injoignable_coupure": "PC {0} unreachable: connection lost at {1}.",
+ "srv.pc_injoignable_depuis": "PC {0} unreachable since {1}: task stopped after {2} min without an answer.",
+ "srv.pc_injoignable_revenu": "PC {0} was unreachable at {1}, reachable again since {2}: the work may have gone on there."
 }

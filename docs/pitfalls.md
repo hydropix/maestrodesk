@@ -23,7 +23,7 @@ building and running MaestroDesk; they are generic and carry no dates, machines 
 | A test needs a command that lasts (`sleep`) and the worker refuses it as a standalone sleep | Give a real small job in several steps |
 | A browser test in CDP over pipes fails at start (`--remote-debugging-pipe`) | Pipes must be on fd 3 and 4 of the child: `pass_fds=(3, 4)` plus a `preexec_fn` that `dup2`s them; messages separated by `\0` |
 | `rm -rf "$T"` in a test deletes the folder of the running task itself | Never `rm -rf` a path held in a variable from inside a task: use `tempfile.TemporaryDirectory()` in Python, or `mktemp -d /tmp/<name>.XXXX` and check the `/tmp/` prefix before deleting |
-| A test of the task wrapper, run from inside a task, never records leftover processes | Remove `UNIT_STOPS_ALL=1` from the test's environment: the task inherits it from its unit |
+| A test of the task wrapper, run from inside a task, never records leftover processes | The task inherits `UNIT_STOPS_ALL=1` from its unit: `tests/isolation.sh` removes it (`run.sh`, `isolated.sh`); a module launched alone removes it itself |
 
 ## Windows workers and SSH
 
