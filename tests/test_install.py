@@ -55,7 +55,9 @@ class Install(unittest.TestCase):
         self.stubs = self.tmp / "stubs"
         self.stubs.mkdir()
         self.log = self.tmp / "calls.log"
-        for name in ("systemctl", "loginctl", "claude"):
+        # git too: `maestro engine` would read this clone, maybe on the Windows disk (docs/pitfalls.md); its record of
+        # the commit is tested in test_update
+        for name in ("systemctl", "loginctl", "claude", "git"):
             p = self.stubs / name
             p.write_text(STUB)
             p.chmod(0o755)
@@ -68,7 +70,7 @@ class Install(unittest.TestCase):
         self.env.pop("MAESTRO_INSTANCE", None)
 
     def install(self, *args, code=0):
-        r = subprocess.run(["bash", str(INSTALL), "--no-venv", "--sandbox", "off", *args], env=self.env,
+        r = subprocess.run(["bash", str(INSTALL), "--no-venv", "--sandbox", "off", *args], cwd=self.tmp, env=self.env,
                            capture_output=True, text=True, timeout=120)
         out = r.stdout + r.stderr
         self.assertEqual(r.returncode, code, out)

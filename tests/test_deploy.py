@@ -23,9 +23,15 @@ GIT_ENV = {"GIT_AUTHOR_NAME": "test", "GIT_AUTHOR_EMAIL": "t@example.invalid",
 
 
 def tracked():
-    out = subprocess.run(["git", "-C", str(SRC), "ls-files", "web", "dispatch", "prompts", "i18n", "voice", "maestro", "modules", "units", "bin", ".gitattributes"],
-                         capture_output=True, text=True, check=True).stdout
-    return [f for f in out.splitlines() if f]
+    """Files of the deployed folders, listed without git: git run from WSL on a clone of the Windows disk raises a
+    Windows notification (docs/pitfalls.md). Left out: what .gitignore ignores."""
+    out = [".gitattributes"]
+    for top in ("web", "dispatch", "prompts", "i18n", "voice", "maestro", "modules", "units", "bin"):
+        for p in (SRC / top).rglob("*"):
+            if p.is_file() and not {"__pycache__", ".venv"} & set(p.parts) and p.suffix not in (".pyc", ".log") \
+                    and p.name != ".env":
+                out.append(p.relative_to(SRC).as_posix())
+    return sorted(out)
 
 
 SAMPLE = "web/sample.json"  # JSON of the web group added to the fixture repo (web/lieux.json left the engine in lot 2)
@@ -86,7 +92,7 @@ class Deploy(unittest.TestCase):
              "DEPLOY_ETC": str(self.etc), "DEPLOY_PYTHON": str(VENV_PY),
              "DEPLOY_STATE_URL": "http://127.0.0.1:9/api/state", "DEPLOY_RESTART_WEB": "false",
              "DEPLOY_USER_SYSTEMCTL": "true", "DEPLOY_WAIT": "5", **env}
-        r = subprocess.run([str(DEPLOY), *args], env=e, capture_output=True, text=True, timeout=120)
+        r = subprocess.run([str(DEPLOY), *args], cwd=self.tmp, env=e, capture_output=True, text=True, timeout=120)
         return r.returncode, r.stdout + r.stderr
 
     def ok(self, *args, **env):

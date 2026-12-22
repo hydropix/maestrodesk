@@ -113,6 +113,9 @@ once releases start.
 
 ### Fixed
 
+- `tools/mesure_couts.py` works on a desk in `token` mode (it answered 401): the secret is read like the engine does
+  and sent as a header only, never printed or written.
+- Tests: no `git` is run any more on the clone under test (it raised Windows notifications when run from WSL).
 - Tasks: a session that wrote an event after its final result (`commands_changed` after a plugin install, or any other
   that is not a new turn) stayed "running" for ever and blocked the queue; it now ends after the grace period, 30 s at
   most if such events never stop. New turns, background tasks and unread injected messages still hold the end
