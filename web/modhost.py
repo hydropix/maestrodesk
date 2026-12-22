@@ -13,6 +13,8 @@ Each enabled module's `register(api)` receives a `WebApi`:
   api.on_send(fn, order=50)     fn(text, data, handler) -> note (str) or (note, undo): note appended to a message
                                 sent to the Producer, undo() called if the message could not be delivered
   api.on_poll(fn)               fn(handler) on each /api/state poll (presence, activity)
+  api.frame_src(fn)             fn() -> origins ("https://host[:port]") the desk page may show in a frame: added to the
+                                frame-src of its Content-Security-Policy, asked each time the page is served
   api.thread(fn)                background loop started with the server
   api.keep_dir(name)            folder of ~/.dispatch/files never purged nor served (files.KEEP_DIRS)
   api.export(obj) / api.module(id)  share an object with other modules (None if that module is off)
@@ -41,6 +43,9 @@ if _DISPATCH not in _sys.path:
 import i18n  # noqa: E402
 
 ENDPOINTS = ("state", "presence", "memory")
+# Origin accepted in frame-src: scheme, plain ASCII host name or IPv4, port. No wildcard, path nor character that could
+# start another source or directive (CSP host sources have no IPv6 form)
+FRAME_ORIGIN = re.compile(r"https?://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?", re.ASCII)
 STATIC_PATH = re.compile(r"/api/m/([a-z][a-z0-9-]{0,39})/static/([^/]+)")
 
 
@@ -88,6 +93,9 @@ class WebApi:
     def on_poll(self, fn):
         self._host.pollers.append((self.id, fn))
 
+    def frame_src(self, fn):
+        self._host.frames.append((self.id, fn))
+
     def thread(self, fn):
         self._host.threads.append((self.id, fn))
 
@@ -109,6 +117,7 @@ class Host:
         self.routes, self.prefixes = {}, {}
         self.extensions = {e: [] for e in ENDPOINTS}
         self.tags, self.senders, self.pollers, self.threads = [], [], [], []
+        self.frames = []
         self.exports, self.loaded, self.errors = {}, [], {}
         self.found = []
 
@@ -131,6 +140,7 @@ class Host:
                 for table in (self.routes, self.prefixes):
                     for k in [k for k, v in table.items() if v["module"] == m.id]:
                         del table[k]
+                self.frames = [x for x in self.frames if x[0] != m.id]
         return self
 
     def public(self):
@@ -176,6 +186,20 @@ class Host:
             except Exception as e:  # noqa: BLE001
                 print(f"module {mid}: {endpoint}.{key} failed ({e!r})", file=sys.stderr, flush=True)
         return out
+
+    def csp(self, base):
+        """Policy of the desk page: `base` itself, unless a module declares origins to frame (api.frame_src)."""
+        origins = set()
+        for mid, fn in self.frames:
+            try:
+                for o in fn():
+                    if not (isinstance(o, str) and FRAME_ORIGIN.fullmatch(o)):
+                        raise ValueError("not an origin")
+                    origins.add(o)
+            except Exception as e:  # noqa: BLE001  (the page is served, with what was valid)
+                print(f"module {mid}: frame_src failed ({e!r})", file=sys.stderr, flush=True)
+        # 'self' repeated: once frame-src exists, default-src no longer covers the desk's own frames (PDF, boards)
+        return f"{base}; frame-src 'self' {' '.join(sorted(origins))}" if origins else base
 
     def poll(self, handler):
         for mid, fn in self.pollers:

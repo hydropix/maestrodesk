@@ -2,12 +2,15 @@
 setting screen_urls. Pure part (addresses) anywhere; server part and Chromium part on Linux, fake data only.
 Run: ~/dispatch/.venv/bin/python -m unittest tests.test_screen_module"""
 import contextlib
+import http.server
 import importlib.util
 import io
 import json
 import sys
 import tempfile
+import threading
 import time
+import types
 import unittest
 from pathlib import Path
 
@@ -16,6 +19,9 @@ sys.path.insert(0, str(ROOT / "tests"))
 spec = importlib.util.spec_from_file_location("screen_web", ROOT / "modules" / "screen" / "web.py")
 screen = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(screen)
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+       "font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; "
+       "base-uri 'none'; form-action 'none'")  # policy of the desk, copied: any change of it is seen here
 
 try:
     import fcntl  # noqa: F401
@@ -26,6 +32,7 @@ except ImportError:  # Windows: pure part only
 
 URL_A = 'https://screen.example.com/view?host=1&q="4k"#full'
 URLS = {"pc-a": URL_A, "pc-bad": "javascript:alert(1)", "pc-unknown": "http://192.0.2.1:8080/"}
+RELAY = "https://screen.example.com"  # origin of URL_A
 LINK = "[data-card-link=\"screen:screen\"]"
 
 
@@ -57,7 +64,56 @@ class Addresses(unittest.TestCase):
                 self.assertNotRegex(p.read_text(encoding="utf-8").lower(), r"sunshine|moonlight|meshcentral|parsec", p.name)
 
 
-def desk(modules, urls=URLS):
+class Windows(unittest.TestCase):
+    """screen_window: which addresses may be framed, and what the desk page's policy becomes."""
+
+    def test_origin(self):
+        for u, want in ((URL_A, RELAY), ("HTTPS://Screen.Example.com:443/x", RELAY), ("https://a.example:8443/", "https://a.example:8443"),
+                        ("http://127.0.0.1:8080/x", "http://127.0.0.1:8080"), ("http://localhost/", "http://localhost")):
+            self.assertEqual(screen.origin(u), want)
+
+    def test_origin_refused(self):
+        for u in (None, "", "http://a.example/", "http://192.0.2.1:8080/", "https://*.example.com/", "https://*/", "https://a.example;script-src/",
+                  "https://a.example,b.example/", "https://a.example'/", "https://[2001:db8::1]/", "https://é.example/", "https://me:x@a.example/",
+                  "javascript:alert(1)", "data:text/html,x"):
+            self.assertIsNone(screen.origin(u), repr(u))
+
+    def windows(self, *a):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            return screen.windows(*a), err.getvalue()
+
+    def test_windows(self):
+        ok = screen.urls({"pc-a": URL_A, "pc-b": "http://192.0.2.1/", "pc-desk": "https://desk.example.com/screen"})
+        got, log = self.windows(["pc-a", "pc-b", "pc-desk", "pc-none", 5, ["x"]], ok, "https://desk.example.com")
+        self.assertEqual(got, {"pc-a": RELAY})
+        for name in ("pc-b", "pc-desk", "pc-none"):
+            self.assertIn(name, log)
+        self.assertNotIn("192.0.2.1", log)
+
+    def test_without_public_url(self):
+        for home in ("", None, "http://desk.example.com", "nope"):
+            self.assertEqual(self.windows(["pc-a"], {"pc-a": URL_A}, home)[0], {})
+        self.assertEqual(self.windows([], {"pc-a": URL_A}, ""), ({}, ""), "nothing set, nothing logged")
+
+    def test_policy(self):
+        sys.path.insert(0, str(ROOT / "web"))
+        import modhost
+        host = modhost.Host(types.SimpleNamespace())
+        self.assertEqual(host.csp("base"), "base")
+        host.frames = [("a", lambda: [])]
+        self.assertEqual(host.csp("base"), "base")
+        host.frames.append(("b", lambda: [RELAY, "https://a.example:8443", RELAY]))
+        self.assertEqual(host.csp("base"), f"base; frame-src 'self' https://a.example:8443 {RELAY}")
+        bad = ["https://a.example; script-src *", "https://*", "*", "https://a.example/x", "https:", "'unsafe-inline'", "https://a.example\n", None,
+               "https://a.example b", "data:"]
+        with contextlib.redirect_stderr(io.StringIO()):
+            for b in bad:
+                host.frames = [("a", lambda b=b: [b]), ("c", lambda: 1 / 0), ("d", lambda: [RELAY])]
+                self.assertEqual(host.csp("base"), f"base; frame-src 'self' {RELAY}", repr(b))
+
+
+def desk(modules, urls=URLS, public=None, **conf):
     """test_decisions.Server with two PCs and the setting in the instance file."""
     s = td.Server()
     s.home.mkdir(parents=True, exist_ok=True)
@@ -67,9 +123,10 @@ def desk(modules, urls=URLS):
     inst = Path(s.tmp.name) / "instance"
     inst.mkdir()
     s.instance = inst / "config.json"
-    s.instance.write_text(json.dumps({"screen_urls": urls}), encoding="utf-8")
+    s.instance.write_text(json.dumps({"screen_urls": urls, "public_url": s.base if public is None else public, **conf}), encoding="utf-8")
     s.env.update(MAESTRO_INSTANCE=str(inst), MAESTRO_MODULES=modules)
-    s.env.pop("MAESTRO_SCREEN_URLS", None)
+    for k in ("MAESTRO_SCREEN_URLS", "MAESTRO_SCREEN_WINDOW", "MAESTRO_PUBLIC_URL"):
+        s.env.pop(k, None)
     s.start()
     return s
 
@@ -96,7 +153,81 @@ class Server(unittest.TestCase):
         self.assertEqual(self.state(self.serve("screen", urls=["x"]))["screen_urls"], {})
 
     def test_module_off(self):
-        self.assertNotIn("screen_urls", self.state(self.serve("none")))
+        s = self.serve("none", screen_window=["pc-a"])
+        self.assertNotIn("screen_urls", self.state(s))
+        self.assertNotIn("screen_window", self.state(s))
+        self.assertEqual(self.csp(s), CSP)
+
+    def csp(self, s, path="/"):
+        import urllib.request
+        with urllib.request.urlopen(s.base + path, timeout=10) as r:
+            return r.headers["Content-Security-Policy"]
+
+    def test_policy_unchanged_without_the_setting(self):
+        s = self.serve("screen")
+        self.assertEqual(self.csp(s), CSP)
+        self.assertEqual(self.state(s)["screen_window"], [])
+        # set while the desk runs: next load of the page, and the page only
+        s.instance.write_text(json.dumps({"screen_urls": URLS, "public_url": s.base, "screen_window": ["pc-a", "pc-unknown", "pc-b"]}), encoding="utf-8")
+        with_relay = f"{CSP}; frame-src 'self' {RELAY}"
+        self.assertEqual(self.csp(s), with_relay)
+        self.assertEqual(self.csp(s, "/app.js"), CSP)
+        self.assertEqual(self.csp(s, "/api/state"), CSP)
+        self.assertEqual(self.state(s)["screen_window"], ["pc-a"])
+
+    def test_policy_unchanged_without_public_url(self):
+        s = self.serve("screen", public="", screen_window=["pc-a"])
+        self.assertEqual((self.csp(s), self.state(s)["screen_window"]), (CSP, []))
+
+    def test_setting_not_a_list(self):
+        s = self.serve("screen", screen_window={"pc-a": 1})
+        self.assertEqual((self.csp(s), self.state(s)["screen_window"]), (CSP, []))
+        self.assertIn("pc-a", self.state(s)["screen_urls"])
+
+
+class FakeRelay:
+    """Page of a remote-screen tool: tells the server when it loads and when it is left, asks the parent for the keyboard on
+    each click (same message as a real relay)."""
+    PAGE = b"""<!doctype html><title>fake</title><body style="margin:0;height:100vh"><script>
+      fetch('/hit/load', {method: 'POST'});
+      addEventListener('beforeunload', () => navigator.sendBeacon('/hit/stop'));
+      addEventListener('mousedown', () => parent.postMessage({type: 'REQUEST_KEYBOARD_LOCK', requestId: 'r1', keys: undefined}, '*'));
+      </script></body>"""
+
+    def __init__(self):
+        self.hits = hits = []
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html")
+                self.send_header("Content-Length", str(len(FakeRelay.PAGE)))
+                self.end_headers()
+                self.wfile.write(FakeRelay.PAGE)
+
+            def do_POST(self):
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                hits.append(self.path.rsplit("/", 1)[1])
+                self.send_response(204)
+                self.end_headers()
+
+        self.srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self.srv.daemon_threads = True
+        self.origin = f"http://127.0.0.1:{self.srv.server_port}"
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+
+    def wait(self, want, timeout=10):
+        end = time.time() + timeout
+        while self.hits != want and time.time() < end:
+            time.sleep(0.1)
+        return list(self.hits)
 
 
 @unittest.skipUnless(tl and tl.CHROMIUM and tl.VENV_PY.exists(), "Chromium ou venv de dispatch absent")
@@ -145,6 +276,163 @@ class Desk(unittest.TestCase):
     def test_module_off(self):
         self.open("none")
         self.assertEqual(self.b.js("document.querySelectorAll('[data-card-link], .m-links').length"), 0)
+
+
+@unittest.skipUnless(tl and tl.CHROMIUM and tl.VENV_PY.exists(), "Chromium ou venv de dispatch absent")
+class Window(unittest.TestCase):
+    """Window of the desk, with a fake relay on another port (no real video)."""
+    BTN = "[data-card-btn=\"screen:window\"]"
+    WIN = "[data-obj=\"screen:pc-a\"]"
+    X = "Maestro.modules.get('screen')"
+
+    def open(self, w=1600, h=1000, mobile=False, public=None, urls=None, **conf):
+        self.relay = FakeRelay()
+        self.addCleanup(self.relay.close)
+        urls = urls or {"pc-a": self.relay.origin + "/?host=1", "pc-b": self.relay.origin + "/?host=2"}
+        self.s = desk("screen", urls=urls, public=public, **{"screen_window": ["pc-a"], **conf})
+        self.addCleanup(self.s.close)
+        prof = tempfile.TemporaryDirectory(prefix="screen-win-")
+        self.addCleanup(prof.cleanup)
+        self.b = tl.Cdp(prof.name)
+        self.addCleanup(self.b.close)
+        self.b.screen(w, h, mobile)
+        self.load()
+
+    def load(self):
+        self.b.goto(self.s.base + "/")
+        self.b.wait("!!window.Maestro?.modules?.ready && document.querySelectorAll('.machine').length === 3", 30)
+        # keyboard capture recorded, never real
+        self.b.js("""window.__kb = []; Object.defineProperty(navigator, 'keyboard', {configurable: true, value: {
+          lock: (k) => { window.__kb.push(['lock', k ?? null]); return Promise.resolve(); }, unlock: () => { window.__kb.push(['unlock']); }}}); 1""")
+
+    def show(self):
+        self.b.js(f"document.querySelector('{self.BTN}').click()")
+        self.assertEqual(self.relay.wait(["load"]), ["load"])
+
+    def frames(self):
+        return self.b.js("[...document.querySelectorAll('.scr-win iframe')].map((f) => [f.getAttribute('src'), f.getAttribute('sandbox'), f.getAttribute('allow')])")
+
+    def center(self, sel):
+        return self.b.js(f"(() => {{ const r = document.querySelector('{sel}').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }})()")
+
+    def click(self, x, y):
+        for ty, n in (("mouseMoved", 0), ("mousePressed", 1), ("mouseReleased", 0)):
+            self.b.page("Input.dispatchMouseEvent", type=ty, x=x, y=y, button="left" if ty != "mouseMoved" else "none", clickCount=1, buttons=n)
+
+    def test_open_then_close(self):
+        self.open()
+        self.assertEqual(self.b.js(f"[...document.querySelectorAll('{self.BTN}')].map((x) => x.dataset.machine)"), ["pc-a"])
+        self.assertEqual(self.b.js(f"document.querySelectorAll('{LINK}').length"), 2, "the links stay")
+        self.show()
+        self.assertEqual(self.frames(), [[self.relay.origin + "/?host=1", "allow-scripts allow-same-origin allow-forms allow-pointer-lock",
+                                          "local-network; fullscreen; autoplay"]])
+        self.assertEqual(self.b.js(f"[laySafe(), document.querySelector('{self.WIN} .scr-off').hidden]"), [False, True], "no page reload meanwhile")
+        self.b.js(f"document.querySelector('{self.BTN}').click()")  # again: the same window
+        self.assertEqual(len(self.frames()), 1)
+        n = self.b.js("history.length")
+        self.b.js(f"document.querySelector('{self.WIN} .win-x').click()")
+        self.assertEqual(self.b.js("[!!wins['screen:pc-a'], objs.has('screen:pc-a')]"), [False, False])
+        self.assertEqual(self.relay.wait(["load", "stop"]), ["load", "stop"], "the page is left cleanly")
+        self.b.wait("!document.querySelector('.scr-win') && !document.querySelector('.scr-win iframe')", 5)
+        self.assertEqual(self.b.js("[history.length, laySafe()]"), [n, True])
+
+    def test_fold(self):
+        self.open()
+        self.show()
+        # unfolded in time: same stream
+        self.b.js(f"{self.X}.opts.foldMs = 1500; winMin('screen:pc-a', true); winMin('screen:pc-a', false)")
+        time.sleep(2)
+        self.assertEqual(self.relay.hits, ["load"])
+        self.b.js("winMin('screen:pc-a', true)")
+        self.assertEqual(self.relay.wait(["load", "stop"]), ["load", "stop"])
+        self.b.wait("!document.querySelector('.scr-win iframe')", 5)
+        self.b.js("winMin('screen:pc-a', false)")
+        self.assertEqual(self.relay.wait(["load", "stop", "load"]), ["load", "stop", "load"])
+        self.assertEqual(self.b.js(f"{self.X}.opts.foldMs"), 1500)
+
+    def test_default_delay(self):
+        self.open()
+        self.assertEqual(self.b.js(f"{self.X}.opts.foldMs"), 30000)
+
+    def test_reload_does_not_start_the_stream(self):
+        self.open()
+        self.show()
+        self.b.wait("!saveTimer", 10)
+        time.sleep(2)  # layout sent
+        self.load()
+        self.b.wait(f"!!document.querySelector('{self.WIN}')", 10)
+        time.sleep(3)  # a poll
+        self.assertEqual(self.frames(), [])
+        self.assertEqual(self.relay.hits.count("load"), 1)
+        self.b.js("winMin('screen:pc-a', true); winMin('screen:pc-a', false)")  # folded by hand: not a cut stream
+        self.assertEqual(self.frames(), [])
+        self.b.js(f"document.querySelector('{self.WIN} [data-scr=show]').click()")
+        self.b.wait("document.querySelectorAll('.scr-win iframe').length === 1", 5)
+
+    def test_click_in_the_image_brings_to_front(self):
+        self.open(screen_window=["pc-a", "pc-b"])
+        self.show()
+        self.b.js("Maestro.modules.get('screen').open('pc-b')")
+        # side by side, whole in view
+        self.b.js("""for (const [i, n] of ['pc-a', 'pc-b'].entries()) { const id = 'screen:' + n, el = objs.get(id); el.style.width = '600px'; el.style.height = '400px'; pos[id] = [i * 640, 0]; placeObj(id); }
+          stopAnim(); V.z = 1; V.x = 100; V.y = 100; applyView(); toFront('screen:pc-b'); 1""")
+        self.b.settle()
+        self.click(*self.center(self.WIN + " iframe"))
+        self.b.wait("order.at(-1) === 'screen:pc-a'", 5)
+        self.click(*self.center('[data-obj="screen:pc-b"] iframe'))  # from one frame to the other
+        self.b.wait("order.at(-1) === 'screen:pc-b'", 5)
+        self.click(*self.center('[data-obj="screen:pc-a"] .win-name'))  # desk: the frame gives the focus back
+        self.assertNotEqual(self.b.js("document.activeElement.tagName"), "IFRAME")
+
+    def test_full_screen_and_keyboard(self):
+        self.open()
+        self.show()
+        self.b.page("Runtime.evaluate", expression=f"document.querySelector('{self.WIN} [data-scr=full]').click()", userGesture=True)
+        self.b.wait("document.fullscreenElement?.closest('.scr-win') && window.__kb.length", 10)
+        self.assertEqual(self.b.js("[window.__kb, document.activeElement === document.fullscreenElement]"), [[["lock", None]], True])
+        self.b.js("document.exitFullscreen()")
+        self.b.wait("window.__kb.length === 2", 5)
+        self.assertEqual(self.b.js("window.__kb[1]"), ["unlock"])
+
+    def test_messages(self):
+        self.open()
+        self.show()
+        # the real page asks on a click, outside full screen: remembered, nothing captured
+        self.click(*self.center(self.WIN + " iframe"))
+        time.sleep(1)
+        self.assertEqual(self.b.js("window.__kb"), [])
+        self.b.page("Runtime.evaluate", expression=f"document.querySelector('{self.WIN} [data-scr=full]').click()", userGesture=True)
+        self.b.wait("window.__kb.length === 1", 10)
+        send = """((origin, source, data) => { window.__kb = []; dispatchEvent(new MessageEvent('message', {origin, source, data})); return window.__kb; })"""
+        win, good = "document.querySelector('.scr-win iframe').contentWindow", "{type: 'REQUEST_KEYBOARD_LOCK', requestId: 'x', keys: ['Escape']}"
+        me = f"'{self.relay.origin}'"
+        self.assertEqual(self.b.js(f"{send}({me}, {win}, {good})"), [["lock", ["Escape"]]])
+        for origin, source, data in (("'https://evil.example.com'", win, good), ("location.origin", "window", good), (me, "window", good), (me, "null", good),
+                                     (me, win, "{type: 'OTHER'}"), (me, win, "null"), (me, win, "'REQUEST_KEYBOARD_LOCK'"),
+                                     (me, win, "{type: 'REQUEST_KEYBOARD_LOCK', keys: [1]}"), (me, win, "{type: 'REQUEST_KEYBOARD_LOCK', keys: 'Escape'}")):
+            self.assertEqual(self.b.js(f"{send}({origin}, {source}, {data})"), [], (origin, source, data))
+
+    def test_address_not_in_the_policy(self):
+        self.open()
+        other = FakeRelay()
+        self.addCleanup(other.close)
+        self.b.js(f"D.screen_urls = {{'pc-a': '{other.origin}/'}}; Maestro.modules.get('screen').open('pc-a')")
+        self.b.wait(f"!document.querySelector('{self.WIN} iframe') && !document.querySelector('{self.WIN} .scr-off').hidden", 5)
+        self.assertEqual(other.hits, [])
+
+    def test_other_address_of_the_desk(self):
+        self.open(public="https://desk.example.com", urls={"pc-a": URL_A})
+        self.assertEqual(self.b.js("D.screen_window"), ["pc-a"])
+        self.assertEqual(self.b.js(f"[document.querySelectorAll('{self.BTN}').length, document.querySelectorAll('{LINK}').length]"), [0, 1])
+        self.b.js("Maestro.modules.get('screen').open('pc-a')")
+        self.assertEqual(self.frames(), [])
+        self.assertEqual(self.b.js(f"[document.querySelector('{self.WIN} [data-scr=show]').hidden, document.querySelector('{self.WIN} [data-scr=tab]').href === {json.dumps(URL_A)} || document.querySelector('{self.WIN} [data-scr=tab]').getAttribute('href') === {json.dumps(URL_A)}]"), [True, True])
+
+    def test_phone(self):
+        self.open(390, 844, mobile=True)
+        self.assertEqual(self.b.js(f"[isPhone(), document.querySelectorAll('{self.BTN}').length, document.querySelectorAll('{LINK}').length]"), [True, 0, 2])
+        self.b.js("Maestro.modules.get('screen').open('pc-a')")
+        self.assertEqual(self.frames(), [])
 
 
 if __name__ == "__main__":

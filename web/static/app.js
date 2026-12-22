@@ -157,7 +157,7 @@ const MOD = {
   defs: new Map(), // id -> what define() returned (Maestro.modules.get)
   types: {}, tools: new Set(), // window type -> {restore, close, title, prefix, module}; tool windows (id = type)
   buttons: [], menu: [], state: [], // console buttons, phone menu entries, state handlers (run at each poll)
-  cards: [], // links on the PC cards (desk.cardLink)
+  cards: [], // links and buttons on the PC cards (desk.cardLink, desk.cardButton)
   parked: [], failed: false, ready: false, // module windows of the saved layout, restored once the scripts ran
 };
 function modSetList(list) {
@@ -3664,7 +3664,8 @@ function closeWin(id, quiet) { // quiet: no saving (the caller takes care of it)
   if (id === TALKS_ID) { talkList.el = null; talkList.sig = ''; }
   if (id.startsWith(TALK_PFX)) { const t = talkWins.get(id.slice(TALK_PFX.length)); t?.pieces.forEach((p) => p.url && URL.revokeObjectURL(p.url)); talkWins.delete(id.slice(TALK_PFX.length)); }
   const mt = MOD.types[wins[id]?.type]; // window of a module: its own cleanup
-  if (mt?.close) { try { mt.close(id); } catch (e) { console.error(i18n.t('ui.module_fermeture_c1', mt.module, id), e); } }
+  let later = null; // promise of the module: element hidden, then removed once it settles (3 s at most)
+  if (mt?.close) { try { later = mt.close(id); } catch (e) { console.error(i18n.t('ui.module_fermeture_c1', mt.module, id), e); } }
   dictLeave(objs.get(id));
   if (id.startsWith('a:')) asides.delete(id);
   if (id.startsWith('r:')) { repWins.delete(id.slice(2)); markRead(id.slice(2), true); }
@@ -3675,7 +3676,14 @@ function closeWin(id, quiet) { // quiet: no saving (the caller takes care of it)
   if (wins[id]?.type === 'mindmap') MMUI.closed(id); // unfolded: folded first, its save sent
   if (id === 'pis') { pi.list.el = null; pi.list.sig = ''; } // PIS_ID (literal: closeWin may run before its declaration)
   if (MEMO_IDS.includes(id) && pos[id] && wins[id]) memo[id] = { x: pos[id][0], y: pos[id][1], w: wins[id].w, h: wins[id].h, s: [vp.clientWidth, vp.clientHeight] };
-  untrack(id); objs.get(id)?.remove(); objs.delete(id);
+  untrack(id);
+  const gone = objs.get(id);
+  if (gone && typeof later?.then === 'function') {
+    delete gone.dataset.obj; gone.style.display = 'none'; gone.inert = true;
+    const rm = () => gone.remove();
+    later.then(rm, rm); setTimeout(rm, 3000);
+  } else gone?.remove();
+  objs.delete(id);
   delete pos[id]; delete wins[id];
   order = order.filter((o) => o !== id);
   if (id === peekId) { peekId = null; peekHov = null; }
@@ -5428,6 +5436,8 @@ function winMin(id, on) {
     w.min = true;
   } else delete w.min;
   minSync(id);
+  const mt = MOD.types[w.type]; // window of a module: told about the fold
+  if (mt?.min) { try { mt.min(id, !!on); } catch (e) { console.error('module', mt.module, id, e); } }
   if (!on && el._scr) { for (const [n, t, l, end] of el._scr) { n.scrollTop = end ? n.scrollHeight : t; n.scrollLeft = l; } el._scr = null; }
   drawMini(); save();
 }
@@ -7168,16 +7178,18 @@ function drawerHtml(m, idle) {
 }
 const HEALTH_FRESH = 600;  // s: maximum age of health.json (daily check) to say off / online
 const LAST = { running: i18n.t('ui.en_cours_3'), done: i18n.t('ui.terminee_2'), failed: i18n.t('ui.en_echec'), interrupted: i18n.t('ui.interrompue'), needs_input: i18n.t('ui.attend_une_reponse'), cancelled: i18n.t('ui.annulee_2') };
-// Links of the modules on a PC card (desk.cardLink): [module, id, href, label, title], http(s) only; one that fails is left out
+// Links and buttons of the modules on a PC card (desk.cardLink, desk.cardButton): [module, id, href ('' = button), label,
+// title], http(s) only; one that fails is left out
 const cardLinks = (m) => MOD.cards.flatMap((c) => {
   try {
+    if (c.click) return c.visible && !c.visible(m, D) ? [] : [[c.module, c.id, '', c.label, String(c.title?.(m) || c.label)]];
     const href = String(c.href(m, D) || '');
     return /^https?:\/\//i.test(href) ? [[c.module, c.id, href, c.label, String(c.title?.(m) || c.label)]] : [];
   } catch (e) { return []; }
 });
 function cardLinksHtml(m) {
   const l = cardLinks(m);
-  return l.length ? `<div class="m-links">${l.map(([mid, id, href, label, title]) => `<a class="key win-btn" data-card-link="${esc(mid + ':' + id)}" href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="${esc(title)}" aria-label="${esc(title)}">${esc(label)} ↗</a>`).join('')}</div>` : '';
+  return l.length ? `<div class="m-links">${l.map(([mid, id, href, label, title]) => !href ? `<button type="button" class="key win-btn" data-card-btn="${esc(mid + ':' + id)}" data-machine="${esc(m.name)}" title="${esc(title)}" aria-label="${esc(title)}">${esc(label)}</button>` : `<a class="key win-btn" data-card-link="${esc(mid + ':' + id)}" href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="${esc(title)}" aria-label="${esc(title)}">${esc(label)} ↗</a>`).join('')}</div>` : '';
 }
 function machineHtml(m) {
   const h = m.health || {};
@@ -7281,6 +7293,12 @@ function renderMachines() {
 world.addEventListener('click', (e) => {
   const bd = e.target.closest('[data-blk-done]');
   if (bd) { blkDone(bd); return; } // "Done" of a blocked task (PC card, task window)
+  const cb = e.target.closest('.machine [data-card-btn]');
+  if (cb) { // button of a module (desk.cardButton)
+    const c = MOD.cards.find((x) => x.click && x.module + ':' + x.id === cb.dataset.cardBtn), m = D.machines.find((x) => x.name === cb.dataset.machine);
+    if (c && m) c.click(m, D);
+    return;
+  }
   if (e.target.closest('.drawer > summary')) return;
   const k = e.target.closest('.machine [data-project]');
   if (k) { writeAbout(k.dataset.project); return; }
@@ -7735,8 +7753,10 @@ const LAY_IDLE = 10e3, LAY_GAP = 20e3, LAY_SS = 'maestro.layout-reload';
 var laySeen = Date.now(), layReloading = false, layChecking = false; // var: read by saveNow / saveFlush (above)
 function laySync() { return MaestroLayout.sync; }
 function layInUse() { return Date.now() - lastUse < LAY_IDLE; }
+// A module window that a reload would interrupt (live screen: the page sees no gesture made inside the frame)
+const modBusy = () => Object.entries(wins).some(([id, w]) => { try { return !!MOD.types[w.type]?.busy?.(id); } catch (e) { return false; } });
 function laySafe() {
-  return !(mode || boxDrag || rec || dictDirect || !dpEl.hidden || sending || pieces.length || asides.size || mbPend.length || mbFlight);
+  return !(modBusy() || mode || boxDrag || rec || dictDirect || !dpEl.hidden || sending || pieces.length || asides.size || mbPend.length || mbFlight);
 }
 function layRefresh() {
   if (layReloading || !laySafe()) return false;
@@ -7836,9 +7856,9 @@ window.__stab = { report: () => stabReport(), reset: () => { stab.t0 = Date.now(
 // A module script (manifest `static`, served at /api/m/<id>/static/) runs after this file and calls
 //   Maestro.modules.define(id, (desk) => { ...; return exports; })
 // desk: the declarations below, the page state (D, wins, objs, pos, phStack) and the helpers listed in DESK.
-// Declarations: desk.window(type, {restore(id, w), close(id), title, tool, prefix}), desk.button({id, icon, title,
+// Declarations: desk.window(type, {restore(id, w), close(id), min(id, on), busy(id), title, tool, prefix}), desk.button({id, icon, title,
 // label, visible(D), click}), desk.menu({id, icon, label, sub, visible(D), click}), desk.cardLink({id, label, title(m),
-// href(m, D)}), desk.onState(fn(D)),
+// href(m, D)}), desk.cardButton({id, label, title(m), visible(m, D), click(m, D)}), desk.onState(fn(D)),
 // desk.icon(name, svgPaths), desk.dictKind(name, spec). Exports: Maestro.modules.get(id).
 const MOD_RESERVED = ['t:', 'r:', 'mt:', 'd:', 'a:', 'f:', 'u:', 'm:', 'q:', 'g:', TALK_PFX, MB_PFX]; // window keys of the core
 const modShown = (x, d) => { try { return x.visible ? !!x.visible(d) : true; } catch (e) { return false; } };
@@ -7871,6 +7891,10 @@ const DESK = {
   // texts of the desk (i18n.js): desk.t with a key and arguments, language and Intl locale of the `lang` setting
   t: i18n.t, lang: i18n.lang, locale: i18n.locale,
 };
+function modCard(mid, c) {
+  if (!c.id || MOD.cards.some((x) => x.module === mid && x.id === c.id)) throw new Error(i18n.t('ui.bouton_deja_pris', c.id));
+  MOD.cards.push({ ...c, module: mid });
+}
 function deskFor(mid) {
   const d = Object.create(DESK);
   Object.assign(d, {
@@ -7878,7 +7902,8 @@ function deskFor(mid) {
     window: (type, spec) => modWindow(mid, type, spec || {}),
     button: (b) => modButton(mid, b),
     menu: (m) => { MOD.menu.push({ ...m, id: mid + ':' + m.id, module: mid }); },
-    cardLink: (c) => { if (!c.id || MOD.cards.some((x) => x.module === mid && x.id === c.id)) throw new Error(i18n.t('ui.bouton_deja_pris', c.id)); MOD.cards.push({ ...c, module: mid }); },
+    cardLink: ({ click, ...c }) => modCard(mid, c),
+    cardButton: ({ href, ...c }) => { if (typeof c.click !== 'function') throw new Error('cardButton: click'); modCard(mid, c); },
     onState: (fn) => { MOD.state.push((d2) => fn(d2)); },
     icon: (name, paths) => { WIN_ICO[name] ??= paths; PH_ICON[name] ??= paths; },
     dictKind: (name, spec) => { if (DICT_KINDS[name]) throw new Error(i18n.t('ui.sorte_de_champ_deja_prise', name)); DICT_KINDS[name] = { ...spec, micTitle: spec.micTitle || (i18n.t('ui.dicter') + ' ') + (spec.to || '') }; },

@@ -2312,12 +2312,12 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "GET" or not self.path.startswith("/api/state"):
             sys.stderr.write("%s %s\n" % (self.address_string(), fmt % args))
 
-    def _headers(self, code, ctype, length):
+    def _headers(self, code, ctype, length, csp=CSP):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(length))
         self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Security-Policy", CSP)
+        self.send_header("Content-Security-Policy", csp)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.end_headers()
@@ -2599,7 +2599,7 @@ class Handler(BaseHTTPRequestHandler):
         if path in STATIC_FILES:
             name, ctype = STATIC_FILES[path]
             body = render_page(name) if name in ("index.html", "i18n.js") else (STATIC / name).read_bytes()
-            self._headers(200, ctype, len(body))
+            self._headers(200, ctype, len(body), MODULES.csp(CSP) if name == "index.html" else CSP)
             return self.wfile.write(body)
         self._json(404, {"error": i18n.t("srv.introuvable")})
 
