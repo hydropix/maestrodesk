@@ -297,7 +297,8 @@ class Isolation(Base):
         tool("ssh", f'case "$*" in -G*) printf "hostname 127.0.0.1\\nport {port.getsockname()[1]}\\n" ;; '
                     '*MAESTRO_TASK=*) exec sleep 8 ;; *) echo DIR_OK ;; esac\n')
         self.addCleanup((BIN / "ssh").unlink)
-        (core.HOME / "metrics.json").unlink(missing_ok=True)
+        self.addCleanup(setattr, events, "START_TIMEOUT", events.START_TIMEOUT)
+        events.START_TIMEOUT = 7  # a pipe held by the launcher ends here, not after 180 s
         t0 = time.time()
         self.assertEqual(self.flush(d), [d.name])
         self.assertLess(time.time() - t0, 7, "la sortie du lancement n'est pas tenue ouverte par le lanceur")

@@ -193,7 +193,7 @@ tools alike) fails the task instead of leaving it `running`. A final `result` al
 
 A launcher still alive whose `ssh` has died is another case ([pitfalls](pitfalls.md#host-and-systemd)). Tests:
 `tests/test_lanceur_mort.py`. Not verified: a real reboot, a real restart of `maestro` or `maestro-events` during a
-task, a real `systemd-run --scope` for a relaunch (fake command).
+task (the relaunch in a real scope was tried once on WSL on 2026-12-22, from a stand-in service: it survived its stop).
 
 ## Unity projects
 
