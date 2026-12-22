@@ -138,7 +138,7 @@ are relative to the service user's home.
 | `.dispatch/metrics.json` | Per machine: CPU, RAM, GPUs, disks, boot time, short history, `offline` flag | `metrics_probe.py` |
 | `maestro/open-loops.json` | Registry of decisions awaited from the Director and actions promised by the Producer (`open`, `todo`, `done`, `dropped`, `dormant`, optional `when`, `freeze`, `quota_override`, `constraint`, `keep`; desk fields `chantier`, `kind: "action"` + `steps`, `options[].image`: [registry on the desk](registry-desk.md)). Read by the desk, the reminder and events; written by the Producer, and once a day by `registry_upkeep.py` (archive of closed items, sleep / wake: [registry](registry.md)) | Producer; `registry_upkeep.py` |
 | `.dispatch/files/` | `<task_id>/`: cache of files copied from PCs (7 days unused, 3 GB quota), the only folders purged. Everything else is kept, without limit: the Producer's documents (root or any other folder), dictation corrections and statistics, desk state, `modules/`, `boxfiles/` | `web/files.py`, voice module |
-| `.dispatch/web/` | Desk state: `layout.json` (desk layout; backups `layout.json.bak1`…`5`, read-only mode `?readonly=1`: [desk-layout](desk-layout.md)), `boxes.json` and `boxfiles/` (boxes), `postits.json` (post-its: [postits](postits.md)), `mindmaps.json` (mind maps: [mindmap](mindmap.md)), `answered.json` (decisions answered, any browser), `todo.json` (steps of the things to do ticked: [registry on the desk](registry-desk.md)), `presence.json` | desk |
+| `.dispatch/web/` | Desk state: `layout.json` (desk layout; backups `layout.json.bak1`…`5`, read-only mode `?readonly=1`: [desk-layout](desk-layout.md)), `boxes.json` and `boxfiles/` (boxes; [copies set aside](#box-copies-set-aside)), `postits.json` (post-its: [postits](postits.md)), `mindmaps.json` (mind maps: [mindmap](mindmap.md)), `answered.json` (decisions answered, any browser), `todo.json` (steps of the things to do ticked: [registry on the desk](registry-desk.md)), `presence.json` | desk |
 | `.dispatch/engine.json` | Installed engine version: `commit`, `describe`, `branch`, `repo` (GitHub only), `at` (mode 600) — [update-check](update-check.md) | `maestro engine --install` |
 | `.dispatch/web/update.json` (fallback `.dispatch/files/update.json`) | Last answer of the update check (new commits on GitHub), keyed on (repo, commit, branch) | `web/update_check.py` |
 | `.dispatch/web/desk.json` (fallback `.dispatch/files/desk.json`), `.dispatch/desk.jsonl` | Queue of the Producer's commands to the desk (`{version, seq, cmds:[{id, at, ttl, action, kind, target, urgent, status, by}]}`, TTL 15 min) and journal of its actions on the desk (never purged) — [desk-tools](desk-tools.md) | `web/desk.py` (`POST /api/desk/*`); dispatch (`desk_log`) |
@@ -154,6 +154,20 @@ are relative to the service user's home.
 | `.dispatch/memwatch/` | `snapshots.jsonl`, `b.jsonl`, `curve.html`: size of the always-read memory and context at the first call (B), "Curve" tab of the Memory window — [registry](registry.md#always-read-memory-memory_watchpy) | `memory_watch.py` |
 | `maestro/handoff.md`, `maestro/session-context.md` | Handoff note before a session reset; full text of what the `SessionStart` hook summarises | Producer; hook |
 | `.ssh/config`, `.ssh/id_ed25519` | Aliases of the worker PCs; the host's key (one key to all PCs) | install, manual |
+
+### Box copies set aside
+
+`boxfiles/` (`~/.dispatch/web/`, fallback `~/.dispatch/files/`) holds the copies of the files filed in a box
+(`boxes.Keep`: `t/<task>/<n>-<name>`, `u/<date>/<name>`, `u/h:<path under files/>`), deleted when no box holds them any
+more. An earlier version left some behind, sometimes the last copy of a document.
+
+| Subject | Detail |
+|---|---|
+| When | Once per `boxfiles/` folder, at the first `Keep.sync` (start of the desk), before any deletion |
+| What | Every copy present, filed ones included, under `boxfiles/aside/t` and `aside/u` (same relative path): hard links, so no disk space, and the content outlives the deletion of the copy |
+| Proof | `boxfiles/aside.json` `{at, copies}`, written once every link is checked (same inode); journal line « copies set aside » |
+| Failure | No `aside.json`: nothing is deleted in that folder, journal line « nothing deleted », tried again at each change of a box and at each start |
+| Life | Never purged, served or counted in the 2 GB quota of the copies. Delete `aside/` by hand once checked and **keep `aside.json`** (without it, the present copies are set aside again) |
 
 ## Repository
 

@@ -14,12 +14,14 @@ atomic write into the first writable folder; read: the file with the highest "re
 
 Keep: copy on the host of the files filed in a box (task files, attachments),
 which escapes the purges (14 d on the PCs, 30 d for attachments, 7 d of cache); deleted when
-no box contains the file any more."""
+no box contains the file any more. The copies older than this cleanup are first set aside, once
+(<root>/aside, never purged: docs/architecture.md#box-copies-set-aside)."""
 import datetime as dt
 import json
 import os
 import re
 import shutil
+import sys
 import threading
 import time
 from pathlib import Path
@@ -351,6 +353,8 @@ class Keep:
     beyond QUOTA, no new copy. Several roots (like the layout: ~/.dispatch/web, fall back to
     ~/.dispatch/files as long as the installed unit does not allow web/): copy into the first writable one,
     read and clean up in all of them."""
+    ASIDE = "aside"            # <root>/aside/t|u/...: copies found by the first cleanup, never deleted by the desk
+    ASIDE_DONE = "aside.json"  # <root>/aside.json: written once they are all there; without it, no deletion in this root
     QUOTA = 2 * 1024 * 1024 * 1024
 
     def __init__(self, roots, fetch_task=None, fetch_upload=None):
@@ -397,13 +401,66 @@ class Keep:
         return p
 
     def size(self):
-        return sum(f.stat().st_size for r in self.roots if r.is_dir() for f in r.rglob("*") if f.is_file())
+        return sum(f.stat().st_size for r in self.roots for top in ("t", "u") for f in (r / top).rglob("*") if f.is_file())
+
+    def _set_aside(self, root):
+        """Before the first cleanup of a root: hard link of every copy under aside/ (no space used, nothing moved; the
+        content outlives the deletion of the copy). -> number of copies set aside, None if already done.
+        Raises OSError if a single one is missing: the caller then deletes nothing in this root."""
+        if (root / self.ASIDE_DONE).is_file():
+            return None
+
+        def stop(e):
+            raise e  # unreadable folder: incomplete list
+        n = 0
+        for top in ("t", "u"):
+            if not (root / top).exists():
+                continue
+            for folder, _, names in os.walk(root / top, onerror=stop):
+                for name in names:
+                    src = Path(folder) / name
+                    dest = root / self.ASIDE / src.relative_to(root)
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    if not dest.exists():
+                        os.link(src, dest)
+                    if not os.path.samefile(src, dest):
+                        raise FileExistsError(f"{dest}: another file")
+                    n += 1
+        return n
+
+    def _clean(self, root, want, prune):
+        """Deletes the copies that are no longer filed (prune), leftover copies and duplicates from another root."""
+        filed = {self._path(key)[0] for key in want}
+        for f in list(root.glob("t/*/*")) + list((root / "u").rglob("*")):
+            try:
+                if not f.is_file():
+                    continue
+                key = (f"f:{f.parent.name}:{f.name.split('-', 1)[0]}" if f.is_relative_to(root / "t")
+                       else "u:" + f.relative_to(root / "u").as_posix())
+                if (prune and f not in filed) or f.name.endswith(".part") or self._path(key)[0] != f:
+                    f.unlink(missing_ok=True)
+            except (OSError, ValueError):
+                continue  # this one stays, the others are still cleaned
+        for d in sorted((d for top in ("t", "u") for d in (root / top).rglob("*") if d.is_dir()), reverse=True):
+            try:
+                d.rmdir()  # refused by the system when not empty; deepest first
+            except OSError:
+                continue
+
+    def _refused(self, root, e):
+        print(i18n.t("srv.boites_mise_de_cote_en_echec", root, repr(e)), file=sys.stderr, flush=True)
 
     def sync(self, kept, prune=True):
         """kept: {key: header} of the filed file cards. -> {key: "ok" | error message}.
         prune=False (boxes.json unreadable: list possibly incomplete): no copy removed for not being filed."""
         res = {}
         with self.lock:
+            ready = {}  # root -> copies just set aside (None: done before); absent = no deletion there
+            for r in self.roots:
+                try:
+                    ready[r] = self._set_aside(r)
+                except OSError as e:
+                    self._refused(r, e)
             want = set()
             for key in kept:
                 if not KEY_RE.match(key) or key[:2] not in ("f:", "u:"):
@@ -436,17 +493,18 @@ class Keep:
                     self.errors.pop(key, None)
                 except Exception as e:  # PC off, file purged...: retried at the next change
                     res[key] = self.errors[key] = str(e) or e.__class__.__name__
-            # No longer filed: copy deleted
-            for r in self.roots:
+            for r, n in ready.items():
                 try:
-                    for f in list(r.glob("t/*/*")) + list(r.glob("u/*/*")):
-                        key = (f"f:{f.parent.name}:{f.name.split('-', 1)[0]}" if f.parent.parent.name == "t"
-                               else f"u:{f.parent.name}/{f.name}")
-                        if (prune and key not in want) or f.name.endswith(".part") or self._path(key)[0] != f:
-                            f.unlink(missing_ok=True)  # no longer filed, leftover copy, or duplicate from another root
-                    for d in r.glob("*/*"):
-                        if d.is_dir() and not any(d.iterdir()):
-                            d.rmdir()
-                except OSError:
-                    continue  # read-only root: nothing to file there
+                    if not r.is_dir():
+                        continue
+                    if n is not None:
+                        done = r / self.ASIDE_DONE
+                        tmp = done.with_name(done.name + ".tmp")
+                        tmp.write_text(json.dumps({"at": dt.datetime.now().astimezone().isoformat(timespec="seconds"), "copies": n}))
+                        tmp.replace(done)
+                        if n:
+                            print(i18n.t("srv.boites_mises_de_cote", n, r / self.ASIDE), file=sys.stderr, flush=True)
+                    self._clean(r, want, prune)
+                except OSError as e:
+                    self._refused(r, e)
         return res

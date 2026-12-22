@@ -1467,6 +1467,8 @@
  "srv.reunions": "réunions : {0}",
  "srv.origine_refusee": "origine refusée",
  "srv.pas_une_video": "pas une vidéo",
+ "srv.boites_mises_de_cote": "boîtes : {0} copies mises de côté dans {1} avant le premier ménage",
+ "srv.boites_mise_de_cote_en_echec": "boîtes : mise de côté des copies incomplète, rien n'est effacé dans {0} ({1})",
  "srv.boites_copies_gardees": "boîtes : {0} — copies gardées",
  "srv.boites_copie_des_fichiers_ranges_en": "boîtes : copie des fichiers rangés en échec ({0})",
  "srv.worker": "Worker :",

@@ -16,6 +16,7 @@ import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "web"))
@@ -137,7 +138,95 @@ class TestKeep(unittest.TestCase):
             self.assertIsNone(k.task_file("1208-1", "0"))
             self.assertTrue(k.upload("2026-12-08/carte.png"))
             k.sync({})
-            self.assertEqual([p for p in (t / "boxfiles").rglob("*") if p.is_file()], [])
+            self.assertEqual([p for p in (t / "boxfiles").rglob("*") if p.is_file()], [t / "boxfiles" / "aside.json"])
+
+    NESTED, FLAT, DAY = "u:h:pont/v2/a.md", "u:h:note.md", "u:2026-12-08/b.md"
+
+    def _keep(self, *keys):
+        """Folder with the copies of keys, made as an earlier version left them (no aside.json) -> (root, Keep)."""
+        tmp = tempfile.TemporaryDirectory(prefix="boites-aside-")
+        self.addCleanup(tmp.cleanup)
+        t = Path(tmp.name)
+        for key in keys:
+            p = t / "boxfiles" / "u" / key[2:]
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(key)
+        (t / "src.md").write_text("src")
+        return t / "boxfiles", B.Keep(t / "boxfiles", fetch_upload=lambda rel: t / "src.md")
+
+    def _left(self, root, top="u"):
+        return sorted("u:" + p.relative_to(root / top).as_posix() for p in (root / top).rglob("*") if p.is_file())
+
+    def test_menage_copies_imbriquees_et_a_la_racine(self):
+        """Documents of the host: a copy two folders deep stopped the cleanup, one at the root was never seen."""
+        everything = (self.NESTED, self.FLAT, self.DAY, "u:h:pont/v2/b.md")
+        root, k = self._keep(*everything)
+        k.sync({self.NESTED: {}, self.FLAT: {}})
+        self.assertEqual(self._left(root), sorted([self.NESTED, self.FLAT]))  # still filed: kept
+        k.sync({})
+        self.assertEqual(self._left(root), [])
+        self.assertEqual(list((root / "u").iterdir()), [])  # empty folders removed, the deepest first
+
+    def test_premier_menage_met_de_cote(self):
+        everything = sorted([self.NESTED, self.FLAT, self.DAY])
+        root, k = self._keep(*everything)
+        k.sync({self.DAY: {}})
+        self.assertEqual(self._left(root), [self.DAY])
+        self.assertEqual(self._left(root, "aside/u"), everything)  # the filed one too: it existed before
+        for key in everything:
+            self.assertEqual((root / "aside" / "u" / key[2:]).read_text(), key)
+        self.assertEqual(json.loads((root / "aside.json").read_text())["copies"], 3)
+        # Later copies: normal cleanup, the folder set aside no longer changes nor counts in the quota
+        k.sync({"u:h:neuf.md": {}})
+        self.assertEqual(self._left(root), ["u:h:neuf.md"])
+        self.assertEqual(k.size(), 3)
+        k.sync({})
+        self.assertEqual(self._left(root), [])
+        self.assertEqual(self._left(root, "aside/u"), everything)
+
+    def test_mise_de_cote_incomplete_rien_efface(self):
+        everything = sorted([self.NESTED, self.FLAT, self.DAY])
+        real = os.link
+
+        def link(src, dest):
+            if Path(src).name == "note.md" or Path(src).name == "h:note.md":
+                raise OSError("disk")
+            real(src, dest)
+        root, k = self._keep(*everything)
+        (root / "u" / "2026-12-08" / "c.md.part").write_text("x")
+        with mock.patch.object(os, "link", link):
+            self.assertEqual(k.sync({"u:h:neuf.md": {}})["u:h:neuf.md"], "ok")  # new copies still made
+            k.sync({})
+        self.assertEqual(self._left(root), sorted([*everything, "u:h:neuf.md", "u:2026-12-08/c.md.part"]))
+        self.assertFalse((root / "aside.json").exists())
+        k.sync({})  # cause gone: taken up again, everything set aside before the cleanup
+        self.assertEqual(self._left(root), [])
+        self.assertTrue(set(everything) < set(self._left(root, "aside/u")))
+
+    def test_mise_de_cote_autre_fichier_a_la_place(self):
+        root, k = self._keep(self.FLAT)
+        (root / "aside" / "u").mkdir(parents=True)
+        (root / "aside" / "u" / "h:note.md").write_text("other")
+        k.sync({})
+        self.assertEqual(self._left(root), [self.FLAT])  # not the same content set aside: nothing deleted
+
+    def test_mise_de_cote_jamais_purgee(self):
+        import files as F
+        root, k = self._keep(self.FLAT)
+        k.sync({})
+        old = time.time() - 40 * 86400
+        kept = root / "aside" / "u" / "h:note.md"
+        os.utime(kept, (old, old))
+        F.Cache(root.parent).clean(force=True)
+        k.sync({})
+        self.assertTrue(kept.is_file())
+
+    def test_installation_neuve_sans_mise_de_cote(self):
+        root, k = self._keep()
+        k.sync({self.FLAT: {}})
+        k.sync({})
+        self.assertEqual(self._left(root), [])
+        self.assertFalse((root / "aside").exists())
 
     def test_boxes_illisible_copies_gardees(self):
         """boxes.json unreadable at startup: empty list in appearance, but no copy deleted and file set aside
@@ -239,6 +328,23 @@ class Fixture:
         return tid
 
 
+class TestDemarrage(unittest.TestCase):
+    def test_mise_de_cote_au_demarrage(self):
+        """The desk starts on the copies of an earlier version, nobody read the instructions: nothing is lost."""
+        f = Fixture()
+        self.addCleanup(f.s.close)
+        root = Path(f.s.layout).parent / "boxfiles"
+        old = root / "u" / "h:pont" / "v2" / "a.md"
+        old.parent.mkdir(parents=True)
+        old.write_text("last copy")
+        f.s.start()
+        end = time.time() + 10
+        while time.time() < end and old.exists():
+            time.sleep(0.1)
+        self.assertFalse(old.exists())
+        self.assertEqual((root / "aside" / "u" / "h:pont" / "v2" / "a.md").read_text(), "last copy")
+
+
 class TestRoutes(unittest.TestCase):
     def setUp(self):
         self.f = Fixture()
@@ -277,9 +383,9 @@ class TestRoutes(unittest.TestCase):
         http(self.base, "/api/boxes", [{"op": "out", "id": "alpha", "key": f"f:{tid}:0"}])
         keep = Path(self.f.s.layout).parent / "boxfiles"
         end = time.time() + 10
-        while time.time() < end and any(p.is_file() for p in keep.rglob("*")):
+        while time.time() < end and any(p.is_file() for p in keep.glob("[tu]/**/*")):
             time.sleep(0.2)
-        self.assertFalse(any(p.is_file() for p in keep.rglob("*")))
+        self.assertFalse(any(p.is_file() for p in keep.glob("[tu]/**/*")))
 
 
 if __name__ == "__main__":
