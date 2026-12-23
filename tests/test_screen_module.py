@@ -201,10 +201,13 @@ class FakeRelay:
       fetch('/hit/load', {method: 'POST'});
       addEventListener('beforeunload', () => navigator.sendBeacon('/hit/stop'));
       addEventListener('mousedown', () => parent.postMessage({type: 'REQUEST_KEYBOARD_LOCK', requestId: 'r1', keys: undefined}, '*'));
+      for (const n of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'touchstart']) addEventListener(n, () => fetch('/ev/' + n, {method: 'POST'}));
+      if (location.search.includes('full')) addEventListener('click', () => document.body.requestFullscreen()); // button of the page itself
       </script></body>"""
 
     def __init__(self):
         self.hits = hits = []
+        self.events = events = []  # pointer events received by the page
 
         class H(http.server.BaseHTTPRequestHandler):
             def log_message(self, *a):
@@ -219,7 +222,7 @@ class FakeRelay:
 
             def do_POST(self):
                 self.rfile.read(int(self.headers.get("Content-Length") or 0))
-                hits.append(self.path.rsplit("/", 1)[1])
+                (events if self.path.startswith("/ev/") else hits).append(self.path.rsplit("/", 1)[1])
                 self.send_response(204)
                 self.end_headers()
 
@@ -294,10 +297,10 @@ class Window(unittest.TestCase):
     WIN = "[data-obj=\"screen:pc-a\"]"
     X = "Maestro.modules.get('screen')"
 
-    def open(self, w=1600, h=1000, mobile=False, public=None, urls=None, **conf):
+    def open(self, w=1600, h=1000, mobile=False, public=None, urls=None, full_page=False, **conf):
         self.relay = FakeRelay()
         self.addCleanup(self.relay.close)
-        urls = urls or {"pc-a": self.relay.origin + "/?host=1", "pc-b": self.relay.origin + "/?host=2"}
+        urls = urls or {"pc-a": self.relay.origin + ("/?full=1" if full_page else "/?host=1"), "pc-b": self.relay.origin + "/?host=2"}
         self.s = desk("screen", urls=urls, public=public, **{"screen_window": ["pc-a"], **conf})
         self.addCleanup(self.s.close)
         prof = tempfile.TemporaryDirectory(prefix="screen-win-")
@@ -361,6 +364,66 @@ class Window(unittest.TestCase):
         self.assertEqual(self.relay.wait(["load", "stop", "load"]), ["load", "stop", "load"])
         self.assertEqual(self.b.js(f"{self.X}.opts.foldMs"), 1500)
 
+    def cut_then_back(self, away, back):
+        """Out of sight for less than the delay: same stream; longer: cut; back: started again by itself."""
+        self.relay.hits.clear()
+        self.b.js(f"{self.X}.opts.foldMs = 3000; 1")
+        self.b.js(away)
+        time.sleep(1.2)
+        self.b.js(back)
+        time.sleep(3.5)
+        self.assertEqual(self.relay.hits, [], "short absence")
+        self.b.js(away)
+        self.assertEqual(self.relay.wait(["stop"]), ["stop"])
+        self.b.wait("!document.querySelector('.scr-win iframe')", 5)
+        self.assertEqual(self.b.js("laySafe()"), False, "no page reload: the screen must come back by itself")
+        time.sleep(1.5)
+        self.assertEqual(self.relay.hits, ["stop"], "nothing while out of sight")
+        self.b.js(back)
+        self.assertEqual(self.relay.wait(["stop", "load"]), ["stop", "load"])
+
+    HIDE = "Object.defineProperty(document, 'hidden', {configurable: true, get: () => %s}); document.dispatchEvent(new Event('visibilitychange')); 1"
+
+    def test_out_of_sight(self):
+        self.open()
+        self.show()
+        self.b.settle()
+        self.b.js("stopAnim(); window.__v = {...V}; 1")
+        back = "stopAnim(); Object.assign(V, window.__v); applyView(); 1"
+        self.cut_then_back("stopAnim(); V.x += 20000; applyView(); 1", back)
+        self.cut_then_back("stopAnim(); V.z = 0.15; { const p = pos['screen:pc-a']; V.x = 200 - p[0] * V.z; V.y = 200 - p[1] * V.z; } applyView(); 1", back)
+        self.cut_then_back(self.HIDE % "true", self.HIDE % "false")
+
+    def test_view_passing_over(self):
+        """Partly in view: goes on. Cut, then seen for an instant only: not started again."""
+        self.open()
+        self.show()
+        self.b.settle()
+        self.b.js(f"{self.X}.opts.foldMs = 500; stopAnim(); window.__x = V.x; {{ const r = document.querySelector('{self.WIN}').getBoundingClientRect(); V.x += innerWidth - r.left - 60; }} applyView(); 1")
+        time.sleep(2)
+        self.assertEqual(self.relay.hits, ["load"])
+        self.b.js("V.x += 20000; applyView(); 1")
+        self.assertEqual(self.relay.wait(["load", "stop"]), ["load", "stop"])
+        self.b.js("V.x -= 20000; applyView(); setTimeout(() => { V.x += 20000; applyView(); }, 150); 1")
+        time.sleep(1.5)
+        self.assertEqual(self.relay.hits, ["load", "stop"])
+
+    def test_full_screen_is_never_cut(self):
+        self.open()
+        self.show()
+        self.b.js(f"{self.X}.opts.foldMs = 500; 1")
+        self.full()
+        self.b.wait("!!document.fullscreenElement", 10)
+        self.b.js("stopAnim(); window.__x = V.x; V.x += 20000; applyView(); 1")  # the card behind is out of the view
+        time.sleep(2)
+        self.assertEqual(self.relay.hits, ["load"])
+        self.b.js("V.x = window.__x; applyView(); 1")
+        self.b.js(self.HIDE % "true")
+        self.assertEqual(self.relay.wait(["load", "stop"]), ["load", "stop"], "tab hidden: cut in full screen too")
+        self.b.wait("!document.fullscreenElement", 5)
+        self.b.js(self.HIDE % "false")
+        self.assertEqual(self.relay.wait(["load", "stop", "load"]), ["load", "stop", "load"])
+
     def test_default_delay(self):
         self.open()
         self.assertEqual(self.b.js(f"{self.X}.opts.foldMs"), 30000)
@@ -406,6 +469,61 @@ class Window(unittest.TestCase):
         self.b.js("document.exitFullscreen()")
         self.b.wait("window.__kb.length === 2", 5)
         self.assertEqual(self.b.js("window.__kb[1]"), ["unlock"])
+
+    EXIT = ".scr-exit"
+
+    def leave_full_screen(self, enter, press):
+        """Full screen entered with enter(), left with press(x, y) on the tab: same card, same frame, nothing sent to the page."""
+        geo = f"JSON.stringify([document.querySelector('{self.WIN}').getBoundingClientRect(), document.querySelector('{self.WIN} iframe').getBoundingClientRect(), pos['screen:pc-a']])"
+        self.b.settle()
+        self.b.js(f"{self.X}.opts.exitMs = 1000; window.__f = document.querySelector('{self.WIN} iframe'); 1")
+        before = self.b.js(geo)
+        enter()
+        self.b.wait(f"document.fullscreenElement === window.__f && document.querySelector('{self.EXIT}')?.matches(':popover-open')", 10)
+        text = f"[...document.querySelectorAll('{self.EXIT} span')].map((s) => s.getClientRects().length > 0)"
+        self.assertEqual(self.b.js(f"[document.querySelector('{self.EXIT}').classList.contains('on'), ...{text}]"), [True] * 3)
+        self.b.wait(f"!document.querySelector('{self.EXIT}').classList.contains('on')", 5)
+        self.assertEqual(self.b.js(text), [False, False], "small once the text is gone")
+        x, y = self.center(self.EXIT)
+        self.assertEqual(self.b.js(f"[document.elementFromPoint({x}, {y}).closest('{self.EXIT}') !== null, document.elementFromPoint({x}, 0).closest('{self.EXIT}') !== null]"),
+                         [True, True], "above the frame, up to the edge")
+        self.assertEqual(self.b.js("document.elementFromPoint(5, 0) === window.__f"), True, "the rest of the edge is the PC's")
+        time.sleep(0.5)
+        self.relay.events.clear()
+        press(x, y)
+        self.b.wait(f"!document.fullscreenElement && !document.querySelector('{self.EXIT}').matches(':popover-open')", 10)
+        self.b.settle()
+        time.sleep(0.5)
+        self.assertEqual(self.relay.events, [], "nothing goes to the PC")
+        self.assertEqual(self.relay.hits, ["load"], "same stream")
+        self.assertEqual(self.b.js(f"document.querySelector('{self.WIN} iframe') === window.__f"), True)
+        self.assertEqual(self.b.js(geo), before)
+        self.assertEqual(self.b.js("document.activeElement.dataset.scr"), "full", "the keyboard is back on the card")
+
+    def full(self):
+        self.b.page("Runtime.evaluate", expression=f"document.querySelector('{self.WIN} [data-scr=full]').click()", userGesture=True)
+
+    def test_exit_button(self):
+        self.open()
+        self.show()
+        self.leave_full_screen(self.full, self.click)
+        self.leave_full_screen(self.full, lambda x, y: self.b.page("Input.synthesizeTapGesture", x=x, y=y, gestureSourceType="touch"))
+
+        def enter_key(x, y):
+            self.b.js(f"document.querySelector('{self.EXIT}').focus()")
+            for ty in ("keyDown", "keyUp"):
+                self.b.page("Input.dispatchKeyEvent", type=ty, key="Enter", code="Enter", windowsVirtualKeyCode=13, **({"text": "\r"} if ty == "keyDown" else {}))
+        self.leave_full_screen(self.full, enter_key)
+        # card closed in full screen: no button left on the desk
+        self.full()
+        self.b.wait(f"document.fullscreenElement && document.querySelector('{self.EXIT}').matches(':popover-open')", 10)
+        self.b.js(f"document.querySelector('{self.WIN} .win-x').click()")
+        self.b.wait(f"!document.fullscreenElement && !document.querySelector('{self.EXIT}').matches(':popover-open')", 10)
+
+    def test_exit_button_when_the_page_asked(self):
+        self.open(full_page=True)
+        self.show()
+        self.leave_full_screen(lambda: self.click(*self.center(self.WIN + " iframe")), self.click)
 
     def test_messages(self):
         self.open()

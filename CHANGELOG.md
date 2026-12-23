@@ -22,6 +22,10 @@ once releases start.
   keys, stream cut after 30 s folded, never started by itself. Module API: `api.frame_src`, `desk.cardButton`, `min`,
   `busy` and `box` of `desk.window`, `close` that may return a promise. See
   [modules/screen/README.md](modules/screen/README.md#card-of-the-desk).
+- Module `screen`: "Exit full screen", a tab always there at the top centre of a screen in full screen (with its text on
+  entry and on hover); the card comes back as it was, the stream goes on.
+- Module `screen`: the stream is also cut after 30 s when nobody can see it (tab hidden, card out of the view or tiny at
+  the far zoom), as for a folded card, and starts again by itself on return.
 - `run_task` and `follow_up` take `attachments`: files the Director uploaded on the desk (host paths under
   `~/.dispatch/uploads` only; any other path, `..` or a missing file is refused, nothing launched), copied to the
   worker's PC at launch with the desk's mechanism (now `dispatch/pushfiles.py`, shared with `web/files.py`), with
