@@ -496,7 +496,8 @@ class TestFenetresDecisions(unittest.TestCase):
         self.assertEqual(b.js("window.__errs"), [])
 
     def test_telephone_double_appui(self):
-        """Phone: the card stays shown while its answer leaves; a second tap sends nothing and announces no failure."""
+        """Phone: the card leaves as soon as it is answered; a second tap lands on the next card, sends nothing and
+        announces no failure."""
         b = self.b
         self.load(390, 844, mobile=True)
         b.wait("document.getElementById('ph-q').hidden === false")
@@ -504,13 +505,61 @@ class TestFenetresDecisions(unittest.TestCase):
         b.js("document.getElementById('ph-q').click()")
         opt = "document.querySelector(\"#ph-body [data-card='l:sauvegarde'] .q-opt.rec\")"
         b.wait(f"!!{opt}", 10)
-        b.js(f"{opt}.click()")
-        b.js(f"{opt}.click()")
-        self.assertTrue(b.js("decSending.has('l:sauvegarde')"))
+        b.js(f"{opt}.click(); document.querySelector('#ph-body [data-ans]').click()")
+        self.assertEqual(b.js("[...decSending]"), ["l:sauvegarde"])
+        self.assertFalse(b.js(f"!!{opt}"), "carte encore affichée pendant l'envoi")
         self.assertNotIn("non envoyée", b.js("document.getElementById('toast').textContent"))
         b.js("window.__go(true)")
-        b.wait(f"!decSending.size && {opt}.disabled", 5)
+        b.wait("!decSending.size", 5)
+        self.assertFalse(b.js(f"!!{opt}"))
         self.assertEqual(b.js("window.__sent.length"), 1)
+        self.assertEqual(b.js("window.__errs"), [])
+
+    def test_telephone_fiche_repondue_part(self):
+        """Phone, report of 2026-12-23: an answered card stayed in the list, greyed. « Autre… » refused = back with its
+        text and a message; accepted = gone; answered on another device = gone; the last one = « Plus rien à décider »."""
+        b = self.b
+        self.load(390, 844, mobile=True)
+        b.wait("document.getElementById('ph-q').hidden === false")
+        b.js(HOLD_SEND)
+        b.js("document.getElementById('ph-q').click()")
+        card = "document.querySelector(\"#ph-body [data-card='l:nom-domaine']\")"
+        b.wait(f"!!{card}", 10)
+        b.js(f"{card}.querySelector('[data-other]').click(); {card}.querySelector('.q-reply input').value = 'Oui, 3 ans'; {card}.querySelector('.q-reply').requestSubmit()")
+        b.wait(f"!{card} && window.__held.length === 1", 2)
+        b.js("window.__go(false)")
+        b.wait(f"{card}?.querySelector('.q-reply input').value === 'Oui, 3 ans'", 3)
+        self.assertFalse(b.js(f"{card}.querySelector('.q-reply').hidden"))
+        self.assertIn("Réponse non envoyée", b.js("document.getElementById('toast').textContent"))
+        b.js(f"{card}.querySelector('.q-reply').requestSubmit()")
+        b.js("window.__go(true)")
+        b.wait(f"!{card} && !decSending.size", 3)
+        self.assertEqual(b.js("document.getElementById('q-title').textContent.trim()"), "4 à décider")
+        self.post_answered("l:sauvegarde")
+        b.wait("!document.querySelector(\"#ph-body [data-card='l:sauvegarde']\")", 10)
+        self.assertFalse(b.js(f"!!{card}"), "revenue après une lecture")
+        b.js("for (const c of decItems()) decSending.add(c.key); qRender()")  # all the others leave
+        self.assertIn("Plus rien à décider", b.js("document.getElementById('questions').textContent"))
+        self.assertEqual(b.js("document.querySelectorAll('#ph-body .q').length"), 0)
+        self.assertEqual(b.js("window.__errs"), [])
+
+    def test_retour_au_premier_plan(self):
+        """Hidden page = one reading every 15 s; shown again = read at once, and still one loop only."""
+        b = self.b
+        self.load(390, 844, mobile=True)
+        b.js("""(() => { window.__n = 0; const f = window.fetch; window.fetch = (u, o) => { if (u === '/api/state') window.__n++; return f(u, o); };
+          window.__hide = (h) => { Object.defineProperty(document, 'hidden', {value: h, configurable: true}); document.dispatchEvent(new Event('visibilitychange')); }; })()""")
+        b.js("window.__hide(true)")
+        time.sleep(4)  # the reading already planned is done, the next one is 15 s away
+        n = b.js("window.__n")
+        self.assertLessEqual(n, 1)
+        b.js("window.__hide(false)")
+        b.wait(f"window.__n === {n + 1}", 1)
+        for _ in range(3):
+            b.js("window.__hide(true); window.__hide(false)")
+        n = b.js("window.__n")
+        time.sleep(6.5)
+        self.assertLessEqual(b.js("window.__n") - n, 4, "plusieurs boucles de lecture")
         self.assertEqual(b.js("window.__errs"), [])
 
     def test_telephone(self):
@@ -541,6 +590,8 @@ class TestFenetresDecisions(unittest.TestCase):
         b.wait("window.__sent.length === 1", 5)
         self.assertEqual(b.js("window.__sent[0]"), "Décision en attente sauvegarde (maestro) : B — 90 jours")
         b.wait("document.querySelector('#ph-q b').textContent === '4'", 5)
+        self.assertEqual(b.js("document.querySelectorAll('#ph-body .q').length"), 4, "fiche répondue encore dans la liste")
+        self.assertEqual(b.js("document.getElementById('q-title').textContent.trim()"), "4 à décider")
         self.assertIsNone(self.s.layout_of("desktop"), "le téléphone ne touche pas la disposition des PC")
         if SHOTS:
             b.js("document.getElementById('theme-btn').click()")

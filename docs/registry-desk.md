@@ -31,10 +31,10 @@ Hooks: `check-loops.sh` only checks the object, `id` and `status`: the new field
 |---|---|
 | Age (`open_loops.open_items`) | `age_days` from `asked_at`, otherwise `date` (the field the Producer writes); both read as `YYYY-MM-DD`, `YYYY-MM-DD HH:MM` or ISO (first 10 characters); `date` sent to the desk too (tooltip "asked on"); sort by the same date |
 | Answered | Mark kept on the host, the same for every browser (PC and phone): `POST /api/decision/answered {key, sig}` (key `l:<registry id>` or `t:<task>`), sent by the desk with the answer (`decAnswered` → `decMark`) and by "Mark done" of a thing to do; `answered.json` next to `layout.json` (`{version, items: {key: {at, sig}}}`), atomic write |
-| Fingerprint `dsig` | `/api/state` adds `dsig`, `answered_at`, `reasked` to each open registry item (`loop_sig`: question, recommendation, options, recommended; not `last_reminded`) and to each worker question still waiting (`task_sig`: question). `answered_at` = mark with the same fingerprint: out of the "Pending (n)" count, never placed again, "answer sent" in the list, **no time limit** until the Producer closes the item |
-| Answered item | Leaves the "To decide" window (and the "To do" window) on every desk at the next read, box card removed |
+| Fingerprint `dsig` | `/api/state` adds `dsig`, `answered_at`, `reasked` to each open registry item (`loop_sig`: question, recommendation, options, recommended; not `last_reminded`) and to each worker question still waiting (`task_sig`: question). `answered_at` = mark with the same fingerprint: out of the "Pending (n)" count, never placed again, out of the phone list, **no time limit** until the Producer closes the item |
+| Answered item | Leaves the "To decide" window, the phone list (and the "To do" window) on every desk at the next read, box card removed; a page back in the foreground reads at once (`visibilitychange` → `poll`, one timer: `pollNext`) |
 | Rewritten after the answer | Mark with another fingerprint → `reasked`: counted again, shown again **once** on PC (`dec.reask` key → fingerprint, in the desktop layout); its buttons are active: the page remembers its own answers (`qAnswered`) by the same `dsig`, so a changed description or recommended option is enough; rewritten while the answer leaves = the mark goes to the question answered, the new one stays to decide |
-| Never greyed while to decide | A card fully answered from this page but not `decSent` (local mark expired, asked again) forgets that answer (`cardHtml`). Double click: a second click (`dblSend`) sends nothing, the next decision being already under the pointer; an answer already leaving (`decSending`) is not sent twice |
+| Never greyed while to decide | A card fully answered from this page but not `decSent` (local mark expired, asked again) forgets that answer (`cardHtml`). Double click: a second click (`dblSend`) sends nothing, the next decision being already under the pointer; an answer already leaving (`decSending`) is not sent twice. Phone: some browsers count every tap as a first one, so a send tap within `DBL_TAP_MS` (400 ms) of a departure is ignored too |
 | Local fallback | No server mark (old server, failed POST): this browser's `dec.sent`, 2 h (`DEC_SENT_TTL`); in the page that answered, only for the question answered (`decMine`: key → `dsig`), even if the server still says `reasked` for an earlier answer (failed POST, or `/api/state` read before the mark) |
 | Pruning | At each mark: `l:` keys of items no longer `open` (registry readable only), marks older than 60 days, 500 max |
 
@@ -84,7 +84,8 @@ Entry points: the « En attente (n) » button opens the window directly (`pendGo
 selection kept if already open, unfolded and brought forward; closed = first chantier / decision; the decisions it
 shows leave the boxes; nothing left to answer = toast « Rien en attente. », no window; an answer already sent can no
 longer be reopened), a decision card taken out of a box (window at that key),
-phone: `#questions` grouped by chantier with the same batch buttons (rendered on the phone layout only, again on a
+phone: `#questions` grouped by chantier with the same batch buttons and the same rule as the window (answered = out at once,
+back with its typed text and the toast on a failed send, « ✓ Plus rien à décider » after the last one: `adAllHtml`) (rendered on the phone layout only, again on a
 switch to it; empty on PC).
 
 Migration: a `d:<key>` window (type `decision`) of a saved layout is dropped silently at restore (never shown) and the
@@ -157,6 +158,9 @@ picture). The full-screen viewer already had its bar at the top.
 
 ## Not verified
 
+- Answered cards leaving the phone list, second tap ignored, reading on return to the foreground (2026-12-23): node tests
+  (`test_decision_grisee.PhoneList`) and browser tests (`test_decisions.test_telephone*`, `test_retour_au_premier_plan`);
+  not tried on a real phone (touch double tap, installed app woken up, dictated « Autre… »).
 - Mixed picture / text option cards (`qi-txt`, 2026-12-16): browser test `test_chantiers_ui.test_choix_mixtes` written on
   a PC without Chromium, runs only in the GitHub CI; not yet looked at on the real desk.
 - Immediate answer (`decLeave` / `decBack`, 2026-12-14): browser tests `test_decisions.test_reponse_immediate` and the adapted

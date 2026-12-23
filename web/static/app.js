@@ -4592,6 +4592,7 @@ const adOther = new Map(); // decision key → free answer typed in a chantier b
 // Answers on their way to the Producer (decision keys): out of "To decide" as soon as sent, back if the send fails
 // (decLeave / decBack); once sent, dec.sent and the server mark take over (no flicker until the registry closes them)
 const decSending = new Set();
+let decLeftAt = -1e9; // last departure (dblSend)
 const AD_OTHER = '@other@'; // choice "Other…" of a block (an answer text never takes this form)
 // Stray layout entries of a box card taken out (mbOpen / boxTake prepare a place for its key): no window d:<key> any more
 function decStray(key) { const id = decId(key); if (!objs.has(id)) { delete wins[id]; delete pos[id]; order = order.filter((o) => o !== id); } }
@@ -4749,8 +4750,11 @@ function adPaneHtml(g, sel) {
   if (x) return adChHtml(x);
   const c = g.singles.find((y) => y.key === sel);
   if (c) return `<div class="ad-one"><div class="ad-ch-t">${esc(c.title)}</div><div class="lbl ad-ch-m">${esc(c.meta)}</div>${cardHtml(c, true)}</div>`;
-  // nothing left: "nothing left to decide" until the window goes (renderAd), "answers sent" while the Producer has
-  // not closed them yet, and a way to the things to do
+  return adAllHtml(); // until the window goes (renderAd)
+}
+// Nothing left to decide (window and phone list): "answers sent" while the Producer has not closed them yet, and a way
+// to the things to do
+function adAllHtml() {
   const todo = todoItems().length;
   return `<div class="dwin-ok ad-all" role="status"><span aria-hidden="true">✓</span><b>${i18n.t('ui.ad_plus_rien')}</b>${decItems().length ? `<small>${i18n.t('ui.reponses_envoyees_au_producer')}</small>` : ''}${todo ? `<button type="button" class="ad-todo-link" data-af-ch="">${i18n.t('ui.ad_a_faire_n', todo)} ›</button>` : ''}</div>`;
 }
@@ -4799,6 +4803,7 @@ async function adSend(ch, reco) {
 function decLeave(keys) {
   const before = ad.el ? adIds(adGroups()) : [], sel = wins[AD_ID]?.sel;
   for (const k of keys) decSending.add(k);
+  decLeftAt = performance.now();
   if (ad.el) {
     const a = document.activeElement; if (ad.el.contains(a)) a.blur();
     clearTimeout(ad.done?.timer); ad.done = null;
@@ -6887,19 +6892,19 @@ function cardHtml(c, inWin) {
   </div>`;
 }
 
-// Phone: list of all cards (#o-questions, "Pending" panel); on PC, hidden
+// Phone: list of the cards to decide (#o-questions, "Pending" panel); on PC, hidden
 function renderQuestions() {
   // PC: the list is not shown ("To decide" window); not rendered either — otherwise every block exists twice in the page
   // (image rows loaded twice, same radio groups, selectors matching both). Rendered again on a switch to the phone layout.
   if (!isPhone()) { if ($('#questions').firstChild) { $('#questions').innerHTML = ''; sigs.questions = null; } return; }
   if (dictBusyIn($('#questions'))) return; // dictation in an answer: the card stays in place
-  const items = decItems();
+  const items = decItems(), live = items.filter((c) => !decSent(c.key)); // answered = out, as in the "To decide" window (adItems)
   if (!changed('questions', [items.map((c) => [c.key, c.title, c.meta, c.ch, decSent(c.key), c.secs.map((x) => [x.text, x.opts, x.recoLine])]), [...qAnswered], [...qPicks], [...adPick], [...adSkip], todoItems().length])) return;
-  $('#q-title').innerHTML = `<span class="led ${items.length ? 'led-s' : ''}"></span>${items.length ? i18n.t('ui.a_decider_3', items.length) : i18n.t('ui.rien_a_decider')}`;
-  const g = adGroups(items.filter((c) => !c.ch || !decSent(c.key)));
+  $('#q-title').innerHTML = `<span class="led ${live.length ? 'led-s' : ''}"></span>${live.length ? i18n.t('ui.a_decider_3', live.length) : i18n.t('ui.rien_a_decider')}`;
+  const g = adGroups(live);
   $('#questions').innerHTML = g.chantiers.map((x) => `<div class="lbl ad-sec">${esc(x.title)}</div>` + adChHtml(x, 'p')).join('') +
     (g.chantiers.length && g.singles.length ? `<div class="lbl ad-sec">${i18n.t('ui.ad_seules')}</div>` : '') +
-    (g.singles.map((c) => cardHtml(c)).join('') || (g.chantiers.length ? '' : '<div class="none">' + i18n.t('ui.quand_une_decision_tattend_question_dun') + '</div>'));
+    (g.singles.map((c) => cardHtml(c)).join('') || (g.chantiers.length ? '' : items.length ? adAllHtml() : '<div class="none">' + i18n.t('ui.quand_une_decision_tattend_question_dun') + '</div>'));
 }
 // Pending: decisions noted by Maestro in its registry (read-only; the answer goes into the conversation)
 function loopAge(l) {
@@ -6976,8 +6981,8 @@ function autoDecs() {
   if (JSON.stringify({ ...dec, seen: dec.seen || [] }) !== before) save();
   renderAd(); renderPend();
 }
-// Answer sent: short confirmation in the window, then it closes (the decision stays listed
-// "answer sent" until Maestro closes it)
+// Answer sent: marked here and on the server, the decision is out of "To decide" (window and phone list) until the
+// Producer closes or rewrites it
 // c: the card as answered (its dsig), not the current one: the Producer may have rewritten it during the send
 function decAnswered(c, quiet) {
   const { key, task } = c;
@@ -6996,7 +7001,7 @@ function decClosed(key, title, small) {
 }
 const qRender = () => { sigs.questions = null; renderQuestions(); ad.sig = ''; renderAd(); };
 async function qSend(text, ids, c, fixes, inp = false) { // inp: answer field, its pasted pieces go with the text
-  if (c && decSending.has(c.key)) return false; // second click (phone: the card stays shown while its answer leaves)
+  if (c && decSending.has(c.key)) return false; // its answer is already leaving
   // this send answers the whole card: it leaves "To decide" at once (decLeave), back on failure
   const leave = c && c.secs.every((s) => qDone(s) || ids.some(([id]) => id === s.id)) ? [c.key] : [];
   if (leave.length) decLeave(leave);
@@ -7053,7 +7058,9 @@ async function qDismiss(b, c) {
   }
 }
 // Second click of a double click: the first one sent, the next decision is already under the pointer
-const dblSend = (e) => e.detail > 1 && !!e.target.closest('[data-ans],[data-send-pick],[data-send-all],[data-ad-send],[data-ad-reco]');
+// (phone: some browsers count every tap as a first one, so a tap right after a departure is refused too)
+const DBL_TAP_MS = 400;
+const dblSend = (e) => (e.detail > 1 || (isPhone() && performance.now() - decLeftAt < DBL_TAP_MS)) && !!e.target.closest('[data-ans],[data-send-pick],[data-send-all],[data-ad-send],[data-ad-reco]');
 function onQClick(e) {
   if (dblSend(e)) return;
   const cardEl = e.target.closest('[data-card]'); if (!cardEl) return;
@@ -7547,7 +7554,15 @@ function pollErr(name, e) {
   if (window.__pollErrs.length > 20) window.__pollErrs.shift();
 }
 function pollStep(fn) { try { fn(); } catch (e) { pollErr(fn.name || 'rendu', e); } }
+// One timer for the loop, whoever called poll(). Back in the foreground (phone woken up, tab shown again): read at once
+// instead of waiting for the hidden-tab delay, otherwise a decision answered elsewhere stays shown meanwhile
+let pollT = 0;
+function pollNext() {
+  clearTimeout(pollT);
+  pollT = setTimeout(poll, document.hidden ? 15000 : 2000);
+}
 async function poll() {
+  clearTimeout(pollT); pollT = 0; // 0: a reading is running
   try {
     // Draft typed recently: maestro-events waits before writing to Maestro (docs/events.md)
     // Dictation in progress for the console (recording, transcription, pop-up open) = the Director is writing: nothing is sent
@@ -7567,7 +7582,7 @@ async function poll() {
   } catch (e) {
     if (e.expired) { $('#net-led').className = 'led led-r'; $('#net-led').title = i18n.t('ui.session_cloudflare_expiree_recharge_la_p'); window.MaestroLogo?.set('erreur'); }
     else if (++failures > 1) { $('#net-led').className = 'led led-r'; $('#net-led').title = i18n.t('ui.homelab_injoignable'); window.MaestroLogo?.set('erreur'); }
-    setTimeout(poll, document.hidden ? 15000 : 2000);
+    pollNext();
     return;
   }
   // Renders: each isolated (an error no longer skips the following ones nor passes for a network failure), reported in the console
@@ -7595,10 +7610,10 @@ async function poll() {
   } catch (e) {
     pollErr('poll', e);
   } finally {
-    setTimeout(poll, document.hidden ? 15000 : 2000);
+    pollNext();
   }
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { sigs.chat = null; } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { sigs.chat = null; if (pollT) poll(); } });
 
 // ---------- phone: the conversation alone; Questions, PC, History, Memory, files as panels ----------
 // The panel (#ph-sheet) is in #world: the map objects are moved into it for the time of reading
@@ -7709,7 +7724,7 @@ function phMenuHtml() {
   const run = tasks.filter((t) => t.state === 'running').length, items = D ? decItems() : [];
   const P = D ? pendCounts(items) : { n: 0 };
   const item = (act, ico, label, sub, n, cls = '', extra = '') => `<button type="button" class="ph-it${extra}" data-ph="${esc(act)}">${ico}<span>${esc(label)}${sub ? `<small>${esc(sub)}</small>` : ''}</span>${n ? `<span class="ph-n ${cls}">${n}</span>` : ''}</button>`;
-  const qsub = items.length ? i18n.t('ui.a_decider_3', items.length) : i18n.t('ui.rien_a_decider_2');
+  const qsub = P.n ? i18n.t('ui.a_decider_3', P.n) : i18n.t('ui.rien_a_decider_2');
   const busyPc = machines.filter((m) => m.running).length;
   let html = phHead(i18n.t('html.menu'));
   if (D) { const Q = quotaParts(D.maestro_quota, i18n.t('ui.du_producer')); html += `<div class="ph-quota"><span class="lbl">${i18n.t('ui.quota_du_producer')}</span><div class="m-q">${chipsHtml(Q, i18n.t('ui.pas_encore_releve'))}</div></div>`; }
