@@ -8,6 +8,12 @@ once releases start.
 
 ### Added
 
+- Guards against texts that try to give orders to a task or to the Producer, without any new confirmation: tasks do not get the
+  tools that launch tasks, their file tools do not read keys and credentials (new setting `secret_paths` completes the
+  list), the desk never copies nor serves such files, outside texts reach the Producer between `<external-text>` tags, and a
+  change of its instructions, settings or hooks outside an update sends a notification. They reduce the risk, they do not
+  remove it. **Upgrading**: render the Producer's prompt again; restart `maestro-web` and `maestro-events`. See
+  [docs/guards.md](docs/guards.md).
 - Module `speak` (off by default): "Listen" on each reply of the Producer, read aloud by a voice that runs on the host (Kyutai
   Pocket TTS, French): first paragraph, then "Read on"; "Stop" ends the sound and the computing; silent before the microphone
   opens. The text never leaves the machine. Settings `speak_words`, `speak_lang`, `SPEAK` in `install.conf`, `./install.sh

@@ -22,7 +22,7 @@ def const(name):
     return m.group(0) if m else ""
 
 
-CODE = "\n".join([const(n) for n in ("qAnswered", "qSig", "qDone", "qPicks", "qCards", "decSending", "decRow", "decMine")]
+CODE = "\n".join([const(n) for n in ("qAnswered", "qSig", "qDone", "qPicks", "qCards", "decSending", "decRow", "decMine", "ansOf", "extAns")]
                  + [fn(n) for n in ("decSent", "decMark", "decAnswered", "qSend", "cardHtml", "loopCard")])
 
 HARNESS = """
@@ -30,7 +30,8 @@ const POLL_TIMEOUT = 0, DEC_SENT_TTL = 2 * 3600e3, dec = { sent: {} };
 let D, sendOk = true, onSend = null, posts = [], postOk = true, sent = 0;
 const i18n = { t: (k) => k, many: (n) => n > 1 }, esc = String, qMd = String;
 const post = (path, b) => { posts.push(b); return postOk ? Promise.resolve({}) : Promise.reject(new Error('503')); };
-const send = async () => { sent++; await null; onSend?.(); return sendOk; };
+let external = null;
+const send = async (text, inp, fixes, ext) => { sent++; external = ext; await null; onSend?.(); return sendOk; };
 const nop = () => {}, save = nop, decLeave = (ks) => ks.forEach((k) => decSending.add(k)), decBack = (ks) => ks.forEach((k) => decSending.delete(k));
 const decClosed = nop, qRender = nop, loopAge = () => '', loopAgeHtml = () => '', taskTitle = () => '', decOrigin = () => '', histSteps = () => [];
 const loopOptions = (l) => ({ text: l.question, opts: l.options.map((o, i) => ({ key: 'AB'[i], label: o.label, desc: o.description, rec: i === l.recommended })) });
@@ -52,6 +53,13 @@ class Grisee(unittest.TestCase):
         r = subprocess.run([NODE, "-"], input=HARNESS % (CODE, body), capture_output=True, text=True, encoding="utf-8", timeout=20)
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout)
+
+    def test_libelle_marque_externe(self):
+        """The label of an option goes to the desk as `external` (framed for the Producer); a typed answer never does."""
+        self.assertEqual(self.play("row(); const c = card(), a = ansOf(c.secs[0].opts[1]);"
+                                   " await qSend(c.secs[0].msg(a), [['x', a]], c); out.push(external);"
+                                   " decSending.clear(); qAnswered.clear(); await qSend('t', [['x', 'libre']], c); out.push(external)"),
+                         [["B — Deux"], []])
 
     def test_description_ou_recommandation_seule(self):
         for change in ("options: [{ label: 'Un', description: 'autre' }, { label: 'Deux' }]", "recommended: 1"):

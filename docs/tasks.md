@@ -27,7 +27,7 @@ strings, not translated; see the i18n page.
 - Id `MMDD-HHMMSS-xxxx`, folder `~/.dispatch/tasks/<id>/` (`prompt.txt`, `out.json`, `err.log`, `exit`, `meta.json`).
 - The prompt goes through **stdin**, never as an argument. The command is `ssh -o BatchMode=yes <alias> ...` for a
   PC, a transient `systemd-run --user` unit for the host; `claude -p --output-format stream-json --verbose
-  --permission-mode <mode> [--allowedTools ...] --disallowedTools <TASK_DENIED>` with
+  --permission-mode <mode> [--allowedTools ...] --disallowedTools <TASK_DENIED + guards>` ([guards](guards.md)) with
   `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`. `TASK_DENIED` (`dispatch/core.py`) = the background tools (`Monitor`,
   `ScheduleWakeup`, `CronCreate`, `CronDelete`, `RemoteTrigger`) and `PublishPlugin`, which waits for a human "yes":
   publishing a plugin is an action for the Director in an interactive session (meetings deny it too). Not verified:
@@ -301,6 +301,7 @@ machine read in place), result kept in `meta.json` `file_check` (key: size and m
 |---|---|
 | Relative path, file present under the project's folder (`projects.<name>.path`, the worker's working directory) | Completed: absolute path in the text `task_result` returns, list `core.fichiers_completes` above the report; the desk lists it after the report's other files (`file_check.fixed`, `files.task_extract`: indexes of the others unchanged) |
 | Relative path not found there; `..`, forbidden character, UNC path, too long (`invalid`); `%VAR%`, `~`, `$HOME` (`variable`); Windows path for a Linux machine or the reverse; missing; a folder; over `MAX_SIZE` = 500 MB; beyond `MAX_FILES` = 20 | Listed with its reason under `core.fichiers_refuses` ("⚠ FILE: lines the desk cannot serve (n)") above the report (never cut by `cut_report`) |
+| Path in a secret place | Listed the same way (`core.fichier_sensible`); the desk also resolves the links, then neither copies nor serves it ([guards](guards.md#delivered-files)) |
 | Machine unreachable | `core.fichiers_non_verifies` ("FILE: lines not verified: <machine> unreachable"); relative paths listed as not completed, absolute ones not reported; `task_result` never fails on it |
 
 The desk alone never completes a relative path: a task whose report the Producer never reads (`task_result`) keeps its

@@ -33,6 +33,7 @@
   "unreachable_fail_minutes": 10,
   "memory_warn_gb": 8,
   "memory_model_gb": 16,
+  "secret_paths": [],
   "quota_mode": "levels",
   "quota_week_ratio": 0.11,
   "quota_producer_reserve": 5,

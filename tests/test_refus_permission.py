@@ -73,10 +73,11 @@ class Refus(unittest.TestCase):
         self.assertEqual(core.permission_denials(d)[0]["target"], "echo hello > x.txt · Write hello")  # cached
         self.assertIn("[1 refus de permission : Bash]", self.row(tid))
         out = core.task_result(tid)
-        self.assertIn("Refus de permission (1) :\n- Bash (echo hello > x.txt · Write hello) — Permission to use "
+        self.assertIn("\n- Bash (echo hello > x.txt · Write hello) — Permission to use "
                       "Bash has been denied because Claude Code is running in don't ask mode.\n", out)
+        self.assertRegex(out, r'Refus de permission \(1\) :\n<external-text id="\w+" source="refusals">\n- Bash')
         self.assertNotIn("IMPORTANT", out)
-        self.assertTrue(out.rstrip().endswith("Fait."))
+        self.assertRegex(out, r'<external-text id="(\w+)" source="report of task [\w-]+">\nFait\.\n</external-text id="\1">$')
 
     def test_plusieurs_tours_dedoublonnes(self):
         """A slipped message makes a second turn, so a second `result`: both turns count, once each."""

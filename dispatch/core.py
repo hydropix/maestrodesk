@@ -40,7 +40,8 @@ ENGINE_DIR = Path(__file__).resolve().parent
 # Sibling modules re-read when their file changes (stateless: their caches are rebuilt). The MCP server recompiles
 # core.py on change but used to keep the siblings it imported first, until a Reconnect (KeyError on a new setting,
 # docs/pitfalls.md). `prompts` and `i18n` import `settings`: reloaded too when `settings` is replaced.
-SIBLING_DEPS = {"prompts": ("settings",), "i18n": ("settings",), "filepaths": ("i18n",), "pushfiles": ("i18n",)}
+SIBLING_DEPS = {"prompts": ("settings",), "i18n": ("settings",), "filepaths": ("i18n",), "pushfiles": ("i18n",),
+                "guard": ("settings",)}
 SIBLING_CHECK_S = 1.0  # at most one stat per sibling and per second
 
 
@@ -130,6 +131,7 @@ MAESTRO_ACCOUNT = settings.get("maestro_account")  # value at import time, kept 
 
 # Files produced (screenshots, PDFs, exports…): the web interface spots these lines to open them
 prompts = _Live("prompts")  # worker and meeting texts: prompts/worker/<lang>.md + instance slots (lot 4)
+guard = _Live("guard")  # tools and files a task does not get, frames of external texts (docs/guards.md)
 i18n = _Live("i18n")  # texts of the engine: i18n/<lang>.json (lot 10a-py)
 
 
@@ -2744,7 +2746,9 @@ def launch(project: str, prompt: str, resume_session: str | None = None, parent:
     args += ["--resume", session_id] if resume_session else ["--session-id", session_id]
     if proj.get("allowed_tools"):
         args += ["--allowedTools", ",".join(proj["allowed_tools"])]
-    args += ["--disallowedTools", ",".join(TASK_DENIED)]
+    args += ["--disallowedTools", ",".join([*TASK_DENIED, *guard.PILOT_DENIED, *guard.read_rules(machine, cfg)])]
+    if machine.get("transport") == "local":  # only the host has the pilot server: not even started for a task
+        args += ["--settings", guard.PILOT_SETTINGS]
     for p in pj_dirs:  # attachments readable whatever the permission mode (dontAsk reads nothing outside the project)
         args += ["--add-dir", p]
     stream = cfg.get("glisser", True) is not False  # injected messages (docs/tasks.md#injecting-a-message-into-a-running-task); false = roll back
@@ -3281,7 +3285,7 @@ def denials_lines(d: Path) -> str:
             for x in dn[:DENIALS_SHOWN]]
     if len(dn) > DENIALS_SHOWN:
         rows.append(i18n.t("core.refus_permission_autres", len(dn) - DENIALS_SHOWN))
-    return i18n.t("core.refus_permission_titre", len(dn)) + "\n" + "\n".join(rows) + "\n"
+    return i18n.t("core.refus_permission_titre", len(dn)) + "\n" + guard.frame("\n".join(rows), "refusals") + "\n"
 
 
 # ---------- FICHIER: lines of a report (docs/tasks.md#delivered-files) ----------
@@ -3397,7 +3401,9 @@ def file_check(d: Path, meta: dict, text: str, cfg: dict | None = None) -> dict:
             path, why, joined = filepaths.check(raw, base, shell)
             if path and path.lower() in seen:
                 continue
-            if why == "os" and shell == "posix":
+            if path and (guard.local_sensitive(path, cfg) if machine.get("transport") == "local" else guard.sensitive(path, cfg=cfg)):
+                res["bad"].append([raw, i18n.t("core.fichier_sensible")])
+            elif why == "os" and shell == "posix":
                 res["bad"].append([raw, i18n.t("core.fichier_os_windows", name)])
             elif why == "os":
                 res["bad"].append([raw, i18n.t("core.fichier_os_linux", name)])
@@ -3438,9 +3444,10 @@ def file_lines(fc: dict, meta: dict) -> str:
     head = ""
     if fc.get("fixed"):
         head += i18n.t("core.fichiers_completes", len(fc["fixed"])) + "\n" + \
-            "".join(f"- {raw} → {path}\n" for raw, path in fc["fixed"].items())
+            guard.frame("\n".join(f"- {raw} → {path}" for raw, path in fc["fixed"].items()), "paths") + "\n"
     if fc.get("bad"):
-        head += i18n.t("core.fichiers_refuses", len(fc["bad"])) + "\n" + "".join(f"- {raw} — {why}\n" for raw, why in fc["bad"])
+        head += i18n.t("core.fichiers_refuses", len(fc["bad"])) + "\n" + \
+            guard.frame("\n".join(f"- {raw} — {why}" for raw, why in fc["bad"]), "paths") + "\n"
     if fc.get("unverified"):
         head += i18n.t("core.fichiers_non_verifies", meta.get("machine") or "?") + "\n"
     return head
@@ -3806,7 +3813,7 @@ def tasks(only_active: bool = True, project: str | None = None) -> str:
             ((" " + i18n.t("core.direct_message_du_director_depuis_le")) if meta.get("direct") else "") + \
             ((" " + i18n.t("core.processus_laisses_sur_le_pc")) if meta.get("leftover_processes") else "")
         if st == "running" and (b := blocked_of(d, st)):
-            st, flag = "blocked", flag + (" " + i18n.t("core.reprend_seule_ne_pas_relancer", blocked_text(b)))
+            st, flag = "blocked", flag + (" " + i18n.t("core.reprend_seule_ne_pas_relancer", blocked_text({**b, "action": guard.inline(b.get("action") or "")})))
         if st == "interrupted":
             flag += " " + i18n.t("core.marque_interrompue", interruption_of(d))
         if st == "needs_input" and meta.get("dismissed"):
@@ -3850,7 +3857,7 @@ def task_result(task_id: str, full: bool = False) -> str:
     if st == "running":
         b = blocked_of(d, st)
         return i18n.t("core.tache_encore_en_cours", task_id) + (
-            i18n.t("core.bloquee_elle_reprend_seule_une_fois", blocked_text(b)) if b else ".")
+            i18n.t("core.bloquee_elle_reprend_seule_une_fois", blocked_text({**b, "action": guard.inline(b.get("action") or "")})) if b else ".")
     if st == "queued":
         if meta['queued'].get('wait') == 'unity':
             return i18n.t("core.tache_en_file_unity", task_id, meta['queued'].get('blocker') or '?')
@@ -3867,7 +3874,7 @@ def task_result(task_id: str, full: bool = False) -> str:
     note += (launcher_lost_text(meta) + "\n") if meta.get("launcher_lost") else ""
     if out is None:
         err = (d / "err.log").read_text(encoding="utf-8", errors="replace")[-2000:] if (d / "err.log").exists() else ""
-        return note + i18n.t("core.tache_pas_de_sortie_exploitable_erreurs", task_id, st, err)
+        return note + i18n.t("core.tache_pas_de_sortie_exploitable_erreurs", task_id, st, guard.frame(err, f"task {task_id}, errors"))
     text = out.get("result") or ""
     old_fc, fc = meta.get("file_check"), {}
     try:  # a check that fails never hides the report
@@ -3889,7 +3896,8 @@ def task_result(task_id: str, full: bool = False) -> str:
     leftover = note + leftover
     if st == "interrupted":
         leftover = ((i18n.t("core.interrompue_travail_non_termine_ne_pas", interruption_of(d)) + "\n") + leftover)
-    return (i18n.t("core.tache_session_reprise_sur_le_pc", task_id, meta['project'], meta['machine'], st, stats, session, session, leftover, slips_lines(d, meta) + denials_lines(d) + file_lines(fc, meta), text))
+    return (i18n.t("core.tache_session_reprise_sur_le_pc", task_id, meta['project'], meta['machine'], st, stats, session, session, leftover, slips_lines(d, meta) + denials_lines(d) + file_lines(fc, meta),
+                    guard.frame(text, f"report of task {task_id}")))
 
 
 def cancel_task(task_id: str) -> str:

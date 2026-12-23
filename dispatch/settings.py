@@ -143,6 +143,10 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("memory_model_gb", float, 16, ("MAESTRO_MEMORY_MODEL_GB",),
             "Reservable memory (GB, commit) of a worker PC under which a task declared `loads_model` is refused "
             "(docs/memory.md). A machine's own `memory_model_gb` in the registry wins. 0 = off."),
+    Setting("secret_paths", list, [], ("MAESTRO_SECRET_PATHS",),
+            "Keys and credentials of this installation, added to the built-in list (dispatch/guard.py, docs/guards.md): the "
+            "file tools of a task cannot read them and the desk never serves them. \"~/x\" (home of each machine), \"/x\" "
+            "(Linux) or \"C:\\\\x\" (Windows); * and ? allowed; a folder covers all it holds. Env form is a JSON list."),
     Setting("quota_mode", str, "levels", ("MAESTRO_QUOTA_MODE",),
             "What decides a task's start under the quota rule (docs/quota-budget.md): 'levels' = levels by fixed "
             "thresholds (the budget is computed and shown only); 'budget' = the task's estimated cost must fit in the "

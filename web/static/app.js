@@ -2764,10 +2764,10 @@ async function talkToProducer(id, btn) {
   if (!last) return toast(i18n.t('ui.aucune_reponse_a_envoyer'));
   let q = last.text.trim();
   if (q.length > TALK_QUOTE) q = q.slice(0, TALK_QUOTE).trimEnd() + ' […]';
-  const text = i18n.t('ui.a_propos_de_la_discussion', d.title) + '\n' + q.split('\n').map((l) => '> ' + l).join('\n');
+  const quote = q.split('\n').map((l) => '> ' + l).join('\n'), text = i18n.t('ui.a_propos_de_la_discussion', d.title) + '\n' + quote;
   btn.disabled = true;
-  if (await send(text, false)) toast(i18n.t('ui.envoye_au_producer'));
-  else giveBack(text);
+  if (await send(text, false, null, [quote])) toast(i18n.t('ui.envoye_au_producer'));
+  else giveBack(text, [quote]);
   setTimeout(() => { btn.disabled = false; }, 3000);
 }
 async function refreshTalkWin(id, force) {
@@ -3046,11 +3046,12 @@ world.addEventListener('click', async (e) => {
   const inp = a.el.querySelector('.as-in'), typed = inp.value.trim(), dt = typed ? dictPrefixOf(inp) : { prefix: '', fixes: [] };
   const question = typed || a.history.at(-1)?.q || '';
   const where = a.source.kind === 'chat' ? '' : ` (${a.source.label})`;
-  const text = i18n.t('ui.a_propos_de_ce_passage', where) + '\n' + a.quote.split('\n').map((l) => '> ' + l).join('\n') + (question ? '\n\n' + question : '');
+  const quote = a.quote.split('\n').map((l) => '> ' + l).join('\n');
+  const text = i18n.t('ui.a_propos_de_ce_passage', where) + '\n' + quote + (question ? '\n\n' + question : '');
   b.disabled = true;
   // Dictated question: the message to the Producer starts with "[voice]" (corrections passed along, like the console)
-  if (await send(dt.prefix + text, false, dt.prefix ? dt.fixes : [])) { toast(i18n.t('ui.envoye_au_producer')); if (typed) { inp.value = ''; dictClear(inp); } }
-  else giveBack(text);
+  if (await send(dt.prefix + text, false, dt.prefix ? dt.fixes : [], [quote])) { toast(i18n.t('ui.envoye_au_producer')); if (typed) { inp.value = ''; dictClear(inp); } }
+  else giveBack(text, [quote]);
   setTimeout(() => { b.disabled = false; }, 3000);
 });
 
@@ -4787,7 +4788,7 @@ async function adSend(ch, reco) {
   const lines = go.map((c, i) => '· ' + c.secs[0].msg(ans[i]));
   const text = (i18n.many(go.length) ? i18n.t('ui.ad_lot', ch, go.length) : i18n.t('ui.ad_lot_1', ch)) + '\n' + lines.join('\n');
   decLeave(keys); // out of the window at once; the choices (adPick / adOther) are kept until the send succeeds
-  if (!await send(text, false)) { decBack(keys); return; }
+  if (!await send(text, false, null, go.flatMap((c, i) => extAns(c.secs, [[c.secs[0].id, ans[i]]])))) { decBack(keys); return; }
   go.forEach((c, i) => {
     const s = c.secs[0];
     qAnswered.set(s.id, { a: ans[i], sig: qSig(s) });
@@ -4976,7 +4977,7 @@ async function todoStep(l, i, on) {
 async function todoMarkDone(l, b) {
   b.disabled = true;
   const proj = l.project ? ' (' + l.project + ')' : '';
-  if (!await send(i18n.t('ui.af_fait_msg', l.id, proj, todoTitle(l)), false)) { b.disabled = false; return; }
+  if (!await send(i18n.t('ui.af_fait_msg', l.id, proj, todoTitle(l)), false, null, [todoTitle(l)])) { b.disabled = false; return; }
   const key = 'l:' + l.id;
   dec.sent[key] = Date.now(); save();
   decMark(key, l.dsig);
@@ -4990,7 +4991,7 @@ async function todoDrop(l, form) {
   const proj = l.project ? ' (' + l.project + ')' : '';
   b.disabled = true;
   const msg = i18n.t('ui.af_abandon_msg', l.id, proj, todoTitle(l)) + (v ? i18n.t('ui.af_abandon_pourquoi', v) : '');
-  if (!await send(dp.prefix + msg, inp, dp.prefix ? dp.fixes : [])) { b.disabled = false; return; }
+  if (!await send(dp.prefix + msg, inp, dp.prefix ? dp.fixes : [], [todoTitle(l)])) { b.disabled = false; return; }
   dictClear(inp); inp.blur(); // a focused field freezes the pane (renderTodo): the next item must show
   const key = 'l:' + l.id;
   dec.sent[key] = Date.now(); save();
@@ -5711,7 +5712,9 @@ async function sentAfterAll(p) {
 // fixes: replacements from the corrections list made by dictation ([{de, vers}], see dictFixes), and {said} per reviewed dictation;
 // the desk cites to Maestro those still visible in the text, hidden from the Director
 // withPieces: true = the console's pieces; an input element = the pieces pasted into that dictation field (fieldPieces)
-async function send(text, withPieces, fixes) {
+// external: parts of the text the user did not write (option label, ticket title, quote), in order, exactly as in the
+// text: the desk server frames them for the Producer (dispatch/guard.py mark), the message shown stays the same
+async function send(text, withPieces, fixes, external) {
   text = text.trim();
   const fid = withPieces instanceof Element ? withPieces.id : '', fld = fid ? () => { const i = fpEl(fid); if (i) fpRender(i); } : null;
   const list = fid ? fpList(fid).slice() : withPieces === true ? pieces.slice() : [];
@@ -5725,7 +5728,7 @@ async function send(text, withPieces, fixes) {
     }
     const p = { text, at: Date.now(), known: new Set(D ? D.chat.map((it) => it.id) : []), ok: false };
     pending.push(p); renderChat(true);
-    try { await post('/api/send', fixes && fixes.length ? { text, fixes } : { text }); } catch (e) {
+    try { await post('/api/send', { text, ...(fixes?.length ? { fixes } : {}), ...(external?.length ? { external } : {}) }); } catch (e) {
       // Safe failure (refused, Maestro stopped, desk restarting): nothing was sent. Otherwise: verify
       let arrived = false;
       if (e.sent !== false) { p.checking = true; renderChat(true); arrived = await sentAfterAll(p); }
@@ -5742,7 +5745,9 @@ async function send(text, withPieces, fixes) {
   } finally { sending = false; renderPieces(); fld?.(); }
 }
 // Send failure: the text returns to the field, before anything the Director may have retyped in the meantime
-function giveBack(text) {
+let backExt = []; // external parts of a text given back: sent with it again, unless edited (the server skips what it does not find)
+function giveBack(text, external) {
+  if (external) backExt = external;
   const cur = msgEl.value.trim();
   msgEl.value = cur && cur !== text.trim() ? text.trim() + '\n' + cur : text;
   autosize();
@@ -5755,7 +5760,7 @@ $('#composer').addEventListener('submit', async (e) => {
   const text = msgEl.value, wasDictated = dictPrefix, fixes = dictFixes;
   msgEl.value = ''; autosize();
   // Text from a dictation (even edited): prefixed on send, not in the field
-  if (await send(text.trim() && wasDictated ? wasDictated + text.trim() : text, true, wasDictated ? fixes : [])) { dictPrefix = ''; dictFixes = []; }
+  if (await send(text.trim() && wasDictated ? wasDictated + text.trim() : text, true, wasDictated ? fixes : [], backExt.filter((x) => text.includes(x)))) { dictPrefix = ''; dictFixes = []; backExt = []; }
   else if (text.trim()) { giveBack(text); dictPrefix = wasDictated; dictFixes = fixes; } // real failure only: nothing was sent
 });
 
@@ -6772,6 +6777,8 @@ const qDone = (s) => { const e = qAnswered.get(s.id); return e && e.sig === qSig
 const qPicks = new Map();    // section id → checked choice (multi-question card)
 const qCards = {};           // card key → model (for clicks)
 const ansOf = (o) => `${o.key} — ${o.label}`;
+// Answers that are the label of an option (written by a task or the Producer), not typed by the user: `external` of send()
+const extAns = (secs, ids) => ids.filter(([id, a]) => secs.find((s) => s.id === id)?.opts.some((o) => ansOf(o) === a)).map(([, a]) => a);
 
 // Worker question alone (not taken over in the registry): options "A : … / B : …" extracted from the
 // text; recommendation without options → "Follow the recommendation". Answer: "Réponse à la question
@@ -7005,7 +7012,7 @@ async function qSend(text, ids, c, fixes, inp = false) { // inp: answer field, i
   // this send answers the whole card: it leaves "To decide" at once (decLeave), back on failure
   const leave = c && c.secs.every((s) => qDone(s) || ids.some(([id]) => id === s.id)) ? [c.key] : [];
   if (leave.length) decLeave(leave);
-  if (!await send(text, inp, fixes)) { if (leave.length) decBack(leave); return false; }
+  if (!await send(text, inp, fixes, extAns(c?.secs || [], ids))) { if (leave.length) decBack(leave); return false; }
   for (const [id, a] of ids) { const s = c?.secs.find((x) => x.id === id); qAnswered.set(id, { a, sig: s ? qSig(s) : '' }); qPicks.delete(id); }
   if (c && c.secs.every((s) => qDone(s))) decAnswered(c);
   for (const k of leave) decSending.delete(k);
