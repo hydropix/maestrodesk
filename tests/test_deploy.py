@@ -577,6 +577,44 @@ class Deploy(unittest.TestCase):
         self.assertIn("maestro-web answers", out)
         self.assertTrue(calls)
 
+    def test_restart_attend_le_nettoyage(self):
+        """--restart: waits while the desk is resetting the session, then restarts; past the limit, refused (exit 1)."""
+        steps, mark = [], self.root / "restarted"
+
+        class State(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                step = steps.pop(0) if len(steps) > 1 else steps[0]
+                body = json.dumps({"session": {"step": step, "mode": "auto"}}).encode() if step != "down" else b""
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *a):
+                pass
+
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), State)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        env = {"DEPLOY_STATE_URL": f"http://127.0.0.1:{srv.server_address[1]}/api/state",
+               "DEPLOY_RESTART_WEB": f"touch {mark}", "DEPLOY_CLEAR_WAIT": "3"}
+        steps[:] = ["clearing", "down", "clearing", None]
+        out = self.ok("web", "--restart", **env)
+        self.assertIn("Session cleanup in progress", out)
+        self.assertIn("maestro-web answers", out)
+        self.assertNotIn("Cleanup request lost", out)
+        self.assertTrue(mark.exists())
+        mark.unlink()
+        steps[:] = ["clearing"]
+        code, out = self.run_deploy("web", "--restart", **env)
+        self.assertEqual(code, 1, out)
+        self.assertIn("Restart NOT done", out)
+        self.assertFalse(mark.exists())
+        steps[:] = ["handoff"]  # resumed by the desk after a restart: not waited for
+        self.assertNotIn("Session cleanup in progress", self.ok("web", "--restart", **env))
+        self.assertTrue(mark.exists())
+
     def fake_desk(self, host="127.0.0.1"):
         """Fake /api/state on host:<free port>; returns (port, list of the paths asked)."""
         calls = []

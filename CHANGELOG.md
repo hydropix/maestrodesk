@@ -133,6 +133,13 @@ once releases start.
 
 - Tasks: the waiting times of the launch script (`NOISE_WAIT`, `PENDING_WAIT`…) come from `dispatch/core.py` only; the
   four launches left at least `NOISE_WAIT` out and the script used its own values.
+- Session cleanup: a restart of the desk in the middle no longer leaves `/clear` typed and not sent (which also kept
+  `maestro-events` from writing). The desk finishes the keys in progress before it stops; at startup it finishes or
+  cancels an interrupted cleanup, `/clear` never being sent twice. `deploy.sh --restart` waits for a cleanup in
+  progress, 150 s at most, then refuses (exit 1). A cleanup no longer erases or sends a text typed in the Producer's
+  terminal, and asks for a new note if the Producer received anything after writing it. See
+  [docs/session-cleanup.md](docs/session-cleanup.md).
+- A `/command` typed in the Producer's terminal in true colour was read as an empty input area by `maestro-events`.
 - `tools/plastic-checkin/plastic-checkin.ps1` announced 0 pending changes when there were some (it expected one path per
   line, `cm` 10 prints a table): it now reads `cm status --machinereadable`, and an output it does not understand is an
   error (exit 6), never "nothing to check in". Items deleted or moved on disk only (`notSent`) and items outside the

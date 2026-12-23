@@ -674,7 +674,6 @@ def transcript_state(path, tail=512 * 1024):
 
 
 ANSI = re.compile(r"\x1b\[([0-9;]*)m")
-RULE = re.compile(r"^\s*─{10,}")
 
 
 def pane_state():
@@ -686,31 +685,9 @@ def pane_state():
         return {"alive": False, "working": False, "input": "", "menu": None}
     lines = r.stdout.decode("utf-8", "replace").splitlines()
     plain = [ANSI.sub("", ln) for ln in lines]
-    rules = [i for i, ln in enumerate(plain) if RULE.match(ln)]
-    typed = ""
-    if len(rules) >= 2:
-        for ln in lines[rules[-2] + 1:rules[-1]]:
-            typed += _undimmed(ln)
-        typed = typed.replace("❯", "").replace("\xa0", " ").strip()
+    typed = tmuxscreen.input_text("\n".join(lines)) or ""
     working = any("esc to interrupt" in ln for ln in plain[-12:])
     return {"alive": True, "working": working, "input": typed, "menu": tmuxscreen.menu_hint("\n".join(lines))}
-
-
-def _undimmed(line):
-    """Visible text outside greyed passages (SGR 2)."""
-    out, dim, pos = [], False, 0
-    for m in ANSI.finditer(line):
-        if not dim:
-            out.append(line[pos:m.start()])
-        for c in (m.group(1) or "0").split(";"):
-            if c in ("", "0", "22"):
-                dim = False
-            elif c == "2":
-                dim = True
-        pos = m.end()
-    if not dim:
-        out.append(line[pos:])
-    return "".join(out)
 
 
 def bureau_headers():

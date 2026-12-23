@@ -95,7 +95,7 @@ prompt; detaching with Ctrl+b d leaves it open) swallows every pasted message: t
 | Desk | Banner at the bottom of the conversation ("The Producer is stuck in a Claude Code menu", footer quoted) with a **Close the menu** button → `POST /api/menu/close` |
 | `POST /api/menu/close` | `app.close_menu`: Escape, screen read again, at most 6 times (a page inside `/mcp` needs 2), under the tmux lock; answers `{ok, menu}` (`menu` = footer still shown) |
 | Sending | `/api/send` refused (`NotSent`, text back in the field) while a menu is open; `maestro-events` waits ([events](events.md#waking-the-producer)) |
-| Session clean-up | `/clear` is not typed while a menu is open: the clean-up stays in `handoff` until it is closed (`HANDOFF_TIMEOUT` still applies); `clear_maestro` checks again under the tmux lock |
+| Session clean-up | `/clear` is not typed while a menu is open: the clean-up stays in `handoff` until it is closed. Keys, restart and recovery: [session cleanup](session-cleanup.md) |
 | Producer | Its prompt tells it to have the human leave menus with Esc before detaching |
 
 Closing a permission prompt with Escape refuses that tool call: the quoted footer (`Esc to cancel`) says which kind
@@ -181,7 +181,7 @@ more. An earlier version left some behind, sometimes the last copy of a document
 | `dispatch/events.py` | Watcher of `when` subscriptions (service `maestro-events`) | `~/dispatch/` |
 | `dispatch/registry_upkeep.py`, `memory_watch.py` | Daily, no tokens: archive closed registry items, put forgotten decisions to sleep; watch the always-read memory ([registry](registry.md)) | `~/dispatch/` |
 | `web/app.py` `producer_model` | Model on the Producer's card: last reply of the transcript or last `/model` (`model_set`), API errors (`<synthetic>`) and sub-agents ignored; hidden when the tmux session (`session_created`) is newer than that line (restart, maybe on another model), until the next reply: nothing in the transcript gives the model earlier. Not verified: a real restart of the Producer, `/model` in the interactive screen (format read from `claude -p`) | `~/web/` |
-| `dispatch/tmuxscreen.py` | Reads the Producer's tmux screen: Claude Code menu left open ([menu left open](#menu-left-open)) | `~/dispatch/` |
+| `dispatch/tmuxscreen.py` | Reads the Producer's tmux screen: Claude Code menu left open ([menu left open](#menu-left-open)), text of the input area ([session cleanup](session-cleanup.md#rules-for-the-keys)) | `~/dispatch/` |
 | `dispatch/hygiene.py`, `hygiene_win.ps1` | Weekly purge and disk report, on the host and on PCs | `~/dispatch/` |
 | `dispatch/settings.py` | Typed settings: one table, precedence, `python3 settings.py` prints effective values | `~/dispatch/` |
 | `dispatch/modules.py` | Optional module loader (discovery, manifest, activation) | `~/dispatch/` |
