@@ -654,6 +654,10 @@ class Window(unittest.TestCase):
                          [["BUTTON", True, 2, False, True]] * 2)
         self.b.js(f"document.querySelector('{self.BTN}').click()")
         self.assertEqual(self.b.js("objs.has('screen:pc-a')"), False)
+        # its card open meanwhile: still disabled, icon not filled (the strike would not show)
+        self.b.js("Maestro.modules.get('screen').open('pc-a')")
+        self.b.wait(f"document.querySelector('{self.BTN}').classList.contains('on')", 2)
+        self.assertEqual(self.b.js(f"(() => {{ const e = document.querySelector('{self.BTN}'); return [e.disabled, getComputedStyle(e.querySelector('rect')).fill]; }})()"), [True, "none"])
         metrics(0, False)
         self.b.wait("!document.querySelector('.machine.is-off')", 20)
         self.assertEqual(sorted(self.actions()), [["m:pc-a", "BUTTON"], ["m:pc-b", "A"]])
@@ -705,9 +709,10 @@ class Window(unittest.TestCase):
 
     def test_first_line_on_a_phone(self):
         self.open(390, 844, mobile=True)
+        self.b.js("phOpen('m:pc-a'); 1")
         for width, svg in ((390, True), (340, False)):
             self.b.screen(width, 844, True)
-            self.b.js("phHome(); phOpen('m:pc-a'); delete sigs.machines; objs.get('m:pc-a')._mk = null; renderMachines(); 1")
+            self.b.js("delete sigs.machines; objs.get('m:pc-a')._mk = null; renderMachines(); 1")
             self.b.wait("!!document.querySelector('.ph-body [data-obj=\"m:pc-a\"] .hact')", 5)
             self.b.settle()
             x = self.b.js(self.LINE)
