@@ -196,13 +196,14 @@ class Server(unittest.TestCase):
 
 class FakeRelay:
     """Page of a remote-screen tool: tells the server when it loads and when it is left, asks the parent for the keyboard on
-    each click (same message as a real relay)."""
+    each click of its « full screen » version (same message, sent like a real relay after its own request)."""
     PAGE = b"""<!doctype html><title>fake</title><body style="margin:0;height:100vh"><script>
       fetch('/hit/load', {method: 'POST'});
       addEventListener('beforeunload', () => navigator.sendBeacon('/hit/stop'));
-      addEventListener('mousedown', () => parent.postMessage({type: 'REQUEST_KEYBOARD_LOCK', requestId: 'r1', keys: undefined}, '*'));
       for (const n of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'touchstart']) addEventListener(n, () => fetch('/ev/' + n, {method: 'POST'}));
-      if (location.search.includes('full')) addEventListener('click', () => document.body.requestFullscreen()); // button of the page itself
+      if (location.search.includes('full')) addEventListener('click', async () => { // button of the page itself
+        try { await document.body.requestFullscreen(); } catch (e) { fetch('/ev/refused', {method: 'POST'}); }
+        parent.postMessage({type: 'REQUEST_KEYBOARD_LOCK', requestId: 'r1', keys: undefined}, '*'); });
       </script></body>"""
 
     def __init__(self):
@@ -338,7 +339,7 @@ class Window(unittest.TestCase):
         self.assertEqual(self.b.js(f"document.querySelector('{self.BTN}').textContent === i18n.t('ui.voir_lecran')"), True)
         self.show()
         self.assertEqual(self.frames(), [[self.relay.origin + "/?host=1", "allow-scripts allow-same-origin allow-forms allow-pointer-lock",
-                                          "local-network; fullscreen; autoplay"]])
+                                          "local-network; autoplay"]])
         self.assertEqual(self.b.js(f"document.querySelector('{self.WIN} [data-scr=tab]').getAttribute('href')"), self.relay.origin + "/?host=1")
         self.assertEqual(self.b.js(f"[laySafe(), document.querySelector('{self.WIN} .scr-off').hidden]"), [False, True], "no page reload meanwhile")
         self.b.js(f"document.querySelector('{self.BTN}').click()")  # again: the same window
@@ -465,7 +466,7 @@ class Window(unittest.TestCase):
         self.show()
         self.b.page("Runtime.evaluate", expression=f"document.querySelector('{self.WIN} [data-scr=full]').click()", userGesture=True)
         self.b.wait("document.fullscreenElement?.closest('.scr-win') && window.__kb.length", 10)
-        self.assertEqual(self.b.js("[window.__kb, document.activeElement === document.fullscreenElement]"), [[["lock", None]], True])
+        self.assertEqual(self.b.js("[window.__kb, document.activeElement === document.fullscreenElement.querySelector('iframe')]"), [[["lock", None]], True])
         self.b.js("document.exitFullscreen()")
         self.b.wait("window.__kb.length === 2", 5)
         self.assertEqual(self.b.js("window.__kb[1]"), ["unlock"])
@@ -479,7 +480,7 @@ class Window(unittest.TestCase):
         self.b.js(f"{self.X}.opts.exitMs = 1000; window.__f = document.querySelector('{self.WIN} iframe'); 1")
         before = self.b.js(geo)
         enter()
-        self.b.wait(f"document.fullscreenElement === window.__f && document.querySelector('{self.EXIT}')?.matches(':popover-open')", 10)
+        self.b.wait(f"document.fullscreenElement === window.__f.parentElement && document.querySelector('{self.EXIT}').getClientRects().length > 0", 10)
         text = f"[...document.querySelectorAll('{self.EXIT} span')].map((s) => s.getClientRects().length > 0)"
         self.assertEqual(self.b.js(f"[document.querySelector('{self.EXIT}').classList.contains('on'), ...{text}]"), [True] * 3)
         self.b.wait(f"!document.querySelector('{self.EXIT}').classList.contains('on')", 5)
@@ -491,7 +492,7 @@ class Window(unittest.TestCase):
         time.sleep(0.5)
         self.relay.events.clear()
         press(x, y)
-        self.b.wait(f"!document.fullscreenElement && !document.querySelector('{self.EXIT}').matches(':popover-open')", 10)
+        self.b.wait(f"!document.fullscreenElement && document.querySelector('{self.EXIT}').getClientRects().length === 0", 10)
         self.b.settle()
         time.sleep(0.5)
         self.assertEqual(self.relay.events, [], "nothing goes to the PC")
@@ -516,9 +517,9 @@ class Window(unittest.TestCase):
         self.leave_full_screen(self.full, enter_key)
         # card closed in full screen: no button left on the desk
         self.full()
-        self.b.wait(f"document.fullscreenElement && document.querySelector('{self.EXIT}').matches(':popover-open')", 10)
+        self.b.wait(f"document.fullscreenElement && document.querySelector('{self.EXIT}').getClientRects().length > 0", 10)
         self.b.js(f"document.querySelector('{self.WIN} .win-x').click()")
-        self.b.wait(f"!document.fullscreenElement && !document.querySelector('{self.EXIT}').matches(':popover-open')", 10)
+        self.b.wait(f"!document.fullscreenElement && !document.querySelector('{self.EXIT}')", 10)
 
     def test_exit_button_when_the_page_asked(self):
         self.open(full_page=True)
@@ -528,10 +529,10 @@ class Window(unittest.TestCase):
     def test_messages(self):
         self.open()
         self.show()
-        # the real page asks on a click, outside full screen: remembered, nothing captured
-        self.click(*self.center(self.WIN + " iframe"))
+        # asked without a click nor a key of the user, outside full screen: remembered, nothing captured, no full screen
+        self.b.js(f"dispatchEvent(new MessageEvent('message', {{origin: '{self.relay.origin}', source: document.querySelector('.scr-win iframe').contentWindow, data: {{type: 'REQUEST_KEYBOARD_LOCK'}}}})); 1")
         time.sleep(1)
-        self.assertEqual(self.b.js("window.__kb"), [])
+        self.assertEqual(self.b.js("[window.__kb, !!document.fullscreenElement]"), [[], False])
         self.b.page("Runtime.evaluate", expression=f"document.querySelector('{self.WIN} [data-scr=full]').click()", userGesture=True)
         self.b.wait("window.__kb.length === 1", 10)
         send = """((origin, source, data) => { window.__kb = []; dispatchEvent(new MessageEvent('message', {origin, source, data})); return window.__kb; })"""

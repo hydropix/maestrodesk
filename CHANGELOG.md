@@ -23,7 +23,8 @@ once releases start.
   `busy` and `box` of `desk.window`, `close` that may return a promise. See
   [modules/screen/README.md](modules/screen/README.md#card-of-the-desk).
 - Module `screen`: "Exit full screen", a tab always there at the top centre of a screen in full screen (with its text on
-  entry and on hover); the card comes back as it was, the stream goes on.
+  entry and on hover); the card comes back as it was, the stream goes on. The framed page no longer goes in full screen
+  by itself (`allow` without `fullscreen`): the desk does it for it.
 - Module `screen`: the stream is also cut after 30 s when nobody can see it (tab hidden, card out of the view or tiny at
   the far zoom), as for a folded card, and starts again by itself on return.
 - `run_task` and `follow_up` take `attachments`: files the Director uploaded on the desk (host paths under

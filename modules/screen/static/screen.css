@@ -5,9 +5,10 @@
 .scr-off[hidden],.scr-win [data-scr][hidden]{display:none}
 html:not(.phone) .scr-win.min [data-scr="full"]{display:none}
 /* Way out of full screen: tab at the top centre, with its text on entry, on hover and with the keyboard */
-.scr-exit{position:fixed;inset:0 auto auto 50%;transform:translateX(-50%);margin:0;padding:3px 14px;border:1px solid rgba(255,255,255,.22);border-top:0;border-radius:0 0 12px 12px;
+.scr-win .win-body:fullscreen{border:0;padding:0;border-radius:0}
+.scr-exit{display:none;position:absolute;z-index:2;top:0;left:50%;transform:translateX(-50%);margin:0;padding:3px 14px;border:1px solid rgba(255,255,255,.22);border-top:0;border-radius:0 0 12px 12px;
   align-items:center;gap:10px;box-sizing:border-box;max-width:100vw;overflow:hidden;background:rgba(28,29,32,.92);color:#ececee;font:600 14px/1.2 Inter,sans-serif;white-space:nowrap;cursor:pointer;opacity:.55;transition:opacity .15s}
-.scr-exit:popover-open{display:flex}
+.win-body:fullscreen>.scr-exit{display:flex}
 .scr-exit svg{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .scr-exit span{display:none}
 .scr-exit-h{font-weight:400;color:#a7a9b0}
