@@ -36,7 +36,7 @@ done
 # A module missing from this list starts first (unknown duration: do not discover it last).
 KNOWN=(reunions fiches_utiles glisser repli boite decisions boites cf_expire dictee_champs zoom_trajectoire
   placement cadrer classer layout openproject dispatch_bg saisie_aide plan suggestion saisie_audio
-  historique_pc journal nettoyage lieu hud ui_echelle dictee_trace
+  historique_pc journal nettoyage_interrompu nettoyage lieu hud ui_echelle dictee_trace
   arret_distant read_output dictee_corrections director events joignable maestro_settings model_effort seuils reprise unity postits)
 
 ALL=()

@@ -2080,5 +2080,11 @@
  "core.memoire_inconnue": "⚠ mémoire : pas de relevé récent de la mémoire réservable de {0}, le chargement du modèle n'a pas été contrôlé.",
  "core.memoire_marque": "[mémoire basse au départ : {0} Go réservables]",
  "ui.memoire_reservable": "Mémoire réservable : {0} restants. Elle peut s'épuiser alors que la RAM semble libre.",
- "ui.memoire_reservable_court": "{0} réservables"
+ "ui.memoire_reservable_court": "{0} réservables",
+ "srv.nettoyage_ecran_illisible": "zone de saisie du {assistant} illisible (menu, dialogue ?) : rien n'est tapé",
+ "srv.nettoyage_texte_dans_le_terminal": "du texte est en cours de saisie dans le terminal du {assistant} : le nettoyage attend",
+ "srv.nettoyage_texte_laisse_dans_le_terminal": "nettoyage abandonné : du texte se trouve dans le terminal du {assistant}, laissé tel quel ; session gardée",
+ "srv.nettoyage_ligne_non_effacee": "nettoyage abandonné : « {0} » est resté dans le terminal du {assistant}, à effacer à la main ; session gardée",
+ "srv.nettoyage_interrompu_ligne_effacee": "bureau redémarré pendant le nettoyage : la commande restée dans le terminal a été effacée, session gardée ; redemande le nettoyage",
+ "srv.note_de_passation_depassee": "le {assistant} a reçu du nouveau depuis sa note de passation : nouvelle note d'abord"
 }

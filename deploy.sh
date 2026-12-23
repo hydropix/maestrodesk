@@ -6,7 +6,8 @@
 #   ./deploy.sh <group>... [options]              groups: web voice dispatch hook units modules
 #       --dry-run       run the checks and list the copies, copy and restart nothing
 #       --root DIR      installation root (= DEPLOY_ROOT), e.g. a temporary folder for a trial run
-#       --restart       (web group) restart maestro-web and check the pending session-cleanup request
+#       --restart       (web group) restart maestro-web and check the pending session-cleanup request; waits for a
+#                       cleanup that is resetting the session, not restarted (exit 1) if it does not end
 #       --accord        required for dispatch and hook (the Director's approval)
 #       --ecraser       allow overwriting an installed file that is "off main" or not recognised
 #       --ecarter       set aside (into the backup) the legacy files of the chosen groups unknown to main
@@ -17,6 +18,7 @@
 # Variables (tests): DEPLOY_ROOT (installation root, default $HOME), DEPLOY_REPO (clone),
 # DEPLOY_ETC (system units), DEPLOY_BACKUPS, DEPLOY_PYTHON, DEPLOY_STATE_URL (default: desk_state_url), DEPLOY_RESTART_WEB,
 # DEPLOY_USER_SYSTEMCTL, DEPLOY_NO_FETCH=1 (no git fetch), DEPLOY_WAIT (s, wait for the desk),
+# DEPLOY_CLEAR_WAIT (s, --restart: wait for a session cleanup in progress, then refuse),
 # DEPLOY_INSTANCE (instance folder: install.conf, web-token; default $MAESTRO_INSTANCE or $ROOT/maestro-instance),
 # DEPLOY_UNITS_HOME (HOME written into the rendered units, default $ROOT), DEPLOY_TOKEN (desk secret in token mode),
 # DEPLOY_BRANCH (reference branch, default: the remote's default branch, else main), DEPLOY_LEGACY_BEFORE (date:
@@ -51,6 +53,8 @@ UNITS_HOME=${DEPLOY_UNITS_HOME:-$ROOT}
 RESTART_WEB=${DEPLOY_RESTART_WEB:-sudo -n /usr/bin/systemctl restart maestro-web.service}
 USER_SYSTEMCTL=${DEPLOY_USER_SYSTEMCTL:-systemctl --user}
 WAIT=${DEPLOY_WAIT:-60}
+CLEAR_WAIT=${DEPLOY_CLEAR_WAIT:-150}  # longer than the recovery of an interrupted cleanup (RECOVER_MAX of web/app.py)
+HELD=0  # 1 = restart not done because of a session cleanup: exit 1
 KEEP=10
 GROUPS_ALL="web voice dispatch hook units modules"
 # dispatch/*.py that act on import (scheduled probes): py_compile only
@@ -580,6 +584,21 @@ restart_web() {
   local before after i
   before=$(session_of)
   [[ -n $before ]] || say "Warning: /api/state does not answer ($STATE_URL$([[ -n $TOKEN ]] || printf ', no token: token mode?')), cleanup request cannot be checked."
+  if [[ ${before%% *} == '"clearing"' ]]; then
+    say "Session cleanup in progress: waiting for its end (${CLEAR_WAIT} s at most)"
+    local end=$((SECONDS + CLEAR_WAIT))
+    while ((SECONDS < end)); do
+      sleep 1; after=$(session_of)
+      # no answer: not a proof that it is over
+      if [[ -n $after ]]; then before=$after; [[ ${before%% *} == '"clearing"' ]] || break; fi
+    done
+    if [[ ${before%% *} == '"clearing"' ]]; then
+      HELD=1
+      say "Restart NOT done: the session cleanup is still in progress after ${CLEAR_WAIT} s. The files are in place: once it is over, ./deploy.sh web --restart"
+      return 1
+    fi
+    after=''
+  fi
   say "Restart: $RESTART_WEB"
   if ! $RESTART_WEB; then
     say "Restart refused (sudo?): to be done by an administrator (sudo): sudo systemctl restart maestro-web"
@@ -604,6 +623,7 @@ after_steps() {  # repository paths copied; $RESTARTED = 1 if maestro-web has ju
       dispatch/core.py|dispatch/settings.py|dispatch/prompts.py|dispatch/i18n.py|dispatch/filepaths.py|dispatch/pushfiles.py) hot=1 web=1 ev=1 ;;
       dispatch/server.py) rc=1 web=1 ;;
       dispatch/open_loops.py) web=1 ev=1 ;;
+      dispatch/tmuxscreen.py) web=1 ev=1 ;;
       dispatch/webpush.py) web=1 ;;
       dispatch/events.py) ev=1 ;;
       maestro/.claude/hooks/*) hook=1 ;;
@@ -844,6 +864,7 @@ cmd=${1:-status}
 case $cmd in
   status) [[ $# -le 1 ]] || die "status takes no argument"; status ;;
   rollback) shift; lock; rollback "$@" ;;
-  -h|--help|help) sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//' ;;
+  -h|--help|help) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//' ;;
   *) lock; deploy "$@" ;;
 esac
+exit "$HELD"

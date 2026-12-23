@@ -55,16 +55,32 @@ def load_app(tmp):
                 os.environ[k] = v
 
 
+RULE = "\x1b[38;2;136;136;136m" + "─" * 60
+FOOTER = "\x1b[2m\x1b[39m  \x1b[0m\x1b[38;2;255;107;128m⏵⏵ bypass permissions on \x1b[38;2;168;168;168m(shift+tab to cycle)\x1b[39m"
+
+
+def screen(line):
+    """Screen of Claude Code 2.1.354 at rest, as `capture-pane -e -p` gives it (read on 2026-12-23): greyed
+    suggestion in an empty input area, a /command coloured in it."""
+    word, _, rest = line.partition(" ")
+    shown = f"\x1b[38;2;177;185;249m{word}\x1b[39m{' ' + rest if rest else ''}" if line.startswith("/") else line
+    return "\n".join(["● bonjour", RULE, "\x1b[39m❯ " + (shown or '\x1b[2mTry "how do I log an error?"\x1b[0m'), RULE,
+                      FOOTER, ""])
+
+
 class FakeTmux:
     """subprocess.run of the tmux commands: keeps the input; /clear + Enter = new transcript."""
 
     def __init__(self, t):
         self.t, self.line, self.typed, self.menu = t, "", [], False
 
+    def shown(self):
+        return "  esc to go back" if self.menu else screen(self.line)
+
     def run(self, cmd, **kw):
         args = cmd[3:] if cmd[:3] == ["tmux", "-L", "maestro"] else cmd
         if args[:1] == ["capture-pane"]:  # footer of a Claude Code menu left open, or nothing (app.pane_menu, tests/test_menu_ouvert.py)
-            return subprocess.CompletedProcess(cmd, 0, b"  esc to go back" if self.menu else b"", b"")
+            return subprocess.CompletedProcess(cmd, 0, self.shown().encode(), b"")
         if args[:1] == ["send-keys"]:
             keys = args[3:]
             if keys[:1] == ["-l"]:
@@ -99,11 +115,12 @@ class Base(unittest.TestCase):
         self.n = itertools.count()
         self.sent = []
         self.tmux = FakeTmux(self)
-        self._orig = {k: getattr(a, k) for k in ("tmux_alive", "send_to_maestro", "RESET_QUIET")}
+        self._orig = {k: getattr(a, k) for k in ("tmux_alive", "send_to_maestro", "RESET_QUIET", "MENU_DELAY", "CLEAR_POLL", "KEY_WAIT")}
         self._sub = a.subprocess.run
         a.tmux_alive = lambda: True
         a.subprocess.run = self.tmux.run
         a.RESET_QUIET = 0
+        a.MENU_DELAY, a.CLEAR_POLL, a.KEY_WAIT = 0, 0.01, 0.05
         a.send_to_maestro = self.fake_send
         a.TYPING["at"] = None
         a.MENU_CACHE.update(at=0.0, hint=None)
@@ -142,7 +159,7 @@ class Base(unittest.TestCase):
             "stop_reason": "end_turn" if end else "tool_use",
             "usage": {"input_tokens": 10, "cache_read_input_tokens": context - 10, "cache_creation_input_tokens": 0}})
 
-    def fake_send(self, text):
+    def fake_send(self, text, keep_typed=False):
         """The message arrives in the session (user line, like Claude Code at rest)."""
         self.sent.append(text)
         self.write(type="user", message={"role": "user", "content": text})

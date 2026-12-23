@@ -64,7 +64,7 @@ Three-valued logic: stale (`metrics.json` over 180 s, quota over 45 min) or miss
 | Grouping | One message for all events, 30 s after the first. |
 | Cap | 6 wake-ups per sliding hour (except `urgent`); the rest wait. |
 | Producer busy | No send while the screen shows an interrupt prompt, while the transcript is mid-turn, or if it moved in the last 30 s (120 s if the owner wrote in the last 10 min). Harness messages do not count as the owner. |
-| Input box | No send if the tmux input box holds text; a draft is never erased. |
+| Input box | No send if the tmux input box holds text (`tmuxscreen.input_text`); a draft is never erased. |
 | Menu open | No send while a Claude Code menu or dialog is open on the screen (`/mcp`, `/config`, permission prompt…: footer `esc to go back` / `exit` / `close` / `cancel` below the input area, `dispatch/tmuxscreen.py`). See [architecture](architecture.md#menu-left-open). |
 | Desk | No send if the owner typed in the desk's input in the last 120 s, dictates, or a session clean-up is running. An unreachable desk ignores these two points. |
 | Channel | Same as the desk: `load-buffer` + `paste-buffer -p` + Enter, verified in the transcript, under `send.lock`; a failure is retried after 5 min. |

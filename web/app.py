@@ -429,6 +429,7 @@ class Transcript:
         self.turn_end = None    # ISO timestamp of the last turn end
         self.handoff_turn = False
         self.handoff_at = None  # ISO timestamp of the last [session cleanup] instruction received
+        self.last_prompt = None  # ISO timestamp of the last prompt of any origin but that instruction (note_stale)
         self.queued = 0         # messages queued at Claude Code (enqueue - dequeue/remove), instruction included
         self.queue_ts = None    # last operation on the queue (a skewed count does not block for more than 10 min)
 
@@ -497,6 +498,10 @@ class Transcript:
         ts = d.get("timestamp")
         if ts:
             self.last_ts = ts
+        a = d.get("attachment")
+        if t == "attachment" and isinstance(a, dict) and a.get("type") == "queued_command" \
+                and not _flatten(a.get("prompt")).startswith(HANDOFF_TAGS):
+            self.last_prompt = ts  # absorbed during a turn, whatever its origin
         if t in ("user", "system"):
             chosen = model_set(d.get("content") if t == "system" else _flatten((msg or {}).get("content")))
             if chosen is not None:
@@ -530,7 +535,7 @@ class Transcript:
                 tech = tech_kind(text, origin) if text else "hide"
                 if tech == "hide":
                     if text.startswith("<task-notification") or origin == "task-notification":
-                        self.busy = True  # Maestro takes over again (end of wait-any.sh...)
+                        self.busy, self.last_prompt = True, ts  # Maestro takes over again (end of wait-any.sh...)
                     continue
                 if tech:
                     # Discreet grey line, does not count as a Director message
@@ -554,6 +559,8 @@ class Transcript:
                     self.items.append({"id": d.get("uuid"), "k": "user", "text": text, "ts": ts})
                     self.last_human, self.handoff_turn = ts, False
                     self.last_user = ts
+                if not text.startswith(HANDOFF_TAGS):
+                    self.last_prompt = ts
                 self.busy = True
         elif t == "queue-operation":
             op = d.get("operation")
@@ -626,7 +633,7 @@ class Transcript:
                 busy = False  # nothing written for 10 min: turn interrupted
             return {"items": self.items[-CHAT_LIMIT:], "busy": busy, "model": self.model, "model_ts": self.model_ts, "rc_url": self.rc_url,
                     "context": self.context, "base": self.base, "calls": self.calls, "last_human": self.last_human, "last_user": self.last_user,
-                    "turn_end": self.turn_end, "handoff_at": self.handoff_at,
+                    "turn_end": self.turn_end, "handoff_at": self.handoff_at, "last_prompt": self.last_prompt,
                     "queued": self.queued if (iso_age(self.queue_ts) or 1e9) < 600 else 0}
 
 
@@ -1708,6 +1715,16 @@ def pane_menu(fresh=False):
     return MENU_CACHE["hint"]
 
 
+def pane_input():
+    """Text typed in the input area of the Producer's screen ("" = empty), None if it cannot be read (menu, dialog,
+    tmux absent). Never cached: read just before each key of a session cleanup."""
+    try:
+        r = subprocess.run([*TMUX, "capture-pane", "-e", "-p", "-t", TARGET], capture_output=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return tmuxscreen.input_text(r.stdout.decode("utf-8", "replace")) if r.returncode == 0 else None
+
+
 def close_menu():
     """Escape until the menu is gone (a submenu of /mcp needs several), 6 at most. Under the tmux lock:
     no message pasted in between. Returns the footer still shown (None = closed)."""
@@ -1895,11 +1912,67 @@ INFLIGHT = [0]
 INFLIGHT_LOCK = threading.Lock()
 
 
-def send_to_maestro(text):
+class InputBusy(NotSent):
+    """The input area of the Producer's terminal is not empty, or cannot be read: a cleanup types nothing there."""
+
+
+def input_busy():
+    """Why a cleanup must not type in the Producer's terminal now, or None (input area read, and empty)."""
+    line = pane_input()
+    return None if line == "" else i18n.t("srv.nettoyage_ecran_illisible") if line is None else \
+        i18n.t("srv.nettoyage_texte_dans_le_terminal")
+
+
+def require_empty_input():
+    if why := input_busy():
+        raise InputBusy(why)
+
+
+class Unsettled(RuntimeError):
+    """Keys of a cleanup were sent and the input area can no longer be read: _recover settles it later."""
+
+
+PASTE_MARK = re.compile(r"\[Pasted text #\d+[^\]\n]*\]")  # what Claude Code shows instead of a long paste
+
+
+def is_text(line, text):
+    """Does the input area hold exactly `text` (wrapped by the screen)?"""
+    return bool(line) and "".join(line.split()) == "".join(text.split())
+
+
+def paste_carefully(text, path, offset):
+    """send_to_maestro(keep_typed=True), input area read empty: Enter only while the area holds our paste alone."""
+    def ours(line):
+        return bool(line) and (is_text(line, text) or PASTE_MARK.fullmatch(line) is not None)
+
+    subprocess.run([*TMUX, "load-buffer", "-b", "web", "-"], input=text.encode(), check=True)
+    subprocess.run([*TMUX, "paste-buffer", "-p", "-d", "-b", "web", "-t", TARGET], check=True)
+    line = None
+    for _ in range(4):
+        time.sleep(0.6)
+        line = pane_input()
+        if ours(line):
+            press("Enter")
+        elif line and not received(path, offset, text):
+            raise RuntimeError(i18n.t("srv.nettoyage_texte_laisse_dans_le_terminal"))
+        for _ in range(10):
+            time.sleep(0.3)
+            if received(path, offset, text):
+                return
+    line = pane_input()
+    if ours(line):
+        erase_input(line)
+    elif line is None:
+        raise Unsettled(i18n.t("srv.nettoyage_ecran_illisible"))
+    raise RuntimeError(i18n.t("srv.le_producer_n_a_pas_pris"))
+
+
+def send_to_maestro(text, keep_typed=False):
     """Pastes the message into the tmux session (bracketed paste: line breaks
     stay in the message), then Enter. Claude Code queues it if a turn is in progress.
     An Enter arriving too soon after the paste may be ignored: we wait to see the message
-    in the transcript, otherwise we press Enter again."""
+    in the transcript, otherwise we press Enter again.
+    keep_typed (automatic sends): a text typed in the terminal is neither cleared (InputBusy) nor submitted."""
     with tmux_lock():
         if STOPPING.is_set():
             raise NotSent(i18n.t("srv.bureau_en_redemarrage_reessaie_dans_quel"))
@@ -1907,8 +1980,12 @@ def send_to_maestro(text):
             raise NotSent(i18n.t("srv.le_producer_ne_tourne_pas_service"))
         if hint := pane_menu(fresh=True):  # the text would land in the menu (search field of /mcp…)
             raise NotSent(i18n.t("srv.menu_ouvert", hint))
+        if keep_typed:
+            require_empty_input()
         path = latest_transcript()
         offset = path.stat().st_size if path else 0
+        if keep_typed:
+            return paste_carefully(text, path, offset)
         # Clear the input area (leftover of a failed send or of typing) so as not to mix everything up
         subprocess.run([*TMUX, "send-keys", "-t", TARGET, "C-u"], check=True)
         time.sleep(0.2)
@@ -1959,7 +2036,16 @@ def handoff_prompt(why, path):
 # installed service does not allow it, fall back to ~/.dispatch/files (already writable, root never purged).
 RESET_STATE = [Path(p) for p in os.environ.get(
     "MAESTRO_RESET_STATE", f"{dispatch.HOME / 'web/session-reset.json'}:{dispatch.HOME / 'files/session-reset.json'}").split(":") if p]
-RESET_KEYS = ("step", "by", "since", "sent", "last", "auto_at", "rule")
+RESET_KEYS = ("step", "by", "since", "sent", "last", "auto_at", "rule", "phase", "phase_at", "session", "text")
+CLEAR = "/clear"
+KEY_WAIT = 3       # s for the input area to show what has just been typed (or to become readable)
+MENU_DELAY = 0.8   # s before Enter: let the command menu display, otherwise Enter may get lost
+CLEAR_POLL = 0.5   # s between two looks for the new transcript, 40 looks (Enter pressed again at the 20th)
+STOP_SENDS = 20    # s given at SIGTERM to the sends of the page…
+STOP_RESET = 45    # …and to the keys of a cleanup in progress (clear_maestro: about 40 s at worst); systemd kills at 90 s
+RECOVER_SETTLE = 3   # s after startup before looking at an interrupted cleanup (keys and transcript still arriving)
+RECOVER_WAIT = 20    # s for the trace of an Enter that may have gone (new transcript, instruction received)
+RECOVER_MAX = 120    # s for a readable input area, then the cleanup is abandoned and nothing is touched
 
 
 def iso_age(ts):
@@ -1985,6 +2071,14 @@ class SessionReset:
         self.auto_at = 0.0
         self.wait = None  # why the request is still waiting (shown on the button)
         self.thr_log = 0
+        # What the keys of the cleanup had reached, saved BEFORE each of them (recovery after a restart, _recover):
+        # ask (instruction being pasted) | typed (/clear being typed, Enter not pressed) | entered (Enter pressed or
+        # about to be) | rename (session reset, title being given back)
+        self.phase = self.phase_at = None
+        self.session = None  # name of the transcript that /clear leaves
+        self.text = None  # instruction being pasted (phase ask)
+        self.recovering = None  # time.monotonic() since when an interrupted cleanup is being settled (startup, Unsettled)
+        self.active = False  # keys being sent: stop() waits for the end
         self.rule = None  # automatic rule that triggered: idle (Director absent 10 min) | idle2 (absent 50 min, before the cache expires) | high (large context)
 
     def public(self):
@@ -2015,8 +2109,8 @@ class SessionReset:
 
     def load(self):
         """At startup: resumes the kept request. pending -> resumed; handoff -> resumed (the instruction has
-        already gone, we wait for the note, delay counted from the send); clearing -> /clear may have gone
-        or not: abandoned with a clear message, never a stuck state."""
+        already gone, we wait for the note, delay counted from the send); interrupted while keys were being sent
+        (clearing, or pending in phase `ask`) -> finished or abandoned by _recover, whatever RESET_MODE says."""
         for path in self.paths:
             try:
                 data = json.loads(path.read_text())
@@ -2032,10 +2126,11 @@ class SessionReset:
             self.auto_at = float(self.auto_at or 0)
             if self.step not in (None, "pending", "handoff", "clearing") or (self.step == "handoff" and not self.sent):
                 self._finish(False, i18n.t("srv.etat_de_nettoyage_illisible_au_redemarra", repr(self.step)))
+            elif self.step == "clearing" or (self.step == "pending" and self.phase == "ask"):
+                self.recovering = time.monotonic()
+                print(f"session cleanup: interrupted by a restart ({self.step}, {self.phase}), checking", flush=True)
             elif self.step and RESET_MODE == "off":
                 self._finish(False, i18n.t("srv.nettoyage_desactive_au_redemarrage_du_bu"))
-            elif self.step == "clearing":
-                self._finish(False, i18n.t("srv.bureau_redemarre_pendant_le_clear_nettoy"))
             elif self.step:
                 print(f"session cleanup: request resumed ({self.step}, {self.by})", flush=True)
 
@@ -2049,24 +2144,126 @@ class SessionReset:
 
     def cancel(self):
         with self.lock:
-            if self.step == "clearing":
+            if self.step == "clearing" or self.recovering:
                 raise RuntimeError(i18n.t("srv.trop_tard_la_session_est_en"))
             self.step = None
             self._save()
 
     def _finish(self, ok, error=None):
         self.last = {"at": time.time(), "ok": ok, "by": self.by, **({"error": error} if error else {})}
-        self.step = None
+        self._to(None)
+        if error:
+            print(f"session cleanup: {error}", flush=True)
+
+    def _to(self, step):
+        """New step, no key in progress (under self.lock)."""
+        self.step, self.phase, self.phase_at, self.session, self.text, self.recovering = step, None, None, None, None, None
         self._save()
+
+    def _mark(self, phase, session=None):
+        """Called just before the keys of `phase`: what a restart must know."""
+        with self.lock:
+            self.phase, self.phase_at, self.session = phase, time.time(), session or self.session
+            self._save()
+
+    @contextlib.contextmanager
+    def _keys(self):
+        """Around everything that types in the terminal: stop() waits for the end. Yields False if the desk is
+        stopping: nothing must start. (Flag raised first, STOPPING read next: the reverse of stop().)"""
+        self.active = True
+        try:
+            yield not STOPPING.is_set()
+        finally:
+            self.active = False
+
+    def _recover(self):
+        """Cleanup interrupted while keys were being sent (desk restarted or killed): finish or abandon it, without
+        ever submitting /clear a second time nor touching a text that is not exactly ours. Until then the step is
+        kept: maestro-events does not write."""
+        waited = time.monotonic() - self.recovering
+        if waited < RECOVER_SETTLE:
+            return
+        with self._keys() as go:
+            if not go:
+                return
+            if not tmux_alive():
+                if waited > RECOVER_MAX:
+                    with self.lock:
+                        self._finish(False, i18n.t("srv.bureau_redemarre_pendant_le_clear_nettoy"))
+                return
+            with tmux_lock():
+                step, ok, error = self._recovered(waited)
+            if step == "wait":
+                return
+            with self.lock:
+                if step and RESET_MODE == "off":
+                    step, ok, error = None, False, i18n.t("srv.nettoyage_desactive_au_redemarrage_du_bu")
+                if not step:
+                    self._finish(ok, error)
+                    return
+                if step == "handoff" and self.phase == "ask":
+                    self.sent = self.phase_at
+                self._to(step)
+                print(f"session cleanup: request resumed ({step}, {self.by})", flush=True)
+
+    def _recovered(self, waited):
+        """(step, ok, error) for _recover, under tmux_lock: step "wait" = look again later, "pending" / "handoff" =
+        resumed there (every check is made again before any key), None = over (ok, error)."""
+        late = waited > RECOVER_WAIT
+        asking = self.phase == "ask"
+        if asking:
+            got = TRANSCRIPT.snapshot()["handoff_at"]
+            if got and got >= utc_iso(self.phase_at - 2):
+                return "handoff", None, None
+            done = False
+        else:
+            # phase `rename`: the new transcript was seen before it
+            done = self.phase == "rename" or (self.session and cleared_from(self.session, self.phase_at))
+        line = pane_input()
+        if line is None and waited <= RECOVER_MAX:
+            return "wait", None, None
+        if done:
+            if line in (CLEAR, rename_command()):
+                erase_input(line)
+            try:
+                rename_session()
+            except Unsettled:
+                if waited <= RECOVER_MAX:
+                    return "wait", None, None
+            return None, True, None
+        if line is None:
+            return None, False, i18n.t("srv.nettoyage_ecran_illisible")
+        if line == "":
+            if not late:
+                return "wait", None, None
+            if asking:
+                return "pending", None, None
+            if self.phase == "typed":  # Enter was never pressed
+                return "handoff", None, None
+            return None, False, i18n.t("srv.bureau_redemarre_pendant_le_clear_nettoy")
+        if is_text(line, self.text or "") if asking else line == CLEAR:
+            if not erase_input(line):
+                return None, False, i18n.t("srv.nettoyage_ligne_non_effacee", line[:40])
+            if asking:
+                return "pending", None, None
+            if self.phase == "typed":
+                return "handoff", None, None
+            return None, False, i18n.t("srv.nettoyage_interrompu_ligne_effacee")
+        return None, False, i18n.t("srv.nettoyage_texte_laisse_dans_le_terminal")
 
     def _back(self, why):
         """A Director message arrived during the handoff: it goes first. Back to `pending`
         (same request); a new instruction will go out after his reply, the note must include it."""
-        self.step, self.sent, self.quiet_since, self.wait = "pending", None, None, why
-        self._save()
+        self.sent, self.quiet_since, self.wait = None, None, why
+        self._to("pending")
         print(f"session cleanup: {why}", flush=True)
 
     def tick(self):
+        if STOPPING.is_set():
+            return
+        if self.recovering:
+            self._recover()
+            return
         chat = TRANSCRIPT.snapshot()
         alive = tmux_alive()
         # Dispatch tasks no longer block: they survive /clear (the note lists them)
@@ -2111,43 +2308,91 @@ class SessionReset:
             why = i18n.t("srv.demande_du_director") if self.by == "user" else \
                 i18n.t("srv.regle_automatique_contexte_k", round(context / 1000)) + (
                     "" if getattr(self, "rule", "idle") == "high" else i18n.t("srv.le_director_absent_depuis_plus_de", round((AUTO_IDLE2 if getattr(self, "rule", "idle") == "idle2" else AUTO_IDLE) / 60)))
-            sent = time.time()
-            try:
-                send_to_maestro(handoff_prompt(why, HANDOFF))
-            except (RuntimeError, OSError, subprocess.CalledProcessError) as e:
+            if busy := input_busy():
                 with self.lock:
-                    self._finish(False, i18n.t("srv.consigne_non_envoyee", e))
+                    self.wait = busy
                 return
-            with self.lock:
-                if self.step == "pending":  # not cancelled in the meantime
-                    self.step, self.sent, self.quiet_since = "handoff", sent, None
-                    self._save()
+            with self._keys() as go:
+                if go:
+                    self._ask(why)
         elif step == "handoff":
             try:
                 written = HANDOFF.stat().st_mtime >= self.sent - 2
             except OSError:
                 written = False
             ended = (iso_age(chat["turn_end"]) or 1e9) < now - self.sent
+            if written and ended and note_stale(chat):
+                with self.lock:
+                    if self.step == "handoff":
+                        self._back(i18n.t("srv.note_de_passation_depassee"))
+                return
+            blocked = None
             # a Claude Code menu left open would swallow /clear: wait in `handoff` until it is closed
             if written and ended and calm and not pane_menu():
+                blocked = input_busy()
+                if not blocked:
+                    with self._keys() as go:
+                        blocked = self._clear() if go else None
+                if not blocked:
+                    return
                 with self.lock:
-                    if self.step != "handoff":
-                        return
-                    self.step = "clearing"
-                    self._save()
-                try:
-                    clear_maestro(self.sent)
-                    with self.lock:
-                        self._finish(True)
-                except UserFirst as e:
-                    with self.lock:
-                        self._back(str(e))
-                except (RuntimeError, OSError, subprocess.CalledProcessError) as e:
-                    with self.lock:
-                        self._finish(False, str(e))
-            elif now - self.sent > HANDOFF_TIMEOUT:
+                    self.wait = blocked
+            if now - self.sent > HANDOFF_TIMEOUT:
                 with self.lock:
-                    self._finish(False, i18n.t("srv.note_de_passation_non_ecrite_a"))
+                    if self.step == "handoff":
+                        self._finish(False, blocked or i18n.t("srv.note_de_passation_non_ecrite_a"))
+
+    def _ask(self, why):
+        """Sends the handoff instruction. Nothing pasted (text in the terminal, desk stopping): still pending."""
+        sent = time.time()
+        self.text = handoff_prompt(why, HANDOFF)
+        self._mark("ask")
+        try:
+            send_to_maestro(self.text, keep_typed=True)
+        except Unsettled:
+            with self.lock:
+                self.recovering = time.monotonic()
+            return
+        except (RuntimeError, OSError, subprocess.CalledProcessError) as e:
+            with self.lock:
+                if isinstance(e, InputBusy) or (isinstance(e, NotSent) and STOPPING.is_set()):
+                    self._to(self.step)
+                    self.wait = str(e)
+                else:
+                    self._finish(False, i18n.t("srv.consigne_non_envoyee", e))
+            return
+        with self.lock:
+            if self.step == "pending":  # not cancelled in the meantime
+                self.sent, self.quiet_since = sent, None
+                self._to("handoff")
+            else:
+                self._to(self.step)
+
+    def _clear(self):
+        """/clear. Returns why it had to wait (nothing typed, still in `handoff`), otherwise None."""
+        with self.lock:
+            if self.step != "handoff":
+                return None
+            self.step = "clearing"
+            self._save()
+        try:
+            clear_maestro(self.sent, self._mark)
+            with self.lock:
+                self._finish(True)
+        except InputBusy as e:
+            with self.lock:
+                self._to("handoff")
+            return str(e)
+        except Unsettled:
+            with self.lock:
+                self.recovering = time.monotonic()
+        except UserFirst as e:
+            with self.lock:
+                self._back(str(e))
+        except (RuntimeError, OSError, subprocess.CalledProcessError) as e:
+            with self.lock:
+                self._finish(False, str(e))
+        return None
 
 
 class UserFirst(RuntimeError):
@@ -2162,40 +2407,128 @@ def user_first(sent):
         return i18n.t("srv.message_du_director_pendant_la_passation")
     if chat["busy"] or chat["queued"]:
         return i18n.t("srv.le_producer_a_repris_la_main")
+    if note_stale(chat):
+        return i18n.t("srv.note_de_passation_depassee")
     return None
 
 
-def clear_maestro(sent=None):
-    """/clear in tmux, waits for the new transcript, then gives the conversation its name back.
-    `sent` (instruction sent): last check under the lock, UserFirst if a message arrived."""
-    def slash(cmd):
-        subprocess.run([*TMUX, "send-keys", "-t", TARGET, "C-u"], check=True)
-        time.sleep(0.2)
-        subprocess.run([*TMUX, "send-keys", "-t", TARGET, "-l", cmd], check=True)
-        time.sleep(0.8)  # let the command menu display, otherwise Enter may get lost
-        subprocess.run([*TMUX, "send-keys", "-t", TARGET, "Enter"], check=True)
+def utc_iso(t):
+    """Epoch -> ISO timestamp comparable with those of the transcript."""
+    return dt.datetime.fromtimestamp(t, dt.timezone.utc).isoformat()
 
+
+def note_stale(chat):
+    """Did the Producer receive anything after writing its note ([event], end of a background wait…)? The note no
+    longer says everything: another one is asked before /clear."""
+    age = iso_age(chat["last_prompt"])
+    try:
+        return age is not None and time.time() - age > HANDOFF.stat().st_mtime
+    except OSError:
+        return True
+
+
+def cleared_from(session, since):
+    """Has a /clear left the transcript `session` (name) after `since`? The new one names it (`derived-from`)."""
+    old = TRANSCRIPTS / session
+    try:
+        return any(p.stat().st_mtime >= since - 2 and derived_from(p) == old for p in TRANSCRIPTS.glob("*.jsonl"))
+    except OSError:
+        return False
+
+
+def press(*keys):
+    subprocess.run([*TMUX, "send-keys", "-t", TARGET, *keys], check=True)
+
+
+def wait_input(want):
+    """Reads the input area until it is `want`, KEY_WAIT s at most; returns the last reading."""
+    end = time.monotonic() + KEY_WAIT
+    while (line := pane_input()) != want and time.monotonic() < end:
+        time.sleep(0.2)
+    return line
+
+
+def erase_input(line):
+    """Clears the input area if it still holds exactly `line` (typed by the desk); True if it is empty afterwards."""
+    if pane_input() == line:
+        press("C-u")
+        return wait_input("") == ""
+    return False
+
+
+def submit(cmd, mark, typed, entered):
+    """Types a command in an EMPTY input area (InputBusy otherwise) and presses Enter only if the area then holds
+    exactly that command: a text typed by somebody at the terminal is neither erased nor sent."""
+    wait_input("")
+    require_empty_input()
+    mark(typed)
+    press("-l", cmd)
+    line = wait_input(cmd)
+    if line == cmd:
+        time.sleep(MENU_DELAY)
+        mark(entered)
+        line = pane_input()
+        if line == cmd:
+            press("Enter")
+            return
+    withdraw(cmd)
+    raise RuntimeError(i18n.t("srv.nettoyage_texte_laisse_dans_le_terminal") if line else i18n.t("srv.nettoyage_ecran_illisible"))
+
+
+def withdraw(cmd):
+    """Erases our command if it is alone in the input area; Unsettled if nothing can be read there."""
+    if not erase_input(cmd) and wait_input("") is None:
+        raise Unsettled(i18n.t("srv.nettoyage_ecran_illisible"))
+
+
+def rename_command():
+    return f"/rename {SESSION_TITLE}"
+
+
+def rename_session(mark=lambda *a: None):
+    """Gives the conversation its name back after /clear. The session is reset: a failure here is only logged."""
+    if not SESSION_TITLE:
+        return
+    try:
+        submit(rename_command(), mark, "rename", "rename")
+        if wait_input("") == rename_command():  # Enter got lost
+            press("Enter")
+        if wait_input("") in (rename_command(), None):
+            withdraw(rename_command())
+    except Unsettled:
+        raise
+    except (RuntimeError, OSError, subprocess.CalledProcessError) as e:
+        print(f"session cleanup: title not given back: {e}", flush=True)
+
+
+def clear_maestro(sent=None, mark=lambda *a: None):
+    """/clear in tmux, waits for the new transcript, then gives the conversation its name back.
+    `sent` (instruction sent): last check under the lock, UserFirst if a message arrived. `mark(phase, session)`:
+    called before the keys of each phase (SessionReset._mark). InputBusy: nothing was typed."""
     with tmux_lock():
+        if STOPPING.is_set():
+            raise InputBusy(i18n.t("srv.bureau_en_redemarrage_reessaie_dans_quel"))
         if not tmux_alive():
             raise RuntimeError(i18n.t("srv.le_producer_ne_tourne_pas"))
         if hint := pane_menu(fresh=True):  # /clear would be typed into the menu
-            raise RuntimeError(i18n.t("srv.menu_ouvert", hint))
+            raise InputBusy(i18n.t("srv.menu_ouvert", hint))
         why = sent is not None and user_first(sent)
         if why:
             raise UserFirst(why)
         before = set(TRANSCRIPTS.glob("*.jsonl"))
-        slash("/clear")
+        session = latest_transcript()
+        submit(CLEAR, lambda phase: mark(phase, session and session.name), "typed", "entered")
         for i in range(40):
-            time.sleep(0.5)
+            time.sleep(CLEAR_POLL)
             if set(TRANSCRIPTS.glob("*.jsonl")) - before:
                 break
-            if i == 19:
-                subprocess.run([*TMUX, "send-keys", "-t", TARGET, "Enter"], check=True)
+            if i == 19 and pane_input() == CLEAR:  # Enter got lost: the command is still there, not submitted
+                press("Enter")
         else:
+            withdraw(CLEAR)
             raise RuntimeError(i18n.t("srv.clear_sans_effet_pas_de_nouveau"))
-        time.sleep(1)
-        if SESSION_TITLE:
-            slash(f"/rename {SESSION_TITLE}")
+        time.sleep(2 * CLEAR_POLL)
+        rename_session(mark)
 
 
 RESET = SessionReset()
@@ -2302,6 +2635,8 @@ def reset_loop():
             RESET.tick()
         except Exception as e:  # noqa: BLE001  (the loop must never die)
             print(f"session cleanup: {e!r}", flush=True)
+        if RESET_MODE == "off" and not RESET.recovering:
+            return  # started only to settle a cleanup interrupted before the setting was turned off
         time.sleep(5)
 
 
@@ -2834,10 +3169,11 @@ MODULES = modhost.Host(_ThisModule()).load(dispatch.load_config())
 
 
 def stop(signum, frame):
-    """SIGTERM: lets the ongoing sends to Maestro finish (20 s at most), then quits."""
+    """SIGTERM: lets the ongoing sends to Maestro (STOP_SENDS s at most) and the keys of a session cleanup
+    (STOP_RESET s at most) finish, then quits. Nothing new starts. Beyond that: _recover at the next startup."""
     STOPPING.set()
-    end = time.monotonic() + 20
-    while INFLIGHT[0] and time.monotonic() < end:
+    start = time.monotonic()
+    while (INFLIGHT[0] and time.monotonic() < start + STOP_SENDS) or (RESET.active and time.monotonic() < start + STOP_RESET):
         time.sleep(0.05)
     sys.stdout.flush()
     os._exit(0)
@@ -2862,7 +3198,7 @@ def main():
     for httpd in servers[1:]:
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
     RESET.load()  # pending cleanup request kept before the restart
-    if RESET_MODE != "off":
+    if RESET_MODE != "off" or RESET.recovering:
         threading.Thread(target=reset_loop, daemon=True).start()
     threading.Thread(target=meetings_loop, daemon=True).start()
     MODULES.start()  # background loops of the modules (ticket refresh...)

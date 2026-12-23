@@ -97,6 +97,16 @@ The desk is checked at `<base>/api/state`, `<base>` being the first that is set:
 Restarting `maestro-web` does not interrupt the Producer's conversation; restarting `maestro` does (see
 [Refusals](#refusals) and the table above).
 
+### Session cleanup in progress
+
+| Desk before the restart (`session.step`) | `--restart` |
+|---|---|
+| `clearing` ([session cleanup](session-cleanup.md): the session is being reset, or an interrupted cleanup is being settled) | Waits, `DEPLOY_CLEAR_WAIT` (150 s) at most. Still `clearing`: **not restarted**, exit code 1; the files are in place, run `./deploy.sh web --restart` once it is over |
+| `pending`, `handoff` | Restarts: the desk resumes the request |
+| No answer | Restarts, with a warning |
+
+A cleanup that starts between this check and the stop is finished by the desk itself before it quits.
+
 ## Files the script keeps
 
 | Item | Value |
@@ -106,7 +116,7 @@ Restarting `maestro-web` does not interrupt the Producer's conversation; restart
 | History | `~/.dispatch/deploys.jsonl`: one line per deployment or rollback, never rewritten. |
 | Installed version | `~/.dispatch/engine.json` ([update-check](update-check.md#installed-version-dispatchenginejson)), after each deployment (not `--dry-run`, not `rollback`), from the clone: `bin/maestro engine --record`. It names the clone's `HEAD`, even when only some groups were deployed. |
 | Desk in `token` mode | The state check reads the desk with `Authorization: Bearer <secret>` taken from `DEPLOY_TOKEN`, `MAESTRO_WEB_TOKEN` or the instance's `web-token` file, in clear text (a hash cannot be used). The header is passed through `curl -K`, never on the command line. |
-| Variables | `DEPLOY_BRANCH`, `DEPLOY_LEGACY_BEFORE`, `DEPLOY_ROOT`, `DEPLOY_INSTANCE`, `DEPLOY_UNITS_HOME`, `DEPLOY_TOKEN`, `DEPLOY_REPO`, `DEPLOY_ETC`, `DEPLOY_BACKUPS`, `DEPLOY_PYTHON`, `DEPLOY_STATE_URL`, `DEPLOY_RESTART_WEB`, `DEPLOY_USER_SYSTEMCTL`, `DEPLOY_NO_FETCH`, `DEPLOY_WAIT` (used mostly by `tests/test_deploy.py`). |
+| Variables | `DEPLOY_BRANCH`, `DEPLOY_LEGACY_BEFORE`, `DEPLOY_ROOT`, `DEPLOY_INSTANCE`, `DEPLOY_UNITS_HOME`, `DEPLOY_TOKEN`, `DEPLOY_REPO`, `DEPLOY_ETC`, `DEPLOY_BACKUPS`, `DEPLOY_PYTHON`, `DEPLOY_STATE_URL`, `DEPLOY_RESTART_WEB`, `DEPLOY_USER_SYSTEMCTL`, `DEPLOY_NO_FETCH`, `DEPLOY_WAIT`, `DEPLOY_CLEAR_WAIT` (used mostly by `tests/test_deploy.py`). |
 
 Without the script: `install -D -m 644 <f> ~/<f>` file by file (`-m 755` for `wait-any.sh` and the hook), after
 backing up the installed file; a rollback is the reverse.
