@@ -3,7 +3,7 @@
 Parent: [module `screen`](README.md).
 
 The desk cannot read the page of the remote-screen tool: it has another origin, on purpose. A small script added to **that page**
-(`still.js`, installed as `desk-still.js`) gives the desk the last picture when it is asked. Optional: without it, or without an
+(`still.js`, installed with [`clip.js`](clip.md) as one file, `desk-still.js`) gives the desk the last picture when it is asked. Optional: without it, or without an
 answer in 0.5 s, the stream is cut just the same and the card is black, with its text and "Resume".
 
 | Moment | What happens |
@@ -23,7 +23,7 @@ On the machine that serves the page of the tool, `--page` being the HTML file th
 python3 still_install.py --page /path/of/the/tool/stream.html --desk https://desk.example.com
 ```
 
-`still.js` must be next to `still_install.py`; `deploy.sh` puts both in `~/modules/screen/` of the desk host.
+`still.js` and `clip.js` must be next to `still_install.py`; `deploy.sh` puts them in `~/modules/screen/` of the desk host.
 
 | Command | Effect |
 |---|---|
