@@ -1970,6 +1970,12 @@ def memory_note(meta: dict) -> str:
     return ""
 
 
+def secret_note(cfg: dict) -> str:
+    """Line added to the answer of a launch: entries of `secret_paths` that protect nothing (docs/guards.md)."""
+    bad = guard.ignored_paths(cfg)
+    return "\n" + i18n.t("core.secret_paths_ignores", " ; ".join(bad[:5])) if bad else ""
+
+
 def _open_loops():
     """dispatch/open_loops.py re-read on each call (like core.py: no Reconnect for a new version)."""
     spec = importlib.util.spec_from_file_location("open_loops_fresh", Path(__file__).resolve().parent / "open_loops.py")
@@ -3631,10 +3637,10 @@ def run_task(project: str, prompt: str, machine: str | None = None, model: str |
         twin = r["project"]
         meta = launch(twin, _reroute_prompt(cfg, project, twin) + prompt, model=model, effort=effort,
                       extra={"rerouted_from": project, "reroute_why": r["why"]}, attachments=pj, loads_model=loads_model)
-        return (i18n.t("core.tache_lancee_sur_compte_au_lieu", warn, meta['task_id'], meta['machine'], twin, r['twin_account'], cfg['projects'][project]['machine'], project, r['account'], r['why'], _settings(meta), r['note'] + memory_note(meta)))
+        return (i18n.t("core.tache_lancee_sur_compte_au_lieu", warn, meta['task_id'], meta['machine'], twin, r['twin_account'], cfg['projects'][project]['machine'], project, r['account'], r['why'], _settings(meta), r['note'] + memory_note(meta) + secret_note(cfg)))
     meta = launch(project, prompt, model=model, effort=effort, attachments=pj, loads_model=loads_model)
     return i18n.t("core.tache_lancee_sur", warn, meta['task_id'], meta['machine'], project, _settings(meta),
-                  r['note'] + memory_note(meta))
+                  r['note'] + memory_note(meta) + secret_note(cfg))
 
 
 run_task.__doc__ += RUN_DOC
@@ -3734,7 +3740,7 @@ def _follow(task_id: str, message: str, model: str | None = None, effort: str | 
         note = ""
     meta = resume(task_id, message, extra=extra, model=model, effort=effort, allow_high=allow_high,
                   attachments=attachments, loads_model=loads_model)
-    note += memory_note(meta)
+    note += memory_note(meta) + secret_note(cfg)
     return (i18n.t("core.tache_lancee_suite_de_meme_session", warn, meta['task_id'], task_id, _settings(meta), note, cache)
             + chain_note(meta["task_id"], cfg)), meta["task_id"]
 

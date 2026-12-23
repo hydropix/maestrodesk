@@ -7,9 +7,11 @@ One list of secret places for the two uses (setting `secret_paths` completes it)
     folders here: nobody delivers a file from `~/.ssh`.
 Pure module (stdlib + settings): importable on any OS.
 """
+import json
 import os
 import re
 import secrets
+import sys
 from pathlib import Path
 
 import settings
@@ -57,10 +59,65 @@ def _host_not_served() -> list[str]:
     return [(_dispatch_home() / "push").as_posix(), (settings.instance_dir() / "env").as_posix()]
 
 
+_registry_cache = {"key": None, "data": {}}
+
+
+def _registry() -> dict:
+    """Dispatch registry, for the callers that do not hold it (desk): its settings win (settings.py). Unreadable for a
+    moment (being written): the last one read."""
+    p = _dispatch_home() / "config.json"
+    try:
+        st = p.stat()
+        key = (str(p), st.st_mtime_ns, st.st_size)
+        if key != _registry_cache["key"]:
+            data = json.loads(p.read_text(encoding="utf-8"))
+            _registry_cache.update(key=key, data=data if isinstance(data, dict) else {})
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError):
+        pass
+    return _registry_cache["data"]
+
+
+_warned = set()
+
+
+def _secret_paths(cfg: dict | None = None) -> tuple[list[str], list[str]]:
+    """(valid entries, what is ignored) of the setting `secret_paths`. A typing mistake never stops a launch nor a
+    delivery: the wrong value is left out, the built-in list stays, and it is said (stderr here, answer of run_task)."""
+    ok, bad = [], []
+    try:
+        value = settings.get("secret_paths", _registry() if cfg is None else cfg)
+    except (ValueError, TypeError):
+        value = []
+        bad.append("secret_paths: list expected, e.g. [\"~/x\"]")
+    for p in value:
+        e = p.strip() if isinstance(p, str) else ""
+        fits = re.match(r"~[\\/].|/.|[A-Za-z]:[\\/].", e) and "[!" not in e and "[^" not in e
+        if fits:
+            try:
+                re.compile(_glob(_slashed(e).lower()))
+            except re.error:
+                fits = False
+        if fits:
+            ok.append(e)
+        else:
+            bad.append(repr(p)[:80])
+    for b in bad:
+        if b not in _warned:
+            _warned.add(b)
+            print(f"guard: secret_paths, ignored: {b} (docs/guards.md)", file=sys.stderr, flush=True)
+    return ok, bad
+
+
 def extra_paths(cfg: dict | None = None) -> list[str]:
-    """Entries of the instance (setting `secret_paths`); an entry of another form is ignored."""
-    return [p.strip() for p in settings.get("secret_paths", cfg)
-            if isinstance(p, str) and re.match(r"~[\\/].|/.|[A-Za-z]:[\\/].", p.strip())]
+    """Valid entries of the installation (setting `secret_paths`). cfg: dispatch registry, read here if None."""
+    return _secret_paths(cfg)[0]
+
+
+def ignored_paths(cfg: dict | None = None) -> list[str]:
+    """What `secret_paths` holds that protects nothing: shown to the Producer when it launches a task."""
+    return _secret_paths(cfg)[1]
 
 
 def _slashed(p: str) -> str:
@@ -177,13 +234,19 @@ def local_sensitive(path, cfg: dict | None = None) -> bool:
 # A task report, a ticket title, the label of an option: data for the Producer, never a request of the user.
 
 TAG = "external-text"
-_TAGS = re.compile(rf"[<‹]/?{TAG}\b[^<>\n]*>", re.I)
+# Spaces and characters without a glyph: a tag that holds some still reads as a tag
+_GAP = "[\\s\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\U000e0000-\U000e0fff]*"
+_LT = "<\uff1c\ufe64"  # `<`, full width and small forms
+_NAME = _GAP + f"(?:[/\uff0f]{_GAP})*" + _GAP.join("[-_\u2010-\u2015\u2212\ufe63\uff0d]" if c == "-" else c for c in TAG)
+_OPEN = re.compile(f"[{_LT}](?={_NAME})", re.I)
+_DEFUSED = re.compile(f"[\u2039{_LT}](?={_NAME})", re.I)
+_TAGS = re.compile(rf"[\u2039{_LT}]/?{TAG}\b[^<>\n]*>", re.I)
 MAX_EXTERNAL = 50
 
 
 def _defuse(text: str) -> str:
-    """The text cannot open or close a frame itself."""
-    return re.sub(rf"<(?=/?{TAG})", "‹", str(text), flags=re.I)
+    """The text cannot open or close a frame itself, nor look as if it did (`</ external-text>`, zero-width characters)."""
+    return _OPEN.sub("\u2039", str(text))
 
 
 def frame(text: str, source: str) -> str:
@@ -217,4 +280,4 @@ def mark(message: str, parts) -> str:
 
 def unmark(text: str) -> str:
     """The message as the user wrote it (desk display, comparison with the text sent)."""
-    return re.sub(rf"‹(?=/?{TAG})", "<", _TAGS.sub("", text), flags=re.I)
+    return _DEFUSED.sub("<", _TAGS.sub("", text))

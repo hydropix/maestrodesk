@@ -14,18 +14,28 @@ Limit: a program running under the same account can rewrite the reference too. P
 import hashlib
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
 
 SETTLE = 180  # s a change must stay the same before the alert: a deployment copies, then records
-# Keys Claude Code or the user change every day (/model, /effort, /theme…): no effect on what the Producer may do
-DAILY_KEYS = ("$schema", "model", "effortLevel", "theme", "verbose", "fastMode", "tui", "editorMode")
-FILES = ("maestro/CLAUDE.md", "maestro/CLAUDE.local.md", "maestro/.mcp.json", "maestro/.claude/settings.json",
-         "maestro/.claude/settings.local.json", ".claude/CLAUDE.md", ".claude/settings.json")
-FOLDERS = ("hooks", "agents", "commands", "skills", "rules", "output-styles")  # under maestro/.claude
+# Keys Claude Code or the user change every day: no effect on what the Producer may do nor on what it is told.
+# outputStyle only names a style, whose file is watched. enabledPlugins stays watched: a plugin brings hooks, skills and tools.
+DAILY_KEYS = ("$schema", "model", "effortLevel", "theme", "verbose", "fastMode", "tui", "editorMode", "alwaysThinkingEnabled",
+              "outputStyle", "autoUpdatesChannel", "spinnerTipsEnabled", "feedbackSurveyState")
+LANGUAGE = re.compile(r"[\w()-]{1,16}( [\w()-]{1,16})?")  # `language` is copied into the instructions: a name, not a sentence
+# What Claude Code loads for a conversation in ~/maestro: this folder, its parents, the account
+FILES = ("maestro/CLAUDE.md", "maestro/CLAUDE.local.md", "maestro/.claude/CLAUDE.md", "maestro/.mcp.json",
+         "maestro/.claude/settings.json", "maestro/.claude/settings.local.json",
+         "CLAUDE.md", "CLAUDE.local.md", ".mcp.json", ".claude/CLAUDE.md", ".claude/settings.json")
+FOLDERS = tuple(f"{top}/{d}" for top in ("maestro/.claude", ".claude")
+                for d in ("hooks", "agents", "commands", "skills", "rules", "output-styles"))
 PROMPT = FILES[0]
-IGNORED = (".bak", ".pyc", ".swp", ".tmp", "~")
+IGNORED = (".bak", ".pyc", ".swp", ".tmp", ".log", ".lock", "~")
+IGNORED_FOLDERS = {"__pycache__", ".git", "node_modules", ".venv"}
+MAX_FILES = 5000  # per folder: a link to a huge tree must not hold the watcher
+_hashes = {}  # path -> (stat, hash): a file is read again only when its stat changes
 
 
 def reference_file() -> Path:
@@ -35,6 +45,10 @@ def reference_file() -> Path:
 def _hash(p: Path) -> str | None:
     """Hash of a file, of its meaningful keys for a settings file; None if it does not exist."""
     try:
+        st = p.stat()
+        stamp = (st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+        if (known := _hashes.get(str(p))) and known[0] == stamp:
+            return known[1]
         data = p.read_bytes()
     except (FileNotFoundError, NotADirectoryError):
         return None
@@ -43,10 +57,33 @@ def _hash(p: Path) -> str | None:
     if p.name.startswith("settings") and p.suffix == ".json":
         try:
             d = json.loads(data.decode("utf-8"))
-            data = json.dumps({k: v for k, v in d.items() if k not in DAILY_KEYS}, sort_keys=True).encode()
+            data = json.dumps({k: v for k, v in d.items() if not _daily(k, v)}, sort_keys=True).encode()
         except (ValueError, AttributeError):
             pass
-    return hashlib.sha256(data).hexdigest()
+    res = hashlib.sha256(data).hexdigest()
+    if time.time() - max(st.st_mtime, st.st_ctime) > 5:  # just written: the clock of the disk may miss a second change
+        _hashes[str(p)] = (stamp, res)
+    return res
+
+
+def _daily(key: str, value) -> bool:
+    return key in DAILY_KEYS or (key == "language" and isinstance(value, str) and bool(LANGUAGE.fullmatch(value)))
+
+
+def _walk(root: Path) -> list[Path]:
+    """Files under root, links followed (a skill is often a link to its repository), each real folder once."""
+    res, seen = [], set()
+    for top, dirs, names in os.walk(root, followlinks=True):
+        real = os.path.realpath(top)
+        if real in seen:
+            dirs[:] = []
+            continue
+        seen.add(real)
+        dirs[:] = sorted(d for d in dirs if d not in IGNORED_FOLDERS)
+        res += [Path(top, n) for n in sorted(names) if not n.endswith(IGNORED) and ".bak-" not in n]
+        if len(res) > MAX_FILES:
+            break
+    return [p for p in res[:MAX_FILES] if p.is_file()]
 
 
 def snapshot() -> dict:
@@ -54,8 +91,7 @@ def snapshot() -> dict:
     home = Path.home()
     paths = [home / f for f in FILES]
     for d in FOLDERS:
-        root = home / "maestro/.claude" / d
-        paths += sorted(p for p in root.rglob("*") if p.is_file() and not p.name.endswith(IGNORED) and ".bak-" not in p.name)
+        paths += _walk(home / d)
     res = {p.relative_to(home).as_posix(): _hash(p) for p in paths}
     return {k: v for k, v in res.items() if v}
 

@@ -18,7 +18,7 @@ This is the contributors' tool (one group at a time, backups, rollback). A user 
 |---|---|
 | `./deploy.sh` (same as `status`) | Read-only (plus `git fetch`). Per group: files identical to the remote branch, different, or missing. A different file is classified as in [Origin of an installed file](#origin-of-an-installed-file). Also lists the installed files unknown to the branch, split into **legacy** and **not recognised**, and the last deployment per group. Deletes nothing. |
 | `./deploy.sh <group>… [--dry-run] [--root DIR] [--restart] [--accord] [--ecraser] [--ecarter] [--force-branch] [--sans-dispatch]` | Refusals, then checks, then backup, then copy of the files that differ, then the state file and `~/.dispatch/engine.json`, then the follow-up steps printed. Nothing to copy: "Already up to date", `engine.json` written, and `--restart` still restarts the desk. |
-| `./deploy.sh rollback <YYYYMMDD-HHMMSS> [--accord] [--restart] [--dry-run]` | Reinstalls a backup (group modes, syntax checks), removes the files that deployment created, and first backs up the state it replaces, so a rollback can itself be undone. |
+| `./deploy.sh rollback <YYYYMMDD-HHMMSS> [--accord] [--restart] [--dry-run]` | Reinstalls a backup (group modes, syntax checks), removes the files that deployment created (`web` needs its `dispatch`: [guards](guards.md#rolling-back)), and first backs up the state it replaces, so a rollback can itself be undone. |
 
 ## Origin of an installed file
 

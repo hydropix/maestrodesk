@@ -44,8 +44,10 @@ A key of `~/.ssh` under another name (`~/.ssh/deploy`) is **not** covered for re
 | `/…` | Linux and the host |
 | `C:\…` or `C:/…` | Windows |
 
-`*`, `?`, `[a-z]`; no negated class (`[!x]`: Claude Code reads it as "`!` or `x`"). An entry covers the file, or the folder and its contents. Entries of another form are
-ignored. Read at each task launch and at each file request. The
+`*`, `?`, `[a-z]`; no negated class (`[!x]`: Claude Code reads it as "`!` or `x`"). An entry covers the file, or the folder and its contents. Read at
+each task launch and at each file request, dispatch registry first ([precedence](configuration.md#precedence)). A value
+that is not a list, or an entry of another form (`relative/x`, `[!x]`, `[z-a]`), is left out: the built-in list and the
+other entries stay, nothing stops, and the answer of `run_task` / `follow_up` and stderr name what is ignored. The
 rules travel on the command line of the task (8191 characters at most on Windows; about 6500 with 15 entries): prefer a
 folder or a wildcard to a long list.
 
@@ -60,7 +62,7 @@ Observed with Claude Code 2.1.354 on dummy files. A real barrier needs another a
 ## Delivered files
 
 `web/files.py` asks the machine for the **real** path before a copy (`GetFinalPathNameByHandle` on Windows: links,
-junctions, short 8.3 names, target of a `.lnk`; `realpath` on Linux), refuses it if it is in a secret place (403), then
+junctions, short 8.3 names; `realpath` on Linux; a `.lnk` is a file of its own: its bytes are served, never its target), refuses it if it is in a secret place (403), then
 copies that real path, not the announced one. A path that cannot be resolved is refused. A file already in the cache is
 checked too. `task_result` reports the line (`core.fichier_sensible`) from the announced path.
 
@@ -71,7 +73,8 @@ checked too. `task_result` reports the line (`core.fichier_sensible`) from the a
 | `<external-text id="…" source="…">` … `</external-text id="…">` | long text, lines unchanged; random id | `guard.frame(text, source)` |
 | `<external-text>…</external-text>` | title or label inside a sentence | `guard.inline(text)` |
 
-A tag already in the text is defused (`<` becomes `‹`). `FILE:`, `QUESTION:`, `WAIT:` lines keep their form, and the desk
+A tag already in the text is defused (`<` becomes `‹`), also with spaces, characters without a glyph or full-width forms
+in it (`</ external-text>`). `FILE:`, `QUESTION:`, `WAIT:` lines keep their form, and the desk
 reads the raw report, not the framed one.
 
 Framed by the core: report, error log, refused commands and paths of the `FILE:` lines in `task_result`; action of a
@@ -90,8 +93,11 @@ is skipped, the message still goes). The desk shows the message without them. In
 
 | Subject | Detail |
 |---|---|
-| Watched | `~/maestro/`: `CLAUDE.md`, `CLAUDE.local.md`, `.mcp.json`, `.claude/settings*.json`, `.claude/{hooks,agents,commands,skills,rules,output-styles}/`; `~/.claude/CLAUDE.md`, `~/.claude/settings.json` |
-| Not watched | memory, registry, handoff; keys `model`, `effortLevel`, `theme`… of the settings (`DAILY_KEYS`); backups |
+| Watched | `~/maestro/` and `~/`: `CLAUDE.md`, `CLAUDE.local.md`, `.mcp.json`, `.claude/CLAUDE.md`, `.claude/settings.json`, `.claude/{hooks,agents,commands,skills,rules,output-styles}/`; `~/maestro/.claude/settings.local.json`. Links followed, folders included (5000 files at most per folder) |
+| Not watched | memory, registry, handoff; backups, `.log`, `.lock`, folders `.git`, `node_modules`, `.venv`, `__pycache__`; everyday keys of the settings (`DAILY_KEYS`: `model`, `effortLevel`, `theme`, `alwaysThinkingEnabled`, `autoUpdatesChannel`…) |
+| `outputStyle` | everyday key: it only names a style, and the files of the styles are watched |
+| `language` | everyday key while it is a name of one or two words; a longer text would be an instruction: alert |
+| `enabledPlugins` | watched: a plugin brings hooks, skills and tools. Installing one gives one alert |
 | Reference | `~/.dispatch/producer-watch.json`, written silently at the first run of `maestro-events` |
 | Accepted without alert | `deploy.sh` (hooks, rollback), `maestro engine --install`, `prompts.py producer -o`, a prompt identical to the present rendering |
 | Alert | one Web Push per change, after `SETTLE` = 180 s unchanged, held during quiet hours; tried again every hour if no device got it. Reference deleted: alert too. Never wakes the Producer, nothing when all is well |
@@ -100,7 +106,8 @@ is skipped, the message still goes). The desk shows the message without them. In
 After a hand edit of these files (merge of `settings.json`, "always allow" in the Producer's session), run `--accept` or
 get one alert.
 
-Limits: MCP servers declared in `~/.claude.json` are not watched (Claude Code rewrites this file all the time); a change undone within 3 minutes is not reported; a program under the same account can rewrite the reference, or
+Limits: MCP servers declared in `~/.claude.json` are not watched (Claude Code rewrites this file all the time), nor the
+files of the installed plugins (updated by themselves), nor those a `CLAUDE.md` imports with `@path`; a change undone within 3 minutes is not reported; a program under the same account can rewrite the reference, or
 change the instance's prompt and render it.
 
 ## Upgrading
@@ -110,8 +117,18 @@ change the instance's prompt and render it.
 - An instance that replaces the slot `worker_brief` or `meeting_brief` must add `{{external_rule}}` or its own sentence.
 - A task resumed from before the update gets the refusals, not the new sentence of the preamble.
 
+## Rolling back
+
+`web` and `dispatch` are deployed together and rolled back together: the desk imports `guard.py`, so rolling back
+`dispatch` alone removes it and the desk no longer starts. Deployed in one command (`./deploy.sh web dispatch hook
+--accord`), they share one backup: `./deploy.sh rollback <backup> --accord` undoes both. Deployed separately: roll back
+`web` first, then `dispatch`, and only then restart `maestro-web` and `maestro-events`. Then render the Producer's prompt
+again from the version put back.
+
 ## Not verified
 
 - Desk page in a browser: answers to questions, "To decide", quotes, tags hidden in the conversation.
 - Refusals with real Claude Code on Linux with this exact list (checked on Windows).
+- Loading by Claude Code of `~/CLAUDE.local.md`, `~/.mcp.json` and `~/.claude/{rules,skills,agents,commands,hooks}` (watched as a
+  precaution).
 - Web Push of the watch on a real device; copy of a real delivered file over SSH after the new check.

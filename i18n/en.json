@@ -2103,6 +2103,7 @@
  "core.memoire_basse": "⚠ memory: {0} can only reserve {1} GB more (warning under {2} GB). The task has started; no AI model should be loaded on this PC for now.",
  "core.memoire_basse_modele": "⚠ memory: {0} can only reserve {1} GB more (warning under {2} GB), above the minimum set for loading a model on this PC. The task may load it.",
  "core.memoire_inconnue": "⚠ memory: no recent reading of the reservable memory of {0}, the model load was not checked.",
+ "core.secret_paths_ignores": "⚠ setting secret_paths: ignored, protects nothing: {0}. Expected: a list of paths, [\"~/x\", \"/x\", \"C:\\\\x\"] (docs/guards.md).",
  "core.memoire_marque": "[low memory at start: {0} GB reservable]",
  "ui.memoire_reservable": "Reservable memory: {0} left. It can run out while RAM looks free.",
  "ui.memoire_reservable_court": "{0} reservable",
