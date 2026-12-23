@@ -7864,13 +7864,13 @@ function cfRestoreFields() {
 // alive (pageshow persisted), shows it untouched. What a reload would lose is named first (docs/desk-fullscreen.md).
 function leaveLoss() {
   const l = [], has = (x) => !!x?.length;
-  if (has(pieces) || [...fieldPieces.values()].some(has) || [...talkWins.values()].some((t) => has(t.pieces))) l.push('pieces');
-  if ([...piWins.values()].some((s) => s.edit)) l.push('postit');
-  if (adPick.size || adOther.size || adSkip.size || qPicks.size) l.push('choix');
-  if (asides.size) l.push('aparte');
-  if (rec || dictDirect || (!dpEl.hidden && !(dp.text && CX === consoleTarget))) l.push('dictee');
-  if (sending) l.push('envoi');
-  return l.map((k) => i18n.t('ui.quitter_perd_' + k));
+  if (has(pieces) || [...fieldPieces.values()].some(has) || [...talkWins.values()].some((t) => has(t.pieces))) l.push(i18n.t('ui.quitter_perd_pieces'));
+  if ([...piWins.values()].some((s) => s.edit)) l.push(i18n.t('ui.quitter_perd_postit'));
+  if (adPick.size || adOther.size || adSkip.size || qPicks.size) l.push(i18n.t('ui.quitter_perd_choix'));
+  if (asides.size) l.push(i18n.t('ui.quitter_perd_aparte'));
+  if (rec || dictDirect || (!dpEl.hidden && !(dp.text && CX === consoleTarget))) l.push(i18n.t('ui.quitter_perd_dictee'));
+  if (sending) l.push(i18n.t('ui.quitter_perd_envoi'));
+  return l;
 }
 function leaveTo(url) { // true: the page is leaving
   let u; try { u = new URL(url); } catch (e) { return false; }
