@@ -51,6 +51,11 @@ class Stopped(Exception):
     pass
 
 
+def stopped(play):
+    with LOCK:
+        return play in STOPPED
+
+
 def service():
     """(host, port) of the voice service: loopback only, the text must not leave the machine."""
     try:
@@ -135,21 +140,21 @@ def synthesise(text, play, client):
                 if not chunk:
                     break
                 data += chunk
-                if play in STOPPED or gone(client):
+                if stopped(play) or gone(client):
                     raise Stopped
                 if limit is None and (head := pcm_of(data)):
                     limit = MAX_SECONDS * head[0] * 2
         finally:
             res.close()
     except (OSError, http.client.HTTPException) as e:
-        if play in STOPPED:
+        if stopped(play):
             raise Stopped from None
         raise SpeakError(503, i18n.t("m_speak.arrete" if isinstance(e, ConnectionRefusedError) else "m_speak.erreur")) from None
     finally:
         with LOCK:
             RUNNING.pop(play, None)
         conn.close()
-    if play in STOPPED:  # the read may end quietly when the connection is cut
+    if stopped(play):  # the read may end quietly when the connection is cut
         raise Stopped
     rate, pcm = pcm_of(data) or (0, b"")
     pcm = bytes(pcm[:len(pcm) & ~1])
