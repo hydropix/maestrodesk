@@ -96,7 +96,9 @@ A machine that has no valid address in `screen_urls` has no action.
 | Behaviour | Detail |
 |---|---|
 | Start | Only on a click ("Screen" on the card of the PC, card opened from a box, "Resume"). A desk that is loaded brings the card back without its stream, with "Resume" |
-| Boxes | Filed like any card (stream cut), key `screen:<machine>`; opened from a box = preview, which a live screen keeps open until it is closed or pinned |
+| Pause | Button of the bar, pause / resume. Pause: the stream is closed as when the card is closed, not a still picture; the card keeps its place, size and order, and says it is paused, with "Resume". Nothing starts it again but a click on resume: neither its return in sight, nor "Screen" on the card of the PC (which brings it back). Kept with the layout (`desk.keepFor`, key `paused`) for each screen: folded, filed in a box and taken out, desk reloaded. Closed with ×, not in a box: "Screen" opens a new one, not paused. Resume on a folded card: starts once unfolded |
+| One connection per card | A new stream waits until the frame before is gone (`leaving`) |
+| Boxes | Filed like any card (stream cut), key `screen:<machine>`; opened from a box = preview, which a live or paused screen keeps open until it is closed or pinned |
 | Out of sight | Stream cut after 30 s, sound included, started again when the card is back in sight (only if this rule had cut it): card folded, tab hidden, card wholly out of the view, hidden behind another screen in full screen, or under 320 px wide on the screen at the far zoom level ([0.19 / 0.22](../../docs/desk-scale.md#zoom-levels)). A frame that is not displayed still believes it is visible |
 | In full screen | Never cut while the tab shows; tab hidden: the rule above, and the card is back out of full screen |
 | Closed, cut | The frame is emptied (`about:blank`), then removed: the page gets its `beforeunload` and can end its session; 1.5 s at most |
@@ -147,5 +149,6 @@ Tests: `tests/test_screen_module.py` (fake page, no video).
 - Full screen asked by the page of a real tool (tested with a fake page on the same site as the desk).
 - Way out of full screen: above a real video, with the mouse captured (hold Esc), on a real tablet, Firefox and Safari.
 - Tab hidden: browser that slows or freezes the tab before 30 s; real bit rate after the cut.
+- Pause: real tool whose PC really stops encoding, time to show again.
 - Card: real stream (picture, sound, clean end of the session), reserved keys really captured in full screen, Chrome's
   "local network" permission asked from the frame, Firefox and Safari.

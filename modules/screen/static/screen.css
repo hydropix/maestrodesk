@@ -3,6 +3,8 @@
 .scr-win .win-frame{background:#000}
 .scr-off{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;height:100%;padding:20px;box-sizing:border-box;color:#d6d6d6;font:14px/1.5 Inter,sans-serif;text-align:center}
 .scr-off[hidden],.scr-win [data-scr][hidden]{display:none}
+.scr-win .win-btn[data-scr="hold"]{width:34px;padding:0}
+.scr-win [data-scr="hold"] svg{display:block}
 html:not(.phone) .scr-win.min [data-scr="full"]{display:none}
 /* Way out of full screen: tab at the top centre, with its text on entry, on hover and with the keyboard */
 .scr-win .win-body:fullscreen,.scr-win .win-body:fullscreen .win-frame{border:0;padding:0;border-radius:0}
