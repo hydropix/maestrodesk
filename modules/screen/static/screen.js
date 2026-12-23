@@ -88,7 +88,7 @@ Maestro.modules.define('screen', (desk) => {
   const running = (r) => !!(r.frame || r.cut || r.wait); // shows, or will by itself
   function pause(r) {
     desk.keepFor(r.id, 'paused', true);
-    Object.assign(r, { cut: false, wait: false, back: 0 });
+    Object.assign(r, { cut: false, wait: false, blocked: false, back: 0 });
     stop(r); draw(r); watch();
   }
   function resume(r) {
@@ -139,8 +139,8 @@ Maestro.modules.define('screen', (desk) => {
     const close = esc(t('ui.fermer'));
     el.innerHTML = `<div class="win-bar">${desk.winTile('screen')}
       <div class="win-t"><div class="win-name">${esc(title)}</div><div class="lbl">${esc(machine)}</div></div>
-      <button type="button" class="key win-btn" data-scr="hold" hidden></button><button type="button" class="key win-btn" data-scr="full" title="${esc(t('ui.ecran_plein_aide'))}" hidden>${esc(t('ui.ecran_plein'))}</button>
-      ${desk.MIN_BTN}<button type="button" class="key win-btn win-x" aria-label="${close}" title="${close}">×</button></div>
+      <button type="button" class="key win-btn" data-scr="full" title="${esc(t('ui.ecran_plein_aide'))}" hidden>${esc(t('ui.ecran_plein'))}</button>
+      <button type="button" class="key win-btn" data-scr="hold" hidden></button>${desk.MIN_BTN}<button type="button" class="key win-btn win-x" aria-label="${close}" title="${close}">×</button></div>
       <div class="win-body"><div class="scr-off"><span class="scr-txt"></span><button type="button" class="key hot win-dl" data-scr="sign" hidden>${esc(t('ui.ecran_reconnecter'))}</button><button type="button" class="key hot win-dl" data-scr="show">${esc(t('ui.ecran_afficher'))}</button></div>
         <button type="button" class="scr-exit" aria-label="${esc(t('ui.ecran_plein_quitter'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
           <span>${esc(t('ui.ecran_plein_quitter'))}</span><span class="scr-exit-h">${esc(t('ui.ecran_plein_echap'))}</span></button></div>

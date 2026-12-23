@@ -752,6 +752,26 @@ class Window(unittest.TestCase):
         self.assertEqual(self.relay.wait(["load", "stop", "load"]), ["load", "stop", "load"])
         self.assertEqual(self.paused(), [False, 1, False, False])
 
+    def test_pause_and_resume_at_the_same_place(self):
+        """Real mouse: the button does not move when it changes, nor the view on quick clicks."""
+        self.open()
+        self.show()
+        self.b.settle()
+        state = "JSON.stringify([V, pos['screen:pc-a'], fullId])"
+        at, view = self.center(self.HOLD), self.b.js(state)
+        self.click(*at)
+        self.assertEqual(self.relay.wait(["load", "stop"]), ["load", "stop"])
+        self.b.wait("!document.querySelector('.scr-win iframe')", 5)
+        self.assertEqual((self.paused(), self.center(self.HOLD)), (self.PAUSED, at))
+        self.click(*at)
+        self.assertEqual(self.relay.wait(["load", "stop", "load"]), ["load", "stop", "load"])
+        for n in (1, 2):  # double click: paused, then resumed
+            for ty in ("mousePressed", "mouseReleased"):
+                self.b.page("Input.dispatchMouseEvent", type=ty, x=at[0], y=at[1], button="left", clickCount=n, buttons=int(ty == "mousePressed"))
+        self.assertEqual(self.relay.wait(["load", "stop"] * 2 + ["load"]), ["load", "stop"] * 2 + ["load"])
+        self.b.settle()
+        self.assertEqual((self.center(self.HOLD), self.b.js(state)), (at, view))
+
     def test_pause_survives_a_reload(self):
         self.open()
         self.show()
