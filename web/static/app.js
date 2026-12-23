@@ -5540,7 +5540,11 @@ world.addEventListener('click', (e) => {
   if (b.matches('.win-new')) { refocus(fullSeen.at(-1)); return; }
   const id = b.closest('[data-obj]').dataset.obj;
   winFull(id === fullId ? null : id);
+  fullAt = fullId ? performance.now() : 0;
 });
+// Double-click on the button: its second click would land on what has just come under the pointer (image, link)
+let fullAt = 0;
+for (const ev of ['click', 'dblclick']) world.addEventListener(ev, (e) => { if (e.detail > 1 && fullAt && performance.now() - fullAt < 600) { e.preventDefault(); e.stopPropagation(); } }, true);
 document.addEventListener('keydown', (e) => { // after the viewer, the dictation and the small forms, which keep their Esc
   if (e.key !== 'Escape' || !fullId || e.defaultPrevented || e.isComposing) return;
   e.preventDefault(); winFull(null);

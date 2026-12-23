@@ -177,6 +177,13 @@ class Fullscreen(unittest.TestCase):
         b = self.b
         el = self.win("carte.png", "img.win-img", "image")
         self.assertEqual(b.js(f"[{el}.querySelectorAll('a').length, document.querySelectorAll('#lb a').length]"), [0, 0])
+        # double click on the button: full screen, the second click does not reach the image now under the pointer
+        x, y = b.js(f"(() => {{ const r = {el}.querySelector('.win-full').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }})()")
+        for n in (1, 2):
+            for ty in ("mousePressed", "mouseReleased"):
+                b.page("Input.dispatchMouseEvent", type=ty, x=x, y=y, button="left", clickCount=n)
+        self.assertEqual(b.js("[fullId, lb.el.hidden]"), [self.id, True])
+        self.esc()
         b.js(f"window.__a = Object.assign(document.createElement('a'), {{href: '/api/file?task={self.tid}&n={self.n['page.html']}', title: 'page.html', textContent: 'page'}}); document.querySelector('#chat').append(__a); 1")
         for ev in ("new MouseEvent('click', {bubbles: true, cancelable: true, ctrlKey: true})", "new MouseEvent('auxclick', {bubbles: true, cancelable: true, button: 1})"):
             self.assertEqual(b.js(f"[__a.dispatchEvent({ev}), lb.el.hidden, lb.el.classList.contains('lb-file')]"), [False, False, True])

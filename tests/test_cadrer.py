@@ -234,7 +234,7 @@ class TestCadrer(unittest.TestCase):
         b.js(f"frameObj({mid})"); self.settle()
         b.js("goView(V.x + 40, V.y + 60, V.z * 0.9, true)")  # bar on screen, view != framing
         v2 = b.js("[V.x, V.y, V.z]")
-        bx, by = self.center_of(sel + " .win-bar button:not(.win-x)")
+        bx, by = self.center_of(sel + " .win-bar .win-min")
         self.assertTrue(b.js(f"!!document.elementFromPoint({bx}, {by}).closest('button')"))
         self.dblclick(bx, by)
         time.sleep(0.5)
