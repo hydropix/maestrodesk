@@ -1490,11 +1490,11 @@ while kill -0 $p 2>/dev/null; do
     i=0
     while [ $i -lt "$GRACE" ] && kill -0 $p 2>/dev/null; do sleep 1; i=$((i + 1)); done
     nw=$((nw + GRACE))
-    if kill -0 $p 2>/dev/null && { [ "$(wc -c < "$T/out.json")" = "$size" ] || [ $nw -ge "${NOISE_WAIT:-30}" ]; } &&
+    if kill -0 $p 2>/dev/null && { [ "$(wc -c < "$T/out.json")" = "$size" ] || [ $nw -ge "$NOISE_WAIT" ]; } &&
       [ "$(ended)" = "$e" ]; then
       [ -n "$S" ] || cut
       track
-      if close_in || [ $pw -ge "${PENDING_WAIT:-180}" ]; then
+      if close_in || [ $pw -ge "$PENDING_WAIT" ]; then
         closed
         i=0
         while [ $i -lt $((GRACE + 5)) ] && kill -0 $p 2>/dev/null; do sleep 1; i=$((i + 1)); done
@@ -1507,7 +1507,7 @@ while kill -0 $p 2>/dev/null; do
     continue ;;
   *)
     bgw=$((bgw + 2))
-    if [ $bgw -ge "${BG_WAIT:-1800}" ]; then : > "$T/bg_timeout"; cut; fi ;;
+    if [ $bgw -ge "$BG_WAIT" ]; then : > "$T/bg_timeout"; cut; fi ;;
   esac
   pw=0
   sleep 2
@@ -1554,13 +1554,19 @@ def clean_env(extra: dict) -> dict:
     return {**{k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")}, "PATH": LOCAL_PATH, **extra}
 
 
+def wrapper_env(d: Path) -> dict:
+    """Variables the WRAPPER reads: every launch passes them all from here. The script has no default of its own, the
+    constants above are the only source (read at each call)."""
+    return {"T": str(d), "GRACE": str(GRACE), "BG_WAIT": str(BG_WAIT), "PENDING_WAIT": str(PENDING_WAIT),
+            "NOISE_WAIT": str(NOISE_WAIT)}
+
+
 def launch_local(d: Path, task_id: str, cmd: list[str], cwd: str, wenv: dict | None = None) -> dict:
     """Wrapper in a transient systemd --user unit: outlives dispatch and the desk, escapes
     the caps of maestro.service (2 cores, 2 GB) and the read-only mode of maestro-web; stop =
     the whole control group. Fallback without a --user manager (lingering absent): detached sh."""
     unit = f"maestro-task-{task_id}.service"
-    env = {"T": str(d), "GRACE": str(GRACE), "BG_WAIT": str(BG_WAIT), "PENDING_WAIT": str(PENDING_WAIT),
-           "PATH": LOCAL_PATH, "UNIT_STOPS_ALL": "1",
+    env = {**wrapper_env(d), "PATH": LOCAL_PATH, "UNIT_STOPS_ALL": "1",
            **(WORKER_ENV if wenv is None else wenv)}
     run = ["systemd-run", "--user", "--quiet", "--collect", "--expand-environment=no", f"--unit={unit}",
            i18n.t("core.description_maestro_tache", task_id), f"--working-directory={cwd}",
@@ -1911,6 +1917,55 @@ def reach_check(cfg: dict, project: str) -> None:
     raise unreachable_error(cfg, project, info)
 
 
+# ---------- reservable memory before launching (docs/memory.md) ----------
+GIB = 2 ** 30
+
+
+def memory_state(cfg: dict, machine: str) -> dict:
+    """Reservable memory (commit) of a machine against its two thresholds: {"state": "ok" | "low" | "unknown", "free",
+    "warn", "model" (bytes; 0 = check off)}. Offline, stale or missing reading, or any error: "unknown", which never
+    refuses anything."""
+    try:
+        m = cfg["machines"].get(machine) or {}
+        lim = {k: float(m[key] if m.get(key) is not None else _setting(key, default, cfg)) * GIB
+               for k, key, default in (("warn", "memory_warn_gb", 8), ("model", "memory_model_gb", 16))}
+        info = metrics_of(machine) or {}
+        if info.get("offline") or time.time() - (info.get("at") or 0) > METRICS_FRESH:
+            return {"state": "unknown"}
+        free = info["commit"]["total"] - info["commit"]["used"]
+        return {"state": "low" if free < lim["warn"] else "ok", "free": free, **lim}
+    except Exception:  # noqa: BLE001  (a measure that cannot be read never blocks)
+        return {"state": "unknown"}
+
+
+def _gb(n: float) -> str:
+    return f"{n / GIB:.1f}"
+
+
+def memory_check(cfg: dict, project: str, loads_model: bool) -> dict:
+    """memory_state of the project's machine. Refuses (ValueError) only a task declared as loading an AI model, when
+    less than memory_model_gb can still be reserved."""
+    machine = cfg["projects"][project]["machine"]
+    s = memory_state(cfg, machine)
+    if loads_model and s["state"] != "unknown" and s["free"] < s["model"]:
+        others = [f"{n} ({cfg['projects'][n]['machine']})" for n in same_repo(cfg, project)
+                  if (o := memory_state(cfg, cfg["projects"][n]["machine"]))["state"] != "unknown"
+                  and o["free"] >= o["model"]]
+        raise ValueError(i18n.t("core.memoire_refus_modele", machine, _gb(s["free"]), _gb(s["model"]))
+                         + (" " + i18n.t("core.memoire_ailleurs", ", ".join(others)) if others else ""))
+    return s
+
+
+def memory_note(meta: dict) -> str:
+    """Line added to the answer of a launch: low memory, or a declared model that could not be checked."""
+    mem = meta.get("memory") or {}
+    if mem.get("state") == "low":
+        return "\n" + i18n.t("core.memoire_basse", meta["machine"], _gb(mem["free"]), _gb(mem["warn"]))
+    if mem.get("state") == "unknown":
+        return "\n" + i18n.t("core.memoire_inconnue", meta["machine"])
+    return ""
+
+
 def _open_loops():
     """dispatch/open_loops.py re-read on each call (like core.py: no Reconnect for a new version)."""
     spec = importlib.util.spec_from_file_location("open_loops_fresh", Path(__file__).resolve().parent / "open_loops.py")
@@ -2180,13 +2235,14 @@ def _can_launch(level: str, n_running: int, kind: str, cap: int) -> bool:
 
 
 def quota_route(cfg: dict, project: str, kind: str = "run", queued_id: str | None = None, model: str | None = None,
-                effort: str | None = None) -> dict:
+                effort: str | None = None, loads_model: bool = False) -> dict:
     """Decision of the quota rule for a task of the project (kind = run | follow):
     {"action": "launch" | "reroute" | "queue", "project": project where to launch, "account", "level", "note", "why",
     "text"[, "sonnet"]}. First come, first served queue per account: a task does not jump ahead of those already
     queued on the same account. queued_id = queue task being examined (only the older ones count).
     model / effort: those of the task (estimated cost, docs/quota-budget.md). Setting quota_mode = "budget": the
     estimated cost must fit in the account's budget (replaces the levels and CAP_PRUDENCE; unknown budget → levels).
+    loads_model: a twin without the memory for a model is not offered (docs/memory.md).
     Unknown quota or internal error → launch."""
     machine = cfg["projects"][project]["machine"]
     account = account_of(cfg, machine)
@@ -2337,6 +2393,7 @@ def quota_route(cfg: dict, project: str, kind: str = "run", queued_id: str | Non
                 continue
             try:
                 reach_check(cfg, twin)
+                memory_check(cfg, twin, loads_model)
             except ValueError:
                 continue
             tst = sts.get(tacc)
@@ -2357,7 +2414,8 @@ def quota_route(cfg: dict, project: str, kind: str = "run", queued_id: str | Non
 
 def enqueue(cfg: dict, kind: str, project: str, prompt: str, route: dict, model: str | None = None,
             effort: str | None = None, parent: str | None = None, session_id: str | None = None,
-            at: float | None = None, extra: dict | None = None, attachments: list[str] | None = None) -> str:
+            at: float | None = None, extra: dict | None = None, attachments: list[str] | None = None,
+            loads_model: bool = False) -> str:
     """Task accepted but put in the quota queue: folder and id right away (followed by tasks,
     wait-any, `when task … ended`, cancellable by cancel_task); maestro-events launches it when the account allows."""
     model, effort = check_model(model), check_effort(effort)
@@ -2367,6 +2425,7 @@ def enqueue(cfg: dict, kind: str, project: str, prompt: str, route: dict, model:
     (d / "prompt.txt").write_text(prompt, encoding="utf-8")  # title; replaced by the full prompt at start
     (d / "queue.json").write_text(json.dumps({"kind": kind, "project": project, "prompt": prompt, "model": model,
                                               "effort": effort, "parent": parent,
+                                              **({"loads_model": True} if loads_model else {}),
                                               **({"attachments": list(attachments)} if attachments else {})},
                                              ensure_ascii=False), encoding="utf-8")
     write_meta(d, {"task_id": task_id, "project": project, "machine": cfg["projects"][project]["machine"],
@@ -2403,7 +2462,8 @@ def start_queued(task_id: str) -> str:
         if spec["kind"] == "follow":
             # after another follow-up of the session, resume that one: its leftover processes, its cost
             m = resume(session_last(meta.get("session_id")) or spec["parent"], spec["prompt"], extra=extra, model=spec.get("model"),
-                       effort=spec.get("effort"), new_id=task_id, attachments=spec.get("attachments"))
+                       effort=spec.get("effort"), new_id=task_id, attachments=spec.get("attachments"),
+                       loads_model=bool(spec.get("loads_model")))
         else:
             prompt = spec["prompt"]
             if target != spec["project"]:
@@ -2411,7 +2471,8 @@ def start_queued(task_id: str) -> str:
                 extra["rerouted_from"] = spec["project"]
                 prompt = _reroute_prompt(cfg, spec["project"], target) + prompt
             m = launch(target, prompt, model=spec.get("model"), effort=spec.get("effort"), extra=extra,
-                       task_id=task_id, attachments=spec.get("attachments"))
+                       task_id=task_id, attachments=spec.get("attachments"),
+                       loads_model=bool(spec.get("loads_model")))
     except NotQueued as e:
         return str(e)
     except SessionBusy as e:  # resumed by someone else meanwhile: stays in the queue, dequeue waits for its end
@@ -2487,7 +2548,7 @@ def dequeue(start=None, now: float | None = None) -> list[str]:
         except (OSError, ValueError):
             continue  # unreadable request: left in the queue, never overwritten
         r = quota_route(cfg, q["project"], q["kind"] or "run", queued_id=q["id"], model=spec.get("model"),
-                        effort=spec.get("effort"))
+                        effort=spec.get("effort"), loads_model=bool(spec.get("loads_model")))
         if r["action"] == "queue":
             if q["meta"]["queued"].get("wait"):  # its Unity project or session is free, the quota now holds it
                 _update_queued(d, wait=None, blocker=None, why=r.get("why"))
@@ -2548,7 +2609,8 @@ def survival_cut(cfg: dict, task_id: str, surv: dict) -> dict:
     unread = [s for s in slips_of(d, {**meta, "cancelled": False}) if s["state"] == "late"]  # injected, never read
     prompt = SURVIVAL_RESUME + ("\n\n" + SLIP_LATE + "\n\n---\n\n".join(slip_text(s) for s in unread) if unread else "")
     new = enqueue(cfg, "follow", meta["project"], prompt, route, meta.get("model"), _inherit_effort(meta),
-                  parent=task_id, session_id=session, at=started, extra={"survival_resume": task_id})
+                  parent=task_id, session_id=session, at=started, extra={"survival_resume": task_id},
+                  loads_model=bool(meta.get("loads_model")))
     if unread:
         _mark_sent(d, [s["id"] for s in unread], new)
     meta = read_meta(d)
@@ -2639,7 +2701,8 @@ def check_dir(machine: dict, path: str, create: bool = False) -> tuple[str, str]
 
 def launch(project: str, prompt: str, resume_session: str | None = None, parent: str | None = None,
            extra: dict | None = None, recovery: str = "", model: str | None = None,
-           effort: str | None = None, task_id: str | None = None, attachments: list[str] | None = None) -> dict:
+           effort: str | None = None, task_id: str | None = None, attachments: list[str] | None = None,
+           loads_model: bool = False) -> dict:
     """task_id given = task of the quota queue (folder already created). attachments = host files under UPLOADS,
     copied to the PC before anything is written (docs/attachments.md#from-the-producer).
     SessionBusy / NotQueued: nothing launched, checked again right before the start."""
@@ -2651,6 +2714,10 @@ def launch(project: str, prompt: str, resume_session: str | None = None, parent:
     proj = cfg["projects"][project]
     machine = cfg["machines"][proj["machine"]]
     reach_check(cfg, project)  # machine off: immediate refusal (incident of 2026-12-08)
+    mem = memory_check(cfg, project, loads_model)  # refused only if declared; here = every path, on the PC really used
+    if loads_model or mem["state"] == "low":
+        extra = {**(extra or {}), **({"loads_model": True} if loads_model else {}),
+                 **({"memory": mem} if mem["state"] != "ok" else {})}
     # Without this check, the task fails at once on a cmd "path not found", with no further clue.
     # ssh could not connect (machine down since its last reading): refused too; slow: we launch.
     state, detail = check_dir(machine, proj["path"])
@@ -2702,6 +2769,8 @@ def launch(project: str, prompt: str, resume_session: str | None = None, parent:
         head += app_launch_rule(machine)
         head += project_rule(project, proj)
     head += quota_rule(cfg, proj["machine"])
+    if mem["state"] == "low":
+        head += "\n\n" + _P("memory_low", free=_gb(mem["free"]))
     brief = head + hygiene_rule(task_id, local) + recovery + sep + tail
     with _LaunchLock():  # what was checked before the slow steps may have changed: nothing starts without this
         if queued_dir and not _in_queue(d, read_meta(d)):
@@ -2720,8 +2789,7 @@ def launch(project: str, prompt: str, resume_session: str | None = None, parent:
             remote = remote_command(machine, proj["path"], args, {TASK_MARK: task_id, **wenv})  # mark: stop_remote
             cmd = ["ssh", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=30", machine["host"], remote]
             proc = subprocess.Popen(["sh", "-c", WRAPPER, "sh", *cmd], cwd=d, start_new_session=True,
-                                    env={**os.environ, "T": str(d), "GRACE": str(GRACE), "BG_WAIT": str(BG_WAIT),
-                                         "PENDING_WAIT": str(PENDING_WAIT)}, **NO_STDIO)
+                                    env={**os.environ, **wrapper_env(d)}, **NO_STDIO)
             run = launcher_id(proc.pid)
 
         meta = {
@@ -3528,11 +3596,14 @@ def machine_check(cfg: dict, project: str, machine: str | None) -> None:
 
 
 def run_task(project: str, prompt: str, machine: str | None = None, model: str | None = None,
-             effort: str | None = None, allow_high: bool = False, attachments: list[str] | None = None) -> str:
+             effort: str | None = None, allow_high: bool = False, attachments: list[str] | None = None,
+             loads_model: bool = False) -> str:
     """Starts a new Claude Code session on the project's machine, in the background.
     The prompt must stand on its own: the worker does not see this conversation.
     attachments = files the Director uploaded on the desk (host paths under ~/.dispatch/uploads, as cited in the
-    `[pièce jointe : …]` lines), copied to the PC at launch; any other path is refused, nothing launched."""
+    `[pièce jointe : …]` lines), copied to the PC at launch; any other path is refused, nothing launched.
+    loads_model = the task will load an AI model on the PC: refused when its reservable memory is too low
+    (docs/memory.md). Not declared: only a warning."""
     cfg = load_config()
     machine_check(cfg, project, machine)
     pj = [str(p) for p, _, _ in attachment_items(attachments)] or None  # refused at once, before the queue
@@ -3543,16 +3614,18 @@ def run_task(project: str, prompt: str, machine: str | None = None, model: str |
     warn = freeze_check(cfg, project) if project in cfg["projects"] else ""  # unknown project: launch says so
     if project not in cfg["projects"]:
         launch(project, prompt, model=model, effort=effort)  # raises "Projet inconnu"
-    r = quota_route(cfg, project, "run", model=model, effort=effort)
+    r = quota_route(cfg, project, "run", model=model, effort=effort, loads_model=loads_model)
     if r["action"] == "queue":
-        return warn + queue_text(enqueue(cfg, "run", project, prompt, r, model, effort, attachments=pj), r)
+        return warn + queue_text(enqueue(cfg, "run", project, prompt, r, model, effort, attachments=pj,
+                                         loads_model=loads_model), r)
     if r["action"] == "reroute":
         twin = r["project"]
         meta = launch(twin, _reroute_prompt(cfg, project, twin) + prompt, model=model, effort=effort,
-                      extra={"rerouted_from": project, "reroute_why": r["why"]}, attachments=pj)
-        return (i18n.t("core.tache_lancee_sur_compte_au_lieu", warn, meta['task_id'], meta['machine'], twin, r['twin_account'], cfg['projects'][project]['machine'], project, r['account'], r['why'], _settings(meta), r['note']))
-    meta = launch(project, prompt, model=model, effort=effort, attachments=pj)
-    return i18n.t("core.tache_lancee_sur", warn, meta['task_id'], meta['machine'], project, _settings(meta), r['note'])
+                      extra={"rerouted_from": project, "reroute_why": r["why"]}, attachments=pj, loads_model=loads_model)
+        return (i18n.t("core.tache_lancee_sur_compte_au_lieu", warn, meta['task_id'], meta['machine'], twin, r['twin_account'], cfg['projects'][project]['machine'], project, r['account'], r['why'], _settings(meta), r['note'] + memory_note(meta)))
+    meta = launch(project, prompt, model=model, effort=effort, attachments=pj, loads_model=loads_model)
+    return i18n.t("core.tache_lancee_sur", warn, meta['task_id'], meta['machine'], project, _settings(meta),
+                  r['note'] + memory_note(meta))
 
 
 run_task.__doc__ += RUN_DOC
@@ -3572,7 +3645,7 @@ def _rule_follow(cfg: dict, prev: dict, model: str | None, effort: str | None, a
 
 def follow_up(task_id: str, message: str, model: str | None = None, effort: str | None = None,
               allow_high: bool = False, confirm_cost: bool = False, relay: bool = False,
-              attachments: list[str] | None = None) -> str:
+              attachments: list[str] | None = None, loads_model: bool | None = None) -> str:
     """Continues the same remote session (with all its context): answer to a worker's QUESTION or next
     instruction. If the session is still running (this task or a follow-up), the message is INJECTED into it: the
     worker reads it as soon as its current action ends, without being interrupted (resent as a follow_up if not read
@@ -3583,17 +3656,24 @@ def follow_up(task_id: str, message: str, model: str | None = None, effort: str 
     follow_cost_max even with a warm cache: confirm_cost=True launches it anyway. relay=True: the message passes on
     the user's request or decision; an injected message then says it comes from the user (header `slip_wrap_user`);
     ignored when the session is resumed (the message is then the user turn itself). attachments: like run_task
-    (copied to the task's PC; injected message: copied first, a failed copy injects nothing)."""
+    (copied to the task's PC; injected message: copied first, a failed copy injects nothing).
+    loads_model: like run_task; without a value, that of the previous task; False = this follow-up loads no model.
+    An injected message is refused only with loads_model=True given here."""
     pj = [str(p) for p, _, _ in attachment_items(attachments)] or None
     for last in (False, True):
         live = live_task(task_id)
         if live:
             break
         try:
-            return _follow(task_id, message, model, effort, allow_high, guard=not confirm_cost, attachments=pj)[0]
+            return _follow(task_id, message, model, effort, allow_high, guard=not confirm_cost, attachments=pj,
+                           loads_model=loads_model)[0]
         except SessionBusy:  # resumed by someone else (desk, maestro-events) meanwhile: the message is injected there
             if last:
                 raise
+    if loads_model:  # an injection never goes through launch(): checked here, before anything is copied
+        cfg, proj = load_config(), read_meta(task_dir(live)).get("project")
+        if proj in cfg["projects"]:
+            memory_check(cfg, proj, True)
     if pj:
         cfg, lm = load_config(), read_meta(task_dir(live))
         mach = cfg["machines"].get(lm.get("machine"))
@@ -3607,7 +3687,7 @@ def follow_up(task_id: str, message: str, model: str | None = None, effort: str 
 
 def _follow(task_id: str, message: str, model: str | None = None, effort: str | None = None,
             allow_high: bool = False, extra: dict | None = None, guard: bool = False,
-            attachments: list[str] | None = None) -> tuple[str, str | None]:
+            attachments: list[str] | None = None, loads_model: bool | None = None) -> tuple[str, str | None]:
     """Body of follow_up when the session is not running: (text of the answer, id of the new task).
     guard: apply cost_guard (the Producer's follow_up only, never dispatch's own relaunches)."""
     cfg, prev = load_config(), read_meta(task_dir(task_id))
@@ -3622,6 +3702,7 @@ def _follow(task_id: str, message: str, model: str | None = None, effort: str | 
         raise ValueError(refused)
     cache = cache_switch_warning(task_dir(task_id), prev, asked) or heavy_context_warning(task_dir(task_id), prev, asked)
     prev = {**prev, "effort": _inherit_effort(prev)}
+    loads_model = bool(prev.get("loads_model")) if loads_model is None else loads_model
     warn = freeze_check(cfg, prev["project"]) if prev.get("project") in cfg["projects"] else ""
     if prev.get("project") in cfg["projects"]:
         r = quota_route(cfg, prev["project"], "follow", model=model or prev.get("model"), effort=effort or prev.get("effort"))
@@ -3632,23 +3713,25 @@ def _follow(task_id: str, message: str, model: str | None = None, effort: str | 
             session = (read_output(task_dir(task_id)) or {}).get("session_id") or prev.get("session_id")
             qid = enqueue(cfg, "follow", prev["project"], message, r, model or prev.get("model"),
                           effort or prev.get("effort"), parent=task_id, session_id=session, extra=extra,
-                          attachments=attachments)
+                          attachments=attachments, loads_model=loads_model)
             return warn + queue_text(qid, r) + cache + chain_note(qid, cfg), qid
         note = r["note"]
     else:
         note = ""
     meta = resume(task_id, message, extra=extra, model=model, effort=effort, allow_high=allow_high,
-                  attachments=attachments)
+                  attachments=attachments, loads_model=loads_model)
+    note += memory_note(meta)
     return (i18n.t("core.tache_lancee_suite_de_meme_session", warn, meta['task_id'], task_id, _settings(meta), note, cache)
             + chain_note(meta["task_id"], cfg)), meta["task_id"]
 
 
 def resume(task_id: str, message: str, extra: dict | None = None, model: str | None = None,
            effort: str | None = None, new_id: str | None = None, allow_high: bool = False,
-           attachments: list[str] | None = None) -> dict:
+           attachments: list[str] | None = None, loads_model: bool | None = None) -> dict:
     """Body of follow_up, shared with the web desk (extra = fields added to meta.json,
     e.g. {"direct": True} for a direct message from the Director). Empty model / effort = those of the
-    previous task (without --model, claude already keeps the session's model; the effort, not)."""
+    previous task (without --model, claude already keeps the session's model; the effort, not).
+    loads_model None = that of the previous task."""
     model, effort = check_model(model), check_effort(effort)
     d = task_dir(task_id)
     cfg = load_config()
@@ -3671,7 +3754,8 @@ def resume(task_id: str, message: str, extra: dict | None = None, model: str | N
     recovery = recovery_rule(prev, cause) if st == "interrupted" or prev.get("leftover_processes") else ""
     return launch(prev["project"], message, resume_session=session, parent=task_id, extra=extra, task_id=new_id,
                   recovery=recovery, model=model or prev.get("model"), effort=effort or _inherit_effort(prev),
-                  attachments=attachments)
+                  attachments=attachments,
+                  loads_model=bool(prev.get("loads_model")) if loads_model is None else loads_model)
 
 
 def unreachable_text(meta: dict) -> str:
@@ -3728,6 +3812,8 @@ def tasks(only_active: bool = True, project: str | None = None) -> str:
                             else i18n.t("core.en_attente_de_quota", meta['queued'].get('why') or '?')))
         if meta.get("rerouted_from"):
             flag += (" " + i18n.t("core.reroutee_depuis_faute_de_quota", meta['rerouted_from']))
+        if (meta.get("memory") or {}).get("state") == "low":
+            flag += " " + i18n.t("core.memoire_marque", _gb(meta["memory"]["free"]))
         if meta.get("survival_cut"):
             flag += (" " + i18n.t("core.coupee_par_la_limite_dure_de", meta['survival_cut'].get('requeued')))
         if meta.get("unreachable"):
@@ -4014,7 +4100,7 @@ def launch_turn(d: Path, m: dict, prompt: str, kind: str, text: str = "") -> dic
         remote = remote_command(machine, proj["path"], args, {TASK_MARK: tid, **WORKER_ENV})  # mark: stop_remote
         cmd = ["ssh", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=30", machine["host"], remote]
         proc = subprocess.Popen(["sh", "-c", WRAPPER, "sh", *cmd], cwd=td, start_new_session=True,
-                                env={**os.environ, "T": str(td), "GRACE": str(GRACE), "BG_WAIT": str(BG_WAIT)}, **NO_STDIO)
+                                env={**os.environ, **wrapper_env(td)}, **NO_STDIO)
         run = launcher_id(proc.pid)
     at = time.strftime("%Y-%m-%d %H:%M:%S")
     write_meta(td, {"task_id": tid, "meeting": m["id"], "project": m["project"], "machine": proj["machine"],

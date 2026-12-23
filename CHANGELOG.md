@@ -8,6 +8,11 @@ once releases start.
 
 ### Added
 
+- Memory of the PCs: the memory Windows can still reserve (commit) is read every minute with the RAM and shown on the PC
+  card. Under `memory_warn_gb` (8 GB) a task starts with a visible warning; a task declared `loads_model=true`
+  (`run_task`, `follow_up`) is refused under `memory_model_gb` (16 GB). No recent reading never blocks. **Upgrading**:
+  Reconnect dispatch for the new parameter, restart `maestro-web` and `maestro-events`. See
+  [docs/memory.md](docs/memory.md).
 - Module `screen` (off by default): "View screen" on the card of each PC that has an address in the new setting
   `screen_urls`, opened in a new tab. It only opens a link: the security of the access depends on the tool you chose.
   Module API: `desk.cardLink`. See [modules/screen/README.md](modules/screen/README.md).
@@ -126,6 +131,8 @@ once releases start.
 
 ### Fixed
 
+- Tasks: the waiting times of the launch script (`NOISE_WAIT`, `PENDING_WAIT`…) come from `dispatch/core.py` only; three
+  launches out of four left some out and the script used its own values.
 - Tasks: a queued task cancelled while it was starting no longer starts; two resumes of the same session at the same
   moment (desk, Producer, `maestro-events`) launch one worker, the second message being injected into it; a second
   follow-up queued on the same session waits for the first one to end instead of failing. **Upgrading**: restart

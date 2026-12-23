@@ -146,7 +146,8 @@ def register_project(name: str, machine: str, path: str, notes: str = "",
 
 @mcp.tool()
 def run_task(project: str, prompt: str, machine: str | None = None, model: str | None = None,
-             effort: str | None = None, allow_high: bool = False, attachments: list[str] | None = None) -> str:
+             effort: str | None = None, allow_high: bool = False, attachments: list[str] | None = None,
+             loads_model: bool = False) -> str:
     """Starts a new Claude Code session on the project's machine, in the background.
     The prompt must stand on its own: the worker does not see this conversation.
     model = opus, sonnet, haiku (or fable, or a full name claude-…); effort = medium (default), high,
@@ -167,15 +168,20 @@ def run_task(project: str, prompt: str, machine: str | None = None, model: str |
     attachments = files the user uploaded on the desk, to hand to the worker: their host paths as cited in the
     "[pièce jointe : …]" / "[attachment: …]" lines (only files under ~/.dispatch/uploads, 10 at most; any other
     path, a missing file or `..` is REFUSED, nothing launched). Copied to the worker's PC at launch (also when the
-    task waits in the queue or goes to a twin); the worker's prompt gives their path on that PC."""
+    task waits in the queue or goes to a twin); the worker's prompt gives their path on that PC.
+    loads_model = true when the task will load an AI model on that PC (inference, training, local speech or image
+    model…): declare it every time, nothing guesses it from the prompt. REFUSED, nothing launched, when the PC's
+    reservable memory (commit) is under the setting memory_model_gb: tell the user, never retry without the flag to get
+    past it. Any other task starts, with a "⚠ memory …" line when that memory is low: pass that line on."""
     return _call("run_task", dict(project=project, prompt=prompt, machine=machine,
-                                  model=model, effort=effort, allow_high=allow_high, attachments=attachments))
+                                  model=model, effort=effort, allow_high=allow_high, attachments=attachments,
+                                  loads_model=loads_model))
 
 
 @mcp.tool()
 def follow_up(task_id: str, message: str, model: str | None = None, effort: str | None = None,
               allow_high: bool = False, confirm_cost: bool = False, relay: bool = False,
-              attachments: list[str] | None = None) -> str:
+              attachments: list[str] | None = None, loads_model: bool | None = None) -> str:
     """Continues the same remote session (with all its context): answer to a worker's
     QUESTION or next instruction. If the task (or a follow-up of its session) is still running,
     the message is INJECTED into it: the worker reads it as soon as its current action ends, without
@@ -191,10 +197,12 @@ def follow_up(task_id: str, message: str, model: str | None = None, effort: str 
     relay=True when the message passes on the user's own request, answer or decision (their words, their choice):
     an injected message then tells the worker it comes from the user. Never for your own instructions or corrections
     (false authority). Ignored when the session is resumed instead of injected.
-    attachments: as in run_task, copied to the task's PC before the message is injected or the session resumed."""
+    attachments: as in run_task, copied to the task's PC before the message is injected or the session resumed.
+    loads_model: as in run_task. Omitted = as the previous task; false = this follow-up loads no model; true also
+    checks the memory before injecting into a running task."""
     return _call("follow_up", dict(task_id=task_id, message=message,
                                    model=model, effort=effort, allow_high=allow_high, confirm_cost=confirm_cost,
-                                   relay=relay, attachments=attachments))
+                                   relay=relay, attachments=attachments, loads_model=loads_model))
 
 
 @mcp.tool()
@@ -204,7 +212,7 @@ def tasks(only_active: bool = True, project: str | None = None) -> str:
     project = filter. One line per task: id | project @ machine | state (running, queued, done, failed,
     needs_input = question waiting, interrupted, cancelled, blocked) + marks: [new] (unread), [direct: …]
     (message from the Director via the desk), [processes left on the PC], [interrupted: …], [question dismissed],
-    [waiting for quota: …], [rerouted from …], [cut by the hard quota limit …], [resumption of …],
+    [waiting for quota: …], [rerouted from …], [low memory at start: …], [cut by the hard quota limit …], [resumption of …],
     [follow-up of the unread injected messages …], [injected: n read / NOT READ / …], [model · effort] | since
     <start> | start of the prompt. Marks nothing as read."""
     return _call("tasks", dict(only_active=only_active, project=project))

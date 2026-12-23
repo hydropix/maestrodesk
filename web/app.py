@@ -1337,6 +1337,9 @@ def machines(tasks):
     health = read_json(dispatch.HOME / "health.json")
     by_account = quotas(cfg, tasks, health)
     metrics = read_json(dispatch.HOME / "metrics.json").get("machines", {})
+    for name, m in metrics.items():  # same rule as the launches (docs/memory.md), not a second threshold in the page
+        if name in cfg["machines"] and dispatch.memory_state(cfg, name)["state"] == "low":
+            m["commit_low"] = True
     latest = {}
     for t in tasks:  # from most recent to oldest
         latest.setdefault(t["project"], t)

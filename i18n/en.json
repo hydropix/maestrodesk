@@ -2072,5 +2072,12 @@
  "srv.pc_injoignable_depuis": "PC {0} unreachable since {1}: task stopped after {2} min without an answer.",
  "srv.pc_injoignable_revenu": "PC {0} was unreachable at {1}, reachable again since {2}: the work may have gone on there.",
  "srv.pc_injoignable_court": "PC {0} unreachable since {1}",
- "srv.pc_injoignable_revenu_court": "PC {0} back at {2} (unreachable at {1}): the work may have gone on"
+ "srv.pc_injoignable_revenu_court": "PC {0} back at {2} (unreachable at {1}): the work may have gone on",
+ "core.memoire_refus_modele": "REFUSED — nothing launched: this task loads an AI model and {0} can only reserve {1} GB more memory (minimum {2} GB, setting memory_model_gb). Programs already open could crash, even if RAM looks free. Free memory on that PC (close or restart a heavy application), then launch again.",
+ "core.memoire_ailleurs": "Same repo on a PC with enough memory: {0}.",
+ "core.memoire_basse": "⚠ memory: {0} can only reserve {1} GB more (warning under {2} GB). The task has started; no AI model should be loaded on this PC for now.",
+ "core.memoire_inconnue": "⚠ memory: no recent reading of the reservable memory of {0}, the model load was not checked.",
+ "core.memoire_marque": "[low memory at start: {0} GB reservable]",
+ "ui.memoire_reservable": "Reservable memory: {0} left. It can run out while RAM looks free.",
+ "ui.memoire_reservable_court": "{0} reservable"
 }

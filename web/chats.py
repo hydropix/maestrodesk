@@ -283,7 +283,7 @@ class Chats:
             return core.launch_local(td, tid, cmd, str(work))
         home = Path.home()
         unit = f"maestro-chat-{tid}.service"
-        env = {"T": str(td), "GRACE": str(core.GRACE), "BG_WAIT": str(core.BG_WAIT), "PATH": core.LOCAL_PATH,
+        env = {**core.wrapper_env(td), "PATH": core.LOCAL_PATH,
                "UNIT_STOPS_ALL": "1", "HOME": str(home), "CLAUDE_CONFIG_DIR": str(d / "cfg"), **core.WORKER_ENV}
         props = ["PrivateUsers=yes", "TemporaryFileSystem=/home", "PrivateTmp=yes", "ProtectSystem=strict",
                  "InaccessiblePaths=-/srv", f"BindPaths={d}", f"BindReadOnlyPaths={home}/.local/bin",
