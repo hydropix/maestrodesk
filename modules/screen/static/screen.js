@@ -5,7 +5,7 @@
 // Addresses are checked by web.py; the core builds the link (new tab, no opener) and the button.
 Maestro.modules.define('screen', (desk) => {
   const { t, esc } = desk, PFX = 'screen:';
-  const opts = { foldMs: 30000, blankMs: 1500, exitMs: 5000 }; // out of sight this long: stream cut; longest wait for the page to leave its frame; text of the exit button shown
+  const opts = { foldMs: 30000, blankMs: 1500, exitMs: 5000, askMs: 3000 }; // out of sight this long: stream cut; longest wait for the page to leave its frame; text of the exit button shown; longest wait for the PC of this browser
   // No top navigation, popup, dialog nor download for the framed page; allow-same-origin = its own origin, never the
   // desk's (refused by web.py and by where()). No microphone, camera nor clipboard.
   const SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-pointer-lock';
@@ -17,15 +17,39 @@ Maestro.modules.define('screen', (desk) => {
   const originOf = (u) => { try { return new URL(u).origin; } catch (e) { return ''; } };
   const refusedOf = (name) => (Object.hasOwn(desk.D?.screen_refused || {}, name) ? desk.D.screen_refused[name] : '');
   const listed = (name) => !!hrefOf(name) && ((desk.D?.screen_window || []).includes(name) || !!refusedOf(name)); // in screen_window
+  // ---------- PC of this browser ----------
+  // Its own screen must not open here: the picture would film itself in a loop. The server knows the PC by its address or,
+  // behind a tunnel, by its place and the graphics card below (web.py, machine_here). '' = not known: nothing is blocked.
+  let mine = '', asked = false; // asked: answer received, or waited for long enough
+  const self = (name) => !!mine && name === mine;
+  const gpu = (() => {
+    try {
+      const gl = document.createElement('canvas').getContext('webgl', { powerPreference: 'high-performance' });
+      const x = gl.getExtension('WEBGL_debug_renderer_info'), name = String(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : '');
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      return name;
+    } catch (e) { return ''; }
+  })();
+  async function ask() {
+    let ok = false;
+    try {
+      const a = await fetch(`${desk.api}/here?gpu=${encodeURIComponent(gpu)}`, { cache: 'no-store' });
+      if (a.ok) { mine = String((await a.json()).machine || ''); ok = true; }
+    } catch (e) { /* desk unreachable: asked again */ }
+    if (mine) { check(); desk.cardsChanged(); } else setTimeout(ask, ok ? 300000 : 15000); // PC not read yet, other network...
+  }
+  const answer = Promise.race([ask(), new Promise((done) => setTimeout(done, opts.askMs))]).then(() => { asked = true; });
+
   // What stops this machine's screen from showing here: '' = nothing, else the reason (WHY)
-  const where = (name) => (!listed(name) ? 'unset' : desk.isPhone() ? 'phone' : refusedOf(name)
+  const where = (name) => (self(name) ? 'self' : !listed(name) ? 'unset' : desk.isPhone() ? 'phone' : refusedOf(name)
     || (originOf(hrefOf(name)) === location.origin ? 'address' : location.origin !== originOf(desk.D?.public_url) ? 'home' : ''));
-  const WHY = { unset: 'ui.ecran_plus_reglee', phone: 'ui.ecran_telephone', home: 'ui.ecran_autre_adresse', public_url: 'ui.ecran_sans_public_url', address: 'ui.ecran_adresse_refusee' };
+  const WHY = { self: 'ui.ecran_ce_pc', unset: 'ui.ecran_plus_reglee', phone: 'ui.ecran_telephone', home: 'ui.ecran_autre_adresse', public_url: 'ui.ecran_sans_public_url', address: 'ui.ecran_adresse_refusee' };
   const whyText = (why) => t(WHY[why] || WHY.unset, (desk.D?.public_url || '').replace(/^https?:\/\//, '').replace(/\/.*$/, ''));
 
   // ---------- frame ----------
   function start(r) {
     if (r.frame || !desk.D || where(r.machine)) return;
+    if (!asked) { answer.then(() => { if (recs.get(r.id) === r) start(r); }); return; } // never loaded, even for an instant, on its own PC
     Object.assign(r, { away: 0, back: 0, url: hrefOf(r.machine), origin: originOf(hrefOf(r.machine)), cut: false, blocked: false, keys: undefined });
     const f = r.frame = Object.assign(document.createElement('iframe'), { className: 'win-frame', title: t('ui.ecran_de_0', nameOf(r.machine)), referrerPolicy: 'no-referrer' });
     f.setAttribute('sandbox', SANDBOX); f.setAttribute('allow', ALLOW);
@@ -117,7 +141,7 @@ Maestro.modules.define('screen', (desk) => {
     if (nm.textContent !== title) { nm.textContent = title; r.el.setAttribute('aria-label', title); }
     const a = q('tab');
     if (href && a.getAttribute('href') !== href) a.href = href;
-    a.hidden = !href;
+    a.hidden = !href || why === 'self'; // in a tab too the picture would film itself
     q('full').hidden = !r.frame;
     q('show').hidden = !!why;
     r.el.querySelector('.scr-off').hidden = !!r.frame && !r.blocked;
@@ -135,6 +159,7 @@ Maestro.modules.define('screen', (desk) => {
   function open(name) {
     const why = where(name), href = hrefOf(name);
     if (!why || recs.has(PFX + name)) return show(PFX + name);
+    if (why === 'self') return desk.toast(whyText(why));
     desk.deskToast(whyText(why), () => window.open(href, '_blank', 'noopener,noreferrer'), t('ui.ecran_nouvel_onglet'), 20000);
   }
 
@@ -217,15 +242,16 @@ Maestro.modules.define('screen', (desk) => {
 
   function check() { // each state, and at once when the window takes the phone layout (it would move the frame, hence reload it)
     if (!desk.D) return;
-    for (const r of recs.values()) { if (r.frame && (where(r.machine) || hrefOf(r.machine) !== r.url)) stop(r); else draw(r); }
+    for (const r of recs.values()) { if (self(r.machine)) r.cut = false; if (r.frame && (where(r.machine) || hrefOf(r.machine) !== r.url)) stop(r); else draw(r); }
   }
   desk.onState(check);
   addEventListener('resize', () => { if (desk.isPhone()) check(); });
 
   // One action per PC, on the first line of its card: this button when it is listed in screen_window (always, to say why
   // when it cannot open; open already = its card is brought back), else the link
-  const act = { place: 'state', icon: 'screen', label: t('ui.ecran_titre') };
-  const say = (key) => (m, s) => t(s.off ? 'ui.ecran_hors_ligne_0' : s.on ? 'ui.ecran_deja_ouvert_0' : key, m.place || m.name);
+  // PC of this browser: both disabled
+  const act = { place: 'state', icon: 'screen', label: t('ui.ecran_titre'), blocked: (m) => self(m.name) };
+  const say = (key) => (m, s) => s.blocked ? whyText('self') : t(s.off ? 'ui.ecran_hors_ligne_0' : s.on ? 'ui.ecran_deja_ouvert_0' : key, m.place || m.name);
   desk.cardLink({ ...act, id: 'screen', title: say('ui.voir_lecran_de_0'), href: (m) => (listed(m.name) ? '' : hrefOf(m.name)) });
   desk.cardButton({
     ...act, id: 'window', title: say('ui.ecran_voir_de_0'),

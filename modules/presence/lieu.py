@@ -215,8 +215,9 @@ class Locator:
         return None
 
     # ---------- classification ----------
-    def classify(self, client_ip, headers):
-        """-> {via, lieu, machine, appareil, ip?} or None (local request, not classified)."""
+    def classify(self, client_ip, headers, learn=True):
+        """-> {via, lieu, machine, appareil, ip?} or None (local request, not classified). learn=False: a request that is
+        not a sign of activity; an unknown Cloudflare IP is not tied to a place (_correlate)."""
         ip = _ip(client_ip)
         if ip is None:
             return None
@@ -243,7 +244,7 @@ class Locator:
             if pub is None:
                 return None
             lieu = self.ip_lieu(pub, conf)
-            if not lieu and appareil == "pc":
+            if learn and not lieu and appareil == "pc":
                 lieu = self._correlate(pub)
             return {"via": "cloudflare", "lieu": lieu or "exterieur", "machine": None, "appareil": appareil,
                     "ip": str(pub)}

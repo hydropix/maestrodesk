@@ -1,6 +1,6 @@
 {
   "id": "screen",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "name": "View the screen of a PC",
   "description": "\"Screen\" action on the first line of the card of each PC that has an address in the screen_urls setting: opens that address in a new tab, or in a card of the desk for the PCs of the screen_window setting. Access is protected by the remote-screen tool you chose, not by the desk.",
   "requires_engine": ">=0.1",

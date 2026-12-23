@@ -2049,6 +2049,7 @@
  "ui.tu_estimation": "Estimate until the task returns its report: output undercounted, sub-agents as a total only and not in the cost.",
  "ui.attend_une_tache": "WAITING FOR A TASK",
  "ui.attend_la_fin_de_0": "waiting for task “{0}” to end",
+ "ui.ecran_ce_pc": "This is the screen of this PC: it cannot show on itself.",
  "ui.ecran_hors_ligne_0": "Screen of {0}: PC off or unreachable",
  "ui.ecran_deja_ouvert_0": "Screen of {0} already open: go to its card",
  "ui.voir_lecran_de_0": "View the screen of {0} (new tab)",
