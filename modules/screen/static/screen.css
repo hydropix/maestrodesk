@@ -7,6 +7,10 @@
 .scr-still{position:absolute;z-index:1;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
 .scr-frozen .scr-off{position:absolute;z-index:2;left:50%;bottom:16px;transform:translateX(-50%);flex-direction:row;gap:12px;width:max-content;max-width:calc(100% - 24px);height:auto;padding:8px 14px;
   border:1px solid rgba(255,255,255,.22);border-radius:12px;background:rgba(28,29,32,.92);color:#ececee}
+/* Short word on the clipboard, inside the body: seen in full screen too */
+.scr-note{position:absolute;z-index:3;left:50%;bottom:16px;transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:calc(100% - 24px);padding:8px 14px;border:1px solid rgba(255,255,255,.22);border-radius:12px;
+  background:rgba(28,29,32,.95);color:#ececee;font:14px/1.4 Inter,sans-serif;pointer-events:none}
+.scr-note:empty{display:none}
 .scr-win .win-btn[data-scr="hold"]{width:34px;padding:0}
 .scr-win [data-scr="hold"] svg{display:block}
 html:not(.phone) .scr-win.min [data-scr="full"]{display:none}

@@ -25,6 +25,9 @@ once releases start.
   the same window, then Back returns to the desk, windows and unsent text kept, and the screen starts again.
 - Module `screen`: pause / resume button in the bar of the card. Pause closes the stream; the card stays in its place, and stays
   paused when folded, filed in a box or after a reload, until resumed by hand.
+- Module `screen`: Ctrl+C, Ctrl+X and Ctrl+V go through between the PC that watches and the PC displayed, both ways (text). Off by
+  default: setting `screen_clipboard`, a helper on each PC displayed (`tools/desk-clip`), Cloudflare Access, and
+  `still_install.py` run again. See [modules/screen/clip.md](modules/screen/clip.md).
 - Module `screen`: the last picture stays in the card while its screen is paused or cut out of sight, then until the first new
   one. Needs a small script in the page of the remote-screen tool (`modules/screen/still_install.py`); without it, the
   pause is as before. See [modules/screen/still.md](modules/screen/still.md).

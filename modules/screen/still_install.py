@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Adds still.js to the page of the remote-screen tool (still.md): copies it next to the page as desk-still.js and adds
+"""Adds still.js and clip.js to the page of the remote-screen tool (still.md): copies them next to the page as one file, desk-still.js, and adds
 one <script> tag before </head>. Can be run again at will (after an update of the tool, before each start).
 
   python3 still_install.py --page <folder of the tool>/<page>.html --desk https://desk.example.com
@@ -16,7 +16,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-SOURCE = Path(__file__).resolve().parent / "still.js"
+SOURCES = [Path(__file__).resolve().parent / n for n in ("still.js", "clip.js")]
 NAME = "desk-still.js"
 TAG = re.compile(rb'<script src="desk-still\.js[^>]*></script>')
 HEAD = re.compile(rb"</head\s*>", re.I)
@@ -77,7 +77,7 @@ def main(argv=None):
             return 0
         if not DESK.fullmatch(a.desk or "") or re.fullmatch(r"https://.*:443|http://.*:80", a.desk):
             return refuse("--desk: exact origin of the desk, https, lower case, no path, no default port")
-        script = SOURCE.read_bytes()
+        script = b"\n".join(p.read_bytes() for p in SOURCES)
         new = with_tag(page, tag(a.desk, script))
         if new is None:
             return refuse(f"no </head> in {a.page}")

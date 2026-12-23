@@ -53,7 +53,7 @@ Maestro.modules.define('screen', (desk) => {
     // Never loaded, even for an instant, on its own PC; never two connections: the frame before has left first
     const first = asked ? leaving.get(r.id) : answer;
     if (first) { r.wait = true; first.then(() => { if (r.wait && recs.get(r.id) === r) { start(r); draw(r); } }); draw(r); return; }
-    Object.assign(r, { away: 0, back: 0, url: hrefOf(r.machine), origin: originOf(hrefOf(r.machine)), cut: false, blocked: false, loaded: false, keys: undefined, helper: false });
+    Object.assign(r, { away: 0, back: 0, url: hrefOf(r.machine), origin: originOf(hrefOf(r.machine)), cut: false, blocked: false, loaded: false, keys: undefined, helper: false, clipPage: false });
     const f = r.frame = Object.assign(document.createElement('iframe'), { className: 'win-frame', title: t('ui.ecran_de_0', nameOf(r.machine)), referrerPolicy: 'no-referrer' });
     f.setAttribute('sandbox', SANDBOX); f.setAttribute('allow', ALLOW);
     f.addEventListener('load', () => { if (r.frame === f) frameLoaded(r); });
@@ -69,7 +69,7 @@ Maestro.modules.define('screen', (desk) => {
   // keep: the last picture is asked first and stays in the card (still below); not asked = nothing waits.
   function stop(r, keep) {
     const f = r.frame; if (!f) return leaving.get(r.id) || Promise.resolve();
-    r.frame = null; clearTimeout(r.lift);
+    r.frame = null; clearTimeout(r.lift); clipStop(r);
     if (document.fullscreenElement === r.body) document.exitFullscreen().catch(() => {});
     Object.assign(f.style, { position: 'absolute', top: 0, left: 0, pointerEvents: 'none' }); // shown until its picture is there
     draw(r); watch();
@@ -136,6 +136,109 @@ Maestro.modules.define('screen', (desk) => {
     }
   });
 
+  // ---------- clipboard (clip.md) ----------
+  // Only on Ctrl+C, Ctrl+X, Ctrl+V in the frame that has the focus, for the machines of screen_clipboard. The script of the page
+  // (clip.js) holds the key, the desk talks to the helper of the PC through its server. No text is kept: a hash of the last one.
+  const CLIP_MAX = 1000000, clipSet = (r) => (desk.D?.screen_clipboard || []).includes(r.machine);
+  const clipSay = (r, type, more) => { try { r.frame?.contentWindow.postMessage({ type, ...more }, r.origin); } catch (e) { /* frame gone */ } };
+  function clipHash(text) { // line ends left out: each system has its own
+    let a = 0xdeadbeef, b = 0x41c6ce57;
+    for (const ch of text.replace(/\r\n?/g, '\n')) { const n = ch.codePointAt(0); a = Math.imul(a ^ n, 2654435761); b = Math.imul(b ^ n, 1597334677); }
+    return `${a >>> 0}.${b >>> 0}.${text.length === 0}`;
+  }
+  function clipNote(r, key) {
+    const el = r.el.querySelector('.scr-note'); clearTimeout(r.noteTimer);
+    el.textContent = key ? t(key) : '';
+    if (key) r.noteTimer = setTimeout(() => { el.textContent = ''; }, 5000);
+  }
+  // One request at a time, in the order of the keys. {state, text?}; state 'fail' when the server or the PC does not answer
+  function clipCall(c, op, text) {
+    const go = async () => {
+      try {
+        const a = await fetch(`${desk.api}/clip`, { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json', 'X-Maestro': '1' },
+          body: JSON.stringify({ machine: c.machine, session: c.session, op, text }), signal: AbortSignal.timeout(op === 'open' ? 30000 : 10000) });
+        return a.ok ? await a.json() : { state: 'fail' };
+      } catch (e) { return { state: 'fail' }; }
+    };
+    return (c.chain = c.chain.then(go));
+  }
+  async function clipStart(r) {
+    if (r.clip || !r.frame || !r.clipPage || !clipSet(r)) return;
+    const c = r.clip = { machine: r.machine, session: crypto.randomUUID(), chain: Promise.resolve(), on: false, last: '', keep: false, job: null, timer: 0 };
+    const a = await clipCall(c, 'open');
+    if (r.clip !== c) { clipCall(c, 'close'); return; }
+    if (a.state !== 'ok') { clipLost(r); return; }
+    c.on = true; r.clipWait = 0;
+    c.timer = setInterval(async () => { if ((await clipCall(c, 'ping')).state !== 'ok' && r.clip === c) clipLost(r); }, 60000);
+    clipSay(r, 'DESK_CLIP_ON');
+  }
+  function clipStop(r) {
+    const c = r.clip; if (!c) return;
+    clearInterval(c.timer); clearTimeout(c.timer); c.job?.fail(); r.clip = null; clipNote(r, '');
+    if (c.on) { clipSay(r, 'DESK_CLIP_OFF'); clipCall(c, 'close'); }
+  }
+  function clipLost(r) { // keys as without the helper; tried again later, less and less often
+    clipStop(r);
+    r.clipWait = Math.min(600000, (r.clipWait || 30000) * 2);
+    const c = r.clip = { on: false, timer: 0 };
+    c.timer = setTimeout(() => { if (r.clip === c) { r.clip = null; clipStart(r); } }, r.clipWait);
+  }
+  // Written by the desk itself, not by the page of the tool. Promised while the desk still has the focus and the key press: the
+  // text comes later, maybe once the user is in another program. No new copy: the promise fails, the clipboard is not touched
+  function clipJob(r, c) {
+    let give; const job = { got: false };
+    const text = new Promise((done, fail) => { give = (x) => { job.got = true; done(new Blob([x.replace(/\r\n?/g, '\n')], { type: 'text/plain' })); }; job.fail = () => fail(new Error('none')); });
+    text.catch(() => {});
+    const refused = () => { if (job.got) { c.keep = true; clipNote(r, 'ui.ecran_clip_refuse'); } }; // the copy is on the PC only
+    job.give = (x) => { give(x); if (job.bad) refused(); };
+    try { navigator.clipboard.write([new ClipboardItem({ 'text/plain': text })]).catch(refused); } catch (e) { job.bad = true; }
+    return job;
+  }
+  const CLIP_WHY = { secret: 'ui.ecran_clip_secret', other: 'ui.ecran_clip_texte', long: 'ui.ecran_clip_long' };
+  async function clipAsk(r, c, op, text) {
+    if (op === 'arm') {
+      c.job?.fail(); c.job = clipJob(r, c);
+      const { job } = c, a = await clipCall(c, 'arm');
+      if (a.state !== 'ok') { job.fail(); if (r.clip === c) clipLost(r); }
+      return a.state;
+    }
+    if (op === 'copy') {
+      const { job } = c; if (!job) return 'fail';
+      const a = await clipCall(c, 'copy');
+      if (a.state === 'text' && a.text && r.clip === c) { c.last = clipHash(a.text); c.keep = false; job.give(a.text); } else job.fail();
+      if (c.job === job) c.job = null;
+      if (CLIP_WHY[a.state]) clipNote(r, CLIP_WHY[a.state]);
+      if (a.state === 'fail' && r.clip === c) clipLost(r);
+      return a.state;
+    }
+    if (text.length > CLIP_MAX) { clipNote(r, 'ui.ecran_clip_long'); return 'long'; }
+    const h = clipHash(text);
+    if (h === c.last) return 'same'; // nothing new here since: what the PC has is as recent, or more
+    if (c.keep) return 'kept';
+    const a = await clipCall(c, 'paste', text);
+    if (a.state === 'set' || a.state === 'kept') { c.last = h; return a.state; }
+    if (a.state === 'fail' && r.clip === c) clipLost(r); // first: it takes the last note away
+    clipNote(r, 'ui.ecran_clip_echec');
+    return 'fail';
+  }
+  addEventListener('message', async (e) => {
+    const d = e.data, type = d?.type;
+    if (typeof type !== 'string' || !type.startsWith('DESK_CLIP_')) return;
+    const r = e.source && [...recs.values()].find((x) => x.frame?.contentWindow === e.source);
+    if (!r || e.origin !== r.origin) return;
+    if (type === 'DESK_CLIP_READY') { clipStop(r); r.clipPage = true; clipStart(r); return; } // also a page that has loaded again
+    const c = r.clip, id = d.requestId, f = r.frame;
+    if (type === 'DESK_CLIP_MISSED') { clipNote(r, 'ui.ecran_clip_restee'); return; }
+    if (!c?.on) { if (type === 'DESK_CLIP_ASK') clipSay(r, 'DESK_CLIP_OFF'); return; }
+    if (type === 'DESK_CLIP_FOCUS') { c.keep = false; clipCall(c, 'mark'); return; }
+    if (type === 'DESK_CLIP_OTHER') { clipNote(r, 'ui.ecran_clip_texte'); return; }
+    if (type !== 'DESK_CLIP_ASK' || typeof id !== 'string' || id.length > 64 || !['arm', 'copy', 'paste'].includes(d.op) || (d.op === 'paste' && (typeof d.text !== 'string' || !d.text))) return;
+    // A key was really pressed, in the frame that has the focus (`copy` follows an accepted `arm`)
+    const ok = d.op === 'copy' || (document.activeElement === f && document.hasFocus() && navigator.userActivation?.isActive !== false);
+    const state = ok ? await clipAsk(r, c, d.op, d.text) : 'fail';
+    if (r.frame === f) clipSay(r, 'DESK_CLIP_ANSWER', { requestId: id, state });
+  });
+
   // ---------- pause ----------
   // Asked by hand: stream closed like at the closing of the card, which stays in its place. Kept with the layout (desk.keepFor)
   // for this window id: card folded, filed in a box, desk reloaded. start() refuses a paused card, whoever calls it.
@@ -198,7 +301,7 @@ Maestro.modules.define('screen', (desk) => {
       <button type="button" class="key win-btn" data-scr="hold" hidden></button>${desk.MIN_BTN}<button type="button" class="key win-btn win-x" aria-label="${close}" title="${close}">×</button></div>
       <div class="win-body"><div class="scr-off"><span class="scr-txt"></span><button type="button" class="key hot win-dl" data-scr="sign" hidden>${esc(t('ui.ecran_reconnecter'))}</button><button type="button" class="key hot win-dl" data-scr="show">${esc(t('ui.ecran_afficher'))}</button></div>
         <button type="button" class="scr-exit" aria-label="${esc(t('ui.ecran_plein_quitter'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
-          <span>${esc(t('ui.ecran_plein_quitter'))}</span><span class="scr-exit-h">${esc(t('ui.ecran_plein_echap'))}</span></button></div>
+          <span>${esc(t('ui.ecran_plein_quitter'))}</span><span class="scr-exit-h">${esc(t('ui.ecran_plein_echap'))}</span></button><div class="scr-note" role="status"></div></div>
       <div class="win-rs" title="${esc(t('ui.redimensionner'))}" aria-hidden="true"></div>`;
     const r = { id, machine, el, body: el.querySelector('.win-body'), exit: el.querySelector('.scr-exit'), frame: null, origin: '', url: '', keys: undefined, away: 0, back: 0, cut: false, blocked: false, wait: false, helper: false, still: null, lift: 0 };
     recs.set(id, r); desk.cardsChanged();
@@ -373,7 +476,7 @@ Maestro.modules.define('screen', (desk) => {
 
   function check() { // each state, and at once when the window takes the phone layout (it would move the frame, hence reload it)
     if (!desk.D) return;
-    for (const r of recs.values()) { if (self(r.machine)) r.cut = false; if (r.frame && (where(r.machine) || hrefOf(r.machine) !== r.url)) { drop(r); stop(r); } else draw(r); }
+    for (const r of recs.values()) { if (self(r.machine)) r.cut = false; if (r.frame && (where(r.machine) || hrefOf(r.machine) !== r.url)) { drop(r); stop(r); } else draw(r); if (r.clip && !clipSet(r)) clipStop(r); else clipStart(r); }
     comeBack();
   }
   desk.onState(check);
