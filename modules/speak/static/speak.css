@@ -1,0 +1,2 @@
+/* Module speak: its button is drawn by the desk (.msg-act in app.css); only the reading in progress is marked here */
+.msg-act[data-msg-btn="speak:listen"].on{color:var(--o3);opacity:1}

@@ -150,6 +150,8 @@ const MOD = {
   types: {}, tools: new Set(), // window type -> {restore, close, title, prefix, module}; tool windows (id = type)
   buttons: [], menu: [], state: [], // console buttons, phone menu entries, state handlers (run at each poll)
   cards: [], // links and buttons on the PC cards (desk.cardLink, desk.cardButton)
+  msgs: [], msgN: 0, // buttons of the Producer's messages (desk.messageButton), number of desk.messagesChanged()
+  mic: [], // called before the microphone opens (desk.onMic)
   parked: [], failed: false, ready: false, // module windows of the saved layout, restored once the scripts ran
 };
 function modSetList(list) {
@@ -6355,9 +6357,12 @@ function vuMeter(r, stream) {
   r.raf = requestAnimationFrame(tick);
 }
 
+// Microphone opening or recording
+const micOpen = () => !!rec || CX?.mic?.dataset.state === 'opening';
 async function startRec() {
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast(i18n.t('ui.micro_indisponible_ici_ouvrir_le_bureau', httpsHost()));
   micState('opening', i18n.t('ui.ouverture_du_micro'));
+  for (const fn of MOD.mic) { try { fn(); } catch (e) { console.error('modules', e); } } // sounds of the modules cut first
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }); }
   catch (e) {
@@ -6513,6 +6518,14 @@ $('#c-ctx').addEventListener('click', async (e) => {
 // « [pièce jointe : …] » / « [attachment: …] » lines, in either language (i18n.markerRe)
 const PIECE_LINE = new RegExp('^' + i18n.markerRe('attachment') + '(\\S.*?)\\]$', 'gm');
 const withoutPieces = (t) => t.replace(PIECE_LINE, '').trim();
+// Buttons of the modules on a message of the Producer (desk.messageButton), after its time: in `.ts`, which bubbleText leaves out
+const msgActsHtml = (it) => MOD.msgs.map((b) => {
+  try {
+    if (b.visible && !b.visible(it)) return '';
+    const label = String(b.label(it));
+    return `<button type="button" class="msg-act${b.active?.(it) ? ' on' : ''}" data-msg-btn="${esc(b.module + ':' + b.id)}" title="${esc(b.title?.(it) || label)}"><svg viewBox="0 0 24 24" aria-hidden="true">${WIN_ICO[b.icon?.(it)] || ''}</svg><span>${esc(label)}</span></button>`;
+  } catch (e) { return ''; }
+}).join('');
 let menuClosing = false; // "Close the menu" request in progress (menuHtml)
 function renderChat(force) {
   if (!D && !pending.length) return;
@@ -6532,7 +6545,7 @@ function renderChat(force) {
   const tasks = taskById(), typing = !!(D && D.online && D.busy);
   // Producer's turn (typing dots) outside the signature: toggled on its own below, the conversation is not rebuilt
   const sig = [items.map((i) => i.id + (i.task_id || '') + (i.slip_st ? i.slip_st.state + (i.slip_st.read_at || '') : '') + (i.files ? i.files.length : '') + (i.uploads ? 'u' + i.uploads.length : '')), pending.map((p) => p.at + (p.ok ? 'ok' : '') + (p.unsure ? '?' : '') + (p.checking ? 'c' : '')), items.length || pending.length ? null : typing, D && D.online && D.menu, menuClosing,
-    items.filter((i) => i.task_id).map((i) => tasks[i.task_id] && stateKey(tasks[i.task_id]) + cardWhy(tasks[i.task_id]))];
+    items.filter((i) => i.task_id).map((i) => tasks[i.task_id] && stateKey(tasks[i.task_id]) + cardWhy(tasks[i.task_id])), MOD.msgs.length, MOD.msgN];
   renderSugg();
   if (!changed('chat', sig) && !force) return chatTyping(typing);
   const atBottom = chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight < 120;
@@ -6550,7 +6563,7 @@ function renderChat(force) {
     else if (it.k === 'handoff') html += `<div class="b-compact">${i18n.t('ui.note_de_passation_demandee', hhmm(it.ts))}</div>`;
     else if (it.k === 'interrupt') html += `<div class="b-compact">${i18n.t('ui.producer_interrompu_ze', hhmm(it.ts))}</div>`;
     else if (it.k === 'auto') html += `<div class="b-compact" title="${esc(it.text)}">${i18n.t('ui.message_automatique_ze', hhmm(it.ts))}</div>`;
-    else if (it.k === 'maestro') html += `<div class="b-mae" data-item="${esc(it.id)}">${md(it.text)}<div class="ts">${hhmm(it.ts)}</div></div>` + (it.files ? attHtml('', it.files) : '');
+    else if (it.k === 'maestro') html += `<div class="b-mae" data-item="${esc(it.id)}">${md(it.text)}<div class="ts">${hhmm(it.ts)}${msgActsHtml(it)}</div></div>` + (it.files ? attHtml('', it.files) : '');
     else if (it.k === 'task' && it.slip) { // follow_up injected into a running task: the message, then its state in small
       const t = tasks[it.slip], st = it.slip_st;
       html += `<button type="button" class="card slip ${esc(st ? st.state : '')}" data-task="${esc(it.slip)}" title="${esc(it.msg)}">
@@ -6637,6 +6650,11 @@ for (const t of ['input', 'paste', 'focus', 'blur']) msgEl.addEventListener(t, (
 phoneMQ.addEventListener?.('change', renderSugg);
 phoneMQ.addEventListener?.('change', () => { if (D) { sigs.questions = null; renderQuestions(); } }); // phone list: rendered on the phone layout only
 
+chatEl.addEventListener('click', (e) => { // button of a module on a message
+  const b = e.target.closest('[data-msg-btn]'); if (!b) return;
+  const id = b.closest('.b-mae')?.dataset.item, it = D?.chat.find((x) => x.id === id);
+  if (it) MOD.msgs.find((x) => x.module + ':' + x.id === b.dataset.msgBtn)?.click(it);
+});
 chatEl.addEventListener('click', (e) => { const c = e.target.closest('[data-task]'); if (c && c.dataset.task) openTaskWin(c.dataset.task); });
 // Claude Code menu left open on the Producer's screen (/mcp, /config…: `menu` of /api/state): it receives nothing
 // until it is closed. Banner at the bottom of the conversation, button = Escape until the menu is gone.
@@ -8016,7 +8034,8 @@ window.__stab = { report: () => stabReport(), reset: () => { stab.t0 = Date.now(
 // box: {icon, head(id), open(id)}}), desk.button({id, icon, title,
 // label, visible(D), click}), desk.menu({id, icon, label, sub, visible(D), click}), desk.cardLink({id, label, title(m),
 // href(m, D)}), desk.cardButton({id, label, title(m), visible(m, D), click(m, D)}) (both: place: 'state' = first line of the
-// card, with icon and active(m, D)), desk.cardsChanged(), desk.onState(fn(D)),
+// card, with icon and active(m, D)), desk.cardsChanged(), desk.messageButton({id, label(it), icon(it), title(it), visible(it),
+// active(it), click(it)}), desk.messagesChanged(), desk.onMic(fn), desk.onState(fn(D)),
 // desk.icon(name, svgPaths), desk.dictKind(name, spec). Exports: Maestro.modules.get(id).
 const MOD_RESERVED = ['t:', 'r:', 'mt:', 'd:', 'a:', 'f:', 'u:', 'm:', 'q:', 'g:', TALK_PFX, MB_PFX]; // window keys of the core
 const modShown = (x, d) => { try { return x.visible ? !!x.visible(d) : true; } catch (e) { return false; } };
@@ -8043,7 +8062,7 @@ const DESK = {
   get D() { return D; }, wins, objs, pos, phStack, world, msgEl,
   $, esc, md, hhmm, whenFr, dur, toast, post, send, poll, save, copyText, cpBubble, autosize, isPhone, placeOf, lbOpen,
   keptOf, keepFor, boxed, register, winEnter, winPlace, memoSize, memoPlace, winTile, winMin, toFront, isVisible, centerOn, closeWin, drawMini, winRename, arrived, refocus, deskToast,
-  leaveTo, phOpen, phBack, phHome, dictKit, dictPrefixOf, dictClear, dictTarget, micClick, touchKb, fieldPieces,
+  leaveTo, phOpen, phBack, phHome, dictKit, dictPrefixOf, dictClear, dictTarget, micClick, touchKb, fieldPieces, micOpen,
   MIN_BTN, MIC_SVG, MEET_LOCK, STATES, DICT_KINDS,
   active: modActive,
   // texts of the desk (i18n.js): desk.t with a key and arguments, language and Intl locale of the `lang` setting
@@ -8052,6 +8071,11 @@ const DESK = {
 function modCard(mid, c) {
   if (!c.id || MOD.cards.some((x) => x.module === mid && x.id === c.id)) throw new Error(i18n.t('ui.bouton_deja_pris', c.id));
   MOD.cards.push({ ...c, module: mid });
+}
+function modMessage(mid, b) {
+  if (!b.id || typeof b.click !== 'function' || typeof b.label !== 'function') throw new Error('messageButton: id, label, click');
+  if (MOD.msgs.some((x) => x.module === mid && x.id === b.id)) throw new Error(i18n.t('ui.bouton_deja_pris', b.id));
+  MOD.msgs.push({ ...b, module: mid });
 }
 function deskFor(mid) {
   const d = Object.create(DESK);
@@ -8063,6 +8087,9 @@ function deskFor(mid) {
     cardLink: ({ click, ...c }) => modCard(mid, c),
     cardButton: ({ href, ...c }) => { if (typeof c.click !== 'function') throw new Error('cardButton: click'); modCard(mid, c); },
     cardsChanged,
+    messageButton: (b) => modMessage(mid, b),
+    messagesChanged: () => { MOD.msgN++; renderChat(); },
+    onMic: (fn) => { MOD.mic.push(fn); },
     onState: (fn) => { MOD.state.push((d2) => fn(d2)); },
     icon: (name, paths) => { WIN_ICO[name] ??= paths; PH_ICON[name] ??= paths; },
     dictKind: (name, spec) => { if (DICT_KINDS[name]) throw new Error(i18n.t('ui.sorte_de_champ_deja_prise', name)); DICT_KINDS[name] = { ...spec, micTitle: spec.micTitle || (i18n.t('ui.dicter') + ' ') + (spec.to || '') }; },

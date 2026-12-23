@@ -196,6 +196,15 @@ class Install(unittest.TestCase):
         self.assertFalse((units / "maestro-dictee.timer").exists())
         self.assertIn("OnFailure=notify-failure@%n.service", (units / "maestro-web.service").read_text())
 
+    def test_speak(self):
+        self.install("--speak", "--no-venv", "--no-start")
+        units = self.home / ".config/systemd/user"
+        self.assertTrue((units / "maestro-speak.service").exists())
+        self.assertTrue((self.home / "modules/speak/install.sh").exists() and (self.home / "modules/speak/french.yaml").exists())
+        self.assertTrue(any("maestro-speak.service" in c for c in self.calls() if c.startswith("systemctl --user enable")))
+        self.install("--no-speak", "--no-venv", "--no-start")
+        self.assertFalse((units / "maestro-speak.service").exists())
+
     def test_refusals(self):
         out = self.install("--system", code=1)
         self.assertIn("--system must run as root", out)
@@ -261,7 +270,22 @@ class Render(unittest.TestCase):
         self.assertIn("Environment=TMUX_TMPDIR=/run/maestro-tmux\n", events)
         self.assertEqual(units["maestro-hygiene.timer"][0], "user")
         self.assertIn("IPAddressDeny=any\n", units["maestro-voice.service"][1])
+        self.assertNotIn("maestro-speak.service", units)  # SPEAK=off
         self.assertEqual(t.dest(self.cli.UNITS_SRC / "maestro-web.service.in"), self.tmp / "etc/maestro-web.service")
+
+    def test_speak_unit(self):
+        """Voice of the module speak: user unit, only with SPEAK=on, loopback only, nothing of the text in the journal."""
+        _, units = self.render(SPEAK="on")
+        self.assertNotIn("maestro-voice.service", units)
+        scope, text = units["maestro-speak.service"]
+        self.assertEqual(scope, "user")
+        self.assertNotIn("User=", text)
+        for line in ("StandardOutput=null", "StandardError=null", "Environment=RAYON_NUM_THREADS=1", "EnvironmentFile=-/srv/inst/env/speak.env",
+                     "WorkingDirectory=/home/svc/.local/share/maestro-speak", "WantedBy=default.target"):
+            self.assertIn(line + "\n", text)
+        start = re.search(r"^ExecStart=(.*)$", text, re.M)[1]
+        self.assertTrue(start.startswith("/home/svc/.local/share/maestro-speak/pocket-tts serve --host 127.0.0.1 --port ${SPEAK_PORT} "), start)
+        self.assertNotIn("--language", start)  # would download the model again, unchecked
 
     def test_templates_neutral(self):
         """No host-specific value in the templates: addresses, users and domains come from the instance."""

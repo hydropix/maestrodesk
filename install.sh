@@ -12,6 +12,7 @@
 # Options:
 #   --instance DIR        instance folder (default ~/maestro-instance of the owner)
 #   --voice | --no-voice  dictation module (speech service; downloads a ~700 MB model)
+#   --speak | --no-speak  voice that reads the replies (module speak; downloads about 250 MB)
 #   --on-failure UNIT     unit started when a service fails (e.g. notify-failure@%n.service); "" = none
 #   --sandbox auto|on|off namespace sandbox of the user units (auto: probe); system units are always sandboxed
 #   --remote-control NAME Remote Control session name ("" = off)
@@ -32,7 +33,7 @@ say() { printf '%s\n' "$*"; }
 step() { printf '\n== %s\n' "$*"; }
 warn() { printf 'warning: %s\n' "$*" >&2; }
 die() { printf 'install.sh: %s\n' "$*" >&2; exit 1; }
-usage() { sed -n '2,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,23p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 while (($#)); do
   case $1 in
@@ -42,6 +43,8 @@ while (($#)); do
     --instance) shift; INSTANCE=${1:?} ;;
     --voice) CONF+=(VOICE=on) ;;
     --no-voice) CONF+=(VOICE=off) ;;
+    --speak) CONF+=(SPEAK=on) ;;
+    --no-speak) CONF+=(SPEAK=off) ;;
     --on-failure) shift; CONF+=("ON_FAILURE=${1-}") ;;
     --sandbox) shift; [[ ${1-} =~ ^(auto|on|off)$ ]] || die "--sandbox expects auto, on or off"; CONF+=("SANDBOX=$1") ;;
     --remote-control) shift; CONF+=("REMOTE_CONTROL=${1-}") ;;
@@ -144,6 +147,7 @@ for c in "${CONF[@]}"; do sets+=(--set "$c"); done
 mb conf "${sets[@]}" >/dev/null
 mb conf | sed 's/^/  /'
 VOICE_ON=$(mb conf | sed -n 's/^VOICE=//p')
+SPEAK_ON=$(mb conf | sed -n 's/^SPEAK=//p')
 
 # ---------- engine files ----------
 step "Engine files"
@@ -163,6 +167,9 @@ if ((VENV)); then
   fi
   if [[ $VOICE_ON == on ]]; then
     as_owner sh -c "cd '$OWNER_HOME/voice' && sh install.sh"
+  fi
+  if [[ $SPEAK_ON == on ]]; then
+    as_owner env MAESTRO_INSTANCE="$INSTANCE" sh "$OWNER_HOME/modules/speak/install.sh"
   fi
 fi
 

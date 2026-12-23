@@ -43,11 +43,13 @@ CONF_DEFAULTS = {
     "SERVICE_USER": "maestro",  # system mode only
     "SANDBOX": "auto",          # namespace sandbox of the user units: auto (probe) | on | off; always on for system units
     "VOICE": "off",             # dictation module (speech service, ~700 MB model)
+    "SPEAK": "off",             # voice of the module speak (modules/speak/install.sh, ~260 MB)
     "ON_FAILURE": "",           # e.g. notify-failure@%n.service: unit started when a service fails; empty = none
     "CLAUDE_MODEL": "opus",
     "CLAUDE_EFFORT": "medium",
     "REMOTE_CONTROL": "maestro",  # Remote Control session name (claude.ai / mobile app); empty = off
 }
+MODULE_UNITS = {"voice": "VOICE", "speak": "SPEAK"}  # `# module:` of a unit template -> install.conf key that must be on
 MARKERS = ("system", "user", "sandbox", "onfailure", "voice")
 DATA_DIRS = ("", "files", "push", "tasks", "uploads", "web")  # under ~/.dispatch, mode 700
 
@@ -176,7 +178,7 @@ class Target:
         out = []
         for t in sorted(UNITS_SRC.glob("*.in")):
             mod = self.module(t)
-            if mod == "voice" and self.conf["VOICE"] != "on":
+            if mod in MODULE_UNITS and self.conf[MODULE_UNITS[mod]] != "on":
                 continue
             out.append(t)
         return out
@@ -561,6 +563,10 @@ def cmd_doctor(a) -> int:
         r.add("ok" if (h / "voice/.venv/bin/python").exists() else "FAIL", "voice venv",
               str(h / "voice/.venv") if (h / "voice/.venv/bin/python").exists() else "missing: sh ~/voice/install.sh")
 
+    if conf["SPEAK"] == "on":
+        eng = h / ".local/share/maestro-speak/pocket-tts"
+        r.add("ok" if eng.exists() else "FAIL", "speak engine", str(eng) if eng.exists() else "missing: sh ~/modules/speak/install.sh")
+
     # 3. instance and settings
     if not inst.is_dir():
         r.add("FAIL", "instance", f"{inst} missing: maestro init")
@@ -803,7 +809,7 @@ def cmd_update(a) -> int:
         if r.returncode:
             print(f"maestro update: install.sh failed (exit {r.returncode}); services not restarted", file=sys.stderr)
             return 1
-        units = [*RESTART_UNITS, *(["maestro-voice"] if conf.get("VOICE") == "on" else [])]
+        units = [*RESTART_UNITS, *(f"maestro-{m}" for m, k in MODULE_UNITS.items() if conf.get(k) == "on")]
         if a.no_restart:
             print(f"not restarted (--no-restart): systemctl --user restart {' '.join(units)}")
         else:

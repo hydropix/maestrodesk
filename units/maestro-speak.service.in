@@ -1,0 +1,41 @@
+# scope: user
+# module: speak
+# Voice of the module speak: Kyutai Pocket TTS (int8, CPU, one thread). Listens on 127.0.0.1:8742 only; only maestro-web talks
+# to it. Files put in place by modules/speak/install.sh. Voice and other per-host values: @INSTANCE@/env/speak.env.
+[Unit]
+Description=MaestroDesk local voice (Pocket TTS)
+@onfailure@OnFailure=@ON_FAILURE@
+StartLimitIntervalSec=900
+StartLimitBurst=5
+
+[Service]
+Type=simple
+# The configuration names local files, relative to this folder: nothing is downloaded at start.
+WorkingDirectory=@HOME@/.local/share/maestro-speak
+Environment=HOME=@HOME@
+Environment=SPEAK_MODEL=french
+Environment=SPEAK_VOICE=paul
+Environment=SPEAK_PORT=8742
+Environment=RAYON_NUM_THREADS=1
+EnvironmentFile=-@INSTANCE@/env/speak.env
+ExecStart=@HOME@/.local/share/maestro-speak/pocket-tts serve --host 127.0.0.1 --port ${SPEAK_PORT} --config ${SPEAK_MODEL}/config.yaml --default-voice ${SPEAK_MODEL}/${SPEAK_VOICE}.safetensors --quantize
+# The engine writes the start of some sentences in its messages: none is kept. To see why it does not start:
+# modules/speak/README.md#troubleshooting
+StandardOutput=null
+StandardError=null
+Restart=always
+RestartSec=10
+# About 440 MB at most while it speaks.
+MemoryMax=768M
+CPUQuota=200%
+Nice=10
+NoNewPrivileges=yes
+@sandbox@PrivateTmp=yes
+@sandbox@ProtectSystem=strict
+@sandbox@ProtectHome=read-only
+@sandbox@ProtectKernelTunables=yes
+@sandbox@ProtectControlGroups=yes
+@sandbox@RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=@WANTED_BY@

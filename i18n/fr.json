@@ -2099,5 +2099,20 @@
  "srv.nettoyage_texte_laisse_dans_le_terminal": "nettoyage abandonné : du texte se trouve dans le terminal du {assistant}, laissé tel quel ; session gardée",
  "srv.nettoyage_ligne_non_effacee": "nettoyage abandonné : « {0} » est resté dans le terminal du {assistant}, à effacer à la main ; session gardée",
  "srv.nettoyage_interrompu_ligne_effacee": "bureau redémarré pendant le nettoyage : la commande restée dans le terminal a été effacée, session gardée ; redemande le nettoyage",
- "srv.note_de_passation_depassee": "le {assistant} a reçu du nouveau depuis sa note de passation : nouvelle note d'abord"
+ "srv.note_de_passation_depassee": "le {assistant} a reçu du nouveau depuis sa note de passation : nouvelle note d'abord",
+ "m_speak.adresse": "Écoute mal réglée : la voix doit tourner sur cette machine",
+ "m_speak.arrete": "La voix est arrêtée sur l'hôte",
+ "m_speak.arretee": "Lecture arrêtée",
+ "m_speak.demande": "demande invalide",
+ "m_speak.erreur": "La voix ne répond pas correctement",
+ "m_speak.langue": "Pas de lecture dans cette langue (réglage speak_lang)",
+ "m_speak.message_introuvable": "Message trop ancien ou introuvable",
+ "m_speak.occupe": "La voix est déjà occupée, réessaie dans un instant",
+ "ui.speak_arreter": "Arrêter",
+ "ui.speak_coupe": "Message très long : la suite n'est pas lue",
+ "ui.speak_echec": "Lecture impossible",
+ "ui.speak_ecouter": "Écouter",
+ "ui.speak_micro": "Micro ouvert : termine la dictée avant d'écouter",
+ "ui.speak_rien": "Rien à lire dans ce message",
+ "ui.speak_suite": "Lire la suite"
 }
