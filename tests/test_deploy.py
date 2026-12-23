@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -20,6 +21,9 @@ VENV_PY = Path.home() / "dispatch" / ".venv" / "bin" / "python"
 GIT_ENV = {"GIT_AUTHOR_NAME": "test", "GIT_AUTHOR_EMAIL": "t@example.invalid",
            "GIT_COMMITTER_NAME": "test", "GIT_COMMITTER_EMAIL": "t@example.invalid",
            "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
+# Commits dated two days ago: the first one is the limit under which an installed file is "legacy", and a clock set back
+# (WSL) makes a file just written older than a commit just made. Between the legacy files (30 days) and the recent ones.
+GIT_ENV["GIT_AUTHOR_DATE"] = GIT_ENV["GIT_COMMITTER_DATE"] = f"@{int(time.time()) - 2 * 86400} +0000"
 
 
 def tracked():
