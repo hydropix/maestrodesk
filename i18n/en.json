@@ -2077,6 +2077,7 @@
  "ui.ecran_clip_long": "Text too long to go from one PC to the other (1 million characters at most).",
  "ui.ecran_clip_echec": "Nothing was pasted: the PC displayed did not answer. Try again.",
  "ui.ecran_clip_refuse": "The browser refused this copy: it is on the PC displayed only.",
+ "ui.ecran_clip_restee": "This copy stayed on the PC displayed: it did not answer in time. Try again.",
  "ui.ecran_plein": "Full screen",
  "ui.ecran_plein_aide": "Full screen; the keys go to the PC (hold Esc to leave)",
  "ui.ecran_plein_refuse": "Full screen refused by the browser",

@@ -479,8 +479,11 @@ class FakePC:
     def line(self, body):
         if not self.there:
             return ""
-        n, op, *more = body.split()
+        out = self.do(*body.split())
         time.sleep(self.lag)
+        return out
+
+    def do(self, n, op, *more):
         self.ops.append(op)
         if op == "copy":
             end = time.time() + 1
@@ -1586,6 +1589,14 @@ class Window(unittest.TestCase):
         self.assertFalse(self.b.js(f"!!{self.HELPER}.clip?.on"))
         self.press("v", command="paste")
         self.until(lambda: self.pc.pasted, ["old"])  # as without the helper
+
+    def test_clipboard_copy_not_seen(self):
+        self.clip()
+        self.pc.there = False
+        self.press("c")
+        self.said("ui.ecran_clip_restee")
+        self.assertEqual(self.pc.keys, ["+ControlLeft", "+KeyC", "-ControlLeft", "-KeyC"], "still copied on the PC")
+        self.assertEqual(self.mine(), "mine")
 
     def test_clipboard_messages_refused(self):
         self.clip()

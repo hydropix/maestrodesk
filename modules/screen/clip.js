@@ -11,7 +11,7 @@
   } catch (e) { /* said by still.js */ }
   if (!desk || window.parent === window) return;
 
-  const ARM_MS = 700, COPY_MS = 4000, PASTE_MS = 5000, DATA_MS = 150; // longest waits: key held before a copy, new copy, text set, paste event
+  const ARM_MS = 1000, COPY_MS = 4000, PASTE_MS = 5000, DATA_MS = 150; // longest waits: key held before a copy, new copy, text set, paste event
   const post = (data) => window.parent.postMessage(data, desk);
   let on = false, busy = false, epoch = 0; // epoch: +1 when the focus leaves, what was waiting is dropped
   let held = null, awaited = null, copying = null; // copy key held; paste event to come; copy under way (promise of its state)
@@ -59,7 +59,7 @@
     held = item;
     const state = await ask('arm', ARM_MS); // the PC notes the state of its clipboard before the key
     if (held === item) { held = null; again(item); }
-    if (state !== 'ok') return;
+    if (state !== 'ok') { post({ type: 'DESK_CLIP_MISSED' }); return; }
     const mine = copying = ask('copy', COPY_MS);
     mine.then(() => { if (copying === mine) copying = null; });
   }

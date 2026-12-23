@@ -228,6 +228,7 @@ Maestro.modules.define('screen', (desk) => {
     if (!r || e.origin !== r.origin) return;
     if (type === 'DESK_CLIP_READY') { clipStop(r); r.clipPage = true; clipStart(r); return; } // also a page that has loaded again
     const c = r.clip, id = d.requestId, f = r.frame;
+    if (type === 'DESK_CLIP_MISSED') { clipNote(r, 'ui.ecran_clip_restee'); return; }
     if (!c?.on) { if (type === 'DESK_CLIP_ASK') clipSay(r, 'DESK_CLIP_OFF'); return; }
     if (type === 'DESK_CLIP_FOCUS') { c.keep = false; clipCall(c, 'mark'); return; }
     if (type === 'DESK_CLIP_OTHER') { clipNote(r, 'ui.ecran_clip_texte'); return; }

@@ -26,8 +26,8 @@ characters at most). Off by default; a machine without the helper, or a page wit
 | Text of the viewer unchanged since the last exchange | Not sent again: Ctrl+V pastes what the PC has |
 | Copy marked as confidential on the PC | Stays there; the card says so. Marks read: `ExcludeClipboardContentFromMonitorProcessing`, `Clipboard Viewer Ignore`, `CanIncludeInClipboardHistory` = 0, `CanUploadToCloudClipboard` = 0 |
 | Image, file | Not sent; the card says so; the key works on the PC alone |
-| PC that stops answering | Ctrl+V pastes nothing, and says so: it would be an older copy. The next ones as without the helper; tried again after 1 min, then less often (10 min at most) |
-| Copy, then another program at once | Written all the same: the browser is asked while the desk still has the focus |
+| PC that does not answer in time (1 s for a copy, 5 s for a paste) | Ctrl+C: the copy is made on the PC only, and the card says so. Ctrl+V pastes nothing, and says so: it would be an older copy. The next ones as without the helper; tried again after 1 min, then less often (10 min at most) |
+| Copy, then another program at once | Meant to be written all the same: the browser is asked while the desk still has the focus ([not verified](#not-verified)) |
 | Ctrl+Shift+V, menus and mouse, Ctrl+Insert | Untouched: only the three keys cross |
 
 ## Path and protection
@@ -55,6 +55,7 @@ Between the page of the tool and the desk, one exact origin each way, never `*`.
 | Message | From → to |
 |---|---|
 | `DESK_CLIP_READY`, `DESK_CLIP_FOCUS`, `DESK_CLIP_OTHER` | page → desk: script there; focus gained; what the viewer has is not text |
+| `DESK_CLIP_MISSED` | page → desk: key given to the PC without waiting any more |
 | `DESK_CLIP_ON`, `DESK_CLIP_OFF` | desk → page: helper answers, or no more |
 | `DESK_CLIP_ASK` `{requestId, op, text?}` | page → desk, `op`: `arm`, `copy`, `paste` |
 | `DESK_CLIP_ANSWER` `{requestId, state}` | desk → page, never with the text |
@@ -68,6 +69,7 @@ Tests: `tests/test_screen_module.py` (`ClipServer`, `ClipRules`, `test_clipboard
 ## Not verified
 
 - With a real tool, a real PC and a real desk behind Cloudflare Access: delay felt on Ctrl+C and Ctrl+V, full screen with captured keys.
+- Ctrl+C then another program at once (Alt+Tab): tests only move the focus inside the desk.
 - Helper started by its scheduled task from SSH, in the session of the user; PC locked, or with nobody signed in.
 - Marks of real password managers; Firefox and Safari; Mac as the viewer (Cmd is not Ctrl: nothing is intercepted).
 - `tests/run.sh` does not run the Windows test: run it by hand on a PC after a change of the helper.

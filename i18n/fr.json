@@ -2077,6 +2077,7 @@
  "ui.ecran_clip_long": "Texte trop long pour passer d’un PC à l’autre (1 million de caractères au plus).",
  "ui.ecran_clip_echec": "Rien n’a été collé : le PC affiché n’a pas répondu. Réessaie.",
  "ui.ecran_clip_refuse": "Le navigateur a refusé cette copie : elle est seulement sur le PC affiché.",
+ "ui.ecran_clip_restee": "Cette copie est restée sur le PC affiché : il n’a pas répondu à temps. Réessaie.",
  "ui.ecran_plein": "Plein écran",
  "ui.ecran_plein_aide": "Plein écran ; les touches vont au PC (maintenir Échap pour sortir)",
  "ui.ecran_plein_refuse": "Plein écran refusé par le navigateur",
