@@ -23,21 +23,34 @@ function Emit([string[]]$lines) {
 }
 switch ($args[0]) {
   'status' {
-    if ($args -contains '--header') { '/main@repo@server (cs:42 - head)'; exit 0 }
-    # group titles (as cm prints them) then the paths
-    $paths = @(Get-Content -LiteralPath (Join-Path $d 'pending.txt') -Encoding UTF8)
-    if ($paths.Count -gt 0) { Emit (@('Changed', 'Modifi' + [char]0xE9 + 's :') + $paths + @('', 'Added') ) }
+    if ($args -contains '--header') { Emit @('/main@repo@server:8087 (cs:42 - head:57)'); exit 0 }
+    $done = Test-Path -LiteralPath (Join-Path $d 'done')
+    $raw = Join-Path $d $(if ($done) { 'raw-after.txt' } else { 'raw.txt' })   # exact output, for the unreadable cases
+    if (Test-Path -LiteralPath $raw) { Emit @(Get-Content -LiteralPath $raw -Encoding UTF8); exit 0 }
+    if ($env:FAKE_CM_STDERR) { [Console]::Error.WriteLine($env:FAKE_CM_STDERR); exit 0 }
+    $items = @(if (-not $done) { Get-Content -LiteralPath (Join-Path $d 'pending.txt') -Encoding UTF8 | ForEach-Object { ,($_ -split '\|') } })
+    if ($args -notcontains '--localdeleted') { $items = @($items | Where-Object { $_[0] -ne 'LD' }) }
+    if ($args -notcontains '--localmoved') { $items = @($items | Where-Object { $_[0] -ne 'LM' }) }
+    if ($items.Count -eq 0) { exit 0 }
+    if ($args -contains '--machinereadable') {
+      $sep = "$(@($args | Where-Object { $_ -like '--fieldseparator=*' })[0])" -replace '^--fieldseparator=', ''
+      if (-not $sep) { $sep = ' ' }
+      Emit @($items | ForEach-Object { $_ -join $sep })
+    } else {   # the table cm prints for people, `--short` included when search types are given (cm 10)
+      $rows = @($items | ForEach-Object { '    Changed       864 bytes    11 hours ago     ' + $_[1] + '    ' })
+      Emit (@('Changed', '    Status     Size            Last Modified    Path          ', '') + $rows + @(''))
+    }
     exit 0
   }
   'cat' {
     $name = ($args[1] -replace '#cs:\d+$', '')
-    $base = Join-Path $d ('base\' + [IO.Path]::GetFileName($name))
-    if (-not (Test-Path -LiteralPath $base)) { Write-Error 'not found'; exit 1 }
+    $base = Join-Path (Join-Path $d 'base') ([IO.Path]::GetFileName($name))
+    if (-not (Test-Path -LiteralPath $base)) { [Console]::Error.WriteLine('not found'); exit 1 }
     $out = ($args | Where-Object { $_ -like '--file=*' }) -replace '^--file=', ''
     Copy-Item -LiteralPath $base -Destination $out -Force; exit 0
   }
   'undo' { exit 0 }
-  'checkin' { 'Created changeset cs:43'; Set-Content -LiteralPath (Join-Path $d 'pending.txt') -Value @(); exit 0 }
+  'checkin' { Emit @('Created changeset cs:43'); Set-Content -LiteralPath (Join-Path $d 'done') -Value 'x'; exit 0 }
 }
 exit 1
 '''
@@ -52,10 +65,14 @@ class PlasticCheckin(unittest.TestCase):
         self.ws = self.d / "ws"
         self.ws.mkdir()
         (self.d / "cm.ps1").write_text(FAKE_CM, encoding="utf-8-sig")
-        self.cm = self.d / "cm.ps1"
-        if os.name == "nt":  # a real child process, so stdout bytes go through the console encoding like cm's
+        # A real child process everywhere: run in the script's own process, its raw stdout would not be captured
+        if os.name != "nt":
+            self.cm = self.d / "cm"
+            self.cm.write_text(f'#!/bin/sh\nexec "{PS}" -NoProfile -File "{self.d / "cm.ps1"}" "$@"\n', encoding="utf-8")
+            self.cm.chmod(0o755)
+        else:
             self.cm = self.d / "cm.cmd"
-            self.cm.write_text(f'@"{PS}" -NoProfile -ExecutionPolicy Bypass -File "{self.d / "cm.ps1"}" %*\r\nexit /b %ERRORLEVEL%\r\n')
+            self.cm.write_text(f'@"{PS}" -NoProfile -ExecutionPolicy Bypass -File "{self.d / "cm.ps1"}" %*\r\n@exit /b %ERRORLEVEL%\r\n')
         self.same = self.ws / "same.asset"
         self.diff = self.ws / "diff.cs"
         self.new = self.ws / "new.txt"
@@ -71,16 +88,25 @@ class PlasticCheckin(unittest.TestCase):
         (self.d / "base" / self.acc_same.name).write_bytes(b"acc")
         self.acc_diff.write_bytes(b"new")
         (self.d / "base" / self.acc_diff.name).write_bytes(b"old")
-        self.write_pending([self.same, self.diff, self.new, self.gone, self.acc_same, self.acc_diff])
+        self.write_pending(self.rec("CH", self.same), self.rec("CH", self.diff), self.rec("AD", self.new),
+                           self.rec("DE", self.gone), self.rec("CO+CH", self.acc_same), self.rec("CH", self.acc_diff))
 
-    def write_pending(self, paths):
-        (self.d / "pending.txt").write_text("\n".join(map(str, paths)), encoding="utf-8")
+    @staticmethod
+    def rec(codes, path, source=None, merge="NO_MERGES"):
+        """One item as `cm status --machinereadable` prints it; `|` stands for the separator the script asks for."""
+        return "|".join([codes, *(["100%", str(source)] if source else []), str(path), "False", merge])
+
+    def write_pending(self, *records):
+        (self.d / "pending.txt").write_text("\n".join(records), encoding="utf-8")
+
+    def write_raw(self, *lines, after=False):
+        (self.d / ("raw-after.txt" if after else "raw.txt")).write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_ps(self, *args):
-        env = dict(os.environ, PLASTIC_CM=str(self.cm), FAKE_CM_DIR=str(self.d))
+    def run_ps(self, *args, **extra):
+        env = dict(os.environ, PLASTIC_CM=str(self.cm), FAKE_CM_DIR=str(self.d), **extra)
         cmd = [PS, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(SCRIPT), "-Workspace", str(self.ws), "-Json", *args]
         p = subprocess.run(cmd, env=env, capture_output=True, text=True, encoding="utf-8", timeout=120)
         out = p.stdout.strip()
@@ -129,20 +155,92 @@ class PlasticCheckin(unittest.TestCase):
         self.assertEqual(len(undo), 1)
         self.assertIn("same.asset", undo[0])
 
-    def test_group_titles_are_not_paths(self):
+    def test_every_pending_item_is_counted(self):
+        """The table of `cm status --short` gave "0 pending" for 8 changed files: the script reads records."""
         code, data, err = self.run_ps("-DryRun")
         self.assertEqual(code, 0, err)
-        self.assertEqual(data["pending"], 6)  # titles "Changed", "Added" and a translated one are dropped
-        self.assertFalse(any(Path(p).name in ("Changed", "Added") or "Modifi" in p for p in data["toCheckin"]))
-        self.assertFalse(any(c.startswith("cat Changed") or c.startswith("cat Added") for c in self.calls()))
+        self.assertEqual(data["pending"], 6)
+        self.assertEqual((data["notSent"], data["outside"]), ([], []))
 
-    def test_only_titles_means_nothing_to_check_in(self):
-        self.write_pending([])
-        (self.d / "pending.txt").write_text("Changed\nAdded\n", encoding="utf-8")
+    def assertUnreadable(self, *args, **extra):
+        code, data, err = self.run_ps(*(args or ("-Comment", "m")), **extra)
+        self.assertEqual(code, 6, (data, err))
+        self.assertIn("pending changes are unknown", data["error"])
+        self.assertNotIn("message", data)
+        self.assertNotIn("pending", data)
+        self.assertFalse(any(c.startswith("checkin") for c in self.calls()))
+        return data
+
+    def test_table_instead_of_records_is_an_error(self):
+        self.write_raw("Changed", "    Status     Size            Last Modified    Path", "",
+                       f"    Changed       864 bytes    11 hours ago     {self.diff}    ")
+        self.assertUnreadable()
+        self.assertUnreadable("-DryRun")
+
+    def test_only_titles_is_an_error(self):
+        self.write_raw("Changed", "Added")
+        self.assertUnreadable()
+
+    def test_one_bad_line_among_good_ones_is_an_error(self):
+        self.write_raw("*".join(["CH", str(self.diff), "False", "NO_MERGES"]), "Error: connection lost")
+        self.assertEqual(self.assertUnreadable()["detail"], ["Error: connection lost"])
+
+    def test_undecodable_path_is_an_error(self):
+        self.write_raw("*".join(["CH", str(self.ws / "caf\ufffd.cs"), "False", "NO_MERGES"]))
+        self.assertUnreadable()
+
+    def test_only_error_output_is_an_error(self):
+        self.assertUnreadable(FAKE_CM_STDERR="server unreachable")
+
+    def test_empty_status_means_nothing_to_check_in(self):
+        self.write_pending()
         code, data, err = self.run_ps("-Comment", "m")
         self.assertEqual(code, 0, err)
         self.assertEqual(data["message"], "nothing to check in")
         self.assertFalse(any(c.startswith("checkin") for c in self.calls()))
+
+    def test_moved_item_sent_with_both_paths(self):
+        old, new = self.ws / "Old name.cs", self.ws / "New name.cs"
+        new.write_bytes(b"x")
+        self.write_pending(self.rec("MV", new, source=old, merge="Merge from 41"), self.rec("CH", new))
+        code, data, err = self.run_ps("-DryRun")
+        self.assertEqual(code, 0, err)
+        self.assertEqual([Path(p).name for p in data["toCheckin"]], ["Old name.cs", "New name.cs"])
+
+    def test_local_deletions_and_moves_reported_not_sent(self):
+        lost = self.ws / "lost.cs"
+        moved = self.rec("LM", self.ws / "to.cs", source=self.ws / "from.cs")
+        self.write_pending(self.rec("LD", lost), moved)
+        code, data, err = self.run_ps("-Comment", "m")
+        self.assertEqual(code, 0, err)
+        self.assertEqual([Path(p).name for p in data["notSent"]], ["lost.cs", "to.cs"])
+        self.assertIn("changes remain", data["message"])
+        self.assertFalse(any(c.startswith("checkin") for c in self.calls()))
+        self.write_pending(self.rec("LD", lost), self.rec("CH", self.diff))
+        code, data, err = self.run_ps("-Comment", "m")
+        self.assertEqual(code, 0, err)
+        self.assertEqual([Path(p).name for p in data["toCheckin"]], ["diff.cs"])
+        self.assertEqual([Path(p).name for p in data["notSent"]], ["lost.cs"])
+
+    def test_items_outside_the_folder_are_reported(self):
+        self.write_pending(self.rec("CH", self.d / "ws-other" / "a.cs"))
+        code, data, err = self.run_ps("-Comment", "m")
+        self.assertEqual(code, 0, err)
+        self.assertEqual([Path(p).name for p in data["outside"]], ["a.cs"])
+        self.assertIn("changes remain", data["message"])
+
+    def test_unreadable_status_after_the_checkin(self):
+        self.write_raw("Changed", after=True)
+        code, data, err = self.run_ps("-Comment", "m")
+        self.assertEqual(code, 6, err)
+        self.assertIn("WAS DONE", data["error"])
+        self.assertNotIn("stillPending", data)
+
+    def test_items_left_after_the_checkin_are_counted(self):
+        self.write_raw("*".join(["CH", str(self.diff), "False", "NO_MERGES"]), after=True)
+        code, data, err = self.run_ps("-Comment", "m")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(data["stillPending"], 1)
 
     def test_too_many_paths(self):
         code, data, _ = self.run_ps("-Comment", "m", "-MaxCommandChars", "50")
