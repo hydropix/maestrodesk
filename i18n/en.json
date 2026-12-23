@@ -2080,5 +2080,11 @@
  "core.memoire_inconnue": "⚠ memory: no recent reading of the reservable memory of {0}, the model load was not checked.",
  "core.memoire_marque": "[low memory at start: {0} GB reservable]",
  "ui.memoire_reservable": "Reservable memory: {0} left. It can run out while RAM looks free.",
- "ui.memoire_reservable_court": "{0} reservable"
+ "ui.memoire_reservable_court": "{0} reservable",
+ "srv.nettoyage_ecran_illisible": "the {assistant}'s input area cannot be read (menu, dialog?): nothing is typed",
+ "srv.nettoyage_texte_dans_le_terminal": "text is being typed in the {assistant}'s terminal: the cleanup waits",
+ "srv.nettoyage_texte_laisse_dans_le_terminal": "cleanup abandoned: there is text in the {assistant}'s terminal, left as it is; session kept",
+ "srv.nettoyage_ligne_non_effacee": "cleanup abandoned: “{0}” is still in the {assistant}'s terminal, erase it by hand; session kept",
+ "srv.nettoyage_interrompu_ligne_effacee": "desk restarted during the cleanup: the command left in the terminal was erased, session kept; ask for the cleanup again",
+ "srv.note_de_passation_depassee": "the {assistant} received something after its handoff note: new note first"
 }

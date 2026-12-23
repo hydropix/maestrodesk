@@ -75,6 +75,7 @@ building and running MaestroDesk; they are generic and carry no dates, machines 
 | A fork of a session (`--resume … --fork-session`) pays the full context at every question | Use the same `--tools` as the parent (the cache prefix must match) and `--no-session-persistence` so no new transcript appears. Measure `usage.cache_read_input_tokens` |
 | A session hook prints a long text: the model sees only the start ("Output too large… saved to …", 2 KB preview) | Keep hook output under about 8 KB and check it with a test; put the important part first and the full text in a file |
 | After `/clear`, the session ignores a constraint that was in the hook output | Keep the hook output under about 8 KB (checked by a test), the important part first; the rule that matters is also enforced by code (refused by dispatch) |
+| Text read in Claude Code's input area comes out empty although a `/command` is typed there | In `capture-pane -e`, the `2` of a true colour (`38;2;r;g;b`) is not the "greyed" code: skip the arguments of `38` / `48` / `58` (`tmuxscreen.undimmed`) |
 | Renaming a session with `/rename` is lost after `/clear` | Send `/rename <title>` again after each `/clear` |
 | `/exit` sent by tmux has no effect: the session stays open | With a background shell or scheduled task, the CLI asks "Exit and stop tasks / Stay": send Enter to confirm |
 | A session gets stuck on a permission request visible only in tmux | Use `allow` plus a confirmation in the conversation; no tool of the Producer should be in `ask` |
