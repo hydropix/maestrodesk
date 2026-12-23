@@ -41,6 +41,7 @@ Other source of the setting (`MAESTRO_SCREEN_URLS`, a JSON object): [configurati
 | Part | Role |
 |---|---|
 | `web.py` | Checks the addresses and adds `screen_urls` (`{machine: address}`, valid ones only) and `screen_refused` (`{machine: reason}`: the settings prevent it) to `/api/state`; gives their origins to the desk page's policy (`api.frame_src`): anyone who can open the desk can read them, so put no secret in an address |
+| `still.js`, `still_install.py` | Optional script for the page of the tool, not served by the desk: last picture kept during a pause ([still.md](still.md)) |
 | `static/screen.js`, `static/screen.css` | The card; declares the button with `desk.cardButton`, `place: 'state'` ([modules](../../docs/modules.md#desk-side)) |
 
 | Action on the card of a PC | Look |
@@ -96,14 +97,15 @@ A machine that has no valid address in `screen_urls` has no action.
 | Behaviour | Detail |
 |---|---|
 | Start | Only on a click ("Screen" on the card of the PC, card opened from a box, "Resume"). A desk that is loaded brings the card back without its stream, with "Resume" |
-| Pause | Button of the bar, pause / resume. Pause: the stream is closed as when the card is closed, not a still picture; the card keeps its place, size and order, and says it is paused, with "Resume". Nothing starts it again but a click on resume: neither its return in sight, nor "Screen" on the card of the PC (which brings it back). Kept with the layout (`desk.keepFor`, key `paused`) for each screen: folded, filed in a box and taken out, desk reloaded. Closed with ×, not in a box: "Screen" opens a new one, not paused. Resume on a folded card: starts once unfolded |
+| Pause | Button of the bar, pause / resume. Pause: the stream is closed as when the card is closed; the last picture stays if the page of the tool has the [script](still.md), else a black card; the card keeps its place, size and order, and says it is paused, with "Resume". Nothing starts it again but a click on resume: neither its return in sight, nor "Screen" on the card of the PC (which brings it back). Kept with the layout (`desk.keepFor`, key `paused`) for each screen: folded, filed in a box and taken out, desk reloaded. Closed with ×, not in a box: "Screen" opens a new one, not paused. Resume on a folded card: starts once unfolded |
+| Last picture | At a pause and at a cut out of sight, with the script only: [still.md](still.md) |
 | One connection per card | A new stream waits until the frame before is gone (`leaving`) |
 | Boxes | Filed like any card (stream cut), key `screen:<machine>`; opened from a box = preview, which a live or paused screen keeps open until it is closed or pinned |
 | Out of sight | Stream cut after 30 s, sound included, started again when the card is back in sight (only if this rule had cut it): card folded, tab hidden, card wholly out of the view, hidden behind another screen in full screen, or under 320 px wide on the screen at the far zoom level ([0.19 / 0.22](../../docs/desk-scale.md#zoom-levels)). A frame that is not displayed still believes it is visible |
 | In full screen | Never cut while the tab shows; tab hidden: the rule above, and the card is back out of full screen |
 | Closed, cut | The frame is emptied (`about:blank`), then removed: the page gets its `beforeunload` and can end its session; 1.5 s at most |
 | Click in the image | Brings the card to the front. A click on the rest of the desk takes the keyboard back from the frame |
-| Full screen | Button of the card or of the page. The body of the card goes in full screen, never the frame alone (everything outside the element in full screen is inert, the exit tab would not take clicks): the page may not do it itself, the desk does it on its [message](#card-of-the-desk). The desk captures the reserved keys (`navigator.keyboard.lock`, Chromium) as long as it lasts, for the page cannot do it from a frame |
+| Full screen | Button of the card (also on a last picture, without capture of the keys) or of the page. The body of the card goes in full screen, never the frame alone (everything outside the element in full screen is inert, the exit tab would not take clicks): the page may not do it itself, the desk does it on its [message](#card-of-the-desk). The desk captures the reserved keys (`navigator.keyboard.lock`, Chromium) as long as it lasts, for the page cannot do it from a frame |
 | Leave full screen | Tab at the top centre, on a click, a tap, or Enter when it has the focus: with its text for 5 s on entry and on hover, small the rest of the time. The click does not reach the PC; the card is as before, same stream. Hold Esc: the way out with the keyboard (Tab goes to the PC) and when the page has captured the mouse, for no click reaches the desk then. Why a tab and not a band at the top edge: the desk sees no pointer over the frame, and a strip along the edge would take clicks meant for the PC |
 | Button or shortcut of the page | Enters full screen, does not leave it: the page does not know it is in full screen |
 | Tool set to go in full screen at the first click | Turn that setting off in the tool: it never sees its own request succeed and may keep each click for a new try |
@@ -131,7 +133,7 @@ allow-pointer-lock"` (no navigation of the desk, no popup, dialog nor download);
 autoplay"` (no full screen by the page itself, microphone, camera nor clipboard), `local-network` being what Chrome asks of a public page whose stream
 goes to a private address; no referrer.
 
-One message is accepted from the page, `{type: "REQUEST_KEYBOARD_LOCK", requestId, keys}` (`keys`: list of key codes, or
+Messages accepted from the page: those of the [last picture](still.md#messages), and `{type: "REQUEST_KEYBOARD_LOCK", requestId, keys}` (`keys`: list of key codes, or
 nothing for all), only from that frame and at its origin. The keys are captured only while that card is in full screen;
 outside it, right after a click or a key of the user, the message puts the card in full screen (a page that sends no such
 message has only the button of the card). No answer.
@@ -150,5 +152,6 @@ Tests: `tests/test_screen_module.py` (fake page, no video).
 - Way out of full screen: above a real video, with the mouse captured (hold Esc), on a real tablet, Firefox and Safari.
 - Tab hidden: browser that slows or freezes the tab before 30 s; real bit rate after the cut.
 - Pause: real tool whose PC really stops encoding, time to show again.
+- Last picture: [still.md](still.md#not-verified).
 - Card: real stream (picture, sound, clean end of the session), reserved keys really captured in full screen, Chrome's
   "local network" permission asked from the frame, Firefox and Safari.

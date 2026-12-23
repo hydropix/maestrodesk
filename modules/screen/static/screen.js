@@ -5,13 +5,13 @@
 // Addresses are checked by web.py; the core builds the button.
 Maestro.modules.define('screen', (desk) => {
   const { t, esc } = desk, PFX = 'screen:';
-  const opts = { foldMs: 30000, blankMs: 1500, exitMs: 5000, askMs: 3000 }; // out of sight this long: stream cut; longest wait for the page to leave its frame; text of the exit button shown; longest wait for the PC of this browser
+  const opts = { foldMs: 30000, blankMs: 1500, exitMs: 5000, askMs: 3000, stillMs: 500, liveMs: 10000 }; // out of sight this long: stream cut; longest wait for the page to leave its frame; text of the exit button shown; longest wait for the PC of this browser; for the picture kept at a pause; for the first picture after it
   // No top navigation, popup, dialog nor download for the framed page; allow-same-origin = its own origin, never the
   // desk's (refused by web.py and by where()). No microphone, camera nor clipboard.
   const SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-pointer-lock';
   // No full screen by the page itself: it could not be left with the button of the desk, which does it instead (message below).
   const ALLOW = 'local-network; autoplay';
-  const recs = new Map(); // window id -> {id, machine, el, body, exit, frame, origin, url, keys, away (out of sight since, 0 = in sight), back (checks in sight again), cut, blocked, loaded, wait (start asked, not possible yet)}
+  const recs = new Map(); // window id -> {id, machine, el, body, exit, frame, origin, url, keys, away (out of sight since, 0 = in sight), back (checks in sight again), cut, blocked, loaded, wait (start asked, not possible yet), helper (its page has the script of still.md), still (canvas: last picture), lift (timer)}
 
   const hrefOf = (name) => (Object.hasOwn(desk.D?.screen_urls || {}, name) ? desk.D.screen_urls[name] : '');
   const originOf = (u) => { try { return new URL(u).origin; } catch (e) { return ''; } };
@@ -53,33 +53,88 @@ Maestro.modules.define('screen', (desk) => {
     // Never loaded, even for an instant, on its own PC; never two connections: the frame before has left first
     const first = asked ? leaving.get(r.id) : answer;
     if (first) { r.wait = true; first.then(() => { if (r.wait && recs.get(r.id) === r) { start(r); draw(r); } }); draw(r); return; }
-    Object.assign(r, { away: 0, back: 0, url: hrefOf(r.machine), origin: originOf(hrefOf(r.machine)), cut: false, blocked: false, loaded: false, keys: undefined });
+    Object.assign(r, { away: 0, back: 0, url: hrefOf(r.machine), origin: originOf(hrefOf(r.machine)), cut: false, blocked: false, loaded: false, keys: undefined, helper: false });
     const f = r.frame = Object.assign(document.createElement('iframe'), { className: 'win-frame', title: t('ui.ecran_de_0', nameOf(r.machine)), referrerPolicy: 'no-referrer' });
     f.setAttribute('sandbox', SANDBOX); f.setAttribute('allow', ALLOW);
     f.addEventListener('load', () => { if (r.frame === f) frameLoaded(r); });
     f.src = r.url;
     r.body.appendChild(f);
+    if (r.still) r.lift = setTimeout(() => lift(r, f), opts.liveMs); // what the page says instead of a picture must show
+    if (document.fullscreenElement === r.body) { locked = true; lock(); f.focus(); }
     watch(); draw(r);
   }
   // A frame removed at once does not let its page close the stream (no beforeunload): it is emptied first, then removed.
   // location.replace: no entry in the history of the desk. Promise: the frame is gone.
   const leaving = new Map(); // window id -> promise of stop, until its frame is gone
-  function stop(r) {
+  // keep: the last picture is asked first and stays in the card (still below); not asked = nothing waits.
+  function stop(r, keep) {
     const f = r.frame; if (!f) return leaving.get(r.id) || Promise.resolve();
-    r.frame = null;
+    r.frame = null; clearTimeout(r.lift);
     if (document.fullscreenElement === r.body) document.exitFullscreen().catch(() => {});
-    Object.assign(f.style, { visibility: 'hidden', position: 'absolute' }); // out of the way of a frame opened meanwhile
+    Object.assign(f.style, { position: 'absolute', top: 0, left: 0, pointerEvents: 'none' }); // shown until its picture is there
     draw(r); watch();
     const gone = new Promise((done) => {
-      const end = () => { clearTimeout(tm); f.remove(); done(); };
-      const tm = setTimeout(end, opts.blankMs);
-      f.addEventListener('load', end, { once: true });
-      try { f.contentWindow.location.replace('about:blank'); } catch (e) { end(); }
+      const leave = () => {
+        f.style.visibility = 'hidden';
+        const end = () => { clearTimeout(tm); f.remove(); done(); };
+        const tm = setTimeout(end, opts.blankMs);
+        f.addEventListener('load', end, { once: true });
+        try { f.contentWindow.location.replace('about:blank'); } catch (e) { end(); }
+      };
+      if (keep && r.helper && !r.still) grab(r, f, leave); else leave(); // r.still: resumed, but no new picture seen yet
     });
     leaving.set(r.id, gone);
     gone.then(() => { if (leaving.get(r.id) === gone) leaving.delete(r.id); });
     return gone;
   }
+
+  // ---------- last picture ----------
+  // The desk cannot read a page of another origin: the script of still.md, in that page, gives the picture on request. In the
+  // memory of the desk only, freed on resume and on closing. A page without the script is never asked, and is cut at once.
+  const grabs = new Map(); // window id -> {win, origin, key, end}: picture asked to a frame on its way out
+  function grab(r, f, then) {
+    const g = { win: f.contentWindow, origin: r.origin, key: crypto.randomUUID(), end(image) {
+      if (grabs.get(r.id) !== g) { image?.close(); return; }
+      clearTimeout(tm); grabs.delete(r.id);
+      if (image) freeze(r, image);
+      then();
+    } };
+    const tm = setTimeout(() => g.end(), opts.stillMs);
+    grabs.set(r.id, g);
+    try { g.win.postMessage({ type: 'DESK_STILL_GRAB', requestId: g.key }, g.origin); } catch (e) { g.end(); }
+  }
+  const goodImage = (x) => x instanceof ImageBitmap && x.width > 0 && x.height > 0 && Math.max(x.width, x.height) <= 3840 && x.width * x.height <= 3840 * 2400; // limits of still.js
+  function freeze(r, image) {
+    if (recs.get(r.id) !== r || r.still || r.blocked || where(r.machine)) { image.close(); return; }
+    const c = r.still = Object.assign(document.createElement('canvas'), { className: 'scr-still', width: image.width, height: image.height });
+    c.setAttribute('aria-hidden', 'true'); // the text of the card says it
+    c.getContext('bitmaprenderer').transferFromImageBitmap(image);
+    c.addEventListener('click', () => { if (r.frame) lift(r, r.frame); }); // resumed: see the page now
+    r.body.appendChild(c); r.body.classList.add('scr-frozen');
+    draw(r);
+  }
+  function drop(r) {
+    const c = r.still; if (!c) return;
+    r.still = null; clearTimeout(r.lift);
+    c.getContext('bitmaprenderer').transferFromImageBitmap(null); c.width = c.height = 0;
+    c.remove(); r.body.classList.remove('scr-frozen');
+    if (!r.frame && document.fullscreenElement === r.body) document.exitFullscreen().catch(() => {});
+  }
+  function lift(r, f) { if (r.frame === f && r.still) { drop(r); draw(r); } }
+  addEventListener('message', (e) => {
+    const type = e.data?.type, image = e.data?.image;
+    if (type === 'DESK_STILL_IMAGE') {
+      const g = [...grabs.values()].find((x) => x.win === e.source && x.origin === e.origin && x.key === e.data.requestId);
+      const ok = g && goodImage(image);
+      if (!ok && image instanceof ImageBitmap) image.close();
+      g?.end(ok ? image : null);
+    } else if (type === 'DESK_STILL_READY' || type === 'DESK_STILL_LIVE') {
+      const r = e.source && [...recs.values()].find((x) => x.frame?.contentWindow === e.source);
+      if (!r || e.origin !== r.origin) return;
+      r.helper = true;
+      if (type === 'DESK_STILL_LIVE') lift(r, r.frame);
+    }
+  });
 
   // ---------- pause ----------
   // Asked by hand: stream closed like at the closing of the card, which stays in its place. Kept with the layout (desk.keepFor)
@@ -89,7 +144,7 @@ Maestro.modules.define('screen', (desk) => {
   function pause(r) {
     desk.keepFor(r.id, 'paused', true);
     Object.assign(r, { cut: false, wait: false, blocked: false, back: 0 });
-    stop(r); draw(r); watch();
+    stop(r, true); draw(r); watch();
   }
   function resume(r) {
     desk.keepFor(r.id, 'paused', false);
@@ -117,7 +172,7 @@ Maestro.modules.define('screen', (desk) => {
       if (!r.frame && !r.cut) continue;
       if (unseen(r)) {
         r.back = 0; r.away ||= Date.now();
-        if (r.frame && Date.now() - r.away >= opts.foldMs) { r.cut = true; stop(r); }
+        if (r.frame && Date.now() - r.away >= opts.foldMs) { r.cut = true; stop(r, true); }
       } else {
         r.away = 0;
         if (r.cut && ++r.back > 1) start(r); // seen twice in a row: not for a card the view only passes over
@@ -145,7 +200,7 @@ Maestro.modules.define('screen', (desk) => {
         <button type="button" class="scr-exit" aria-label="${esc(t('ui.ecran_plein_quitter'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
           <span>${esc(t('ui.ecran_plein_quitter'))}</span><span class="scr-exit-h">${esc(t('ui.ecran_plein_echap'))}</span></button></div>
       <div class="win-rs" title="${esc(t('ui.redimensionner'))}" aria-hidden="true"></div>`;
-    const r = { id, machine, el, body: el.querySelector('.win-body'), exit: el.querySelector('.scr-exit'), frame: null, origin: '', url: '', keys: undefined, away: 0, back: 0, cut: false, blocked: false, wait: false };
+    const r = { id, machine, el, body: el.querySelector('.win-body'), exit: el.querySelector('.scr-exit'), frame: null, origin: '', url: '', keys: undefined, away: 0, back: 0, cut: false, blocked: false, wait: false, helper: false, still: null, lift: 0 };
     recs.set(id, r); desk.cardsChanged();
     el.querySelector('[data-scr="show"]').addEventListener('click', () => resume(r));
     el.querySelector('[data-scr="hold"]').addEventListener('click', () => (running(r) ? pause(r) : resume(r)));
@@ -162,11 +217,13 @@ Maestro.modules.define('screen', (desk) => {
   }
   function draw(r) {
     const why = desk.D ? where(r.machine) : '', q = (k) => r.el.querySelector(`[data-scr="${k}"]`);
+    if (why || r.blocked) drop(r);
+    const coming = !!r.still && !!(r.frame || r.wait); // resumed, under the last picture until the first new one
     const w = desk.wins[r.id], title = titleOf(r.machine, w?.name), nm = r.el.querySelector('.win-name');
     if (w) w.name = title;
     if (nm.textContent !== title) { nm.textContent = title; r.el.setAttribute('aria-label', title); }
-    q('full').hidden = !r.frame;
-    q('show').hidden = !!why; q('sign').hidden = !!why || !r.blocked;
+    q('full').hidden = !r.frame && !r.still;
+    q('show').hidden = !!why || coming; q('sign').hidden = !!why || !r.blocked;
     const still = paused(r.id), on = running(r), b = q('hold');
     q('show').classList.toggle('hot', !r.blocked && !still);
     b.hidden = !!why;
@@ -175,8 +232,8 @@ Maestro.modules.define('screen', (desk) => {
       b.dataset.on = on; b.title = t(key); b.setAttribute('aria-label', t(key));
       b.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
     }
-    r.el.querySelector('.scr-off').hidden = !!r.frame && !r.blocked;
-    const text = why ? whyText(why) : still ? t('ui.ecran_en_pause_0', nameOf(r.machine)) : t(r.blocked ? 'ui.ecran_refusee' : r.cut ? 'ui.ecran_coupe_repli' : 'ui.ecran_arrete');
+    r.el.querySelector('.scr-off').hidden = !!r.frame && !r.blocked && !r.still;
+    const text = why ? whyText(why) : coming ? t('ui.ecran_reprise_cours') : still ? t('ui.ecran_en_pause_0', nameOf(r.machine)) : t(r.blocked ? 'ui.ecran_refusee' : r.cut ? 'ui.ecran_coupe_repli' : 'ui.ecran_arrete');
     const s = r.el.querySelector('.scr-txt'); if (s.textContent !== text) s.textContent = text;
   }
   function show(id) { // card opened by the Director (PC card, box): the stream starts with it
@@ -223,7 +280,7 @@ Maestro.modules.define('screen', (desk) => {
     box: { icon: 'screen', head: (id) => { const m = id.slice(PFX.length); return { t: t('ui.ecran_de_0', nameOf(m)), s: m, p: nameOf(m) }; }, open: show },
     // Desk loaded: the window comes back without its stream, which waits for a click (« Resume »)
     restore(id, w) { if (!w.machine || id !== PFX + w.machine) return false; if (!recs.has(id)) build(id, w.machine, true); return true; },
-    close(id) { const r = recs.get(id); recs.delete(id); desk.cardsChanged(); watch(); return r && stop(r); },
+    close(id) { const r = recs.get(id); recs.delete(id); desk.cardsChanged(); watch(); if (!r) return; grabs.get(id)?.end(); drop(r); return stop(r); },
     min(id, on) {
       const r = recs.get(id); if (!r) return;
       if (!on && r.cut) start(r); else if (on && r.frame) r.away ||= Date.now(); // cut by sightSeen
@@ -239,8 +296,8 @@ Maestro.modules.define('screen', (desk) => {
   const lock = (keys) => { try { navigator.keyboard?.lock?.(keys)?.catch(() => {}); } catch (e) { /* not supported */ } };
   let locked = false;
   function full(r) {
-    const f = r.frame; if (!f) return;
-    r.body.requestFullscreen({ navigationUI: 'hide', keyboardLock: 'browser' }).then(() => { if (r.frame === f) f.focus(); else if (document.fullscreenElement === r.body) document.exitFullscreen().catch(() => {}); }, () => desk.toast(t('ui.ecran_plein_refuse')));
+    if (!r.frame && !r.still) return;
+    r.body.requestFullscreen({ navigationUI: 'hide', keyboardLock: 'browser' }).then(() => { if (r.frame) r.frame.focus(); else if (!r.still && document.fullscreenElement === r.body) document.exitFullscreen().catch(() => {}); }, () => desk.toast(t('ui.ecran_plein_refuse')));
   }
   // The body of the card goes in full screen, not the frame alone: a browser makes everything outside the element in full
   // screen inert, so the exit button must be inside it. Always there, small: the desk sees no pointer over the frame, so it
@@ -255,7 +312,7 @@ Maestro.modules.define('screen', (desk) => {
     const f = document.fullscreenElement, r = f && [...recs.values()].find((x) => x.body === f);
     exitText(r);
     if (!r) { exitTo?.el.querySelector('[data-scr="full"]').focus({ preventScroll: true }); exitTo = null; } // the keyboard stays on the card
-    if (r) { locked = true; lock(r.keys); } else if (locked) { locked = false; navigator.keyboard?.unlock?.(); }
+    if (r) { if (r.frame) { locked = true; lock(r.keys); } } else if (locked) { locked = false; navigator.keyboard?.unlock?.(); }
   });
   // Request of the framed page: {type: 'REQUEST_KEYBOARD_LOCK', requestId, keys: undefined or [codes]}; it waits for no answer.
   // Outside full screen, on a click or a key of the user: the page wants full screen (it asks right after its own request,
@@ -295,6 +352,8 @@ Maestro.modules.define('screen', (desk) => {
   function refuse(r) { stop(r); r.blocked = true; draw(r); }
   function frameLoaded(r) {
     r.loaded = true;
+    const f = r.frame;
+    if (r.still) setTimeout(() => { if (!r.helper) lift(r, f); }, opts.stillMs); // page without the script: it will not say when
     while (off.length && Date.now() - off[0] > OFF_MS) off.shift();
     if (off.length) { off.shift(); refuse(r); }
   }
@@ -314,7 +373,7 @@ Maestro.modules.define('screen', (desk) => {
 
   function check() { // each state, and at once when the window takes the phone layout (it would move the frame, hence reload it)
     if (!desk.D) return;
-    for (const r of recs.values()) { if (self(r.machine)) r.cut = false; if (r.frame && (where(r.machine) || hrefOf(r.machine) !== r.url)) stop(r); else draw(r); }
+    for (const r of recs.values()) { if (self(r.machine)) r.cut = false; if (r.frame && (where(r.machine) || hrefOf(r.machine) !== r.url)) { drop(r); stop(r); } else draw(r); }
     comeBack();
   }
   desk.onState(check);

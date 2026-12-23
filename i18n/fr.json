@@ -2071,6 +2071,7 @@
  "ui.ecran_pause": "Mettre en pause : la connexion au PC est coupée, la fiche reste en place",
  "ui.ecran_reprise": "Reprendre l’affichage de l’écran",
  "ui.ecran_en_pause_0": "Écran de {0} en pause.",
+ "ui.ecran_reprise_cours": "Reprise de l’affichage…",
  "ui.ecran_plein": "Plein écran",
  "ui.ecran_plein_aide": "Plein écran ; les touches vont au PC (maintenir Échap pour sortir)",
  "ui.ecran_plein_refuse": "Plein écran refusé par le navigateur",

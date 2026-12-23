@@ -19,6 +19,9 @@ sys.path.insert(0, str(ROOT / "tests"))
 spec = importlib.util.spec_from_file_location("screen_web", ROOT / "modules" / "screen" / "web.py")
 screen = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(screen)
+spec = importlib.util.spec_from_file_location("still_install", ROOT / "modules" / "screen" / "still_install.py")
+still_install = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(still_install)
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
        "font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; "
        "base-uri 'none'; form-action 'none'")  # policy of the desk, copied: any change of it is seen here
@@ -62,6 +65,56 @@ class Addresses(unittest.TestCase):
         for p in (ROOT / "modules" / "screen").rglob("*.*"):
             if p.suffix in (".py", ".js", ".json", ".md"):
                 self.assertNotRegex(p.read_text(encoding="utf-8").lower(), r"sunshine|moonlight|meshcentral|parsec", p.name)
+
+
+class StillInstall(unittest.TestCase):
+    """still_install.py: script added to the page of the tool."""
+    PAGE = b'<!DOCTYPE html>\r\n<html><head><meta charset="UTF-8"><script src="./config.js"></script></head><body>\xc3\xa9</body></html>'
+    DESK = "https://desk.example.com"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="screen-still-")
+        self.addCleanup(tmp.cleanup)
+        self.page = Path(tmp.name) / "view.html"
+        self.page.write_bytes(self.PAGE)
+        self.script = self.page.parent / "desk-still.js"
+
+    def run_it(self, *a, desk=DESK):
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return still_install.main(["--page", str(self.page), *(["--desk", desk] if desk else []), *a])
+
+    def test_install_check_remove(self):
+        self.assertEqual(self.run_it("--check"), 1)
+        self.assertEqual((self.page.read_bytes(), self.script.exists()), (self.PAGE, False), "--check writes nothing")
+        self.assertEqual(self.run_it(), 0)
+        self.assertEqual(self.script.read_bytes(), (ROOT / "modules" / "screen" / "still.js").read_bytes())
+        page = self.page.read_bytes()
+        self.assertRegex(page, rb'<script src="desk-still\.js\?v=[0-9a-f]{12}" data-desk="https://desk\.example\.com"></script></head>')
+        self.assertEqual((self.run_it(), self.run_it("--check"), self.page.read_bytes()), (0, 0, page), "again: nothing changes")
+        self.assertEqual(self.run_it("--check", desk="https://other.example.com"), 1)
+        self.assertEqual(self.run_it(desk="https://other.example.com"), 0)
+        self.assertEqual(self.page.read_bytes().count(b"desk-still.js"), 1, "address of the desk changed: one tag")
+        self.assertEqual(sorted(p.name for p in self.page.parent.iterdir()), ["desk-still.js", "view.html"], "no draft left")
+        self.assertEqual(self.run_it("--remove", desk=None), 0)
+        self.assertEqual((self.page.read_bytes(), self.script.exists()), (self.PAGE, False), "as before, to the byte")
+
+    def test_after_an_update_of_the_tool(self):
+        self.run_it()
+        self.page.write_bytes(self.PAGE)
+        self.assertEqual(self.run_it("--check"), 1)
+        self.run_it()
+        self.script.write_text("old")
+        self.assertEqual((self.run_it("--check"), self.run_it(), self.run_it("--check")), (1, 0, 0))
+
+    def test_refused(self):
+        for d in (None, "*", "https://*", "https://desk.example.com/", "https://desk.example.com:443", "http://desk.example.com", "https://Desk.example.com",
+                  'https://a"onload="x', "https://desk.example.com\n"):
+            self.assertEqual(self.run_it(desk=d), 2, d)
+        self.page.write_bytes(b"<p>no head")
+        self.assertEqual(self.run_it(), 2)
+        self.assertEqual((self.page.read_bytes(), self.script.exists()), (b"<p>no head", False))
+        self.page.unlink()
+        self.assertEqual(self.run_it(), 2)
 
 
 class Here(unittest.TestCase):
@@ -274,7 +327,34 @@ class FakeRelay:
         parent.postMessage({type: 'REQUEST_KEYBOARD_LOCK', requestId: 'r1', keys: undefined}, '*'); });
       </script></body>"""
 
+    # `?pic=`: a picture, red on the left and blue on the right (16:9), drawn in every way a tool may draw it, and still.js
+    # as installed. late: first picture on /go; blank: nothing ever drawn; silent: says it is there, never answers.
+    PIC = """<!doctype html><title>pic</title><script src="/still.js" data-desk="%s"></script><body style="margin:0;background:#000"><script>
+      fetch('/hit/load', {method: 'POST'});
+      addEventListener('beforeunload', () => navigator.sendBeacon('/hit/stop'));
+      const kind = '%s', W = 640, H = 360, c = document.createElement('canvas'); c.width = W; c.height = H; c.style.cssText = 'width:100%%;height:100vh;object-fit:contain';
+      const two = (x) => { x.fillStyle = '#f00'; x.fillRect(0, 0, W / 2, H); x.fillStyle = '#00f'; x.fillRect(W / 2, 0, W / 2, H); };
+      const loop = (fn) => { const go = () => { fn(); requestAnimationFrame(go); }; go(); };
+      if (kind === 'webgl') {
+        document.body.append(c); const g = c.getContext('webgl'); g.enable(g.SCISSOR_TEST);
+        loop(() => { g.scissor(0, 0, W / 2, H); g.clearColor(1, 0, 0, 1); g.clear(g.COLOR_BUFFER_BIT); g.scissor(W / 2, 0, W / 2, H); g.clearColor(0, 0, 1, 1); g.clear(g.COLOR_BUFFER_BIT); });
+      } else if (kind === 'worker') {
+        document.body.append(c); const o = c.transferControlToOffscreen();
+        new Worker(URL.createObjectURL(new Blob(['onmessage = (e) => { const x = e.data.getContext("2d"), W = 640, H = 360, two = ' + two + '; setInterval(() => two(x), 30); }']))).postMessage(o, [o]);
+      } else if (kind === 'video') {
+        const x = c.getContext('2d'); loop(() => two(x));
+        const v = document.createElement('video'); v.muted = v.autoplay = true; v.style.cssText = c.style.cssText; v.srcObject = c.captureStream(30); document.body.append(v); v.play();
+      } else if (kind === 'late') {
+        document.body.append(c);
+        (async () => { while (!(await (await fetch('/go')).json())) await new Promise((r) => setTimeout(r, 100)); two(c.getContext('2d')); })();
+      } else if (kind !== 'none') { document.body.append(c); if (kind !== 'blank') two(c.getContext('2d')); }
+      if (kind === 'big') { c.width = 5000; c.height = 4000; const x = c.getContext('2d'); x.scale(5000 / W, 4000 / H); two(x); }
+      </script></body>"""
+
     def __init__(self):
+        self.desk = ""  # origin given to still.js
+        self.go = True  # kind `late`: draws
+        self.silent = False
         self.expired = False  # True: the page sends to the sign-in of another site (`login`), whose /renew signs in and comes back
         self.delay = 0  # seconds before the page is sent
         relay = self
@@ -291,12 +371,22 @@ class FakeRelay:
                 if self.path == "/renew":
                     relay.expired = False
                     return self.go(relay.origin + "/?host=1")
+                kind = "text/html"
+                if self.path == "/go":
+                    page, kind = json.dumps(relay.go).encode(), "application/json"
+                elif self.path == "/still.js":
+                    kind = "text/javascript"
+                    page = (ROOT / "modules" / "screen" / "still.js").read_bytes()
+                    if relay.silent:
+                        page = page.replace(b"grab(e.data.requestId,", b"void (e.data.requestId,")
+                elif "pic=" in self.path:
+                    page = (FakeRelay.PIC % (relay.desk, self.path.split("pic=")[1])).encode()
                 if self.path == "/login":
                     page = b"<!doctype html><title>login</title>"
                 elif relay.expired:
                     return self.go(relay.login + "/login")
                 self.send_response(200)
-                self.send_header("Content-Type", "text/html")
+                self.send_header("Content-Type", kind)
                 self.send_header("Content-Length", str(len(page)))
                 self.end_headers()
                 self.wfile.write(page)
@@ -380,11 +470,12 @@ class Window(unittest.TestCase):
     WIN = "[data-obj=\"screen:pc-a\"]"
     X = "Maestro.modules.get('screen')"
 
-    def open(self, w=1600, h=1000, mobile=False, public=None, urls=None, full_page=False, modules="screen", **conf):
+    def open(self, w=1600, h=1000, mobile=False, public=None, urls=None, full_page=False, modules="screen", pic="", **conf):
         self.relay = FakeRelay()
         self.addCleanup(self.relay.close)
-        urls = urls or {"pc-a": self.relay.origin + ("/?full=1" if full_page else "/?host=1"), "pc-b": self.relay.origin + "/?host=2"}
+        urls = urls or {"pc-a": self.relay.origin + ("/?pic=" + pic if pic else "/?full=1" if full_page else "/?host=1"), "pc-b": self.relay.origin + "/?host=2"}
         self.s = desk(modules, urls=urls, public=public, **conf)
+        self.relay.desk = self.s.base
         self.addCleanup(self.s.close)
         prof = tempfile.TemporaryDirectory(prefix="screen-win-")
         self.addCleanup(prof.cleanup)
@@ -869,6 +960,227 @@ class Window(unittest.TestCase):
         self.hold()
         self.b.wait(f"document.querySelector('{self.SIGN}').hidden === false", 10)
         self.assertEqual(self.b.js(f"document.querySelector('{self.WIN} .scr-txt').textContent === i18n.t('ui.ecran_refusee')"), True)
+
+    # ---------- last picture ----------
+    STILL = WIN + " .scr-still"
+    HELPER = "Maestro.modules.get('screen').recs.get('screen:pc-a')"
+
+    def still_on(self, kind="2d", **kw):
+        """Stream shown, its page has given its first picture to the script."""
+        self.open(pic=kind, **kw)
+        self.b.js("""window.__m = []; addEventListener('message', (e) => __m.push([e.data?.type, e.origin])); 1""")
+        self.show()
+        self.b.wait(f"{self.HELPER}.helper", 10)
+        if kind not in ("none", "blank", "late"):
+            self.b.wait("__m.some((m) => m[0] === 'DESK_STILL_LIVE')", 10)
+
+    def colors(self):
+        """[width, height, left pixel, right pixel] of the still, None without one."""
+        return self.b.js(f"""(() => {{ const c = document.querySelector('{self.STILL}'); if (!c) return null;
+          const x = new OffscreenCanvas(c.width, c.height).getContext('2d'); x.drawImage(c, 0, 0);
+          return [c.width, c.height, ...[.25, .75].map((k) => [...x.getImageData(c.width * k | 0, c.height / 2 | 0, 1, 1).data].map((v) => v > 200 ? 1 : v < 60 ? 0 : v))]; }})()""")
+
+    RED_BLUE = [[1, 0, 0, 1], [0, 0, 1, 1]]
+
+    def frozen(self, hits=("load", "stop")):
+        self.assertEqual(self.relay.wait(list(hits)), list(hits), "the stream is really closed")
+        self.b.wait("!document.querySelector('.scr-win iframe')", 5)
+
+    def test_still_of_every_source(self):
+        for kind in ("2d", "webgl", "worker", "video"):
+            with self.subTest(kind):
+                self.still_on(kind)
+                self.hold()
+                self.frozen()
+                self.assertEqual((self.colors(), self.paused()), ([640, 360] + self.RED_BLUE, self.PAUSED))
+                self.doCleanups()
+
+    def test_still_from_another_site(self):
+        """Page in another process of the browser (localhost / 127.0.0.1): the picture goes through."""
+        real = FakeRelay.__init__
+
+        def init(relay):
+            real(relay)
+            relay.origin = relay.origin.replace("127.0.0.1", "localhost")
+        FakeRelay.__init__ = init
+        self.addCleanup(setattr, FakeRelay, "__init__", real)
+        self.still_on()
+        self.hold()
+        self.frozen()
+        self.assertEqual(self.colors(), [640, 360] + self.RED_BLUE)
+
+    def test_still_large_picture_is_reduced(self):
+        self.still_on("big")
+        self.hold()
+        self.frozen()
+        w, h, *c = self.colors()
+        self.assertEqual(c, self.RED_BLUE)
+        self.assertTrue(w <= 3840 and w * h <= 3840 * 2400 and abs(w / h - 1.25) < 0.01, (w, h))
+
+    def test_still_follows_the_card(self):
+        self.still_on()
+        self.b.settle()
+        rect = "(() => { const r = document.querySelector('%s').getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); })()"
+        at = self.b.js(rect % (self.WIN + " iframe"))
+        self.hold()
+        self.frozen()
+        self.assertEqual(self.b.js(rect % self.STILL), at, "same place as the stream")
+        self.assertEqual(self.b.js(f"getComputedStyle(document.querySelector('{self.STILL}')).objectFit"), "contain")
+        # small line at the bottom, with Resume, above the picture
+        x, y = self.center(self.WIN + " [data-scr=show]")
+        self.assertTrue(self.b.js(f"document.elementFromPoint({x}, {y}).dataset.scr === 'show'"))
+        self.assertLess(self.b.js(f"document.querySelector('{self.WIN} .scr-off').getBoundingClientRect().height"), at[3] / 4)
+        self.b.js(f"document.querySelector('{self.WIN}').style.width = '700px'; 1")
+        self.assertEqual(self.b.js(rect % self.STILL), self.b.js(rect % (self.WIN + " .win-body")))
+        # full screen while paused, resumed in it
+        self.full()
+        self.b.wait("document.fullscreenElement?.classList.contains('scr-frozen')", 10)
+        self.b.wait(f"document.querySelector('{self.STILL}').getBoundingClientRect().width === innerWidth", 5)
+        self.assertEqual(self.b.js("window.__kb"), [], "no key captured for a still picture")
+        self.b.js(f"document.querySelector('{self.WIN} [data-scr=show]').click()")
+        self.b.wait(f"!document.querySelector('{self.STILL}') && !!{self.HELPER}.frame", 10)
+        self.assertEqual(self.b.js("[!!document.fullscreenElement, window.__kb[0][0]]"), [True, "lock"])
+
+    def test_still_until_the_first_picture(self):
+        self.still_on("late")
+        self.b.wait("__m.some((m) => m[0] === 'DESK_STILL_LIVE')", 10)
+        self.hold()
+        self.frozen()
+        self.relay.go = False
+        self.b.js(f"window.__c = document.querySelector('{self.STILL}'); 1")
+        self.hold()
+        self.assertEqual(self.relay.wait(["load", "stop", "load"]), ["load", "stop", "load"])
+        time.sleep(1.5)
+        self.assertEqual(self.b.js(f"[document.querySelector('{self.STILL}') === __c, document.querySelector('{self.WIN} .scr-txt').textContent === i18n.t('ui.ecran_reprise_cours'), "
+                                   f"document.querySelector('{self.WIN} [data-scr=show]').hidden]"), [True, True, True], "still there while nothing is drawn")
+        # paused again before any picture: the same one stays
+        self.hold()
+        self.frozen(["load", "stop"] * 2)
+        self.assertEqual((self.b.js(f"document.querySelector('{self.STILL}') === __c"), self.paused()), (True, self.PAUSED))
+        self.relay.go = True
+        self.hold()
+        self.b.wait(f"!document.querySelector('{self.STILL}') && !!document.querySelector('{self.WIN} iframe')", 10)
+        self.assertEqual(self.b.js(f"[__c.width, {self.HELPER}.still, document.querySelector('{self.WIN} .scr-off').hidden]"), [0, None, True], "freed")
+
+    def test_still_never_hides_the_page_for_long(self):
+        """No picture comes back: a message of the tool must be seen. After liveMs, or at once on a click."""
+        self.still_on("late")
+        self.b.wait("__m.some((m) => m[0] === 'DESK_STILL_LIVE')", 10)
+        self.b.js(f"{self.X}.opts.liveMs = 2000; 1")
+        self.hold()
+        self.frozen()
+        self.relay.go = False
+        self.hold()
+        self.b.wait(f"!!{self.HELPER}.frame && !document.querySelector('{self.STILL}')", 10)
+        self.relay.go = True
+        self.b.wait("__m.filter((m) => m[0] === 'DESK_STILL_LIVE').length === 2", 10)
+        self.b.js(f"{self.X}.opts.liveMs = 60000; 1")
+        self.hold()
+        self.frozen(["load", "stop"] * 2)
+        self.relay.go = False
+        self.hold()
+        self.b.wait(f"!!{self.HELPER}.frame", 10)
+        self.assertIsNotNone(self.colors())
+        self.b.js(f"document.querySelector('{self.STILL}').click()")
+        self.assertIsNone(self.colors())
+
+    def test_still_when_out_of_sight(self):
+        """Cut by itself: same picture on the way back."""
+        for away, back in (("winMin('screen:pc-a', true)", "winMin('screen:pc-a', false)"), (self.HIDE % "true", self.HIDE % "false"),
+                           ("stopAnim(); window.__x = V.x; V.x += 20000; applyView(); 1", "V.x = window.__x; applyView(); 1")):
+            with self.subTest(away):
+                self.still_on()
+                self.b.settle()
+                self.b.js(f"{self.X}.opts.foldMs = 500; 1")
+                self.b.js(away)
+                self.frozen()
+                self.assertEqual(self.colors(), [640, 360] + self.RED_BLUE)
+                self.b.js(back)
+                self.assertEqual(self.relay.wait(["load", "stop", "load"]), ["load", "stop", "load"])
+                self.b.wait(f"!document.querySelector('{self.STILL}')", 10)
+                self.doCleanups()
+
+    def test_no_still(self):
+        """Nothing to copy, no answer, script set for another desk: today's pause, without a long wait."""
+        for kind in ("none", "blank"):
+            with self.subTest(kind):
+                self.still_on(kind)
+                self.pause(["load", "stop"])
+                self.assertIsNone(self.colors())
+                self.doCleanups()
+        with self.subTest("silent"):
+            self.open(pic="2d")
+            self.relay.silent = True
+            self.show()
+            self.b.wait(f"{self.HELPER}.helper", 10)
+            t = time.time()
+            self.pause(["load", "stop"])
+            self.assertLess(time.time() - t, 3)
+            self.assertIsNone(self.colors())
+            self.doCleanups()
+        with self.subTest("other desk"):
+            self.open(pic="2d")
+            self.relay.desk = "https://desk.example.com"
+            self.show()
+            time.sleep(1.5)
+            self.assertEqual(self.b.js(f"{self.HELPER}.helper"), False)
+            self.pause(["load", "stop"])
+            self.assertIsNone(self.colors())
+
+    def test_still_quick_clicks_and_closing(self):
+        self.still_on()
+        self.hold(5)
+        self.frozen()
+        time.sleep(1.5)
+        self.assertEqual((self.relay.hits, self.paused(), self.colors()), (["load", "stop"], self.PAUSED, [640, 360] + self.RED_BLUE))
+        self.b.js(f"window.__r = {self.HELPER}; window.__c = __r.still; document.querySelector('{self.WIN} .win-x').click()")
+        self.b.wait("!document.querySelector('.scr-win')", 5)
+        self.assertEqual(self.b.js("[__r.still, __c.width]"), [None, 0], "freed")
+        # closed while the picture is on its way: nothing kept
+        self.b.js(f"document.querySelector('{self.BTN}').click()")
+        self.b.wait(f"{self.HELPER}?.helper", 10)
+        self.b.js(f"window.__r = {self.HELPER}; document.querySelector('{self.HOLD}').click(); document.querySelector('{self.WIN} .win-x').click()")
+        self.b.wait("!document.querySelector('.scr-win')", 5)
+        time.sleep(1)
+        self.assertIsNone(self.b.js("__r.still"))
+
+    def test_still_messages_refused(self):
+        """Only the page asked, at its origin, with the number of the request, and a picture of a sane size."""
+        self.open(pic="2d")
+        self.relay.silent = True
+        self.show()
+        self.b.wait(f"{self.HELPER}.helper", 10)
+        me, win = f"'{self.relay.origin}'", "window.__w"
+        # number of the request read on its way out: only the test can
+        self.b.js(f"{self.X}.opts.stillMs = 60000; window.__w = document.querySelector('{self.WIN} iframe').contentWindow; "
+                  "crypto.randomUUID = () => 'key-1'; window.__img = async (w, h) => createImageBitmap(new ImageData(w, h)); 1")
+        self.hold()
+        send = ("(async () => { const image = %s; dispatchEvent(new MessageEvent('message', {origin: %s, source: %s, data: {type: 'DESK_STILL_IMAGE', requestId: %s, image}}));"
+                f" return [!!document.querySelector('{self.STILL}'), document.querySelectorAll('.scr-win iframe').length, image instanceof ImageBitmap && image.width]; }})()")
+        good = "await __img(20, 10)"
+        for origin, source, key in (("'https://evil.example.com'", win, "'key-1'"), (me, "window", "'key-1'"), (me, "null", "'key-1'"), (me, win, "'key-2'"), (me, win, "undefined")):
+            self.assertEqual(self.b.js(send % (good, origin, source, key)), [False, 1, 0], (origin, source, key))
+        self.assertEqual(self.relay.hits, ["load"], "still waiting for the right answer")
+        self.b.js(send % ("await __img(4000, 10)", me, win, "'key-1'"))
+        self.frozen()
+        self.assertIsNone(self.colors(), "too large: refused, and the stream is closed")
+        for bad in ("'data:image/png;base64,AA'", "{width: 10, height: 10}", "new Blob(['x'], {type: 'image/png'})"):
+            self.hold()
+            self.b.wait(f"{self.HELPER}.helper && !!{self.HELPER}.frame", 10)
+            self.b.js(f"window.__w = document.querySelector('{self.WIN} iframe').contentWindow; 1")
+            self.hold()
+            self.b.js(send % (bad, me, win, "'key-1'"))
+            self.b.wait("!document.querySelector('.scr-win iframe')", 5)
+            self.assertEqual((self.colors(), self.paused()), (None, self.PAUSED), bad)
+
+    def test_still_with_the_sign_in_expired(self):
+        self.still_on()
+        self.hold()
+        self.frozen()
+        self.relay.expired = True
+        self.hold()
+        self.b.wait(f"document.querySelector('{self.SIGN}').hidden === false", 10)
+        self.assertIsNone(self.colors(), "the message must be read")
 
     # ---------- sign-in on another site ----------
     SIGN = WIN + ' [data-scr="sign"]'
