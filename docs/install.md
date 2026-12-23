@@ -182,7 +182,19 @@ The script:
 3. limits inbound SSH (port 22) to the Tailscale range `100.64.0.0/10` (rule `Maestro-SSH-Tailnet`);
 4. checks that `claude` is installed.
 
-Then ask the Producer to register and test the PC. TODO: name the registration command once it is documented.
+Then, on the host, as the user that runs the Producer:
+
+1. Give the PC an SSH name in `~/.ssh/config`. `User` is the Windows account that is logged in to Claude Code; it must be
+   an administrator, because the key is only accepted for administrators:
+
+   ```
+   Host my-pc
+       HostName <Tailscale name of the PC>
+       User <Windows user name>
+   ```
+2. Connect once with `ssh my-pc`, check and accept the key of the PC, then `exit`. Tasks use `BatchMode=yes`: they cannot
+   answer that question, and fail until the key is accepted.
+3. Ask the Producer to register `my-pc` (tool `register_machine`, `host` = this SSH name) and to test it.
 
 ## 7. Uninstall
 
