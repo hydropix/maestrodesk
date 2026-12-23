@@ -446,6 +446,7 @@ def cmd_engine(a) -> int:
         print(f"installed version: {data / 'engine.json'}")
         return 0
     copied = same = kept = 0
+    driving = []  # hooks and settings of the Producer put in place here: no alert (docs/guards.md)
     for src, rel, mode, keep in engine_files():
         dst = h / rel
         if dst.exists() and (keep or dst.read_bytes() == src.read_bytes()):
@@ -463,6 +464,8 @@ def cmd_engine(a) -> int:
         tmp.chmod(mode)
         tmp.replace(dst)
         copied += 1
+        if rel.startswith("maestro/.claude/"):
+            driving.append(str(dst))
     data = h / ".dispatch"
     for d in DATA_DIRS:
         p = data / d
@@ -473,6 +476,9 @@ def cmd_engine(a) -> int:
         reg.write_text(json.dumps({"machines": {}, "projects": {}}, indent=2) + "\n", encoding="utf-8")
         reg.chmod(0o600)
     write_engine_record(data)  # installed version, read by the desk's update indicator (docs/update-check.md)
+    if driving:
+        subprocess.run([sys.executable, str(ENGINE / "dispatch" / "producer_watch.py"), "--accept", *driving],
+                       env={**os.environ, "HOME": str(h), "DISPATCH_HOME": str(data)}, check=False)
     claude_md = h / "maestro" / "CLAUDE.md"  # Producer prompt: generated once, then yours (like settings.json)
     if claude_md.exists():
         print(f"kept (yours) {claude_md}")

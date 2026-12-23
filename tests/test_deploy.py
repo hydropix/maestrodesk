@@ -341,6 +341,9 @@ class Deploy(unittest.TestCase):
         self.assertIn(f"would copy {web_count()} file(s)", self.ok("web", "--dry-run"))
         self.assertEqual(self.installed(), [])
         h1 = self.git("rev-parse", "--short", "HEAD")
+        (self.root / ".dispatch").mkdir(exist_ok=True)
+        (self.root / ".dispatch" / "producer-watch.json").write_text(json.dumps(
+            {"files": {"maestro/.claude/hooks/open-loops.sh": "before", "maestro/CLAUDE.md": "other"}}))
         out = self.ok("web", "units", "dispatch", "hook", "voice", "--accord")
         self.assertIn("Reconnect dispatch", out)
         self.assertIn("systemctl --user restart maestro-events", out)
@@ -349,6 +352,9 @@ class Deploy(unittest.TestCase):
         self.assertEqual(mode("web/app.py"), "0o644")
         self.assertEqual(mode("dispatch/wait-any.sh"), "0o755")
         self.assertEqual(mode("maestro/.claude/hooks/open-loops.sh"), "0o755")
+        ref = json.loads((self.root / ".dispatch" / "producer-watch.json").read_text())["files"]
+        self.assertNotEqual(ref["maestro/.claude/hooks/open-loops.sh"], "before")  # deployed: no alert to come
+        self.assertEqual(ref["maestro/CLAUDE.md"], "other")  # what this script did not write stays to be reported
         self.assertEqual(mode(".config/systemd/user/maestro-events.service"), "0o644")
         self.assertFalse((self.root / "dispatch/config.example.json").exists())
         self.assertFalse((self.root / "maestro/CLAUDE.md").exists())
