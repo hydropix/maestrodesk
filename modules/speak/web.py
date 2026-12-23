@@ -149,7 +149,7 @@ def synthesise(text, play, client):
     except (OSError, http.client.HTTPException) as e:
         if stopped(play):
             raise Stopped from None
-        raise SpeakError(503, i18n.t("m_speak.arrete" if isinstance(e, ConnectionRefusedError) else "m_speak.erreur")) from None
+        raise SpeakError(503, i18n.t("m_speak.arrete") if isinstance(e, ConnectionRefusedError) else i18n.t("m_speak.erreur")) from None
     finally:
         with LOCK:
             RUNNING.pop(play, None)
