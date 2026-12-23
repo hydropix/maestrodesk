@@ -59,7 +59,7 @@ function Get-LinkTarget([string]$p) {
     if (-not $t -and $i.PSObject.Properties['LinkTarget']) { $t = $i.LinkTarget }
     if (-not $t) { return $null }
     $t = "$t" -replace '^\\\\\?\\(?!UNC\\)', '' -replace '^\\\?\?\\', ''
-    if (-not [IO.Path]::IsPathRooted($t)) { $t = Join-Path (Split-Path -Parent $p) $t }
+    if (-not [IO.Path]::IsPathRooted($t)) { $t = Join-Path ([IO.Path]::GetDirectoryName($p)) $t }
     return [IO.Path]::GetFullPath($t)
 }
 
