@@ -1960,8 +1960,9 @@ def memory_note(meta: dict) -> str:
     """Line added to the answer of a launch: low memory, or a declared model that could not be checked."""
     mem = meta.get("memory") or {}
     if mem.get("state") == "low":
-        return "\n" + i18n.t("core.memoire_basse_modele" if meta.get("loads_model") else "core.memoire_basse",
-                             meta["machine"], _gb(mem["free"]), _gb(mem["warn"]))
+        vals = meta["machine"], _gb(mem["free"]), _gb(mem["warn"])
+        return "\n" + (i18n.t("core.memoire_basse_modele", *vals) if meta.get("loads_model")
+                       else i18n.t("core.memoire_basse", *vals))
     if mem.get("state") == "unknown":
         return "\n" + i18n.t("core.memoire_inconnue", meta["machine"])
     return ""
