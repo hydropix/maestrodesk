@@ -79,7 +79,7 @@ Note du projet {{project}} (registre de dispatch) : {{notes}}
 Dépôt cible : avant tout `git push`, vérifie que `git remote get-url --push <remote>` désigne bien {{repo}}. Sinon, ne pousse pas : arrête-toi sur une 'QUESTION:' qui cite le dépôt trouvé.
 
 <!-- slot: memory_low -->
-Mémoire basse sur ce PC au lancement : il ne reste que {free} Go réservables (commit), quelle que soit la RAM libre. Ne charge aucun modèle d'IA et évite les travaux lourds en parallèle : les programmes déjà ouverts pourraient planter. Si la tâche exige un modèle, ne charge rien et arrête-toi sur une QUESTION:. Ne ferme aucun programme que tu n'as pas lancé.
+Mémoire basse sur ce PC au lancement : il ne reste que {{free}} Go réservables (commit), quelle que soit la RAM libre. Ne charge aucun modèle d'IA et évite les travaux lourds en parallèle : les programmes déjà ouverts pourraient planter. Si la tâche exige un modèle, ne charge rien et arrête-toi sur une QUESTION:. Ne ferme aucun programme que tu n'as pas lancé.
 
 <!-- slot: quota_rule -->
 Quota : cette tâche tourne sur le compte prioritaire du {{user}} ({{now}}, au lancement). Si sa fenêtre de 5 h atteint {{pct}} ou sa fenêtre de 7 jours {{pct7}}, dispatch coupe la tâche et la relance d'elle-même après le reset : avance par étapes que tu peux reprendre.

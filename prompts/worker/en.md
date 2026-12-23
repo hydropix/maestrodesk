@@ -79,7 +79,7 @@ Note of the project {{project}} (dispatch registry): {{notes}}
 Target repository: before any `git push`, check that `git remote get-url --push <remote>` names {{repo}}. Otherwise do not push: stop on a 'QUESTION:' that quotes the repository found.
 
 <!-- slot: memory_low -->
-Low memory on this PC at launch: only {free} GB can still be reserved (commit), whatever the free RAM says. Do not load any AI model and avoid heavy parallel work: programs already open could crash. If the task needs a model, load nothing and stop on a QUESTION:. Close no program you did not start.
+Low memory on this PC at launch: only {{free}} GB can still be reserved (commit), whatever the free RAM says. Do not load any AI model and avoid heavy parallel work: programs already open could crash. If the task needs a model, load nothing and stop on a QUESTION:. Close no program you did not start.
 
 <!-- slot: quota_rule -->
 Quota: this task runs on the priority account of the {{user}} ({{now}}, at launch). If its 5 h window reaches {{pct}} or its 7-day window {{pct7}}, dispatch cuts the task and relaunches it by itself after the reset: progress in steps you can resume.

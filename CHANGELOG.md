@@ -131,8 +131,8 @@ once releases start.
 
 ### Fixed
 
-- Tasks: the waiting times of the launch script (`NOISE_WAIT`, `PENDING_WAIT`…) come from `dispatch/core.py` only; three
-  launches out of four left some out and the script used its own values.
+- Tasks: the waiting times of the launch script (`NOISE_WAIT`, `PENDING_WAIT`…) come from `dispatch/core.py` only; the
+  four launches left at least `NOISE_WAIT` out and the script used its own values.
 - Tasks: a queued task cancelled while it was starting no longer starts; two resumes of the same session at the same
   moment (desk, Producer, `maestro-events`) launch one worker, the second message being injected into it; a second
   follow-up queued on the same session waits for the first one to end instead of failing. **Upgrading**: restart
