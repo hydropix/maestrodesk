@@ -11,29 +11,38 @@ powershell -NoProfile -ExecutionPolicy Bypass -File %USERPROFILE%\Tools\plastic-
 
 | Exit | Meaning |
 |---|---|
-| 0 | done, or nothing to check in (`-DryRun`: list printed) |
+| 0 | done, or nothing to check in (`-DryRun`: list printed). Read `message`, `notSent` and `outside`: changes can remain |
 | 2 | bad usage (workspace or comment file missing, no comment) |
 | 3 | refused: `-All` |
-| 6 | `cm` failed (status, undo, checkin), or the loaded changeset is not readable (pass `-Changeset`) |
+| 6 | `cm` failed (status, undo, checkin), its list of changes is not understood (`detail`: the first lines; nothing is checked in), or the loaded changeset is not readable (pass `-Changeset`). `error` says "the check-in WAS DONE" when only the status read after it is unusable: do not run it again |
 | 7 | too many paths for one command line (`-MaxCommandChars`, 28000): one changeset cannot be split, check in folders by hand |
 
 ## How it works
 1. Loaded changeset: `cm status --header` (first `cs:<n>`), or `-Changeset`.
-2. Pending changes: `cm status --short --fullpaths --noheader --controlledchanged --changed` (private files are never listed). Only lines that are absolute paths under `-Workspace` are kept
-   (allow-list): the group titles `cm` prints (`Changed`, `Added`, translated or not) are dropped.
+2. Pending changes: `cm status --machinereadable --fieldseparator=* --fullpaths --noheader --controlledchanged
+   --changed --localdeleted --localmoved` (private files are never listed). One line per item (`*` written as a space here):
+   `<codes> <path> <True|False> <merge info>`, or `<codes> <n>% <old path> <new path> <True|False> <merge info>` for a
+   moved item. **Every** line must be understood, otherwise exit 6: an unreadable list is never "nothing to check in".
+   (`--short` is not usable: with search types, `cm` 10 prints a table for people, not one path per line.)
    `cm` output is read as UTF-8 and the report is written as UTF-8 (accented file names).
+   - `notSent[]`: items deleted or moved on disk only (codes `LD`, `LM`). Checking them in takes `--all`; record them
+     first with `cm remove` / `cm move`.
+   - `outside[]`: pending items of the workspace that are not under `-Workspace`.
 3. For each existing file: `cm cat "<file>#cs:<n>" --file=<temp>`, then size and SHA-256 compared. Identical: left out
-   (`identical[]`); `-UndoIdentical` also runs one `cm undo` on them. Directories, added, deleted and moved items, and
+   (`identical[]`); `-UndoIdentical` also runs one `cm undo` on them. Directories, added, deleted and moved items (both paths), and
    files absent from the changeset are kept (`toCheckin[]`).
 4. One `cm checkin <paths> --applychanged -c=<comment>` (the script never passes `--all` / `-a`), then a second status:
-   `stillPending` is the number of changes left.
+   `stillPending` is the number of changes left (`notSent` and `outside` not counted).
 
 Use `-DryRun` first on a real merge to read the two lists. `-Json` prints one JSON object (`exit`, `changeset`,
-`pending`, `identical`, `toCheckin`, `checkin`, `stillPending`, or `error` / `refused`).
+`pending`, `identical`, `toCheckin`, `notSent`, `outside`, `message`, `checkin`, `stillPending`, or `error` / `refused`).
 
-Test: `tests/test_plastic_checkin.py` (real script, fake `cm` through `PLASTIC_CM`; skipped without PowerShell).
+Test: `tests/test_plastic_checkin.py` (real script, fake `cm` through `PLASTIC_CM` that prints the real formats; skipped
+without PowerShell). Checked on a real workspace with `-DryRun` (`cm` 10.0.16, changed files only; UTF-8 file names read from
+a console in code page 850 and without a console).
 
 ## Not verified
-- Against a real Plastic server and merge: the format of `cm status --short --fullpaths` (one path per line) and of
-  `--header`, the exact group titles, whether `cm` really writes UTF-8 on the console, check-in of deleted / moved items by path, and `cm undo` on a
-  file pending in a merge. The server was unreachable from the PC where the script was written.
+- On a real server: the check-in itself, `cm undo` on a file pending in a merge, check-in of deleted / moved items by
+  path, and the lines of moved items (`MV`, `LM`: format taken from another tool that reads them).
+- A pending folder is passed to `cm checkin` by path, and `cm` applies a check-in recursively: whether identical files
+  below it are then sent too.

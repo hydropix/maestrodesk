@@ -64,13 +64,14 @@ function Get-LinkTarget([string]$p) {
 }
 
 # Real path: every component that is a link or a junction (the last one included) replaced by its target.
+# (GetDirectoryName, not Split-Path -Parent: the latter returns an empty string for /tmp, whose parent is /)
 function Resolve-Real([string]$d, [int]$depth = 0) {
     if ($depth -gt 40) { throw "too many links" }
     $d = [IO.Path]::GetFullPath($d)
     $root = [IO.Path]::GetPathRoot($d)
     if ($d.TrimEnd($sep).Length -le $root.TrimEnd($sep).Length) { return $root }
     $d = $d.TrimEnd($sep)
-    $parent = Resolve-Real (Split-Path -Parent $d) ($depth + 1)
+    $parent = Resolve-Real ([IO.Path]::GetDirectoryName($d)) ($depth + 1)
     $here = Join-Path $parent (Split-Path -Leaf $d)
     if (Test-Link $here) {
         $t = Get-LinkTarget $here

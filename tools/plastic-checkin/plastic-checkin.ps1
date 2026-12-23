@@ -5,7 +5,9 @@
   Lists the pending changes with `cm status`, drops every file whose bytes equal the loaded changeset's version
   (Unity rewrites, touched dates: phantom changes), then checks in the remaining paths by name in ONE changeset.
   The script has no way to run `--all`: `-All` is refused (exit 3).
-  Exit codes: 0 done (or nothing to check in), 2 bad usage, 3 refused (-All), 6 `cm` failed or unusable, 7 too many paths.
+  Items deleted or moved on disk only (not recorded in Plastic) are listed in `notSent`, never checked in.
+  Exit codes: 0 done (or nothing to check in), 2 bad usage, 3 refused (-All), 6 `cm` failed or its output is not
+  understood (never reported as "nothing to check in"), 7 too many paths.
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File plastic-checkin.ps1 -Workspace C:\Plastic\Proj -Comment "Merge main" -DryRun -Json
 #>
@@ -45,20 +47,52 @@ $OutputEncoding = $utf8
 
 function Invoke-Cm([string[]]$CmArgs) {
     $ErrorActionPreference = 'Continue'   # a failing cm writes to stderr: judge by the exit code only
-    $out = & $cm @CmArgs 2>&1
+    $all = @(& $cm @CmArgs 2>&1)
     $code = $LASTEXITCODE
-    return @{ code = $code; out = @($out | ForEach-Object { "$_" }) }
+    $err = @($all | Where-Object { $_ -is [Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })
+    $std = @($all | Where-Object { $_ -isnot [Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })
+    return @{ code = $code; std = $std; err = $err; out = @($std + $err) }
 }
 
-# Keeps only the lines that are paths: absolute and under the workspace (allow-list). cm also prints group titles
-# ("Changed", "Added"... possibly translated); they are never paths of the workspace.
-function Select-WorkspacePath([string[]]$Lines, [string]$Root) {
+# Field separator: `*` cannot be in a Windows file name, and (unlike `|`) cmd.exe does not interpret it.
+$FieldSep = '*'
+$StatusArgs = @('status', '--machinereadable', "--fieldseparator=$FieldSep", '--fullpaths', '--noheader',
+                '--controlledchanged', '--changed', '--localdeleted', '--localmoved')
+
+# Pending changes. One line per item, fields separated by $FieldSep (written as spaces here):
+#   <codes> <path> <True|False: folder> <merge info>                      codes: CH, CO, AD, DE... joined with `+`
+#   <codes> <similarity>% <old path> <new path> <True|False> <merge info>  moved items (MV, LM)
+# Every line must be understood: one that is not makes the whole list unusable (`problem`), never a shorter list.
+function Get-Pending([string]$Root) {
+    $r = @{ items = @(); outside = @(); problem = $null; detail = @() }
+    $s = Invoke-Cm $StatusArgs
+    if ($s.code -ne 0) { $r.problem = "cm status failed (exit $($s.code))"; $r.detail = $s.out; return $r }
     $root = (Resolve-Path -LiteralPath $Root).ProviderPath.TrimEnd('\', '/')
-    foreach ($l in $Lines) {
-        $p = "$l".Trim()
-        if ($p -eq '' -or $p.IndexOfAny([IO.Path]::GetInvalidPathChars()) -ge 0 -or -not [IO.Path]::IsPathRooted($p)) { continue }
-        if ($p.StartsWith($root + '\', [StringComparison]::OrdinalIgnoreCase) -or $p.StartsWith($root + '/', [StringComparison]::OrdinalIgnoreCase) -or $p -ieq $root) { $p }
+    $items = New-Object System.Collections.Generic.List[object]
+    $outside = New-Object System.Collections.Generic.List[string]
+    $bad = New-Object System.Collections.Generic.List[string]
+    foreach ($line in $s.std) {
+        if ($line.Trim() -eq '') { continue }
+        $f = $line.Split([char]$FieldSep)
+        $paths = $null
+        if ($f[0] -cmatch '^[A-Z]{2}(\+[A-Z]{2})*$') {
+            if ($f.Count -ge 3 -and $f[2] -match '^(True|False)$') { $paths = @($f[1]) }
+            elseif ($f.Count -ge 5 -and $f[1] -match '^\d+([.,]\d+)?%$' -and $f[4] -match '^(True|False)$') { $paths = @($f[2], $f[3]) }
+        }
+        # U+FFFD: bytes that are not UTF-8, the path would name another file
+        if (-not $paths -or @($paths | Where-Object { $_.IndexOf([char]0xFFFD) -ge 0 -or -not [IO.Path]::IsPathRooted($_) }).Count) { $bad.Add($line); continue }
+        $under = $true
+        foreach ($p in $paths) {
+            if (-not ($p -ieq $root -or $p.StartsWith($root + '\', [StringComparison]::OrdinalIgnoreCase) -or $p.StartsWith($root + '/', [StringComparison]::OrdinalIgnoreCase))) { $under = $false }
+        }
+        if (-not $under) { $outside.Add($paths[-1]); continue }
+        $codes = $f[0].Split('+')
+        $items.Add(@{ paths = $paths; path = $paths[-1]; local = [bool]($codes -contains 'LD' -or $codes -contains 'LM') })
     }
+    if ($bad.Count) { $r.problem = "cm status output not understood ($($bad.Count) line(s)): the pending changes are unknown"; $r.detail = @($bad | Select-Object -First 5); return $r }
+    if ($items.Count + $outside.Count -eq 0 -and $s.err.Count) { $r.problem = 'cm status listed nothing but wrote to its error output: the pending changes are unknown'; $r.detail = $s.err; return $r }
+    $r.items = $items.ToArray(); $r.outside = $outside.ToArray()
+    return $r
 }
 
 Push-Location -LiteralPath $Workspace
@@ -70,16 +104,21 @@ try {
         if (-not $m.Success) { Out-Result 6 @{ error = 'loaded changeset not found in the header (use -Changeset)'; detail = $h.out } }
         $Changeset = $m.Groups[1].Value
     }
-    $s = Invoke-Cm @('status', '--short', '--fullpaths', '--noheader', '--controlledchanged', '--changed')
-    if ($s.code -ne 0) { Out-Result 6 @{ error = 'cm status failed'; detail = $s.out } }
-    $pending = @(Select-WorkspacePath $s.out $Workspace)
+    $st = Get-Pending $Workspace
+    if ($st.problem) { Out-Result 6 @{ changeset = $Changeset; error = $st.problem; detail = $st.detail } }
+    $pending = @($st.items | Where-Object { -not $_.local })
+    $notSent = @($st.items | Where-Object { $_.local } | ForEach-Object { $_.path } | Select-Object -Unique)
 
     $keep = New-Object System.Collections.Generic.List[string]
     $identical = New-Object System.Collections.Generic.List[string]
     $tmp = Join-Path ([IO.Path]::GetTempPath()) ("plastic-checkin-" + [guid]::NewGuid().ToString('N'))
     try {
-        foreach ($p in $pending) {
-            # directories, added files, deleted or moved items: nothing to compare, kept
+        foreach ($item in $pending) {
+            $p = $item.path
+            if ($keep.Contains($p) -or $identical.Contains($p)) { continue }   # one item can be on two lines
+            # moved items: both paths, kept
+            if ($item.paths.Count -gt 1) { foreach ($q in $item.paths) { if (-not $keep.Contains($q)) { $keep.Add($q) } }; continue }
+            # directories, added files, deleted items: nothing to compare, kept
             if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { $keep.Add($p); continue }
             $r = Invoke-Cm @('cat', "$p#cs:$Changeset", "--file=$tmp")
             if ($r.code -ne 0 -or -not (Test-Path -LiteralPath $tmp)) { $keep.Add($p); Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue; continue }
@@ -90,14 +129,20 @@ try {
         }
     } finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
 
-    $res = @{ changeset = $Changeset; pending = $pending.Count; identical = @($identical); toCheckin = @($keep) }
+    $res = @{ changeset = $Changeset; pending = $pending.Count; identical = @($identical); toCheckin = @($keep); notSent = $notSent; outside = @($st.outside) }
     if ($DryRun) { $res['dryRun'] = $true; Out-Result 0 $res }
     if ($UndoIdentical -and $identical.Count -gt 0) {
         $u = Invoke-Cm (@('undo') + @($identical))
         if ($u.code -ne 0) { Out-Result 6 ($res + @{ error = 'cm undo failed'; detail = $u.out }) }
         $res['undone'] = $identical.Count
     }
-    if ($keep.Count -eq 0) { $res['message'] = 'nothing to check in'; Out-Result 0 $res }
+    if ($keep.Count -eq 0) {
+        $why = @()
+        if ($notSent.Count) { $why += "$($notSent.Count) item(s) deleted or moved on disk only, not recorded in Plastic (notSent: 'cm remove' / 'cm move' them first)" }
+        if ($st.outside.Count) { $why += "$($st.outside.Count) pending item(s) outside -Workspace (outside)" }
+        $res['message'] = if ($why.Count) { 'nothing checked in, but changes remain: ' + ($why -join '; ') } else { 'nothing to check in' }
+        Out-Result 0 $res
+    }
 
     $ci = @('checkin') + @($keep) + @('--applychanged')
     if ($CommentFile) { $ci += "-commentsfile=$CommentFile" } else { $ci += "-c=$Comment" }
@@ -107,7 +152,12 @@ try {
     $c = Invoke-Cm $ci
     $res['checkin'] = $c.out
     if ($c.code -ne 0) { $res['error'] = 'cm checkin failed'; Out-Result 6 $res }
-    $after = Invoke-Cm @('status', '--short', '--fullpaths', '--noheader', '--controlledchanged', '--changed')
-    $res['stillPending'] = @(Select-WorkspacePath $after.out $Workspace).Count
+    $after = Get-Pending $Workspace
+    if ($after.problem) {
+        $res['error'] = "the check-in WAS DONE (do not run it again), but the status read after it is unusable: $($after.problem)"
+        $res['detail'] = $after.detail
+        Out-Result 6 $res
+    }
+    $res['stillPending'] = @($after.items | Where-Object { -not $_.local }).Count
     Out-Result 0 $res
 } finally { Pop-Location }

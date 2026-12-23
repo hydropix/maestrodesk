@@ -65,12 +65,13 @@ function Get-LinkTarget([string]$p) {
 }
 
 # Real path of a folder: every component that is a link or a junction replaced by its target (depth cap: loops).
+# (GetDirectoryName, not Split-Path -Parent: the latter returns an empty string for /tmp, whose parent is /)
 function Resolve-Dir([string]$d, [int]$depth = 0) {
     if ($depth -gt 40) { throw "too many links" }
     $d = [IO.Path]::GetFullPath($d)
     $root = [IO.Path]::GetPathRoot($d)
     if ($d.TrimEnd($sep).Length -le $root.TrimEnd($sep).Length) { return $root }
-    $parent = Resolve-Dir (Split-Path -Parent $d) ($depth + 1)
+    $parent = Resolve-Dir ([IO.Path]::GetDirectoryName($d)) ($depth + 1)
     $here = Join-Path $parent (Split-Path -Leaf $d)
     if (Test-Link $here) {
         $t = Get-LinkTarget $here
@@ -85,7 +86,7 @@ function Resolve-Item([string]$p) {
     $root = [IO.Path]::GetPathRoot($full)
     if ($full.TrimEnd($sep).Length -le $root.TrimEnd($sep).Length) { return $root }
     $full = $full.TrimEnd($sep)
-    return Join-Path (Resolve-Dir (Split-Path -Parent $full)) (Split-Path -Leaf $full)
+    return Join-Path (Resolve-Dir ([IO.Path]::GetDirectoryName($full))) (Split-Path -Leaf $full)
 }
 
 function Test-Under([string]$p, [string]$root) {
@@ -106,7 +107,7 @@ function Find-ProtectedAbove([string]$p) {
     $d = $p
     while ($d) {
         if (Test-Path -LiteralPath $d -PathType Container) { $k = Test-Protected $d; if ($k) { return "$k at $d" } }
-        $parent = Split-Path -Parent $d
+        $parent = [IO.Path]::GetDirectoryName($d)
         if (-not $parent -or $parent -eq $d) { break }
         $d = $parent
     }
