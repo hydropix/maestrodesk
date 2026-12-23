@@ -511,14 +511,31 @@ class Window(unittest.TestCase):
         self.open()
         self.show()
         self.leave_full_screen(self.full, self.click)
-        self.leave_full_screen(self.full, lambda x, y: self.b.page("Input.synthesizeTapGesture", x=x, y=y, gestureSourceType="touch"))
+
+    def test_exit_button_touch(self):
+        self.open()
+        self.b.page("Emulation.setTouchEmulationEnabled", enabled=True)
+        self.show()
+
+        def tap(x, y):
+            self.b.page("Input.dispatchTouchEvent", type="touchStart", touchPoints=[{"x": x, "y": y}])
+            time.sleep(0.05)
+            self.b.page("Input.dispatchTouchEvent", type="touchEnd", touchPoints=[])
+        self.leave_full_screen(self.full, tap)
+
+    def test_exit_button_keyboard(self):
+        self.open()
+        self.show()
 
         def enter_key(x, y):
             self.b.js(f"document.querySelector('{self.EXIT}').focus()")
             for ty in ("keyDown", "keyUp"):
                 self.b.page("Input.dispatchKeyEvent", type=ty, key="Enter", code="Enter", windowsVirtualKeyCode=13, **({"text": "\r"} if ty == "keyDown" else {}))
         self.leave_full_screen(self.full, enter_key)
-        # card closed in full screen: no button left on the desk
+
+    def test_closed_in_full_screen(self):
+        self.open()
+        self.show()
         self.full()
         self.b.wait(f"document.fullscreenElement && document.querySelector('{self.EXIT}').getClientRects().length > 0", 10)
         self.b.js(f"document.querySelector('{self.WIN} .win-x').click()")
