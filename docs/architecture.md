@@ -108,6 +108,7 @@ of screen it is.
 | `maestro-web.service` | system or user | The desk (`web/app.py`) on `MAESTRO_WEB_BIND` / `MAESTRO_WEB_PORT` (default `127.0.0.1:8740`) |
 | `maestro-events.service` | user | Watches `when` conditions and wakes the Producer (the `[event]` message) |
 | `maestro-voice.service` | system or user | Local speech service for dictation (only with `--voice` / module `voice`) |
+| `maestro-speak.service` | user | Local voice that reads the Producer's replies, `127.0.0.1:8742` (only with `SPEAK=on`, [module `speak`](../modules/speak/README.md)) |
 | `maestro-quota.timer` | timer | Quota probe every 15 min |
 | `maestro-metrics.timer` | timer | Machine metrics every minute (CPU, RAM, GPU, disks, reachability) |
 | `maestro-health.timer` | timer | Daily account and connection check at 08:00 |
@@ -189,7 +190,7 @@ more. An earlier version left some behind, sometimes the last copy of a document
 | `dispatch/i18n.py`, `i18n/{fr,en}.json` | Texts the engine writes (`i18n.t(key, ...)`), language from `lang`, titles from `user_title` / `assistant_title`; protocol markers (`FILE:` / `FICHIER:`, `QUESTION:`...) written in `lang`, read in both languages ([i18n](i18n.md)) | `~/dispatch/`, `~/dispatch/i18n/` |
 | `maestro/.claude/settings.json`, `maestro/.claude/hooks/*.sh` | Producer's permissions; `SessionStart` (summary of constraints, open items and next steps, output under 8 KB), `PreToolUse` on Bash (`bash-guard.sh`: refuses `wait-any.sh` started with a shell `&`, inside `sh -c`, or under `timeout` / `nohup` / `setsid`, exit 2; quoted text and `echo` / `printf` arguments are ignored; the message says the whole command was cancelled, parts before it included) and `PostToolUse` (`check-loops.sh`: checks the registry after each Edit/Write, and after a Bash command that names `open-loops.json`) | `~/maestro/.claude/` |
 | `web/app.py`, `web/modhost.py`, `web/auth.py`, `web/*.py`, `web/static/*` | Desk server, module host, authentication, files, layout, boxes, post-its (`postits.py`), mind maps (`mindmaps.py`, page model `mindmap.js`, window `mindmap-ui.js`: [mindmap](mindmap.md)), journal, agenda; many windows: [desk-scale](desk-scale.md) (`lod.js`) | `~/web/` |
-| `modules/<id>/` (`presence`, `voice`, `aside`, `run`, `screen`) | Optional modules, see [modules](modules.md) | `~/modules/` |
+| `modules/<id>/` (`presence`, `voice`, `aside`, `run`, `screen`, `speak`) | Optional modules, see [modules](modules.md) | `~/modules/` |
 | `voice/` | Dictation service (`stt.py`, corrections, install script) | `~/voice/` (venv) |
 | `units/*.in` | systemd unit templates, rendered by `bin/maestro units` | `~/.config/systemd/user/` or `/etc/systemd/system/` |
 | `bin/maestro` | Command of the installation: `init`, `doctor`, `status`, `units`, `conf`, `engine`, … | `~/.local/bin/maestro` |
