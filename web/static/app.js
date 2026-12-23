@@ -7815,7 +7815,7 @@ applyView();
 // (≤ 12 h): console text (PC: input area; phone: dictation review) and [data-dict] fields of the
 // windows (TO DECIDE, task, meeting, aside), found by object id and field rank.
 const CF_FIELDS = '[data-dict] input, [data-dict] textarea';
-function cfSaveDrafts(why) { // why: 'layout' (reload to take over the layout from another PC)
+function cfSaveDrafts(why) { // why: 'layout' (reload to take over the layout from another PC), 'leave' (leaveTo)
   if (!cfExpired && !why) return;
   let main = msgEl.value.trim(), prefix = dictPrefix;
   if (!dpEl.hidden && dp.text && CX === consoleTarget) { // review open (phone: the text returns there after a failure)
@@ -7845,7 +7845,7 @@ function cfRestore() {
     else { giveBack(d.main); dictPrefix = d.prefix || ''; }
   }
   if (d.why === 'layout') { if (d.shown || d.main) toast(d.main ? i18n.t('ui.bureau_mis_a_jour_0', where) : i18n.t('ui.bureau_mis_a_jour_la_disposition')); }
-  else if (d.main) toast(i18n.t('ui.session_renouvelee_0', where));
+  else if (d.main) toast(i18n.t(d.why === 'leave' ? 'ui.bureau_retrouve_0' : 'ui.session_renouvelee_0', where));
   cfFields = Array.isArray(d.fields) ? d.fields : [];
 }
 // Window fields: restored when the window is there (after the first /api/state), collapsed form reopened
@@ -7859,6 +7859,31 @@ function cfRestoreFields() {
   });
   if (++cfTries > 15) cfFields = [];
 }
+// ---------- outside page in place of the desk, then Back (desk.leaveTo, module screen: sign-in) ----------
+// Same window: neither tab nor popup. Back reloads the desk (layout + drafts above) or, when the browser kept the page
+// alive (pageshow persisted), shows it untouched. What a reload would lose is named first (docs/desk-fullscreen.md).
+function leaveLoss() {
+  const l = [], has = (x) => !!x?.length;
+  if (has(pieces) || [...fieldPieces.values()].some(has) || [...talkWins.values()].some((t) => has(t.pieces))) l.push('pieces');
+  if ([...piWins.values()].some((s) => s.edit)) l.push('postit');
+  if (adPick.size || adOther.size || adSkip.size || qPicks.size) l.push('choix');
+  if (asides.size) l.push('aparte');
+  if (rec || dictDirect || (!dpEl.hidden && !(dp.text && CX === consoleTarget))) l.push('dictee');
+  if (sending) l.push('envoi');
+  return l.map((k) => i18n.t('ui.quitter_perd_' + k));
+}
+function leaveTo(url) { // true: the page is leaving
+  let u; try { u = new URL(url); } catch (e) { return false; }
+  if (!/^https?:$/.test(u.protocol)) return false;
+  const lost = leaveLoss();
+  if (lost.length && !confirm(i18n.t('ui.quitter_perd_0', lost.join(', ')))) return false;
+  cfSaveDrafts('leave');
+  location.assign(u.href);
+  return true;
+}
+// Page kept alive: nothing was lost, the copy must not come back at a later load
+addEventListener('pageshow', (e) => { if (e.persisted && !cfExpired) try { localStorage.removeItem(CF_DRAFT_LS); } catch (err) { /* unavailable */ } });
+
 // ---------- layout changed on another PC ----------
 // Director's choice (2026-12-08, answer A): on returning to a tab, the desk takes over the up-to-date layout if another
 // PC (or tab) changed it, drafts kept. Detection: D.layout_at ("at" kept on the homelab) ≠ base of the
@@ -8010,7 +8035,7 @@ const DESK = {
   get D() { return D; }, wins, objs, pos, phStack, world, msgEl,
   $, esc, md, hhmm, whenFr, dur, toast, post, send, poll, save, copyText, cpBubble, autosize, isPhone, placeOf, lbOpen,
   register, winEnter, winPlace, memoSize, memoPlace, winTile, winMin, toFront, isVisible, centerOn, closeWin, drawMini, winRename, arrived, refocus, deskToast,
-  phOpen, phBack, phHome, dictKit, dictPrefixOf, dictClear, dictTarget, micClick, touchKb, fieldPieces,
+  leaveTo, phOpen, phBack, phHome, dictKit, dictPrefixOf, dictClear, dictTarget, micClick, touchKb, fieldPieces,
   MIN_BTN, MIC_SVG, MEET_LOCK, STATES, DICT_KINDS,
   active: modActive,
   // texts of the desk (i18n.js): desk.t with a key and arguments, language and Intl locale of the `lang` setting

@@ -16,6 +16,8 @@ once releases start.
   shown is offered as a download. Module `screen`: no more link to a new tab; every machine of `screen_urls` opens in its
   card. **Upgrading**: the setting `screen_window` no longer exists (ignored); `screen_urls` now needs https addresses and
   `public_url`, and allows these origins in the desk's `frame-src`. Not on a phone, nor at another address of the desk.
+- Module `screen`: "Sign in again" on the card when the sign-in of the screen has expired: its page takes the place of the desk in
+  the same window, then Back returns to the desk, windows and unsent text kept, and the screen starts again.
 - Memory of the PCs: the memory Windows can still reserve (commit) is read every minute with the RAM and shown on the PC
   card. Under `memory_warn_gb` (8 GB) a task starts with a visible warning; a task declared `loads_model=true`
   (`run_task`, `follow_up`) is refused under `memory_model_gb` (16 GB). No recent reading never blocks. **Upgrading**:

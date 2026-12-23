@@ -28,6 +28,9 @@ Links that still leave the app: outside sites only (Markdown links, GitHub chang
 module). `test_fichier_dans_app` lists them one by one. In the installed app they open in the real browser. A link to a file
 of the desk is caught (`deskFileClick`), Ctrl, Shift and the middle button included.
 
+One page takes the place of the desk, in the same window: the sign-in of a screen, on a click
+([module `screen`](../modules/screen/README.md#sign-in-to-do-again)).
+
 ## Not verified
 
 - Installed app (PWA) on a real PC, a real PDF in full screen, two screens, tablet, Firefox and Safari.

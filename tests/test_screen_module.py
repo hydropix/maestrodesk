@@ -275,6 +275,8 @@ class FakeRelay:
       </script></body>"""
 
     def __init__(self):
+        self.expired = False  # True: the page sends to the sign-in of another site (`login`), whose /renew signs in and comes back
+        relay = self
         self.hits = hits = []
         self.events = events = []  # pointer events received by the page
 
@@ -283,11 +285,25 @@ class FakeRelay:
                 pass
 
             def do_GET(self):
+                page = FakeRelay.PAGE
+                if self.path == "/renew":
+                    relay.expired = False
+                    return self.go(relay.origin + "/?host=1")
+                if self.path == "/login":
+                    page = b"<!doctype html><title>login</title>"
+                elif relay.expired:
+                    return self.go(relay.login + "/login")
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html")
-                self.send_header("Content-Length", str(len(FakeRelay.PAGE)))
+                self.send_header("Content-Length", str(len(page)))
                 self.end_headers()
-                self.wfile.write(FakeRelay.PAGE)
+                self.wfile.write(page)
+
+            def go(self, url):
+                self.send_response(302)
+                self.send_header("Location", url)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
 
             def do_POST(self):
                 self.rfile.read(int(self.headers.get("Content-Length") or 0))
@@ -298,6 +314,7 @@ class FakeRelay:
         self.srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
         self.srv.daemon_threads = True
         self.origin = f"http://127.0.0.1:{self.srv.server_port}"
+        self.login = f"http://localhost:{self.srv.server_port}"  # other site
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
 
     def close(self):
@@ -684,6 +701,75 @@ class Window(unittest.TestCase):
         self.b.js(f"D.screen_urls = {{'pc-a': '{other.origin}/'}}; Maestro.modules.get('screen').open('pc-a')")
         self.b.wait(f"!document.querySelector('{self.WIN} iframe') && !document.querySelector('{self.WIN} .scr-off').hidden", 5)
         self.assertEqual(other.hits, [])
+
+    # ---------- sign-in on another site ----------
+    SIGN = WIN + ' [data-scr="sign"]'
+
+    def expired(self):
+        """Card whose page asks for a sign-in on another site: refused by the frame, the button is offered."""
+        self.open()
+        self.b.js("openHistWin(); pos.hist = [-900, 340]; placeObj('hist'); save()")
+        self.relay.expired = True
+        self.assertTrue(self.b.js(f"document.querySelector('{self.SIGN}') === null"))
+        self.b.js(f"document.querySelector('{self.BTN}').click()")
+        self.b.wait(f"document.querySelector('{self.SIGN}')?.hidden === false", 10)
+        self.assertEqual(self.b.js(f"[document.querySelector('{self.WIN} .scr-txt').textContent === i18n.t('ui.ecran_refusee'), "
+                                   f"!!document.querySelector('{self.WIN} iframe'), document.querySelector('{self.SIGN}').textContent]"), [True, False, "Se reconnecter"])
+        self.assertEqual(self.relay.hits, [])
+
+    def sign(self):
+        self.b.page("Runtime.evaluate", expression=f"document.querySelector('{self.SIGN}').click()", userGesture=True)
+
+    def back(self):
+        """Back to the desk, by reload or with the page the browser kept alive."""
+        e = [x for x in self.b.page("Page.getNavigationHistory")["entries"] if x["url"] == self.s.base + "/"]
+        self.assertEqual(len(e), 1)
+        self.b.page("Page.navigateToHistoryEntry", entryId=e[0]["id"])
+        self.b.wait(f"location.origin === '{self.s.base}' && !!window.Maestro?.modules?.ready && !!D && objs.has('screen:pc-a')", 30)
+
+    def left_and_back(self, renew):
+        self.expired()
+        # nothing at risk: no question (a question answered "no" would keep the desk there)
+        self.b.js("window.confirm = () => false; msgEl.value = 'Message en cours'; 1")
+        tabs = len(self.b.send("Target.getTargets")["targetInfos"])
+        self.sign()
+        self.b.wait(f"location.href === '{self.relay.login}/login' && document.title === 'login'", 15)
+        self.assertEqual(len(self.b.send("Target.getTargets")["targetInfos"]), tabs, "same window")
+        if renew:
+            self.b.page("Runtime.evaluate", expression="location.href = '/renew'", userGesture=True)
+            self.b.wait(f"location.origin === '{self.relay.origin}' && document.title === 'fake'", 15)
+        self.back()
+        self.assertEqual(self.b.js("[msgEl.value, pos.hist, objs.has('hist')]"), ["Message en cours", [-900, 340], True])
+        self.assertIsNone(self.b.js("localStorage.getItem('maestro.cf-drafts')"), "must not come back at a later load")
+
+    def test_sign_in_then_back(self):
+        self.left_and_back(True)
+        self.b.wait(f"!!document.querySelector('{self.WIN} iframe') && document.querySelector('{self.WIN} .scr-off').hidden", 15)
+        self.assertIsNone(self.b.js("sessionStorage.getItem('maestro.screen-back')"), "started again once only")
+
+    def test_back_without_signing_in(self):
+        """The card says it again; the desk never leaves by itself."""
+        self.left_and_back(False)
+        self.b.wait(f"document.querySelector('{self.SIGN}')?.hidden === false && !document.querySelector('{self.WIN} iframe')", 15)
+        time.sleep(1)
+        self.assertEqual(self.b.js("location.origin"), self.s.base)
+
+    def test_sign_in_names_what_would_be_lost(self):
+        self.expired()
+        self.b.js("window.__asked = []; window.confirm = (m) => { window.__asked.push(m); return false; };"
+                  "msgEl.value = 'Message en cours'; addPieces([new File(['x'], 'note.txt', {type: 'text/plain'})]); 1")
+        self.sign()
+        self.assertEqual(self.b.js("window.__asked"), [self.b.js("i18n.t('ui.quitter_perd_0', i18n.t('ui.quitter_perd_pieces'))")])
+        self.assertEqual(self.b.js("[location.origin, pieces.length, msgEl.value, localStorage.getItem('maestro.cf-drafts'), sessionStorage.getItem('maestro.screen-back')]"),
+                         [self.s.base, 1, "Message en cours", None, None])
+        # page kept alive by the browser: the copy of the drafts is dropped
+        self.b.js("cfSaveDrafts('leave'); dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true})); 1")
+        self.assertEqual(self.b.js("[localStorage.getItem('maestro.cf-drafts'), msgEl.value]"), [None, "Message en cours"])
+
+    def test_leave_only_to_a_web_page(self):
+        self.open()
+        self.assertEqual(self.b.js("['javascript:window.__x = 1', 'data:text/html,x', '', null].map((u) => leaveTo(u))"), [False] * 4)
+        self.assertEqual(self.b.js("[location.origin, window.__x ?? null]"), [self.s.base, None])
 
     def explained(self, key):
         """Click on the button of the card: a sentence, nothing else: no tab, no window, no card."""

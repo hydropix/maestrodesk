@@ -91,7 +91,7 @@ A machine that has no valid address in `screen_urls` has no action.
 | Desk | `public_url` set, and the desk opened at that address. At any other address, and on a phone: no stream, the click says why |
 | Tool | Its pages must accept to be framed by the desk (no `X-Frame-Options`; `frame-ancestors` with the desk's address only). If its session cookie is `SameSite`, serve it on the same site as the desk (a subdomain) |
 | Setting changed, module updated | Reload the desk: the policy and the scripts are sent with the page |
-| Sign-in on another site | Not possible in the frame (only the tool's own origin is allowed): the card says so. "Resume" tries again once the sign-in is done |
+| Sign-in on another site | Not possible in the frame (only the tool's own origin is allowed): the card says so and offers ["Sign in again"](#sign-in-to-do-again) |
 
 | Behaviour | Detail |
 |---|---|
@@ -106,6 +106,19 @@ A machine that has no valid address in `screen_urls` has no action.
 | Button or shortcut of the page | Enters full screen, does not leave it: the page does not know it is in full screen |
 | Tool set to go in full screen at the first click | Turn that setting off in the tool: it never sees its own request succeed and may keep each click for a new try |
 | Layout changed on another PC | Not taken over (page reload) while a screen shows, or is cut because it is out of sight (not folded) |
+
+### Sign-in to do again
+
+"Sign in again" opens the address of the screen **in place of the desk, in the same window** (`desk.leaveTo`, `app.js`): the tool
+sends to its sign-in page as it would anywhere. Then Back (Alt + ←), once per page crossed. No tab, no popup, never without a click.
+
+| On return | Detail |
+|---|---|
+| Card | Its stream starts again by itself, once (`sessionStorage` `maestro.screen-back`, 30 min). Sign-in not done: the card says it again |
+| Kept | Windows, their places, the view (layout); text of the console and of the dictation fields of the windows (`localStorage` `maestro.cf-drafts`, 12 h) |
+| Lost, asked first (`leaveLoss`) | Attachments not sent, post-it being written, choices not sent, asides, dictation or send in progress |
+| Lost without a question | Scroll positions, preview of a filed card, a word being corrected in the dictation corrections. The other live screens wait for "Resume" |
+| Page kept alive by the browser (back/forward cache) | Nothing is lost |
 
 Protections: `frame-src 'self' <origin>` and nothing else; `sandbox="allow-scripts allow-same-origin allow-forms
 allow-pointer-lock"` (no navigation of the desk, no popup, dialog nor download); `allow="local-network;
@@ -123,6 +136,8 @@ Tests: `tests/test_screen_module.py` (fake page, no video).
 
 - PC of the browser: on real PCs, in particular which card Chrome or Edge gives on a PC that also has integrated graphics.
 - "Screen" on the card of a PC: under a finger on a real phone, and with a screen reader.
+- "Sign in again" in the installed app: how the window shows an outside page and its way back, number of Back steps after a real
+  sign-in, a tool that takes Alt + ← for itself once its stream runs.
 - With a real remote-screen tool, in the installed app (PWA) and on a real phone.
 - Full screen asked by the page of a real tool (tested with a fake page on the same site as the desk).
 - Way out of full screen: above a real video, with the mouse captured (hold Esc), on a real tablet, Firefox and Safari.

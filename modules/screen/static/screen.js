@@ -1,6 +1,7 @@
 'use strict';
 // Module screen (README.md): "Screen" on the first line of the card of a PC opens a card (window) of the desk that shows the
-// page of its screen (screen_urls) in a frame. Never a tab nor a separate window: what stops it is said in one sentence.
+// page of its screen (screen_urls) in a frame. Never a tab nor a separate window: what stops it is said in one sentence; a
+// sign-in the frame cannot show takes the place of the desk, on a click (signIn).
 // Addresses are checked by web.py; the core builds the button.
 Maestro.modules.define('screen', (desk) => {
   const { t, esc } = desk, PFX = 'screen:';
@@ -115,13 +116,14 @@ Maestro.modules.define('screen', (desk) => {
       <div class="win-t"><div class="win-name">${esc(title)}</div><div class="lbl">${esc(machine)}</div></div>
       <button type="button" class="key win-btn" data-scr="full" title="${esc(t('ui.ecran_plein_aide'))}" hidden>${esc(t('ui.ecran_plein'))}</button>
       ${desk.MIN_BTN}<button type="button" class="key win-btn win-x" aria-label="${close}" title="${close}">×</button></div>
-      <div class="win-body"><div class="scr-off"><span class="scr-txt"></span><button type="button" class="key hot win-dl" data-scr="show">${esc(t('ui.ecran_afficher'))}</button></div>
+      <div class="win-body"><div class="scr-off"><span class="scr-txt"></span><button type="button" class="key hot win-dl" data-scr="sign" hidden>${esc(t('ui.ecran_reconnecter'))}</button><button type="button" class="key hot win-dl" data-scr="show">${esc(t('ui.ecran_afficher'))}</button></div>
         <button type="button" class="scr-exit" aria-label="${esc(t('ui.ecran_plein_quitter'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
           <span>${esc(t('ui.ecran_plein_quitter'))}</span><span class="scr-exit-h">${esc(t('ui.ecran_plein_echap'))}</span></button></div>
       <div class="win-rs" title="${esc(t('ui.redimensionner'))}" aria-hidden="true"></div>`;
     const r = { id, machine, el, body: el.querySelector('.win-body'), exit: el.querySelector('.scr-exit'), frame: null, origin: '', url: '', keys: undefined, away: 0, back: 0, cut: false, blocked: false };
     recs.set(id, r); desk.cardsChanged();
     el.querySelector('[data-scr="show"]').addEventListener('click', () => start(r));
+    el.querySelector('[data-scr="sign"]').addEventListener('click', () => signIn(r));
     el.querySelector('[data-scr="full"]').addEventListener('click', () => full(r));
     // click, not pointerdown: the release would go to the PC
     r.exit.addEventListener('click', () => { exitTo = r; document.exitFullscreen().catch(() => {}); });
@@ -138,7 +140,8 @@ Maestro.modules.define('screen', (desk) => {
     if (w) w.name = title;
     if (nm.textContent !== title) { nm.textContent = title; r.el.setAttribute('aria-label', title); }
     q('full').hidden = !r.frame;
-    q('show').hidden = !!why;
+    q('show').hidden = !!why; q('sign').hidden = !!why || !r.blocked;
+    q('show').classList.toggle('hot', !r.blocked);
     r.el.querySelector('.scr-off').hidden = !!r.frame && !r.blocked;
     const text = why ? whyText(why) : t(r.blocked ? 'ui.ecran_refusee' : r.cut ? 'ui.ecran_coupe_repli' : 'ui.ecran_arrete');
     const s = r.el.querySelector('.scr-txt'); if (s.textContent !== text) s.textContent = text;
@@ -150,6 +153,29 @@ Maestro.modules.define('screen', (desk) => {
     desk.phOpen(id); // phone only
     start(r); // does nothing when the screen cannot show here: the card says why
   }
+  // ---------- sign-in to do again ----------
+  // Another site may show it, which the frame refuses: the page of the screen takes the place of the desk, in the same window
+  // (desk.leaveTo keeps the drafts). On the way back the stream of this card starts again, once: it was asked by that click.
+  const BACK = 'maestro.screen-back', BACK_MAX = 30 * 60e3;
+  let back = '';
+  function signIn(r) {
+    const url = hrefOf(r.machine); if (!url || where(r.machine)) return draw(r);
+    try { sessionStorage.setItem(BACK, JSON.stringify({ id: r.id, at: Date.now() })); } catch (e) { /* « Resume » stays */ }
+    if (!desk.leaveTo(url)) takeBack();
+  }
+  function takeBack() {
+    let b = null;
+    try { b = JSON.parse(sessionStorage.getItem(BACK) || 'null'); sessionStorage.removeItem(BACK); } catch (e) { /* none */ }
+    return b && Date.now() - b.at < BACK_MAX && String(b.id).startsWith(PFX) ? b.id : '';
+  }
+  function comeBack() { // once the PCs are read and the windows of the layout are there
+    if (!back || !desk.D || !Maestro.modules.ready) return;
+    const id = back, r = recs.get(id); back = '';
+    if (r) start(r); else if (listed(id.slice(PFX.length))) show(id); // r missing: preview of a box, not in the layout
+  }
+  back = takeBack();
+  addEventListener('pageshow', (e) => { if (e.persisted) { back = takeBack(); comeBack(); } }); // page kept alive by the browser
+
   // "Screen" on the card of a PC. Not possible here: said in one sentence
   function open(name) {
     const why = where(name);
@@ -237,6 +263,7 @@ Maestro.modules.define('screen', (desk) => {
   function check() { // each state, and at once when the window takes the phone layout (it would move the frame, hence reload it)
     if (!desk.D) return;
     for (const r of recs.values()) { if (self(r.machine)) r.cut = false; if (r.frame && (where(r.machine) || hrefOf(r.machine) !== r.url)) stop(r); else draw(r); }
+    comeBack();
   }
   desk.onState(check);
   addEventListener('resize', () => { if (desk.isPhone()) check(); });
