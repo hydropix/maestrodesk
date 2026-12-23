@@ -25,6 +25,9 @@ once releases start.
   the same window, then Back returns to the desk, windows and unsent text kept, and the screen starts again.
 - Module `screen`: pause / resume button in the bar of the card. Pause closes the stream; the card stays in its place, and stays
   paused when folded, filed in a box or after a reload, until resumed by hand.
+- Module `screen`: the last picture stays in the card while its screen is paused or cut out of sight, then until the first new
+  one. Needs a small script in the page of the remote-screen tool (`modules/screen/still_install.py`); without it, the
+  pause is as before. See [modules/screen/still.md](modules/screen/still.md).
 - Memory of the PCs: the memory Windows can still reserve (commit) is read every minute with the RAM and shown on the PC
   card. Under `memory_warn_gb` (8 GB) a task starts with a visible warning; a task declared `loads_model=true`
   (`run_task`, `follow_up`) is refused under `memory_model_gb` (16 GB). No recent reading never blocks. **Upgrading**:

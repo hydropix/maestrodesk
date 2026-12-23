@@ -2071,6 +2071,7 @@
  "ui.ecran_pause": "Pause: the connection to the PC is closed, the card stays in place",
  "ui.ecran_reprise": "Resume the screen",
  "ui.ecran_en_pause_0": "Screen of {0} paused.",
+ "ui.ecran_reprise_cours": "Resuming…",
  "ui.ecran_plein": "Full screen",
  "ui.ecran_plein_aide": "Full screen; the keys go to the PC (hold Esc to leave)",
  "ui.ecran_plein_refuse": "Full screen refused by the browser",

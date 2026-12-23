@@ -13,6 +13,7 @@ the **engine** with Claude Code. The Producer's own role is `prompts/producer.md
 | [docs/configuration.md](docs/configuration.md) | Every setting, its environment variable and default, precedence, instance folder |
 | [docs/modules.md](docs/modules.md) | Optional modules: manifest, discovery, activation, desk API |
 | [docs/run.md](docs/run.md) | Module `run` (off by default): "Run on <machine>" on the Producer's `run:<machine>` blocks, server checks, SSH execution, timeout and stop, journal `run.jsonl`, GUI and interactive commands, risks |
+| [modules/screen/still.md](modules/screen/still.md) | Module `screen`, last picture kept during a pause: script `still.js` for the page of the tool, `still_install.py` (`--check`, `--remove`), messages, checks, after an update |
 | [docs/attachments.md](docs/attachments.md) | Attachments (Ctrl+V of an image, drop, paperclip) per input field with dictation: recipient, how the image arrives (`send`, `/api/talk/say`, copy to the worker's PC `files.push_files` into `.dispatch/outputs/pj-<date>/`, meeting `pj_dirs` → `--add-dir`), `DICT_KINDS[k].pieces`, `fieldPieces`; Producer `run_task` / `follow_up` `attachments` (uploads only, `dispatch/pushfiles.py`) |
 | [docs/tasks.md](docs/tasks.md) | Task lifecycle, cancellation, injected messages, blocked tasks, hygiene |
 | [docs/memory.md](docs/memory.md) | Reservable memory (commit) of the PCs: reading in `metrics.json`, warning at launch, refusal of tasks declared `loads_model`, settings `memory_warn_gb` / `memory_model_gb`, unknown = never blocked |
