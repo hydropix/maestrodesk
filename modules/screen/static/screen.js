@@ -4,12 +4,13 @@
 // Addresses are checked by web.py; the core builds the link (new tab, no opener) and the button.
 Maestro.modules.define('screen', (desk) => {
   const { t, esc } = desk, PFX = 'screen:';
-  const opts = { foldMs: 30000, blankMs: 1500 }; // folded this long: stream cut; longest wait for the page to leave its frame
+  const opts = { foldMs: 30000, blankMs: 1500, exitMs: 5000 }; // out of sight this long: stream cut; longest wait for the page to leave its frame; text of the exit button shown
   // No top navigation, popup, dialog nor download for the framed page; allow-same-origin = its own origin, never the
   // desk's (refused by web.py and by where()). No microphone, camera nor clipboard.
   const SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-pointer-lock';
-  const ALLOW = 'local-network; fullscreen; autoplay';
-  const recs = new Map(); // window id -> {id, machine, el, frame, origin, url, keys, fold (timer), cut, blocked}
+  // No full screen by the page itself: it could not be left with the button of the desk, which does it instead (message below).
+  const ALLOW = 'local-network; autoplay';
+  const recs = new Map(); // window id -> {id, machine, el, body, exit, frame, origin, url, keys, away (out of sight since, 0 = in sight), back (checks in sight again), cut, blocked}
 
   const hrefOf = (name) => (Object.hasOwn(desk.D?.screen_urls || {}, name) ? desk.D.screen_urls[name] : '');
   const originOf = (u) => { try { return new URL(u).origin; } catch (e) { return ''; } };
@@ -24,21 +25,19 @@ Maestro.modules.define('screen', (desk) => {
   // ---------- frame ----------
   function start(r) {
     if (r.frame || !desk.D || where(r.machine)) return;
-    clearTimeout(r.fold); r.fold = 0;
-    Object.assign(r, { url: hrefOf(r.machine), origin: originOf(hrefOf(r.machine)), cut: false, blocked: false, keys: undefined });
+    Object.assign(r, { away: 0, back: 0, url: hrefOf(r.machine), origin: originOf(hrefOf(r.machine)), cut: false, blocked: false, keys: undefined });
     const f = r.frame = Object.assign(document.createElement('iframe'), { className: 'win-frame', title: t('ui.ecran_de_0', nameOf(r.machine)), referrerPolicy: 'no-referrer' });
     f.setAttribute('sandbox', SANDBOX); f.setAttribute('allow', ALLOW);
     f.src = r.url;
-    r.el.querySelector('.win-body').appendChild(f);
+    r.body.appendChild(f);
     watch(); draw(r);
   }
   // A frame removed at once does not let its page close the stream (no beforeunload): it is emptied first, then removed.
   // location.replace: no entry in the history of the desk. Promise: the frame is gone.
   function stop(r) {
-    clearTimeout(r.fold); r.fold = 0;
     const f = r.frame; if (!f) return Promise.resolve();
     r.frame = null;
-    if (document.fullscreenElement === f) document.exitFullscreen().catch(() => {});
+    if (document.fullscreenElement === r.body) document.exitFullscreen().catch(() => {});
     Object.assign(f.style, { visibility: 'hidden', position: 'absolute' }); // out of the way of a frame opened meanwhile
     draw(r); watch();
     return new Promise((done) => {
@@ -47,6 +46,33 @@ Maestro.modules.define('screen', (desk) => {
       f.addEventListener('load', end, { once: true });
       try { f.contentWindow.location.replace('about:blank'); } catch (e) { end(); }
     });
+  }
+
+  // ---------- out of sight ----------
+  // A frame nobody can see believes it is still visible and goes on streaming: cut after foldMs, started again on return.
+  // Out of sight: card folded, tab hidden, card out of the view, hidden by another element in full screen, or drawn as a
+  // thumbnail at the far zoom level (LOD_PX: width on the screen). Never the screen in full screen while its tab shows.
+  const LOD_PX = 320, view = document.getElementById('vp');
+  function unseen(r) {
+    if (document.hidden) return true;
+    const fs = document.fullscreenElement;
+    if (fs && fs === r.body) return false;
+    if (desk.wins[r.id]?.min || (fs && !fs.contains(r.el))) return true;
+    const a = r.el.getBoundingClientRect(), v = view.getBoundingClientRect();
+    return a.right <= v.left || a.left >= v.right || a.bottom <= v.top || a.top >= v.bottom
+      || (desk.world.classList.contains('lod-2') && a.width < LOD_PX);
+  }
+  function sightSeen() {
+    for (const r of recs.values()) {
+      if (!r.frame && !r.cut) continue;
+      if (unseen(r)) {
+        r.back = 0; r.away ||= Date.now();
+        if (r.frame && Date.now() - r.away >= opts.foldMs) { r.cut = true; stop(r); }
+      } else {
+        r.away = 0;
+        if (r.cut && ++r.back > 1) start(r); // seen twice in a row: not for a card the view only passes over
+      }
+    }
   }
 
   // ---------- window ----------
@@ -66,12 +92,16 @@ Maestro.modules.define('screen', (desk) => {
       <button type="button" class="key win-btn" data-scr="full" title="${esc(t('ui.ecran_plein_aide'))}" hidden>${esc(t('ui.ecran_plein'))}</button>
       <a class="key win-btn" data-scr="tab" target="_blank" rel="noopener noreferrer" title="${esc(t('ui.ecran_nouvel_onglet'))}" hidden>${esc(t('ui.onglet'))}</a>
       ${desk.MIN_BTN}<button type="button" class="key win-btn win-x" aria-label="${close}" title="${close}">×</button></div>
-      <div class="win-body"><div class="scr-off"><span class="scr-txt"></span><button type="button" class="key hot win-dl" data-scr="show">${esc(t('ui.ecran_afficher'))}</button></div></div>
+      <div class="win-body"><div class="scr-off"><span class="scr-txt"></span><button type="button" class="key hot win-dl" data-scr="show">${esc(t('ui.ecran_afficher'))}</button></div>
+        <button type="button" class="scr-exit" aria-label="${esc(t('ui.ecran_plein_quitter'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
+          <span>${esc(t('ui.ecran_plein_quitter'))}</span><span class="scr-exit-h">${esc(t('ui.ecran_plein_echap'))}</span></button></div>
       <div class="win-rs" title="${esc(t('ui.redimensionner'))}" aria-hidden="true"></div>`;
-    const r = { id, machine, el, frame: null, origin: '', url: '', keys: undefined, fold: 0, cut: false, blocked: false };
+    const r = { id, machine, el, body: el.querySelector('.win-body'), exit: el.querySelector('.scr-exit'), frame: null, origin: '', url: '', keys: undefined, away: 0, back: 0, cut: false, blocked: false };
     recs.set(id, r);
     el.querySelector('[data-scr="show"]').addEventListener('click', () => start(r));
     el.querySelector('[data-scr="full"]').addEventListener('click', () => full(r));
+    // click, not pointerdown: the release would go to the PC
+    r.exit.addEventListener('click', () => { exitTo = r; document.exitFullscreen().catch(() => {}); });
     desk.world.appendChild(el);
     desk.register(id, el, () => desk.winPlace(w, h));
     draw(r);
@@ -113,38 +143,50 @@ Maestro.modules.define('screen', (desk) => {
     box: { icon: 'screen', head: (id) => { const m = id.slice(PFX.length); return { t: t('ui.ecran_de_0', nameOf(m)), s: m, p: nameOf(m) }; }, open: show },
     // Desk loaded: the window comes back without its stream, which waits for a click (« Resume »)
     restore(id, w) { if (!w.machine || id !== PFX + w.machine) return false; if (!recs.has(id)) build(id, w.machine, true); return true; },
-    close(id) { const r = recs.get(id); recs.delete(id); return r && stop(r); },
+    close(id) { const r = recs.get(id); recs.delete(id); watch(); return r && stop(r); },
     min(id, on) {
       const r = recs.get(id); if (!r) return;
-      clearTimeout(r.fold); r.fold = 0;
-      // A folded frame believes it is still visible and would go on streaming
-      if (on && r.frame) r.fold = setTimeout(() => { r.cut = true; stop(r); }, opts.foldMs);
-      else if (!on && r.cut) start(r);
+      if (!on && r.cut) start(r); else if (on && r.frame) r.away ||= Date.now(); // cut by sightSeen
     },
-    busy: (id) => !!recs.get(id)?.frame, // no takeover of the layout (page reload) while a screen shows
+    // No takeover of the layout (page reload) while a screen shows, or waits to come back in sight (a reload would lose that)
+    busy: (id) => { const r = recs.get(id); return !!r && (!!r.frame || (r.cut && !desk.wins[id]?.min)); },
   });
 
   // ---------- full screen, keyboard ----------
   // Only the top page may capture the reserved keys (Alt+Tab, Windows, Esc), and only in full screen: the desk does it for
-  // the frame, whoever asked for full screen (button of the window, or the framed page itself).
+  // the frame, whoever asked for full screen (button of the window, or the framed page, by the message below).
   const lock = (keys) => { try { navigator.keyboard?.lock?.(keys)?.catch(() => {}); } catch (e) { /* not supported */ } };
   let locked = false;
   function full(r) {
     const f = r.frame; if (!f) return;
-    f.requestFullscreen({ navigationUI: 'hide', keyboardLock: 'browser' }).then(() => f.focus(), () => desk.toast(t('ui.ecran_plein_refuse')));
+    r.body.requestFullscreen({ navigationUI: 'hide', keyboardLock: 'browser' }).then(() => f.focus(), () => desk.toast(t('ui.ecran_plein_refuse')));
+  }
+  // The body of the card goes in full screen, not the frame alone: a browser makes everything outside the element in full
+  // screen inert, so the exit button must be inside it. Always there, small: the desk sees no pointer over the frame, so it
+  // cannot wait for the top edge, and a strip along that edge would take the clicks meant for the PC.
+  let exitTimer = 0, exitTo = null; // exitTo: screen left with the button
+  function exitText(r) {
+    clearTimeout(exitTimer);
+    for (const x of recs.values()) x.exit.classList.toggle('on', x === r);
+    if (r) exitTimer = setTimeout(() => r.exit.classList.remove('on'), opts.exitMs);
   }
   document.addEventListener('fullscreenchange', () => {
-    const f = document.fullscreenElement, r = f && [...recs.values()].find((x) => x.frame === f);
+    const f = document.fullscreenElement, r = f && [...recs.values()].find((x) => x.body === f);
+    exitText(r);
+    if (!r) { exitTo?.el.querySelector('[data-scr="full"]').focus({ preventScroll: true }); exitTo = null; } // the keyboard stays on the card
     if (r) { locked = true; lock(r.keys); } else if (locked) { locked = false; navigator.keyboard?.unlock?.(); }
   });
   // Request of the framed page: {type: 'REQUEST_KEYBOARD_LOCK', requestId, keys: undefined or [codes]}; it waits for no answer.
+  // Outside full screen, on a click or a key of the user: the page wants full screen (it asks right after its own request,
+  // refused by ALLOW, which leaves the user activation to the desk).
   // Accepted only from the frame itself, at the origin it was opened on.
   const goodKeys = (k) => k == null || (Array.isArray(k) && k.length <= 200 && k.every((x) => typeof x === 'string' && /^[A-Za-z0-9]{1,32}$/.test(x)));
   addEventListener('message', (e) => {
     const r = e.source && [...recs.values()].find((x) => x.frame?.contentWindow === e.source);
     if (!r || e.origin !== r.origin || e.data?.type !== 'REQUEST_KEYBOARD_LOCK' || !goodKeys(e.data.keys)) return;
     r.keys = e.data.keys?.length ? [...e.data.keys] : undefined;
-    if (document.fullscreenElement === r.frame) lock(r.keys); // otherwise when full screen begins
+    if (document.fullscreenElement === r.body) lock(r.keys); // otherwise when full screen begins
+    else if (navigator.userActivation?.isActive) full(r);
   });
 
   // ---------- click in the image: window to the front ----------
@@ -157,8 +199,8 @@ Maestro.modules.define('screen', (desk) => {
     last = r ? r.id : null;
   }
   function watch() {
-    const live = [...recs.values()].some((r) => r.frame);
-    if (live && !timer) timer = setInterval(focusSeen, 400);
+    const live = [...recs.values()].some((r) => r.frame || r.cut);
+    if (live && !timer) timer = setInterval(() => { focusSeen(); sightSeen(); }, 400);
     else if (!live && timer) { clearInterval(timer); timer = 0; last = null; }
   }
   addEventListener('blur', () => setTimeout(focusSeen));

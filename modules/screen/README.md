@@ -73,25 +73,33 @@ with another name than in the registry) has the link.
 |---|---|
 | Start | Only on a click ("View screen", card opened from a box, "Resume"). A desk that is loaded brings the card back without its stream, with "Resume" |
 | Boxes | Filed like any card (stream cut), key `screen:<machine>`; opened from a box = preview, which a live screen keeps open until it is closed or pinned |
-| Folded | Stream cut after 30 s, started again on unfolding (only if the fold had cut it). A frame that is not displayed still believes it is visible |
+| Out of sight | Stream cut after 30 s, sound included, started again when the card is back in sight (only if this rule had cut it): card folded, tab hidden, card wholly out of the view, hidden behind another screen in full screen, or under 320 px wide on the screen at the far zoom level ([0.19 / 0.22](../../docs/desk-scale.md#zoom-levels)). A frame that is not displayed still believes it is visible |
+| In full screen | Never cut while the tab shows; tab hidden: the rule above, and the card is back out of full screen |
 | Closed, cut | The frame is emptied (`about:blank`), then removed: the page gets its `beforeunload` and can end its session; 1.5 s at most |
 | Click in the image | Brings the card to the front. A click on the rest of the desk takes the keyboard back from the frame |
-| Full screen | Button of the card or of the page. The desk captures the reserved keys (`navigator.keyboard.lock`, Chromium) as long as it lasts, for the page cannot do it from a frame; hold Esc to leave |
-| Layout changed on another PC | Not taken over (page reload) while a screen shows |
+| Full screen | Button of the card or of the page. The body of the card goes in full screen, never the frame alone (everything outside the element in full screen is inert, the exit tab would not take clicks): the page may not do it itself, the desk does it on its [message](#card-of-the-desk). The desk captures the reserved keys (`navigator.keyboard.lock`, Chromium) as long as it lasts, for the page cannot do it from a frame |
+| Leave full screen | Tab at the top centre, on a click, a tap, or Enter when it has the focus: with its text for 5 s on entry and on hover, small the rest of the time. The click does not reach the PC; the card is as before, same stream. Hold Esc: the way out with the keyboard (Tab goes to the PC) and when the page has captured the mouse, for no click reaches the desk then. Why a tab and not a band at the top edge: the desk sees no pointer over the frame, and a strip along the edge would take clicks meant for the PC |
+| Button or shortcut of the page | Enters full screen, does not leave it: the page does not know it is in full screen |
+| Tool set to go in full screen at the first click | Turn that setting off in the tool: it never sees its own request succeed and may keep each click for a new try |
+| Layout changed on another PC | Not taken over (page reload) while a screen shows, or is cut because it is out of sight (not folded) |
 
 Protections: `frame-src 'self' <origin>` and nothing else; `sandbox="allow-scripts allow-same-origin allow-forms
-allow-pointer-lock"` (no navigation of the desk, no popup, dialog nor download); `allow="local-network; fullscreen;
-autoplay"` (no microphone, camera nor clipboard), `local-network` being what Chrome asks of a public page whose stream
+allow-pointer-lock"` (no navigation of the desk, no popup, dialog nor download); `allow="local-network;
+autoplay"` (no full screen by the page itself, microphone, camera nor clipboard), `local-network` being what Chrome asks of a public page whose stream
 goes to a private address; no referrer.
 
 One message is accepted from the page, `{type: "REQUEST_KEYBOARD_LOCK", requestId, keys}` (`keys`: list of key codes, or
-nothing for all), only from that frame and at its origin. It takes effect only while that frame is in full screen, and
-gets no answer.
+nothing for all), only from that frame and at its origin. The keys are captured only while that card is in full screen;
+outside it, right after a click or a key of the user, the message puts the card in full screen (a page that sends no such
+message has only the button of the card). No answer.
 
 Tests: `tests/test_screen_module.py` (fake page, no video).
 
 ## Not verified
 
 - With a real remote-screen tool, in the installed app (PWA) and on a real phone.
+- Full screen asked by the page of a real tool (tested with a fake page on the same site as the desk).
+- Way out of full screen: above a real video, with the mouse captured (hold Esc), on a real tablet, Firefox and Safari.
+- Tab hidden: browser that slows or freezes the tab before 30 s; real bit rate after the cut.
 - Card: real stream (picture, sound, clean end of the session), reserved keys really captured in full screen, Chrome's
   "local network" permission asked from the frame, Firefox and Safari.
