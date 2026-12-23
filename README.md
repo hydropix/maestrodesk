@@ -1,18 +1,78 @@
 # MaestroDesk
 
-MaestroDesk runs one Claude Code conversation, the **Producer**, on a Linux host. You talk to the Producer
-from claude.ai or the Claude mobile and desktop apps (Remote Control), or from the MaestroDesk web desk. The
-Producer does not write code itself: it splits the work into tasks and sends each task over SSH to Claude
-Code (`claude -p`) on your Windows PCs, the **workers**. Results come back to the conversation; questions
-from a worker are relayed to you, and your answer goes back to the same worker session.
+**Run Claude Code on all your Windows PCs from one conversation.** One Claude Code session, the **Producer**, lives on
+a Linux host. Tell it what you need: it splits the work into tasks, sends each one over SSH to Claude Code on the PC
+that holds the project, relays the questions to you and brings the results back.
+
+Talk to it from claude.ai, the Claude apps (Remote Control) or the MaestroDesk web desk.
+
+*Unofficial project, not affiliated with, endorsed by or sponsored by Anthropic. Claude and Claude Code are products of
+Anthropic.*
+
+![Diagram: the Producer on a Linux host sends tasks to Claude Code on three Windows PCs](docs/images/overview.png)
+
+## Is it for you?
+
+| Your situation | Does it fit? |
+|---|---|
+| One person, several Windows PCs, many projects, and you want to hand off work from one place | Yes, this is what it is built for |
+| One PC and a few projects | Probably more than you need: the Claude apps may be enough |
+| Linux or macOS workers, or a team with several users | Not supported today |
+
+One Claude subscription is enough. [INTEGRATING.md](INTEGRATING.md) helps you, or your AI assistant, decide in more detail.
+
+## What it does
+
+- **Work stays where the project is.** Each task is a `claude -p` run in a folder you registered, on the PC that has the
+  repository, the GPU or the editor it needs. [Tasks](docs/tasks.md)
+- **Questions reach you, answers go back.** A worker that needs a decision stops on a `QUESTION:`; your answer resumes the
+  same session. [Tasks](docs/tasks.md)
+- **It watches your quota.** It reads the 5-hour and 7-day usage that Claude Code reports, and when an account runs short
+  it queues tasks, or reroutes them to a twin project on another account if you declared one. [Quota](docs/quota.md)
+- **The next step starts at the right moment.** The Producer can be woken when a task ends or when a PC comes back online,
+  and carry on from there. [Events](docs/events.md)
+- **One desk for everything.** A web page with the conversation, the tasks, the open questions and the state of each PC, plus
+  post-its and mind maps. [Post-its](docs/postits.md) · [Mind maps](docs/mindmap.md)
 
 > **Security warning.** MaestroDesk gives whoever controls the host, or the desk, the ability to run
 > Claude Code on every registered PC, and the worker SSH key gives an administrator shell on each PC.
 > Protect the host and the desk like an SSH key to all your machines. Do not expose the desk to the
 > internet without authentication and TLS. Read [SECURITY.md](SECURITY.md) before installing.
 
-MaestroDesk is an unofficial project. It is not affiliated with, endorsed by or sponsored by Anthropic.
-Claude and Claude Code are products of Anthropic.
+## Quick start
+
+Check the [requirements](#requirements) first: a Linux host with systemd, and Windows PCs on the same Tailscale network.
+
+**1. On the Linux host**, install, then log the Producer in once:
+
+```sh
+git clone https://github.com/hydropix/maestrodesk.git ~/src/maestrodesk
+cd ~/src/maestrodesk
+./install.sh
+cd ~/maestro && claude     # /login, trust the folder, then /exit
+```
+
+**2. On each Windows PC**, with Claude Code installed and logged in, run this from an administrator PowerShell in a copy of
+the repository. `maestro.pub` is the **public** SSH key of the host (`~/.ssh/id_ed25519.pub`; create the key with
+`ssh-keygen -t ed25519` if there is none):
+
+```powershell
+.\setup-worker.ps1 -MaestroKey .\maestro.pub
+```
+
+**3. Back on the host**, add each PC to `~/.ssh/config`, with the Windows account that is logged in to Claude Code (it
+must be an administrator), then connect once with `ssh my-pc` to accept the key of the PC:
+
+```
+Host my-pc
+    HostName <Tailscale name of the PC>
+    User <Windows user name>
+```
+
+**4. Ask the Producer** to register `my-pc` and a project folder on it, then check everything on the host with `maestro doctor`.
+
+The desk listens on `http://127.0.0.1:8740` on the host. To reach it from another device, set up authentication first:
+[exposing the desk](docs/install.md#5-exposing-the-desk). Full guide: [docs/install.md](docs/install.md).
 
 ## How it fits together
 
@@ -40,11 +100,6 @@ claude.ai / mobile / desktop app
 
 The full picture is in [docs/architecture.md](docs/architecture.md).
 
-Not sure it fits you? [INTEGRATING.md](INTEGRATING.md) is written for an LLM assistant: its first section says
-who should install it whole (one person, several Windows PCs, many projects), whether one Claude account is
-enough (yes), how unattended tasks behave and the security model. The rest helps an assistant merge
-MaestroDesk's ideas into a harness you already run.
-
 ## Requirements
 
 - **Host**: Linux with systemd (tested on WSL Ubuntu 24.04, systemd 255), Python 3.11 or later, `tmux`,
@@ -58,20 +113,6 @@ MaestroDesk's ideas into a harness you already run.
   uses the account of the host user. The quota rules read the 5-hour and 7-day usage that Claude Code reports
   (see [docs/configuration.md](docs/configuration.md)).
 - **Optional**: dictation (`install.sh --voice`) downloads about 700 MB of speech model.
-
-## Quick start
-
-```sh
-git clone https://github.com/hydropix/maestrodesk.git ~/src/maestrodesk
-cd ~/src/maestrodesk
-./install.sh                                     # installs the units, the venvs and the instance folder
-```
-
-Then, on each worker PC, from an administrator PowerShell, run `setup-worker.ps1 -MaestroKey <host .pub>`.
-The script refuses to run without a key and never embeds one. Then register the PC and a project with the
-Producer, and check the installation with `maestro doctor`.
-
-The step-by-step guide, options, uninstall and troubleshooting are in [docs/install.md](docs/install.md).
 
 ## Limits
 
