@@ -412,6 +412,107 @@ class TestFenetresDecisions(unittest.TestCase):
         self.assertEqual(b.js("window.__sent[1]"), "Décision en attente nom-domaine (maestro) : A — Oui, maintenant")
         self.assertEqual(b.js("window.__errs"), [])
 
+    def rewrite(self, id_, question, **kw):
+        """Registry rewritten in one go: same id, still open (the card never leaves the list)."""
+        items = json.loads(self.s.loops.read_text())["items"]
+        self.s.set_loops([loop(id_, question, **kw) if i["id"] == id_ else i for i in items])
+
+    def usable(self, key):
+        """The card is back in the window: row there, no button greyed, no "sent"."""
+        self.b.wait(f"!!document.querySelector(\"[data-ad-sel='{key}']\")", 15)
+        self.pick(key)
+        self.assertEqual(self.b.js("[...document.querySelectorAll('.ad-pane .ad-one button')].filter((e) => e.disabled).length"), 0, "boutons grisés")
+        self.assertFalse(self.b.js("!!document.querySelector('.ad-pane .q-sent')"), "réponse d'avant encore affichée")
+
+    def test_reecrite_sans_changer_le_texte(self):
+        """Case of 2026-12-23: card kept open under the same id, only a description and the recommended option changed.
+        The server gives it back (other `dsig`); its buttons stayed greyed until a reload."""
+        b = self.b
+        self.load()
+        b.wait("!!document.querySelector(\"[data-ad-sel='l:base-site']\")", 15)
+        self.pick("l:base-site")
+        b.js("document.querySelector('.ad-pane .q-opt.rec').click()")
+        b.wait("window.__sent.length === 1 && !document.querySelector(\"[data-ad-sel='l:base-site']\")", 8)
+        self.rewrite("base-site", "Base du site : SQLite ou Postgres ?", task_id=self.q1, project="site-web",
+                     options=[{"label": "SQLite", "description": "un fichier"}, {"label": "Postgres", "description": "déjà installé"}], recommended=1)
+        self.usable("l:base-site")
+        b.js("document.querySelector('.ad-pane .q-opt.rec').click()")
+        b.wait("window.__sent.length === 2", 5)
+        self.assertTrue(b.js("window.__sent[1]").endswith("B — Postgres"))
+        self.assertEqual(b.js("window.__errs"), [])
+
+    def test_repondue_deux_fois_marque_perdue(self):
+        """Answered, rewritten, answered again, and the second mark does not reach the server (it still says `reasked`
+        for the first one): the card came back greyed. It stays out, and comes back usable once rewritten."""
+        b = self.b
+        self.load()
+        row = "[data-ad-sel='l:nom-domaine']"
+        b.wait(f"!!document.querySelector(\"{row}\")", 15)
+        self.pick("l:nom-domaine")
+        b.js("document.querySelector('.ad-pane .q-btns .key.hot').click()")
+        b.wait(f"window.__sent.length === 1 && !document.querySelector(\"{row}\")", 8)
+        self.rewrite("nom-domaine", "Nom de domaine : 2 ans ou 5 ans ?", options=["2 ans", "5 ans"], recommended=0)
+        self.usable("l:nom-domaine")
+        b.js("""(() => { const f = window.fetch; window.__marks = 0; window.fetch = (u, o) => {
+          if (u !== '/api/decision/answered') return f(u, o);
+          window.__marks++; return Promise.resolve(new Response('{"error":"disque plein"}', {status: 503})); }; })()""")
+        b.js("document.querySelector('.ad-pane .q-opt.rec').click()")
+        b.wait("window.__sent.length === 2 && window.__marks > 0", 5)
+        b.js("window.__d = D")
+        b.wait("D !== window.__d", 10)
+        b.js("window.__d = D")
+        b.wait("D !== window.__d && decRow('l:nom-domaine').reasked", 10)
+        self.assertFalse(b.js(f"!!document.querySelector(\"{row}\")"), "carte répondue revenue grisée")
+        self.rewrite("nom-domaine", "Nom de domaine : quel bureau d'enregistrement ?", options=["Le même", "Un autre"], recommended=0)
+        self.usable("l:nom-domaine")
+        self.assertEqual(b.js("window.__errs"), [])
+
+    def test_reponses_rapides(self):
+        """Several answers in a row while a send still runs: the second is refused and its card comes back usable; a card
+        rewritten during its own send comes back usable; a double click never answers the next decision."""
+        b = self.b
+        self.load()
+        b.wait("document.querySelectorAll(\"[data-obj='ad'] .ad-row\").length === 5", 20)
+        b.js(HOLD_SEND)
+        self.pick("l:sauvegarde")
+        b.js("document.querySelector('.ad-pane .q-opt.rec').click()")
+        self.pick("l:nom-domaine")
+        b.js("document.querySelector('.ad-pane .q-btns .key.hot').click()")  # refused: a send is running
+        self.usable("l:nom-domaine")
+        self.assertEqual(b.js("window.__sent.length"), 1)
+        self.rewrite("sauvegarde", "Garder les sauvegardes 60 ou 120 jours ?\nA : 60 jours\nB : 120 jours", recommendation="A")
+        b.wait("decRow('l:sauvegarde').question.includes('120')", 10)
+        b.js("window.__go(true)")
+        b.wait("!sending && !decSending.size", 5)
+        self.usable("l:sauvegarde")
+        # double click: the first click sends, the second lands on the decision that took its place
+        self.pick("l:nom-domaine")
+        b.js("document.querySelector('.ad-pane .q-btns .key.hot').dispatchEvent(new MouseEvent('click', {bubbles: true, detail: 1}))")
+        b.js("window.__go(true)")
+        b.wait("!sending && !decSending.size && !!document.querySelector('.ad-pane [data-ans]')", 5)
+        n = b.js("window.__sent.length")
+        b.js("document.querySelector('.ad-pane [data-ans]').dispatchEvent(new MouseEvent('click', {bubbles: true, detail: 2}))")
+        self.assertEqual((n, b.js("window.__sent.length"), b.js("decSending.size")), (2, 2, 0))
+        self.assertEqual(b.js("window.__errs"), [])
+
+    def test_telephone_double_appui(self):
+        """Phone: the card stays shown while its answer leaves; a second tap sends nothing and announces no failure."""
+        b = self.b
+        self.load(390, 844, mobile=True)
+        b.wait("document.getElementById('ph-q').hidden === false")
+        b.js(HOLD_SEND)
+        b.js("document.getElementById('ph-q').click()")
+        opt = "document.querySelector(\"#ph-body [data-card='l:sauvegarde'] .q-opt.rec\")"
+        b.wait(f"!!{opt}", 10)
+        b.js(f"{opt}.click()")
+        b.js(f"{opt}.click()")
+        self.assertTrue(b.js("decSending.has('l:sauvegarde')"))
+        self.assertNotIn("non envoyée", b.js("document.getElementById('toast').textContent"))
+        b.js("window.__go(true)")
+        b.wait(f"!decSending.size && {opt}.disabled", 5)
+        self.assertEqual(b.js("window.__sent.length"), 1)
+        self.assertEqual(b.js("window.__errs"), [])
+
     def test_telephone(self):
         b = self.b
         self.load(390, 844, mobile=True)

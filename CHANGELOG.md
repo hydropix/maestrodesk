@@ -161,6 +161,9 @@ once releases start.
 
 ### Fixed
 
+- "To decide": a decision asked again under the same id with only a description or the recommended option changed, or
+  answered twice while its answered mark was late or lost, stayed greyed until a reload. A double click no longer reaches
+  the next decision, and a decision rewritten while its answer leaves is no longer taken as answered.
 - `tools/unity-ensure`: `-Close` no longer refuses because of the session that calls it. That session is ignored only
   when it is proven (session id, parent process and its record agree); every other recent session is now checked, not
   only the latest one, sub-agents included, and the refusal says who is there and what to do. New file to install:

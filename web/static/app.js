@@ -4785,7 +4785,7 @@ async function adSend(ch, reco) {
   go.forEach((c, i) => {
     const s = c.secs[0];
     qAnswered.set(s.id, { a: ans[i], sig: qSig(s) });
-    decAnswered(c.key, c.task, true);
+    decAnswered(c, true);
     adPick.delete(c.key); adOther.delete(c.key); adSkip.delete(c.key);
   });
   for (const k of keys) decSending.delete(k);
@@ -4824,6 +4824,7 @@ function adDone(title, small) {
   ad.sig = ''; renderAd();
 }
 function onAdClick(e) {
+  if (dblSend(e)) return;
   const row = e.target.closest('[data-ad-sel]');
   if (row && wins[AD_ID]) { wins[AD_ID].sel = row.dataset.adSel; clearTimeout(ad.done?.timer); ad.done = null; ad.sig = ''; save(); renderAd(); return; }
   const af = e.target.closest('[data-af-ch]'); if (af) { openTodoWin(false, null, af.dataset.afCh); return; }
@@ -6741,7 +6742,9 @@ const recKey = (s) => (String(s || '').match(/^\s*\**\(?([A-H])\b(?![’'])/) ||
 const qAnswered = new Map(); // section id → {a: answer sent from this device, sig: question answered}
 // Answer sent to THIS question: an item re-posted under the same id (text, options or recommendation
 // changed — e.g. `audit-reprise` of 2026-12-08) is not answered; closed decision → forgotten (autoDecs)
-const qSig = (s) => JSON.stringify([s.text, s.opts.map((o) => o.label), s.reco || '']);
+// Same fingerprint as the server's mark (`dsig` of the card), so that a card it gives back (reasked) is never greyed:
+// a description or the recommended option alone may change. Without dsig (old server): the text shown.
+const qSig = (s) => s.dsig || JSON.stringify([s.text, s.opts.map((o) => o.label), s.reco || '']);
 const qDone = (s) => { const e = qAnswered.get(s.id); return e && e.sig === qSig(s) ? e.a : ''; };
 const qPicks = new Map();    // section id → checked choice (multi-question card)
 const qCards = {};           // card key → model (for clicks)
@@ -6759,6 +6762,7 @@ function taskCard(t) {
       part: (a) => `${s.key}) ${a}`, msg: (a) => `${head} : ${s.key}) ${a}` }))
     : [{ id: t.id, text: p.text, opts: p.opts, yesNo: !p.opts.length && !hasReco, reco: hasReco ? p.reco : '', recoLine: p.reco, part: (a) => a, msg: (a) => `${head} : ${a}` }];
   secs[0].dv = [t.id, '']; // visuals of the task, once (first section)
+  for (const s of secs) s.dsig = t.dsig || '';
   return { key: 't:' + t.id, dsig: t.dsig || '', proj: t.project || '', title: taskTitle(t) || t.project || t.id, meta: decOrigin(t.id, t.project, t.machine),
     age: t.ended_ago != null ? i18n.t('ui.il_y_a_ze', dur(t.ended_ago)) : '',
     aside: taskLink(t.id) + dismissBtn(t.id), dismiss: t.id, intro: p.subs.length ? p.text : '', secs, all: (parts) => `${head} :\n${parts.join('\n')}` };
@@ -6785,7 +6789,7 @@ function loopCard(l, tasks) {
   return { key: 'l:' + l.id, dsig: l.dsig || '', task: l.task_id || '', title, meta: decOrigin(l.task_id, proj, l.machine, true),
     proj, ch: l.chantier || '', chT: l.chantier_titre || '', days: l.age_days,
     age: loopAge(l), aside: loopAgeHtml(l) + (t ? taskLink(t.id) : ''), intro: '',
-    secs: [{ id: l.id, loop: l.id, label: '', age: '', text: o.text || i18n.t('ui.sans_texte'), opts: o.opts, reco, recoLine: reco, hist: histSteps(l.historique), part: m, msg: m, dv: [l.task_id || '', `${l.question || ''} ${reco}`] }], all: (parts) => parts.join('\n') };
+    secs: [{ id: l.id, dsig: l.dsig || '', loop: l.id, label: '', age: '', text: o.text || i18n.t('ui.sans_texte'), opts: o.opts, reco, recoLine: reco, hist: histSteps(l.historique), part: m, msg: m, dv: [l.task_id || '', `${l.question || ''} ${reco}`] }], all: (parts) => parts.join('\n') };
 }
 // Everything waiting for an answer from the Director ("TO DECIDE"): worker questions not taken over by
 // Maestro, then open registry items (one card each)
@@ -6797,22 +6801,27 @@ function decItems() {
 // (answered_at: answered from any browser, PC or phone; reasked: the Producer rewrote it after the answer; dsig)
 const decRow = (key) => { const id = String(key).slice(2); return String(key).startsWith('l:') ? (D?.open_loops || []).find((l) => l.id === id) : (D?.tasks || []).find((t) => t.id === id); };
 // Answer sent, not yet closed by the Producer: mark of the server (no time limit), otherwise this desk's
-// own mark for DEC_SENT_TTL (server without the mark, or mark not recorded)
+// own mark for DEC_SENT_TTL (server without the mark, or mark not recorded), for the question answered only
 function decSent(key) {
   if (decSending.has(key)) return true;
   const r = decRow(key);
   if (r?.answered_at) return true;
-  if (r?.reasked) return false;
+  const m = decMine.get(key);
+  if (m && r?.dsig && m.sig !== r.dsig) return false; // rewritten since this tab's answer
+  if (r?.reasked && (!m || m.ok)) return false; // m not ok: the server still compares with the answer before
   return (dec.sent[key] || 0) > Date.now() - DEC_SENT_TTL;
 }
 // Answered (server mark, any browser) and not re-asked: its window and box card leave every desk
 const decDone = (key) => { const r = decRow(key); return !!r?.answered_at && !r.reasked; };
-// Mark kept on the server (answered.json), for the fingerprint of the question shown; failure = local mark only
+// Last answer of this tab: key → {sig: question answered, ok: the server has the mark, readings started before it are over}
+const decMine = new Map();
+// Mark kept on the server (answered.json), for the fingerprint of the question answered; failure = local mark only
 function decMark(key, sig) {
   const r = decRow(key); sig = sig || r?.dsig;
   if (!sig) return;
-  if (r) { r.answered_at = Date.now(); r.reasked = false; }
-  post('/api/decision/answered', { key, sig }).catch(() => {});
+  if (r && r.dsig === sig) { r.answered_at = Date.now(); r.reasked = false; } // rewritten during the send: still to decide
+  const m = { sig, ok: false }; decMine.set(key, m);
+  post('/api/decision/answered', { key, sig }).then(() => setTimeout(() => { m.ok = true; }, POLL_TIMEOUT)).catch(() => {});
 }
 
 function secHtml(s, multi) {
@@ -6848,6 +6857,8 @@ function secHtml(s, multi) {
 // inWin: inside its window, title and project · PC are in the bar
 function cardHtml(c, inWin) {
   qCards[c.key] = c;
+  // Fully answered yet still to decide (local mark expired, asked again): usable again, never greyed until a reload
+  if (!decSent(c.key) && c.secs.every((s) => qDone(s))) for (const s of c.secs) qAnswered.delete(s.id);
   const multi = c.secs.length > 1, n = c.secs.filter((s) => qPicks.has(s.id) && !qDone(s)).length;
   return `<div class="q${multi ? ' q-multi' : ''}" data-card="${esc(c.key)}">
     ${inWin ? (c.aside ? `<div class="q-head q-head-win">${c.aside}</div>` : '') : `<div class="q-head"><div class="q-title">${esc(c.title)}</div>${c.aside}</div>
@@ -6926,6 +6937,7 @@ function autoDecs() {
   boxPrune((it) => it.k === 'dec' && (hidden(it.id) || decDone(it.id))); // decision closed or answered: its card leaves the box
   for (const k of Object.keys(dec.sent)) if (gone(k)) delete dec.sent[k];
   for (const k of Object.keys(dec.reask)) if (gone(k)) delete dec.reask[k];
+  for (const k of [...decMine.keys()]) if (gone(k)) decMine.delete(k);
   // decision closed: this tab's answer is forgotten (re-posted later under the same id = new question)
   for (const k of Object.keys(qCards)) if (gone(k)) { for (const x of qCards[k].secs) { qAnswered.delete(x.id); qPicks.delete(x.id); } delete qCards[k]; }
   for (const k of [...decGone.keys()]) if (gone(k)) decGone.delete(k);
@@ -6948,10 +6960,12 @@ function autoDecs() {
 }
 // Answer sent: short confirmation in the window, then it closes (the decision stays listed
 // "answer sent" until Maestro closes it)
-function decAnswered(key, task, quiet) {
+// c: the card as answered (its dsig), not the current one: the Producer may have rewritten it during the send
+function decAnswered(c, quiet) {
+  const { key, task } = c;
   dec.sent[key] = Date.now();
   if (task) dec.sent['t:' + task] = dec.sent[key]; // item linked to a task: its question is answered too
-  decMark(key, qCards[key]?.dsig);
+  decMark(key, c.dsig);
   if (task && !decRow('t:' + task)?.answered) decMark('t:' + task);
   save();
   if (!quiet) decClosed(key, i18n.t('ui.reponse_envoyee_au_producer'), i18n.t('ui.ad_decision_suivante'));
@@ -6964,12 +6978,13 @@ function decClosed(key, title, small) {
 }
 const qRender = () => { sigs.questions = null; renderQuestions(); ad.sig = ''; renderAd(); };
 async function qSend(text, ids, c, fixes, inp = false) { // inp: answer field, its pasted pieces go with the text
+  if (c && decSending.has(c.key)) return false; // second click (phone: the card stays shown while its answer leaves)
   // this send answers the whole card: it leaves "To decide" at once (decLeave), back on failure
   const leave = c && c.secs.every((s) => qDone(s) || ids.some(([id]) => id === s.id)) ? [c.key] : [];
   if (leave.length) decLeave(leave);
   if (!await send(text, inp, fixes)) { if (leave.length) decBack(leave); return false; }
   for (const [id, a] of ids) { const s = c?.secs.find((x) => x.id === id); qAnswered.set(id, { a, sig: s ? qSig(s) : '' }); qPicks.delete(id); }
-  if (c && c.secs.every((s) => qDone(s))) decAnswered(c.key, c.task);
+  if (c && c.secs.every((s) => qDone(s))) decAnswered(c);
   for (const k of leave) decSending.delete(k);
   qRender();
   return true;
@@ -7019,7 +7034,10 @@ async function qDismiss(b, c) {
     toast(i18n.t('ui.question_non_classee_ze', err.message));
   }
 }
+// Second click of a double click: the first one sent, the next decision is already under the pointer
+const dblSend = (e) => e.detail > 1 && !!e.target.closest('[data-ans],[data-send-pick],[data-send-all],[data-ad-send],[data-ad-reco]');
 function onQClick(e) {
+  if (dblSend(e)) return;
   const cardEl = e.target.closest('[data-card]'); if (!cardEl) return;
   const c = qCards[cardEl.dataset.card]; if (!c) return;
   const dm = e.target.closest('[data-dismiss]'); if (dm) return qDismiss(dm, c);
