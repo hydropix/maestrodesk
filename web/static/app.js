@@ -1549,6 +1549,14 @@ function memoPlace(id, w, h) {
   return [Math.round(x), Math.round(y)];
 }
 const memoSize = (id, k, d) => (wins[id]?.[k] || memo[id]?.[k] || d);
+// Module: one value kept with the layout for a window id, whether it is open, filed or a preview; empty value = forgotten
+const keptOf = (id, k) => memo[id]?.[k];
+function keepFor(id, k, v) {
+  const m = { ...memo[id] }; if (v) m[k] = v; else delete m[k];
+  if (Object.keys(m).length) memo[id] = m; else delete memo[id];
+  save();
+}
+const boxed = (id) => boxHas(id) || !!mbWhere(id);
 function winPlace(w, h) {
   const k = Object.keys(wins).length % 6, cx = (vp.clientWidth / 2 - V.x) / V.z, cy = (vp.clientHeight / 2 - V.y) / V.z;
   const [x, y] = spotNear(w, h, cx - w / 2 + k * 40, cy - h / 2 + k * 40, 40 + k * 40);
@@ -7902,7 +7910,7 @@ var laySeen = Date.now(), layReloading = false, layChecking = false; // var: rea
 function laySync() { return MaestroLayout.sync; }
 function layInUse() { return Date.now() - lastUse < LAY_IDLE; }
 // A module window that a reload would interrupt (live screen: the page sees no gesture made inside the frame)
-const modBusy = (one) => Object.entries(wins).some(([id, w]) => { try { return (!one || id === one) && !!MOD.types[w.type]?.busy?.(id); } catch (e) { return false; } });
+const modBusy = (one) => Object.entries(wins).some(([id, w]) => { try { return (!one || id === one) && !!MOD.types[w.type]?.busy?.(id, !!one); } catch (e) { return false; } });
 function laySafe() {
   return !(fullId || modBusy() || mode || boxDrag || rec || dictDirect || !dpEl.hidden || sending || pieces.length || asides.size || mbPend.length || mbFlight);
 }
@@ -8034,7 +8042,7 @@ function modButtons() { for (const b of MOD.buttons) b.el.hidden = !modShown(b, 
 const DESK = {
   get D() { return D; }, wins, objs, pos, phStack, world, msgEl,
   $, esc, md, hhmm, whenFr, dur, toast, post, send, poll, save, copyText, cpBubble, autosize, isPhone, placeOf, lbOpen,
-  register, winEnter, winPlace, memoSize, memoPlace, winTile, winMin, toFront, isVisible, centerOn, closeWin, drawMini, winRename, arrived, refocus, deskToast,
+  keptOf, keepFor, boxed, register, winEnter, winPlace, memoSize, memoPlace, winTile, winMin, toFront, isVisible, centerOn, closeWin, drawMini, winRename, arrived, refocus, deskToast,
   leaveTo, phOpen, phBack, phHome, dictKit, dictPrefixOf, dictClear, dictTarget, micClick, touchKb, fieldPieces,
   MIN_BTN, MIC_SVG, MEET_LOCK, STATES, DICT_KINDS,
   active: modActive,

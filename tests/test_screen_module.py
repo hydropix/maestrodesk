@@ -276,6 +276,7 @@ class FakeRelay:
 
     def __init__(self):
         self.expired = False  # True: the page sends to the sign-in of another site (`login`), whose /renew signs in and comes back
+        self.delay = 0  # seconds before the page is sent
         relay = self
         self.hits = hits = []
         self.events = events = []  # pointer events received by the page
@@ -286,6 +287,7 @@ class FakeRelay:
 
             def do_GET(self):
                 page = FakeRelay.PAGE
+                time.sleep(relay.delay)
                 if self.path == "/renew":
                     relay.expired = False
                     return self.go(relay.origin + "/?host=1")
@@ -701,6 +703,152 @@ class Window(unittest.TestCase):
         self.b.js(f"D.screen_urls = {{'pc-a': '{other.origin}/'}}; Maestro.modules.get('screen').open('pc-a')")
         self.b.wait(f"!document.querySelector('{self.WIN} iframe') && !document.querySelector('{self.WIN} .scr-off').hidden", 5)
         self.assertEqual(other.hits, [])
+
+    # ---------- pause ----------
+    HOLD = WIN + ' [data-scr="hold"]'
+
+    def hold(self, times=1):
+        self.b.js(f"for (let i = 0; i < {times}; i++) document.querySelector('{self.HOLD}').click()")
+
+    def paused(self):
+        """[paused, frames in the page, resume shown on the button, text of the pause with the place of the PC]"""
+        return self.b.js(f"[!!keptOf('screen:pc-a', 'paused'), document.querySelectorAll('.scr-win iframe').length, document.querySelector('{self.HOLD}').title === i18n.t('ui.ecran_reprise'), "
+                         f"document.querySelector('{self.WIN} .scr-txt').textContent === i18n.t('ui.ecran_en_pause_0', 'Atelier') && !document.querySelector('{self.WIN} .scr-off').hidden]")
+
+    PAUSED = [True, 0, True, True]
+    PLACE = "JSON.stringify([pos['screen:pc-a'], wins['screen:pc-a'].w, wins['screen:pc-a'].h, order])"
+
+    def pause(self, hits):
+        self.hold()
+        self.assertEqual(self.relay.wait(hits), hits, "the page is left: its session ends")
+        self.b.wait("!document.querySelector('.scr-win iframe')", 5)
+        self.assertEqual(self.paused(), self.PAUSED)
+
+    def test_pause_then_resume(self):
+        self.open()
+        self.show()
+        self.b.js(f"{self.X}.opts.foldMs = 500; 1")
+        place = self.b.js(self.PLACE)
+        self.assertEqual(self.b.js(f"(() => {{ const a = document.querySelector('{self.HOLD}'), b = document.querySelector('{self.WIN} .win-min'), r = a.getBoundingClientRect(), s = b.getBoundingClientRect(); "
+                                   "return [a.tagName, a.title === i18n.t('ui.ecran_pause'), a.getAttribute('aria-label') === a.title, Math.abs(r.width - s.width) < 1, Math.abs(r.height - s.height) < 1, "
+                                   "getComputedStyle(a).backgroundColor === getComputedStyle(b).backgroundColor, getComputedStyle(a).color === getComputedStyle(b).color]; })()"), ["BUTTON"] + [True] * 6)
+        self.pause(["load", "stop"])
+        self.assertEqual(self.b.js(self.PLACE), place)
+        self.assertEqual(self.b.js("laySafe()"), True)
+        # back in sight, unfolded, brought back by the card of the PC: still paused
+        self.b.js(self.HIDE % "true")
+        time.sleep(1.5)
+        self.b.js(self.HIDE % "false")
+        self.b.js("winMin('screen:pc-a', true)")
+        time.sleep(1.5)
+        self.b.js("winMin('screen:pc-a', false)")
+        self.b.js(f"document.querySelector('{self.BTN}').click()")
+        time.sleep(1.5)
+        self.assertEqual((self.relay.hits, self.paused()), (["load", "stop"], self.PAUSED))
+        # with the keyboard
+        self.b.js(f"document.querySelector('{self.HOLD}').focus()")
+        for ty in ("keyDown", "keyUp"):
+            self.b.page("Input.dispatchKeyEvent", type=ty, key="Enter", code="Enter", windowsVirtualKeyCode=13, **({"text": "\r"} if ty == "keyDown" else {}))
+        self.assertEqual(self.relay.wait(["load", "stop", "load"]), ["load", "stop", "load"])
+        self.assertEqual(self.paused(), [False, 1, False, False])
+
+    def test_pause_survives_a_reload(self):
+        self.open()
+        self.show()
+        self.pause(["load", "stop"])
+        self.b.wait("!saveTimer", 10)
+        time.sleep(2)  # layout sent
+        self.load()
+        self.b.wait(f"!!document.querySelector('{self.WIN}') && !document.querySelector('{self.HOLD}').hidden", 10)
+        time.sleep(3)
+        self.assertEqual((self.relay.hits, self.paused()), (["load", "stop"], self.PAUSED))
+        self.b.js(f"document.querySelector('{self.WIN} [data-scr=\"show\"]').click()")  # « Resume » of the body
+        self.assertEqual(self.relay.wait(["load", "stop", "load"]), ["load", "stop", "load"])
+        self.assertEqual(self.paused(), [False, 1, False, False])
+
+    def test_pause_quick_clicks(self):
+        """Never two connections: the page before has left when the next one loads."""
+        self.open()
+        self.show()
+        self.hold(2)
+        self.assertEqual(self.relay.wait(["load", "stop", "load"]), ["load", "stop", "load"])
+        self.hold(5)
+        self.assertEqual(self.relay.wait(["load", "stop", "load", "stop"]), ["load", "stop", "load", "stop"])
+        time.sleep(2)
+        self.assertEqual((self.relay.hits, self.paused()), (["load", "stop", "load", "stop"], self.PAUSED))
+
+    def test_pause_while_connecting(self):
+        self.open()
+        self.relay.delay = 1.5
+        self.b.js(f"document.querySelector('{self.BTN}').click()")
+        self.b.wait("!!document.querySelector('.scr-win iframe')", 5)
+        self.hold()
+        time.sleep(3.5)
+        self.assertEqual((self.relay.hits, self.paused()), ([], self.PAUSED))
+
+    def test_pause_in_full_screen(self):
+        self.open()
+        self.show()
+        self.full()
+        self.b.wait("!!document.fullscreenElement", 10)
+        self.hold()
+        self.b.wait("!document.fullscreenElement", 5)
+        self.assertEqual(self.relay.wait(["load", "stop"]), ["load", "stop"])
+        self.b.wait("!document.querySelector('.scr-win iframe')", 5)
+        self.assertEqual(self.paused(), self.PAUSED)
+
+    def test_pause_of_each_screen(self):
+        self.open()
+        self.show()
+        self.b.js(f"{self.X}.open('pc-b')")
+        self.assertEqual(self.relay.wait(["load", "load"]), ["load", "load"])
+        self.hold()
+        self.assertEqual(self.relay.wait(["load", "load", "stop"]), ["load", "load", "stop"])
+        time.sleep(2)
+        self.assertEqual(self.b.js(f"['pc-a', 'pc-b'].map((m) => [!!keptOf('screen:' + m, 'paused'), !!{self.X}.recs.get('screen:' + m).frame])"), [[True, False], [False, True]])
+        # closed: the button of the PC opens a new one, not paused
+        self.b.js(f"document.querySelector('{self.WIN} .win-x').click(); document.querySelector('{self.BTN}').click()")
+        self.assertEqual(self.relay.wait(["load", "load", "stop", "load"]), ["load", "load", "stop", "load"])
+
+    def test_pause_kept_in_a_box(self):
+        self.open()
+        self.b.wait("mbLoaded", 10)
+        self.show()
+        self.pause(["load", "stop"])
+        self.b.js("boxStore('screen:pc-a')")
+        self.assertEqual(self.b.js("[boxHas('screen:pc-a'), objs.has('screen:pc-a')]"), [True, False])
+        self.b.js("boxTake('screen:pc-a', [100, 100])")
+        self.assertEqual(self.paused(), self.PAUSED)
+        # box of the user: preview, which does not close by itself, then resumed in it
+        self.b.js("mbOp({op: 'new', id: 'alpha', name: 'Alpha', x: 0, y: 0}); 1")
+        self.b.wait("objs.has('bx:alpha')", 5)
+        self.b.js("boxStore('screen:pc-a', 'bx:alpha', 0)")
+        self.b.wait("mbSrv.boxes[0]?.items[0]?.key === 'screen:pc-a' && !wins['screen:pc-a']", 10)
+        self.b.js("mbOpen('bx:alpha', 'screen:pc-a', true); peekGone()")
+        time.sleep(1)
+        self.assertEqual((self.b.js("peekId"), self.paused(), self.relay.hits), ("screen:pc-a", self.PAUSED, ["load", "stop"]))
+        self.hold()
+        self.assertEqual(self.relay.wait(["load", "stop", "load"]), ["load", "stop", "load"])
+
+    def test_resume_of_a_folded_card(self):
+        self.open()
+        self.show()
+        self.pause(["load", "stop"])
+        self.b.js("winMin('screen:pc-a', true)")
+        self.hold()
+        time.sleep(1.5)
+        self.assertEqual(self.relay.hits, ["load", "stop"], "nothing to see yet")
+        self.b.js("winMin('screen:pc-a', false)")
+        self.assertEqual(self.relay.wait(["load", "stop", "load"]), ["load", "stop", "load"])
+
+    def test_resume_with_the_sign_in_expired(self):
+        self.open()
+        self.show()
+        self.pause(["load", "stop"])
+        self.relay.expired = True
+        self.hold()
+        self.b.wait(f"document.querySelector('{self.SIGN}').hidden === false", 10)
+        self.assertEqual(self.b.js(f"document.querySelector('{self.WIN} .scr-txt').textContent === i18n.t('ui.ecran_refusee')"), True)
 
     # ---------- sign-in on another site ----------
     SIGN = WIN + ' [data-scr="sign"]'
