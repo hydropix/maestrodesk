@@ -217,8 +217,8 @@ Maestro.modules.define('screen', (desk) => {
     if (c.keep) return 'kept';
     const a = await clipCall(c, 'paste', text);
     if (a.state === 'set' || a.state === 'kept') { c.last = h; return a.state; }
+    if (a.state === 'fail' && r.clip === c) clipLost(r); // first: it takes the last note away
     clipNote(r, 'ui.ecran_clip_echec');
-    if (a.state === 'fail' && r.clip === c) clipLost(r);
     return 'fail';
   }
   addEventListener('message', async (e) => {

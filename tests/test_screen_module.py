@@ -1523,6 +1523,7 @@ class Window(unittest.TestCase):
         self.clip()
         self.pc.lag = 0.3
         self.press("c")
+        time.sleep(0.15)  # the PC has not answered yet: the key is still held
         self.b.js("document.getElementById('probe').focus(); 1")
         self.until(lambda: self.pc.ops[-1:], ["copy"])
         self.assertIn("+KeyC", self.pc.keys)
