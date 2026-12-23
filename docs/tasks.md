@@ -252,7 +252,7 @@ The same rule (slot `plastic_checkin`, 1st launch only) tells the worker to chec
 `tools/plastic-checkin/plastic-checkin.ps1`, never `cm checkin --all`: the script lists the pending changes
 (`cm status`), leaves out the files whose bytes equal the loaded changeset (`cm cat`, SHA-256; `-UndoIdentical` also
 runs `cm undo` on them), then checks in the rest **by path** in one changeset (`-DryRun` lists only). `-All` is
-refused (exit 3); 6 = `cm` failed; 7 = too many paths for one command line (one changeset cannot be split).
+refused (exit 3); 6 = `cm` failed or its output is not understood (never "nothing to check in"); 7 = too many paths for one command line (one changeset cannot be split).
 Installed per user in `%USERPROFILE%\Tools\plastic-checkin\`; details in
 [tools/plastic-checkin/README.md](../tools/plastic-checkin/README.md).
 

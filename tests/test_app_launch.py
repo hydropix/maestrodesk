@@ -120,7 +120,8 @@ class AppLaunch(unittest.TestCase):
         self.refused(self.proj / "Build" / "Nope.exe", reason="not an existing file")
 
     def test_system_exe(self):
-        system = Path(os.environ.get("SystemRoot", "C:/Windows")) / "System32" / "cmd.exe"
+        # an absolute path of the system the test runs on: `C:/...` is a relative path on Linux
+        system = Path(os.environ.get("SystemRoot", "C:/Windows")) / "System32" / "cmd.exe" if WIN else Path("/bin/sh")
         self.refused(system, reason="outside the project folders")
 
     @unittest.skipUnless(WIN, "junctions: Windows only")

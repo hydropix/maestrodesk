@@ -133,6 +133,12 @@ once releases start.
 
 - Tasks: the waiting times of the launch script (`NOISE_WAIT`, `PENDING_WAIT`…) come from `dispatch/core.py` only; the
   four launches left at least `NOISE_WAIT` out and the script used its own values.
+- `tools/plastic-checkin/plastic-checkin.ps1` announced 0 pending changes when there were some (it expected one path per
+  line, `cm` 10 prints a table): it now reads `cm status --machinereadable`, and an output it does not understand is an
+  error (exit 6), never "nothing to check in". Items deleted or moved on disk only (`notSent`) and items outside the
+  folder (`outside`) are reported. Copy the script again on each PC.
+- `tools/safe-rm` and `tools/app-launch`: every path was refused on Linux (parent of a first-level folder read as empty);
+  nothing changes on Windows.
 - Tasks: a queued task cancelled while it was starting no longer starts; two resumes of the same session at the same
   moment (desk, Producer, `maestro-events`) launch one worker, the second message being injected into it; a second
   follow-up queued on the same session waits for the first one to end instead of failing. **Upgrading**: restart
