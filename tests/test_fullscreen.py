@@ -3,12 +3,15 @@ size and place; same frame, same player, scroll and typed text kept; Esc after t
 arrives by itself is announced and never takes the screen.
 Run: ~/dispatch/.venv/bin/python -m unittest tests.test_fullscreen"""
 import io
+import sys
 import tempfile
 import unittest
 import wave
+from pathlib import Path
 
-import test_boites as tb
-import test_layout as tl
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import test_boites as tb  # noqa: E402
+import test_layout as tl  # noqa: E402
 
 GEO = "JSON.stringify([%s.getBoundingClientRect(), V, pos, Object.fromEntries(Object.entries(wins).map(([k, w]) => [k, [w.w, w.h]]))])"
 
@@ -72,7 +75,7 @@ class Fullscreen(unittest.TestCase):
     FULL = [0, 0, True, True, True, True]
 
     def test_document(self):
-        b, el = self.b, None
+        b = self.b
         el = self.win("long.md", ".win-md")
         body = f"{el}.querySelector('.win-body')"
         b.js(f"{body}.scrollTop = 4000; 1")
