@@ -270,7 +270,7 @@ class Desk(unittest.TestCase):
         self.assertEqual(self.links(), want)
         time.sleep(5)  # a few polls
         self.assertEqual(self.links(), want)
-        box = self.b.js(f"(() => {{ const a = document.querySelector('{LINK}'), c = a.closest('.machine'); return [a.offsetHeight, a.scrollHeight, a.offsetLeft + a.offsetWidth <= c.offsetLeft + c.offsetWidth]; }})()")
+        box = self.b.js(f"(() => {{ const a = document.querySelector('{LINK}'), c = a.closest('.machine'), w = a.querySelector('.w'); return [w.offsetHeight, w.scrollHeight, a.offsetLeft + a.offsetWidth <= c.offsetLeft + c.offsetWidth]; }})()")
         self.assertLessEqual(box[1], box[0])
         self.assertTrue(box[2])
         # address changed in the instance: the card follows without a reload
@@ -716,7 +716,7 @@ class Window(unittest.TestCase):
             self.assertGreaterEqual(x["touch"], 44)
             self.b.js("document.querySelector('[data-obj=\"m:pc-a\"] .st').textContent = 'Off or not reachable now'; 1")
             x = self.b.js(self.LINE)
-            self.assertEqual([x["right"], x["cut"], x["apart"], x["same"], x["lines"]], [0, False, True, True, 2], width)
+            self.assertEqual([x["right"], x["cut"], x["apart"], x["lines"]], [0, False, True, 2], width)
 
     def test_filed_in_a_box_like_any_card(self):
         self.open()

@@ -1,6 +1,7 @@
 'use strict';
-// Module screen (README.md): "Screen" on the first line of the card of a PC. For the machines of screen_window, a card (window) of the
-// desk that shows the page of its screen in a frame; for the others of screen_urls, a link to this page (new tab).
+// Module screen (README.md): "Screen" on the first line of the card of a PC. For the machines of screen_window, a card
+// (window) of the desk that shows the page of its screen in a frame; for the others of screen_urls, a link to this page
+// (new tab).
 // Addresses are checked by web.py; the core builds the link (new tab, no opener) and the button.
 Maestro.modules.define('screen', (desk) => {
   const { t, esc } = desk, PFX = 'screen:';
