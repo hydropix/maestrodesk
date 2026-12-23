@@ -8,6 +8,11 @@ once releases start.
 
 ### Added
 
+- Module `speak` (off by default): "Listen" on each reply of the Producer, read aloud by a voice that runs on the host (Kyutai
+  Pocket TTS, French): first paragraph, then "Read on"; "Stop" ends the sound and the computing; silent before the microphone
+  opens. The text never leaves the machine. Settings `speak_words`, `speak_lang`, `SPEAK` in `install.conf`, `./install.sh
+  --speak`. Module API: `desk.messageButton`, `messagesChanged`, `onMic`, `micOpen`. See
+  [modules/speak/README.md](modules/speak/README.md).
 - "Full screen" on the windows of documents, images, videos, sounds, PDF, HTML pages and on reports: the window fills the whole
   app; again or Esc, back to its size and place, reading position, playback and typed text kept. A window that arrives
   meanwhile is announced in the bar. HTML files of a task are now shown (sandboxed) in their window. See

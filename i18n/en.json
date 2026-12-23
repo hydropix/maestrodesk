@@ -2099,5 +2099,20 @@
  "srv.nettoyage_texte_laisse_dans_le_terminal": "cleanup abandoned: there is text in the {assistant}'s terminal, left as it is; session kept",
  "srv.nettoyage_ligne_non_effacee": "cleanup abandoned: “{0}” is still in the {assistant}'s terminal, erase it by hand; session kept",
  "srv.nettoyage_interrompu_ligne_effacee": "desk restarted during the cleanup: the command left in the terminal was erased, session kept; ask for the cleanup again",
- "srv.note_de_passation_depassee": "the {assistant} received something after its handoff note: new note first"
+ "srv.note_de_passation_depassee": "the {assistant} received something after its handoff note: new note first",
+ "m_speak.adresse": "Listening badly set up: the voice must run on this machine",
+ "m_speak.arrete": "The voice is stopped on the host",
+ "m_speak.arretee": "Reading stopped",
+ "m_speak.demande": "invalid request",
+ "m_speak.erreur": "The voice does not answer properly",
+ "m_speak.langue": "No reading in this language (setting speak_lang)",
+ "m_speak.message_introuvable": "Message too old or not found",
+ "m_speak.occupe": "The voice is busy, try again in a moment",
+ "ui.speak_arreter": "Stop",
+ "ui.speak_coupe": "Very long message: the rest is not read",
+ "ui.speak_echec": "Cannot read aloud",
+ "ui.speak_ecouter": "Listen",
+ "ui.speak_micro": "Microphone open: finish the dictation before listening",
+ "ui.speak_rien": "Nothing to read in this message",
+ "ui.speak_suite": "Read on"
 }

@@ -43,6 +43,7 @@ The installer never writes sudoers rules.
 |---|---|
 | `--instance DIR` | Instance folder. Default `~/maestro-instance` of the owner (or `$MAESTRO_INSTANCE`). |
 | `--voice` / `--no-voice` | Dictation module: runs `voice/install.sh` (speech service, about 700 MB). Default off. |
+| `--speak` / `--no-speak` | Voice of the module `speak`: runs `modules/speak/install.sh` (about 250 MB) and its service. Default off; the module is switched on in `config.json` ([README](../modules/speak/README.md)). |
 | `--on-failure UNIT` | Unit started when a service fails, e.g. `notify-failure@%n.service`. `""` = none. |
 | `--sandbox auto\|on\|off` | Namespace sandbox of the user units. `auto` probes the host. System units are always sandboxed unless `off`. |
 | `--remote-control NAME` | Name of the Remote Control session for the Producer (claude.ai / mobile app). `""` = off. Default `maestro`. |
@@ -84,7 +85,7 @@ maestro update             # git pull --ff-only, ./install.sh, restart maestro-w
 `maestro update` refuses a clone with local changes to tracked files or a branch without upstream. After the pull it
 continues with the new code: `./install.sh` (saved choices; extra options after `--`, e.g.
 `maestro update -- --no-venv`), `systemctl --user try-restart maestro-web maestro-events` (+ `maestro-voice` with
-dictation; `--no-restart` skips it), then the Producer prompt check below, the CHANGELOG lines added since the
+dictation, `maestro-speak` with `SPEAK=on`; `--no-restart` skips it), then the Producer prompt check below, the CHANGELOG lines added since the
 installed commit and the hand steps (table). It never restarts the `maestro` unit. Same steps by hand:
 `git pull --ff-only`, `./install.sh`, `systemctl --user restart maestro-web maestro-events`.
 
@@ -120,7 +121,7 @@ from `$MAESTRO_INSTANCE`. It is never overwritten by the installer.
 
 | Path | Content |
 |---|---|
-| `install.conf` | Installer choices, `KEY=value`: `MODE`, `SERVICE_USER`, `SANDBOX`, `VOICE`, `ON_FAILURE`, `CLAUDE_MODEL` (default `opus`), `CLAUDE_EFFORT` (default `medium`), `REMOTE_CONTROL` (default `maestro`). Edit with `maestro conf --set KEY=VALUE`. |
+| `install.conf` | Installer choices, `KEY=value`: `MODE`, `SERVICE_USER`, `SANDBOX`, `VOICE`, `SPEAK`, `ON_FAILURE`, `CLAUDE_MODEL` (default `opus`), `CLAUDE_EFFORT` (default `medium`), `REMOTE_CONTROL` (default `maestro`). Edit with `maestro conf --set KEY=VALUE`. |
 | `config.json` | Engine settings. Keys and defaults: [instance-example/README.md](../instance-example/README.md). |
 | `env/<unit>.env` | Per-host values of one unit, read as `EnvironmentFile=-` (they override the unit's `Environment=`). Examples: `env/web.env` (desk bind addresses, allowed Host headers), `env/events.env` (desk address seen by `maestro-events`). |
 | `web-token` | Only for `web_auth` = `token`. Mode 600. Never commit it. |

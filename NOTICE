@@ -42,5 +42,15 @@ This product includes or uses the following third-party components.
    Licensed under the SIL Open Font License, Version 1.1
    (see third_party/fonts/OFL-*.txt).
 
+4. Pocket TTS (optional voice that reads the replies, module speak)
+
+   Program and French model by Kyutai, downloaded by modules/speak/install.sh.
+   https://github.com/kyutai-labs/pocket-tts (MIT License); its configuration
+   file french.yaml is copied, with local paths, in modules/speak/.
+   https://huggingface.co/kyutai/pocket-tts-without-voice-cloning
+   Licensed under CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+   Voices: speakers of the VCTK corpus (CSTR, University of Edinburgh), CC BY 4.0,
+   https://datashare.ed.ac.uk/handle/10283/3443, enhanced and converted by Kyutai.
+
 Dependencies installed from PyPI keep their own licences. Their licence files
 are available in their distributions.
