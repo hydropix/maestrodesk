@@ -479,10 +479,11 @@ class Window(unittest.TestCase):
         self.b.settle()
         self.b.js(f"{self.X}.opts.exitMs = 1000; window.__f = document.querySelector('{self.WIN} iframe'); 1")
         before = self.b.js(geo)
+        self.b.page("Input.dispatchMouseEvent", type="mouseMoved", x=5, y=900)  # not left over the tab by the previous exit
         enter()
-        self.b.wait(f"document.fullscreenElement === window.__f.parentElement && document.querySelector('{self.EXIT}').getClientRects().length > 0", 10)
+        self.b.wait(f"document.fullscreenElement === window.__f.parentElement && document.querySelector('{self.EXIT}').classList.contains('on')", 10)
         text = f"[...document.querySelectorAll('{self.EXIT} span')].map((s) => s.getClientRects().length > 0)"
-        self.assertEqual(self.b.js(f"[document.querySelector('{self.EXIT}').classList.contains('on'), ...{text}]"), [True] * 3)
+        self.assertEqual(self.b.js(text), [True, True], "with its text on entry")
         self.assertEqual(self.b.js("(() => { const r = window.__f.getBoundingClientRect(); return [r.x, r.y, r.width === innerWidth, r.height === innerHeight, getComputedStyle(window.__f).borderRadius]; })()"),
                          [0, 0, True, True, "0px"], "the picture fills the screen")
         self.b.wait(f"!document.querySelector('{self.EXIT}').classList.contains('on')", 5)
