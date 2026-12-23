@@ -7,11 +7,12 @@
   so it is opened through the scheduled task "Unity-Ensure-Open" (created with /IT), which runs open-project.ps1
   in that session. This script never kills anything:
     - an editor is closed only if it is clean (Play stopped, no dirty scene/prefab, not compiling/importing)
-      and no worker is using its folder; the close is a graceful EditorApplication.Exit requested through the
+      and no other session is using its folder (the calling session is recognized and ignored); the close is a graceful EditorApplication.Exit requested through the
       Unity CLI pipeline, with the clean check and the quit done in the same editor-thread call.
-    - if a window (Save changes? / upgrade dialog) blocks, it stops (exit 3) and leaves the editor alone.
-      From 60 s after the editor started, while it is not ready, unity-dialog.ps1 is asked every 60 s whether a
-      modal dialog blocks it: exit 3 at once, with the dialogs (title, text, buttons, PNG capture) in the result.
+    - From 60 s after the editor started, while it is not ready, unity-dialog.ps1 is asked every 60 s whether a
+      modal dialog blocks it. With -DialogAct neutral (default) it closes every blocking dialog (neutral
+      button, else WM_CLOSE, else Escape) and the wait goes on (exit 8 at the end instead of 0); a dialog that will not
+      close stops the script (exit 3) with title, text, buttons and PNG capture.
   The Hub access token that Unity puts in its command line is never printed.
 
 .PARAMETER Project
@@ -29,15 +30,21 @@
 .PARAMETER MinFreeGB
   Refuse to open a second editor under this much free RAM (default 12, same as unity_gate.py).
 .PARAMETER BusyMinutes
-  A Claude session with a transcript written in this window counts as "a worker uses the folder" (default 10).
+  A Claude session with a transcript written in this window counts as "somebody uses the folder" (default 10).
+  The calling session itself does not count (session-guard.ps1).
 .PARAMETER OutDir
   Folder for the PNG captures of a blocking dialog (default: requests\captures next to unity-dialog.ps1).
 .PARAMETER DialogAfterSec
   Seconds after the editor start before unity-dialog.ps1 is first asked, then the interval between asks (default 60).
+.PARAMETER DialogAct
+  neutral (default): unity-dialog.ps1 closes every blocking dialog (neutral button, else WM_CLOSE, else Escape; never a
+  neverClick button) and the wait goes on. none: read-only, any dialog gives exit 3.
 
 .NOTES
-  Exit codes: 0 ready | 2 bad usage | 3 blocked by a dialog (or suspected) | 4 ready, but some other editor was kept
-  (dirty/busy/refused to close) | 5 timeout | 6 editor unreachable or failure | 7 refused (lock held, low memory).
+  Exit codes: 0 ready | 2 bad usage | 3 a dialog will not close (or suspected) | 4 ready, but some
+  other editor was kept (dirty/busy/refused to close) | 5 timeout | 6 editor unreachable or failure | 7 refused
+  (lock held, low memory) | 8 ready, after unity-dialog closed dialogs (dialogsClosed[]:
+  report them).
 #>
 param(
     [string]$Project,
@@ -49,13 +56,15 @@ param(
     [double]$MinFreeGB = 12,
     [int]$BusyMinutes = 10,
     [string]$OutDir,
-    [int]$DialogAfterSec = 60
+    [int]$DialogAfterSec = 60,
+    [ValidateSet('neutral', 'none')][string]$DialogAct = 'neutral'
 )
 
 $ErrorActionPreference = 'Stop'
 $toolDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $projects = @{}
 . (Join-Path $toolDir 'projects.ps1')
+. (Join-Path $toolDir 'session-guard.ps1')
 $taskName = 'Unity-Ensure-Open'
 $requestFile = Join-Path $toolDir 'requests\open.json'
 $resultFile = Join-Path $toolDir 'requests\open.result.txt'
@@ -64,9 +73,11 @@ $unityCli = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Un
 
 $result = [ordered]@{
     project = $Project; ready = $false; action = 'none'; pid = $null; session = $null
-    state = $null; closed = @(); kept = @(); dialogs = @(); messages = @(); exitCode = 0
+    state = $null; closed = @(); kept = @(); dialogs = @(); dialogsClosed = @(); messages = @(); exitCode = 0
 }
 $script:lockStream = $null
+$script:caller = $null      # calling Claude session (Get-BusyReason)
+$script:busyKept = $false   # an editor was kept because another session uses its folder
 
 function Write-Note([string]$Message) {
     $result.messages += $Message
@@ -75,6 +86,11 @@ function Write-Note([string]$Message) {
 
 function Exit-Ensure([int]$Code, [string]$Message) {
     if ($Message) { Write-Note $Message }
+    # Success after unity-dialog closed a dialog: 8, so the caller reports it.
+    if ($Code -eq 0 -and $result.dialogsClosed.Count -gt 0) {
+        $Code = 8
+        Write-Note ("Dialogs closed: {0}. Report them." -f (($result.dialogsClosed | ForEach-Object { "'$($_.title)' -> $($_.answer)" }) -join ', '))
+    }
     $result.exitCode = $Code
     if ($script:lockStream) { $script:lockStream.Dispose(); $script:lockStream = $null }
     if ($Json) { $result | ConvertTo-Json -Depth 7 -Compress }
@@ -174,37 +190,40 @@ function Get-ConnectedState([string]$ProjectPath) {
     return $null
 }
 
-# Why a worker would be using this folder, or $null. Transcript recency is the signal: worker command lines do not carry the folder.
+# Why another session would be using this folder, or $null (session-guard.ps1). Only the calling session is ignored.
 function Get-BusyReason([string]$ProjectPath) {
-    $encoded = $ProjectPath -replace '[^A-Za-z0-9]', '-'
-    $transcriptDir = Join-Path $env:USERPROFILE ".claude\projects"
-    foreach ($dir in (Get-ChildItem $transcriptDir -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -ieq $encoded })) {
-        $latest = Get-ChildItem $dir.FullName -Filter *.jsonl -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-        if ($latest -and $latest.LastWriteTime -gt (Get-Date).AddMinutes(-$BusyMinutes)) {
-            return "a Claude session wrote in this folder at $($latest.LastWriteTime.ToString('HH:mm:ss'))"
-        }
-    }
-    $folderLike = '*' + $ProjectPath + '*'
-    foreach ($process in (Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^(claude|codex|node|python|py)\.exe$' -and $_.CommandLine })) {
-        if ($process.CommandLine.ToLowerInvariant() -like $folderLike) { return "process $($process.Name) pid=$($process.ProcessId) references this folder" }
-    }
-    return $null
+    $homes = @((Join-Path $env:USERPROFILE '.claude'))
+    $claudeHome = $homes[0]
+    if ($env:CLAUDE_CONFIG_DIR) { $claudeHome = $env:CLAUDE_CONFIG_DIR; $homes += $claudeHome }
+    $processes = @(Get-CimInstance Win32_Process)
+    $script:caller = Get-CallerSession $processes $PID (Join-Path $claudeHome 'sessions') $env:CLAUDE_CODE_SESSION_ID
+    $roots = @($homes | ForEach-Object { Join-Path $_ 'projects' } | Select-Object -Unique)
+    return Get-FolderBusyReason $ProjectPath $processes $script:caller $roots $BusyMinutes
 }
 
-# Asks unity-dialog.ps1 (read-only) whether a modal dialog blocks this editor; returns its exit code:
-# 3 = blocked (dialogs copied to $result.dialogs, message in $script:dialogMessage); 0 = no dialog (busy, not
-# blocked); 6 = probe impossible (nobody logged in, task missing...), noted once, the log-silence rule stays the
-# fallback; -1 = unity-dialog.ps1 not installed. Never exits itself: its output is assigned by the caller.
+# Asks unity-dialog.ps1 whether a modal dialog blocks this editor (-Act $DialogAct: neutral dialogs are answered
+# there); returns its exit code: 3 = blocked, a human must answer (dialogs copied to $result.dialogs, message in
+# $script:dialogMessage); 0 = no dialog left (busy, not blocked; dialogs answered by unity-dialog are appended to
+# $result.dialogsClosed); 6 = probe impossible (nobody logged in, task missing...), noted once, the log-silence
+# rule stays the fallback; -1 = unity-dialog.ps1 not installed. Never exits itself.
 function Test-DialogBlocked([string]$ProjectPath) {
     $ErrorActionPreference = 'Continue'   # local: stderr of a native command must not throw (Windows PowerShell 5.1)
     $dialogScript = Join-Path $toolDir 'unity-dialog.ps1'
     if (-not (Test-Path -LiteralPath $dialogScript)) { return -1 }
-    $probeArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $dialogScript, '-Json', '-Project', $ProjectPath)
+    $probeArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $dialogScript, '-Json', '-Project', $ProjectPath, '-Act', $DialogAct)
     if ($OutDir) { $probeArgs += @('-OutDir', $OutDir) }
     $text = (& powershell.exe @probeArgs 2>$null | Out-String).Trim()
     $code = $LASTEXITCODE
     $report = $null
     try { $report = ($text -split "`r?`n" | Select-Object -Last 1) | ConvertFrom-Json } catch { }
+    if ($report) {
+        foreach ($acted in @($report.acted)) {
+            if (-not $acted -or -not $acted.closed) { continue }
+            $result.dialogsClosed += [ordered]@{ title = $acted.title; message = $acted.message; action = $acted.action; button = $acted.button; answer = $acted.answer; rule = $acted.rule; png = $acted.png }
+            Write-Note ("unity-dialog answered '{0}': {1} ({2})" -f $acted.title, $acted.answer, $acted.rule)
+        }
+    }
+    if ($code -eq 8) { return 0 }   # answered, nothing blocks any more: keep waiting
     if ($code -eq 3 -and $report) {
         foreach ($editor in @($report.editors)) {
             foreach ($dialog in @($editor.dialogs)) {
@@ -244,7 +263,8 @@ function Wait-EditorReady([string]$ProjectPath, [int]$Seconds) {
             if ($status.Ok -and $status.Result) {
                 $text = [string]$status.Result.status
                 if ($text -match 'dialog|blocked') { Exit-Ensure 3 "Editor status '$text': a dialog waits for a human. Not touching it." }
-                if ($text -eq 'ready' -and -not $status.Result.compiling -and -not $status.Result.domainReloadInProgress) {
+                # An editor in Play mode answers "playing": it is up and responsive, the caller reads play= in state.
+                if ($text -in @('ready', 'playing') -and -not $status.Result.compiling -and -not $status.Result.domainReloadInProgress) {
                     $result.state = "ready;play=$($status.Result.playMode)"
                     return
                 }
@@ -291,7 +311,7 @@ function Close-Others([string]$KeepPath, [switch]$OnlyThis) {
     foreach ($other in (Get-Editors | Where-Object { if ($OnlyThis) { $_.Path -eq $KeepPath } else { $_.Path -ne $KeepPath } })) {
         $label = Split-Path $other.Path -Leaf
         $busy = Get-BusyReason $other.Path
-        if ($busy) { $result.kept += "${label}: $busy"; continue }
+        if ($busy) { $result.kept += "${label}: $busy"; $script:busyKept = $true; continue }
         if ((Get-ConnectedState $other.Path) -ne 'ready') { $result.kept += "${label}: editor not in ready state (starting, busy or dialog)"; continue }
         $code = Get-Content -LiteralPath (Join-Path $toolDir 'eval-close.cs') -Raw
         $probe = Invoke-EditorCommand $other.Path 'eval' @('--code', $code) 30
@@ -319,7 +339,7 @@ function Close-Others([string]$KeepPath, [switch]$OnlyThis) {
 try { $projects = Read-UnityProjects $toolDir } catch { Exit-Ensure 6 $_.Exception.Message }
 $name = Resolve-UnityProject $projects $Project
 if (-not $name) {
-    Exit-Ensure 2 ('Usage: unity-ensure.ps1 -Project {0}|<folder of one of them> [-CloseOthers] [-StatusOnly] [-Close] [-Json] [-TimeoutSec N] [-MinFreeGB N] [-BusyMinutes N] [-OutDir D] [-DialogAfterSec N]' -f (($projects.Keys | Sort-Object) -join '|'))
+    Exit-Ensure 2 ('Usage: unity-ensure.ps1 -Project {0}|<folder of one of them> [-CloseOthers] [-StatusOnly] [-Close] [-Json] [-TimeoutSec N] [-MinFreeGB N] [-BusyMinutes N] [-OutDir D] [-DialogAfterSec N] [-DialogAct neutral|none]' -f (($projects.Keys | Sort-Object) -join '|'))
 }
 $Project = $name
 $result.project = $Project
@@ -343,6 +363,7 @@ if ($Close) {
     Close-Others $projectPath -OnlyThis
     if ($result.kept.Count -gt 0) {
         foreach ($entry in $result.kept) { Write-Note "Kept: $entry" }
+        if ($script:busyKept) { Write-Note (Get-BusyAdvice $script:caller $BusyMinutes) }
         Exit-Ensure 4 "$Project editor was NOT closed."
     }
     Exit-Ensure 0 "$Project editor closed."
@@ -381,6 +402,7 @@ if ($CloseOthers) {
     Close-Others $projectPath
     if ($result.kept.Count -gt 0) {
         foreach ($entry in $result.kept) { Write-Note "Kept: $entry" }
+        if ($script:busyKept) { Write-Note (Get-BusyAdvice $script:caller $BusyMinutes) }
         Exit-Ensure 4 "$Project is ready; some other editors were kept."
     }
 }

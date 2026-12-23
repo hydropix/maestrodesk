@@ -102,6 +102,11 @@ once releases start.
 
 ### Changed
 
+- `tools/unity-ensure`: blocking windows of the Unity editor are closed by default (`-DialogAct neutral`: neutral button,
+  else the title-bar X, else Escape; rules in the new `dialog-rules.json`; a button that writes a versioned file is never
+  clicked), final exit 8 instead of 0 with `dialogsClosed[]` to report; `unity-dialog.ps1 -Act neutral` does it on
+  demand (read-only by default); windows without Win32 controls are read with Windows OCR; an editor in Play mode counts
+  as ready. See [tools/unity-ensure/README.md](tools/unity-ensure/README.md).
 - Producer prompt: an unclear or badly dictated answer to a request for approval is not a yes; before a push or a merge
   to `main` with several candidate branches or machines, the Producer confirms which one; a visual fix of the desk is
   closed only after the user's confirmation on their screen (a "To do" item is created when it goes live). Effective
@@ -136,6 +141,10 @@ once releases start.
 
 ### Fixed
 
+- `tools/unity-ensure`: `-Close` no longer refuses because of the session that calls it. That session is ignored only
+  when it is proven (session id, parent process and its record agree); every other recent session is now checked, not
+  only the latest one, sub-agents included, and the refusal says who is there and what to do. New file to install:
+  `session-guard.ps1`.
 - Tasks: the waiting times of the launch script (`NOISE_WAIT`, `PENDING_WAIT`…) come from `dispatch/core.py` only; the
   four launches left at least `NOISE_WAIT` out and the script used its own values.
 - Session cleanup: a restart of the desk in the middle no longer leaves `/clear` typed and not sent (which also kept

@@ -1,7 +1,8 @@
 <#
 .SYNOPSIS
   Tells whether a Unity Editor is stuck on a modal dialog, and returns its title, text, buttons and a PNG capture.
-  Read-only: it never clicks, types, focuses or closes anything.
+  Read-only by default. With -Act neutral it closes every blocking dialog (a neutral button
+  such as No/Cancel/Close/Ignore, else WM_CLOSE, else Escape) per dialog-rules.json; never clicks a neverClick button.
 
 .DESCRIPTION
   Workers arrive over SSH (Windows session 0) and cannot see the desktop windows. This script asks the scheduled
@@ -19,17 +20,25 @@
   Max wait for the probe report (default 45).
 .PARAMETER Install
   Create (or update) the scheduled task, then probe. Run once per PC from the user's account.
+.PARAMETER Act
+  none (default): read-only. neutral: close every blocking dialog (dialog-rules.json), then probe again.
+.PARAMETER Rules
+  Rules file for -Act neutral (default: dialog-rules.json next to this script).
 
 .NOTES
   Exit codes: 0 no modal dialog on the targeted editors | 2 bad usage | 3 at least one editor is blocked by a
-  dialog (see dialogs[]) | 6 probe impossible (nobody logged in, task missing, no report, probe error).
+  dialog that does not close (see dialogs[], each with its decision) | 6 probe impossible (nobody logged in, task
+  missing, no report, probe error) | 8 (-Act neutral only) dialogs were closed (answer: button, WM_CLOSE or Escape)
+  and nothing blocks any more: report acted[] (title, button, capture) to the user.
 #>
 param(
     [string]$Project,
     [string]$OutDir,
     [switch]$Json,
     [int]$TimeoutSec = 45,
-    [switch]$Install
+    [switch]$Install,
+    [ValidateSet('none', 'neutral')][string]$Act = 'none',
+    [string]$Rules
 )
 
 $ErrorActionPreference = 'Stop'
@@ -41,7 +50,7 @@ $lockFile = Join-Path $toolDir 'requests\unity-dialog.lock'
 $knownProjects = @{}
 . (Join-Path $toolDir 'projects.ps1')
 try { $knownProjects = Read-UnityProjects $toolDir } catch { }   # optional here: a folder path works without it
-$result = [ordered]@{ ok = $false; blocked = $false; locked = $null; idleSeconds = $null; editors = @(); messages = @(); exitCode = 0 }
+$result = [ordered]@{ ok = $false; blocked = $false; locked = $null; idleSeconds = $null; act = $Act; acted = @(); editors = @(); messages = @(); exitCode = 0 }
 $script:lockStream = $null
 
 function Write-Note([string]$Message) {
@@ -95,6 +104,10 @@ if ($Project) {
 }
 if (-not $OutDir) { $OutDir = Join-Path $toolDir 'requests\captures' }
 $OutDir = [IO.Path]::GetFullPath($OutDir)
+if ($Rules) {
+    if (-not (Test-Path -LiteralPath $Rules)) { Exit-Probe 2 "Rules file not found: $Rules" }
+    $Rules = [IO.Path]::GetFullPath($Rules)
+}
 
 $explorer = Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" | Where-Object { $_.SessionId -gt 0 } | Select-Object -First 1
 if (-not $explorer) { Exit-Probe 6 'No interactive desktop session (no explorer.exe in session >= 1): nobody is logged in, nothing to probe.' }
@@ -115,7 +128,7 @@ while (-not $script:lockStream) {
 }
 
 $id = [guid]::NewGuid().ToString('N')
-@{ id = $id; outDir = $OutDir } | ConvertTo-Json -Compress | Set-Content -LiteralPath $requestFile -Encoding ascii
+@{ id = $id; outDir = $OutDir; act = $Act; rules = $Rules } | ConvertTo-Json -Compress | Set-Content -LiteralPath $requestFile -Encoding ascii
 Remove-Item -LiteralPath $resultFile -ErrorAction SilentlyContinue
 Start-ScheduledTask -TaskName $taskName
 
@@ -143,7 +156,9 @@ foreach ($editor in @($report.editors)) {
     }
     $result.editors += $entry
     if ($entry.blocked) { $result.blocked = $true }
+    $result.acted += @($report.acted | Where-Object { $_ -and [int]$_.pid -eq [int]$editor.pid })
 }
+$closedCount = @($result.acted | Where-Object { $_.closed }).Count
 $result.ok = $true
 
 if (-not $Json) {
@@ -152,11 +167,16 @@ if (-not $Json) {
     foreach ($e in $result.editors) {
         Write-Host ("Editor pid {0} ({1}): blocked={2}, main window enabled={3}" -f $e.pid, $e.project, $e.blocked, $e.mainEnabled)
         foreach ($d in $e.dialogs) {
-            Write-Host ("  [{0}] '{1}'  buttons: {2}" -f $d.kind, $d.title, (@($d.buttons) -join ' | '))
+            Write-Host ("  [{0}] '{1}'  buttons: {2}  -> {3}" -f $d.kind, $d.title, (@($d.buttons) -join ' | '), $d.decision)
             if ($d.message) { Write-Host ('    ' + ($d.message -replace "`n", "`n    ")) }
             if ($d.png) { Write-Host "    capture: $($d.png)" }
         }
     }
+    foreach ($a in $result.acted) {
+        Write-Host ("ACTED: '{0}' -> {1} ({2}) closed={3}" -f $a.title, $a.answer, $a.rule, $a.closed)
+        if ($a.png) { Write-Host "    capture: $($a.png)" }
+    }
 }
 if ($result.blocked) { Exit-Probe 3 'At least one editor is blocked by a dialog: only a human may answer it.' }
+if ($closedCount -gt 0) { Exit-Probe 8 "$closedCount dialog(s) answered with a neutral button or closed (see acted[]): report them." }
 Exit-Probe 0 $null
