@@ -1,14 +1,18 @@
 """Watch on the Producer's instructions, settings and hooks (dispatch/producer_watch.py, events.producer_pass,
 docs/guards.md): silent on everyday writings, deployments and renderings, one Web Push per change otherwise.
 Temporary HOME and DISPATCH_HOME, fake push. Run: python3 -m unittest tests.test_producer_watch"""
+import contextlib
 import datetime as dt
+import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 TMP = tempfile.TemporaryDirectory(prefix="producer-watch-test-")
@@ -102,6 +106,34 @@ class Watch(Base):
             self.assertEqual(self.later(1000), [])
             (repo / "SKILL.md").write_text("v2")
             self.assertEqual(self.later(2000), [".claude/skills/linked/SKILL.md"])
+
+    @unittest.skipIf(not hasattr(os, "geteuid") or os.geteuid() == 0, "POSIX rights, not as root")
+    def test_folder_without_full_rights(self):
+        locked = put(".claude/skills/a/locked/x.md", "x").parent
+        self.addCleanup(shutil.rmtree, HOME / ".claude/skills/a")
+        self.addCleanup(locked.chmod, 0o700)
+        locked.chmod(0o600)  # its names can be listed, its files cannot be looked at
+        put(".claude/skills/z/SKILL.md", "v1")
+        self.addCleanup(shutil.rmtree, HOME / ".claude/skills/z")
+        self.assertEqual(self.later(), [".claude/skills/z/SKILL.md"])
+
+    def test_huge_skill_does_not_hide_the_next(self):
+        for n in range(6):
+            put(f".claude/skills/big/d{n}/f.md", "x")
+        put(".claude/skills/big/SKILL.md", "v1")
+        put(".claude/skills/next/SKILL.md", "v1")
+        for d in ("big", "next"):
+            self.addCleanup(shutil.rmtree, HOME / ".claude/skills" / d)
+        err = io.StringIO()
+        with mock.patch.object(W, "MAX_FILES", 3), contextlib.redirect_stderr(err):
+            W.accept()
+            self.assertEqual(sum("/big/" in k for k in W.reference()), 3)
+            put(".claude/skills/next/SKILL.md", "v2")
+            put(".claude/skills/big/SKILL.md", "v2")
+            self.assertEqual(self.later(), [".claude/skills/big/SKILL.md", ".claude/skills/next/SKILL.md"])
+        said = err.getvalue().splitlines()
+        self.assertEqual(len(said), 1, said)  # once, not at each run
+        self.assertIn("big: more than 3 files", said[0])
 
     def test_known_hash_reused_only_when_unchanged(self):
         p = put("maestro/CLAUDE.md", "aa")

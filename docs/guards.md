@@ -45,8 +45,14 @@ A key of `~/.ssh` under another name (`~/.ssh/deploy`) is **not** covered for re
 | `C:\…` or `C:/…` | Windows |
 
 `*`, `?`, `[a-z]`; no negated class (`[!x]`: Claude Code reads it as "`!` or `x`"). An entry covers the file, or the folder and its contents. Read at
-each task launch and at each file request, dispatch registry first ([precedence](configuration.md#precedence)). A value
-that is not a list, or an entry of another form (`relative/x`, `[!x]`, `[z-a]`), is left out: the built-in list and the
+each task launch and at each file request.
+
+**One list applies, never a merge**: the first source that defines `secret_paths` replaces the others
+([precedence](configuration.md#precedence)). A list in the dispatch registry (`~/.dispatch/config.json`), even `[]` or a wrong
+value, therefore sets aside the whole list of the instance: copy into it the instance's entries that must stay, or remove the key
+from the registry to come back to the instance's list. The built-in list always applies.
+
+A value that is not a list, or an entry of another form (`relative/x`, `[!x]`, `[z-a]`), is left out: the built-in list and the
 other entries stay, nothing stops, and the answer of `run_task` / `follow_up` and stderr name what is ignored. The
 rules travel on the command line of the task (8191 characters at most on Windows; about 6500 with 15 entries): prefer a
 folder or a wildcard to a long list.
@@ -93,7 +99,7 @@ is skipped, the message still goes). The desk shows the message without them. In
 
 | Subject | Detail |
 |---|---|
-| Watched | `~/maestro/` and `~/`: `CLAUDE.md`, `CLAUDE.local.md`, `.mcp.json`, `.claude/CLAUDE.md`, `.claude/settings.json`, `.claude/{hooks,agents,commands,skills,rules,output-styles}/`; `~/maestro/.claude/settings.local.json`. Links followed, folders included (5000 files at most per folder) |
+| Watched | `~/maestro/` and `~/`: `CLAUDE.md`, `CLAUDE.local.md`, `.mcp.json`, `.claude/CLAUDE.md`, `.claude/settings.json`, `.claude/{hooks,agents,commands,skills,rules,output-styles}/`; `~/maestro/.claude/settings.local.json`. Links followed, folders included. 5000 files at most for each sub-folder of these (one skill): a very large one does not hide the others, the files left out are not watched, and `producer_watch.py` names it once per process on stderr (journal of `maestro-events`). A folder or file the account may not read is skipped, the rest stays watched |
 | Not watched | memory, registry, handoff; backups, `.log`, `.lock`, folders `.git`, `node_modules`, `.venv`, `__pycache__`; everyday keys of the settings (`DAILY_KEYS`: `model`, `effortLevel`, `theme`, `alwaysThinkingEnabled`, `autoUpdatesChannel`…) |
 | `outputStyle` | everyday key: it only names a style, and the files of the styles are watched |
 | `language` | everyday key while it is a name of one or two words; a longer text would be an instruction: alert |

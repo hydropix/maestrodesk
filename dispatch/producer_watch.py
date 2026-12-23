@@ -34,7 +34,8 @@ FOLDERS = tuple(f"{top}/{d}" for top in ("maestro/.claude", ".claude")
 PROMPT = FILES[0]
 IGNORED = (".bak", ".pyc", ".swp", ".tmp", ".log", ".lock", "~")
 IGNORED_FOLDERS = {"__pycache__", ".git", "node_modules", ".venv"}
-MAX_FILES = 5000  # per folder: a link to a huge tree must not hold the watcher
+MAX_FILES = 5000  # per sub-folder of FOLDERS (one skill): a link to a huge tree must not hold the watcher
+_cut = set()  # sub-folders over MAX_FILES already named on stderr
 _hashes = {}  # path -> (stat, hash): a file is read again only when its stat changes
 
 
@@ -71,8 +72,18 @@ def _daily(key: str, value) -> bool:
 
 
 def _walk(root: Path) -> list[Path]:
-    """Files under root, links followed (a skill is often a link to its repository), each real folder once."""
-    res, seen = [], set()
+    """Files under root, links followed (a skill is often a link to its repository). Each sub-folder of root (one skill)
+    is walked on its own, MAX_FILES at most: a huge one never hides the next ones, and what is left out is said."""
+    _, dirs, names = next(os.walk(root), ("", [], []))
+    res = [Path(root, n) for n in sorted(names)]
+    for d in sorted(d for d in dirs if d not in IGNORED_FOLDERS):
+        res += _tree(Path(root, d), {os.path.realpath(root)})
+    return [p for p in res if not _ignored(p.name) and os.path.isfile(p)]  # isfile: False without the rights to look
+
+
+def _tree(root: Path, seen: set) -> list[Path]:
+    """The first MAX_FILES files under root, each real folder once."""
+    res = []
     for top, dirs, names in os.walk(root, followlinks=True):
         real = os.path.realpath(top)
         if real in seen:
@@ -80,10 +91,18 @@ def _walk(root: Path) -> list[Path]:
             continue
         seen.add(real)
         dirs[:] = sorted(d for d in dirs if d not in IGNORED_FOLDERS)
-        res += [Path(top, n) for n in sorted(names) if not n.endswith(IGNORED) and ".bak-" not in n]
+        res += [Path(top, n) for n in sorted(names) if not _ignored(n)]
         if len(res) > MAX_FILES:
+            if root not in _cut:
+                _cut.add(root)
+                print(f"producer_watch: {root}: more than {MAX_FILES} files, only the first ones are watched "
+                      "(docs/guards.md)", file=sys.stderr, flush=True)
             break
-    return [p for p in res[:MAX_FILES] if p.is_file()]
+    return res[:MAX_FILES]
+
+
+def _ignored(name: str) -> bool:
+    return name.endswith(IGNORED) or ".bak-" in name
 
 
 def snapshot() -> dict:
