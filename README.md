@@ -1,29 +1,29 @@
 # MaestroDesk
 
-**Run Claude Code on all your Windows PCs from one conversation.** One Claude Code session, the **Producer**, lives on
-a Linux host. Tell it what you need: it splits the work into tasks, sends each one over SSH to Claude Code on the PC
-that holds the project, relays the questions to you and brings the results back.
+**Run Claude Code on your Windows PCs and your Linux host from one conversation.** One Claude Code session, the
+**Producer**, lives on the Linux host. Tell it what you need: it splits the work into tasks, sends each one to Claude Code
+on the machine that holds the project (over SSH for the PCs), relays the questions to you and brings the results back.
 
 Talk to it from claude.ai, the Claude apps (Remote Control) or the MaestroDesk web desk.
 
 *Unofficial project, not affiliated with, endorsed by or sponsored by Anthropic. Claude and Claude Code are products of
 Anthropic.*
 
-![Diagram: the Producer on a Linux host sends tasks to Claude Code on three Windows PCs](docs/images/overview.png)
+![Diagram: the Producer on a Linux host sends tasks to Claude Code on two Windows PCs and on the host itself](docs/images/overview.png)
 
 ## Is it for you?
 
 | Your situation | Does it fit? |
 |---|---|
-| One person, several Windows PCs, many projects, and you want to hand off work from one place | Yes, this is what it is built for |
+| One person, several Windows PCs (and projects on the Linux host if you like), and you want to hand off work from one place | Yes, this is what it is built for |
 | One PC and a few projects | Probably more than you need: the Claude apps may be enough |
-| Linux or macOS workers, or a team with several users | Not supported today |
+| Work to run on Macs or on other Linux PCs, or a team with several users | Not supported today |
 
 One Claude subscription is enough. [INTEGRATING.md](INTEGRATING.md) helps you, or your AI assistant, decide in more detail.
 
 ## What it does
 
-- **Work stays where the project is.** Each task is a `claude -p` run in a folder you registered, on the PC that has the
+- **Work stays where the project is.** Each task is a `claude -p` run in a folder you registered, on the machine that has the
   repository, the GPU or the editor it needs. [Tasks](docs/tasks.md)
 - **Questions reach you, answers go back.** A worker that needs a decision stops on a `QUESTION:`; your answer resumes the
   same session. [Tasks](docs/tasks.md)
@@ -93,6 +93,7 @@ claude.ai / mobile / desktop app
 
 - Each task is a `claude -p` run on a worker PC, in a project folder you registered. Its state lives under
   `~/.dispatch/tasks/<id>/` on the host.
+- The host can run tasks too, without SSH: ask the Producer to register it as a machine with `shell=local`.
 - A worker that needs an answer ends its output with a line `QUESTION: ...`. You answer, and the reply
   resumes the same session (`claude --resume`).
 - The desk shows tasks, questions, quota gauges and the state of each PC. It can also open meetings with a
@@ -119,7 +120,8 @@ The full picture is in [docs/architecture.md](docs/architecture.md).
 - Workers run unattended (`claude -p`): no permission prompt can be clicked. An action outside the permissions is
   refused; the worker then usually stops on a `QUESTION:` that you answer from the desk or the apps, and the same
   session resumes. Narrow `allowed_tools` per project and start with the default `auto` permission mode.
-- Workers are Windows PCs (OpenSSH with a `cmd` shell). There is no worker for other systems yet.
+- Work runs on Windows PCs (OpenSSH with a `cmd` shell) and on the Linux host itself. Other Linux PCs and Macs are not
+  supported yet.
 - One Producer per installation, one user: the desk authenticates by Tailscale identity, Cloudflare Access or a
   shared secret, with no user accounts and no roles.
 - Worker PCs must stay awake: there is no Wake-on-LAN. A task is refused at once if its PC does not answer
