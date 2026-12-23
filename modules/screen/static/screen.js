@@ -11,7 +11,7 @@ Maestro.modules.define('screen', (desk) => {
   const SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-pointer-lock';
   // No full screen by the page itself: it could not be left with the button of the desk, which does it instead (message below).
   const ALLOW = 'local-network; autoplay';
-  const recs = new Map(); // window id -> {id, machine, el, body, exit, frame, origin, url, keys, away (out of sight since, 0 = in sight), back (checks in sight again), cut, blocked}
+  const recs = new Map(); // window id -> {id, machine, el, body, exit, frame, origin, url, keys, away (out of sight since, 0 = in sight), back (checks in sight again), cut, blocked, loaded}
 
   const hrefOf = (name) => (Object.hasOwn(desk.D?.screen_urls || {}, name) ? desk.D.screen_urls[name] : '');
   const originOf = (u) => { try { return new URL(u).origin; } catch (e) { return ''; } };
@@ -50,9 +50,10 @@ Maestro.modules.define('screen', (desk) => {
   function start(r) {
     if (r.frame || !desk.D || where(r.machine)) return;
     if (!asked) { answer.then(() => { if (recs.get(r.id) === r) start(r); }); return; } // never loaded, even for an instant, on its own PC
-    Object.assign(r, { away: 0, back: 0, url: hrefOf(r.machine), origin: originOf(hrefOf(r.machine)), cut: false, blocked: false, keys: undefined });
+    Object.assign(r, { away: 0, back: 0, url: hrefOf(r.machine), origin: originOf(hrefOf(r.machine)), cut: false, blocked: false, loaded: false, keys: undefined });
     const f = r.frame = Object.assign(document.createElement('iframe'), { className: 'win-frame', title: t('ui.ecran_de_0', nameOf(r.machine)), referrerPolicy: 'no-referrer' });
     f.setAttribute('sandbox', SANDBOX); f.setAttribute('allow', ALLOW);
+    f.addEventListener('load', () => { if (r.frame === f) frameLoaded(r); });
     f.src = r.url;
     r.body.appendChild(f);
     watch(); draw(r);
@@ -253,11 +254,28 @@ Maestro.modules.define('screen', (desk) => {
   // Click elsewhere on the desk: the frame gives the focus back (keys no longer go to the PC, next click in it is seen)
   addEventListener('pointerdown', () => { const a = document.activeElement; last = null; if ([...recs.values()].some((r) => r.frame && r.frame === a)) a.blur(); }, true);
 
-  // Frame refused by the policy of the desk page: address changed in the settings since the page was loaded, or the framed
-  // page redirected to another site (sign-in): the browser then reports the address asked first
+  // Frame refused by the policy of the desk page: address changed in the settings since the page was loaded (its own origin is
+  // reported), or framed page redirected to another site (sign-in): Chromium reports that other site, not the frame. The frame
+  // is then the one that loads next (error page of the browser), else the only one that has not loaded yet.
+  const OFF_MS = 1500, off = []; // refusals of another site not matched with a frame yet (times)
+  function refuse(r) { stop(r); r.blocked = true; draw(r); }
+  function frameLoaded(r) {
+    r.loaded = true;
+    while (off.length && Date.now() - off[0] > OFF_MS) off.shift();
+    if (off.length) { off.shift(); refuse(r); }
+  }
   document.addEventListener('securitypolicyviolation', (e) => {
     if (e.effectiveDirective !== 'frame-src') return;
-    for (const r of recs.values()) if (r.frame && originOf(e.blockedURI) === r.origin) { stop(r); r.blocked = true; draw(r); }
+    const live = [...recs.values()].filter((r) => r.frame), own = live.filter((r) => originOf(e.blockedURI) === r.origin);
+    if (own.length) { own.forEach(refuse); return; }
+    if (!live.length) return;
+    const at = Date.now(); off.push(at);
+    setTimeout(() => {
+      const i = off.indexOf(at); if (i < 0) return;
+      off.splice(i, 1);
+      const w = [...recs.values()].filter((r) => r.frame && !r.loaded);
+      if (w.length === 1) refuse(w[0]);
+    }, OFF_MS);
   });
 
   function check() { // each state, and at once when the window takes the phone layout (it would move the frame, hence reload it)

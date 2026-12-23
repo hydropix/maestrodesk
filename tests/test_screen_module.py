@@ -754,6 +754,23 @@ class Window(unittest.TestCase):
         time.sleep(1)
         self.assertEqual(self.b.js("location.origin"), self.s.base)
 
+    def test_sign_in_leaves_the_other_screens(self):
+        """The browser names the other site, not the frame: only the card that was sent there is refused."""
+        self.open()
+        state = "['pc-a', 'pc-b'].map((m) => { const r = Maestro.modules.get('screen').recs.get('screen:' + m); return [!!r?.frame, !!r?.blocked]; })"
+        self.b.js(f"{self.X}.open('pc-b')")
+        self.assertEqual(self.relay.wait(["load"]), ["load"])
+        self.b.wait(f"{self.X}.recs.get('screen:pc-b').loaded", 5)
+        self.relay.expired = True
+        self.b.js(f"{self.X}.open('pc-a')")
+        self.b.wait(f"{self.X}.recs.get('screen:pc-a').blocked", 10)
+        time.sleep(2)
+        self.assertEqual(self.b.js(state), [[False, True], [True, False]])
+        # session ended under a screen already shown, whose page loads again
+        self.b.js(f"{{ const f = {self.X}.recs.get('screen:pc-b').frame; f.src = f.src; }} 1")
+        self.b.wait(f"{self.X}.recs.get('screen:pc-b').blocked", 10)
+        self.assertEqual(self.b.js(state), [[False, True], [False, True]])
+
     def test_sign_in_names_what_would_be_lost(self):
         self.expired()
         self.b.js("window.__asked = []; window.confirm = (m) => { window.__asked.push(m); return false; };"
