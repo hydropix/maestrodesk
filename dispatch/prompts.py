@@ -134,6 +134,11 @@ def main(argv: list[str]) -> int:
         text = producer()
         if len(argv) == 3 and argv[1] in ("-o", "--out"):
             Path(argv[2]).write_text(text, encoding="utf-8", newline="\n")
+            try:  # normal rendering of the installed prompt: no alert (any other file: ignored)
+                import producer_watch
+                producer_watch.accept([argv[2]])
+            except Exception as e:  # noqa: BLE001
+                print(f"producer_watch: reference not updated ({e})", file=sys.stderr)
         else:
             sys.stdout.write(text)
         return 0

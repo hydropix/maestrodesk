@@ -37,6 +37,7 @@ HOME = Path.home()
 # dispatch next to web/ (~/web and ~/dispatch once deployed, the checkout in tests), never the HOME of the caller
 sys.path.insert(0, os.environ.get("DISPATCH_CODE") or str(Path(__file__).resolve().parent.parent / "dispatch"))
 import server as dispatch  # noqa: E402  (registry, task reading)
+import guard  # noqa: E402  (dispatch/guard.py)
 import files  # noqa: E402  (files produced by the tasks)
 import open_loops  # noqa: E402  (registry of pending decisions, written by Maestro)
 import webpush  # noqa: E402  (Web Push notifications to subscribed devices)
@@ -351,8 +352,8 @@ def split_suggestion(text):
 
 def unpaste(text):
     """Director's text as displayed: without paste tags, location mention or dictation corrections
-    note (added by the desk for Maestro, in this order at the end of the message)."""
-    return FIX_NOTE.sub("", WHERE.sub("", PASTED.sub("\n", text))).strip()
+    note (added by the desk for Maestro, in this order at the end of the message), nor frames of external texts."""
+    return guard.unmark(FIX_NOTE.sub("", WHERE.sub("", PASTED.sub("\n", text)))).strip()
 
 
 def mid_turn_prompt(d):
@@ -1029,6 +1030,7 @@ def task_file(task_id, n, kept=True):
     if not machine:
         raise files.FileError(404, i18n.t("srv.machine_inconnue", meta['machine']))
     entry = entries[int(n)]
+    files.refuse_sensitive(entry["path"])  # also a copy kept for a box
     if local:
         return entry, local
     return entry, FILE_CACHE.get(task_id, int(n), entry, machine, name=meta["machine"])
@@ -3008,8 +3010,8 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError(i18n.t("core.message_vide_ou_trop_long"))
                 # Notes of the modules for Maestro, hidden from the Director (voice: dictation fixes, presence: place)
                 notes, undo = MODULES.send_notes(text, data, self)
-                try:
-                    send_to_maestro("\n\n".join([text, *notes]))
+                try:  # external: parts of the text the user did not write (option label, ticket title), framed (docs/guards.md)
+                    send_to_maestro("\n\n".join([guard.mark(text, data.get("external")), *notes]))
                 except Exception:
                     for back in undo:
                         back()  # not delivered: e.g. the place mention goes again with the next message

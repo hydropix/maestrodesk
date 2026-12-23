@@ -368,5 +368,17 @@ class MenuOuvert(unittest.TestCase):
         self.assertIn("menu", why)
         self.assertIn("esc to go back", why)
 
+
+class OutsideText(unittest.TestCase):
+    """The action of a blocked task is written by that task: in a frame for the Producer, plain on the phone."""
+
+    def test_blocked_action_framed(self):
+        why = events.i18n.t("evt.tache", "t1", events.i18n.t("evt.bloquee", "close the editor"))
+        e = {"id": "x", "kind": "fired", "why": why, "question": "Look at t1", "project": "p"}
+        self.assertIn(f"<external-text>{why}</external-text>", events.maestro_message([e]))
+        self.assertNotIn("external-text", events.push_message([e])["body"])
+        self.assertNotIn("external-text", events.maestro_message([{**e, "why": events.i18n.t("evt.tache", "t1", "done")}]))
+
+
 if __name__ == "__main__":
     unittest.main()

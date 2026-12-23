@@ -298,18 +298,28 @@ class TestApi(unittest.TestCase):
                                           "dehors\n\n(depuis : téléphone, extérieur)"])
         self.assertEqual(w.call("/api/presence")[1]["where"]["lieu"], "exterieur")
 
+    def test_libelle_encadre(self):
+        """`external` of /api/send: framed in what the Producer receives, before the notes of the modules (docs/guards.md)."""
+        w, text = self.web, "Réponse à la question de la tâche x (p) : B — Deux"
+        self.assertEqual(w.call("/api/send", {"text": text, "external": ["B — Deux"]})[0], 200)
+        self.assertEqual(w.call("/api/send", {"text": "rien", "external": "pas une liste"})[0], 200)
+        first, second = w.sent_texts()
+        self.assertTrue(first.startswith("Réponse à la question de la tâche x (p) : <external-text>B — Deux</external-text>"), first)
+        self.assertTrue(second.startswith("rien"), second)
+
 
 @unittest.skipUnless(VENV_PY.exists(), "venv de dispatch absent")
 class TestAffichage(unittest.TestCase):
     def test_mention_masquee(self):
         code = ("import sys,os; sys.path.insert(0, os.environ['WEB_DIR']); import app; "
                 "print(app.unpaste('salut\\n\\n(depuis : PC studio)')); "
-                "print(app.same_message('salut\\n\\n(depuis : téléphone, extérieur)', 'salut'))")
+                "print(app.same_message('salut\\n\\n(depuis : téléphone, extérieur)', 'salut')); "
+                "print(app.same_message(app.guard.mark('Réponse : B — Deux', ['B — Deux']), 'Réponse : B — Deux'))")
         with tempfile.TemporaryDirectory(prefix="lieu-aff-") as t:
             env = dict(os.environ, DISPATCH_CODE=str(ROOT / "dispatch"), DISPATCH_HOME=t, WEB_DIR=str(ROOT / "web"),
                        MAESTRO_TRANSCRIPTS=t, MAESTRO_PRESENCE_FILE=f"{t}/p.json")
             out = subprocess.run([str(VENV_PY), "-c", code], env=env, capture_output=True, text=True, timeout=30)
-        self.assertEqual(out.stdout.split("\n")[:2], ["salut", "True"], out.stderr)
+        self.assertEqual(out.stdout.split("\n")[:3], ["salut", "True", "True"], out.stderr)
 
 
 @unittest.skipUnless(CHROMIUM and VENV_PY.exists(), "Chromium ou venv de dispatch absent")

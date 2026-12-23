@@ -3,6 +3,7 @@ to the lead, meetings) and for dispatch (core.run_task / follow_up `attachments=
 ~/.dispatch/uploads/<YYYY-MM-DD>/<name> (web/uploads.py) go to <.dispatch/outputs>/pj-<day>/<name> on the PC.
 docs/attachments.md"""
 import base64
+import gzip
 import logging
 import re
 import shutil
@@ -29,6 +30,14 @@ class FileError(Exception):
 
 def _ps_encoded(script):
     return base64.b64encode(script.encode("utf-16-le")).decode()
+
+
+def _ps_packed(script):
+    """_ps_encoded for a long script: gzip behind a short bootstrap (cmd.exe stops at 8191 characters)."""
+    z = base64.b64encode(gzip.compress(script.encode("utf-8"), mtime=0)).decode()
+    return _ps_encoded("$z=New-Object IO.Compression.GZipStream((New-Object IO.MemoryStream(,[Convert]::FromBase64String("
+                       f"'{z}'))),[IO.Compression.CompressionMode]::Decompress);"
+                       "iex (New-Object IO.StreamReader($z,[Text.Encoding]::UTF8)).ReadToEnd()")
 
 
 def _run(cmd, timeout):

@@ -1,6 +1,7 @@
 """Large task files (docs/architecture.md#flow): 500 MB ceiling and 3 GB cache quota, cache purge with large files,
 byte ranges (Range -> 206, never the whole file in memory) on a file of several MB, long copy continued in the
 background (202 "copy in progress"). No browser. Run: python -m unittest tests.test_gros_fichiers"""
+import base64
 import importlib.util
 import os
 import sys
@@ -19,6 +20,11 @@ import test_boites as tb  # noqa: E402
 import files as F  # noqa: E402
 
 MB = 1024 * 1024
+
+
+def real(path):
+    """Line of the probe: real path of the file on the PC (files.probe_command)."""
+    return b"REAL " + base64.b64encode(path.encode()) + b"\n"
 
 
 def get(url, rng=None):
@@ -53,7 +59,7 @@ class TestLimites(unittest.TestCase):
         def run(cmd, timeout):
             class R:
                 returncode, stderr = 0, b""
-                stdout = f"SIZE {400 * MB}\n".encode()
+                stdout = real("C:\\x.mp4") + f"SIZE {400 * MB}\n".encode()
             if cmd[0] == "scp":
                 seen.append(timeout)
                 Path(cmd[-1]).write_bytes(b"x")
@@ -210,6 +216,8 @@ class TestCopiesConcurrentes(unittest.TestCase):
                 else:
                     Path(cmd[-1]).write_bytes(b"x")
             return R()
+        old, F.real_path = F.real_path, lambda lines, path: path  # no link here: tests/test_guard.py
+        self.addCleanup(setattr, F, "real_path", old)
         with tempfile.TemporaryDirectory() as t:
             c = F.Cache(t)
             m = {"host": "pc", "shell": "powershell"}

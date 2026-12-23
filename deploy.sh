@@ -539,6 +539,16 @@ EOF
   prune_backups
 }
 
+# Hooks of the Producer put in place by this script: reference of the watch updated, no alert (docs/guards.md)
+watch_accept() {
+  local f list=()
+  for f in "$@"; do classify "$f"; [[ $G == hook ]] && list+=("$DEST"); done
+  ((${#list[@]})) || return 0
+  HOME=$ROOT DISPATCH_HOME=$ROOT/.dispatch python3 "$REPO/dispatch/producer_watch.py" --accept "${list[@]}" ||
+    say "Warning: reference of the Producer's watch not updated (one alert will follow)"
+  return 0
+}
+
 record() {  # commit branch files... -> .deployed.json, per group
   local commit=$1 branch=$2; shift 2
   local f pairs=()
@@ -620,12 +630,12 @@ after_steps() {  # repository paths copied; $RESTARTED = 1 if maestro-web has ju
       web/*) web=1 ;;
       voice/install.sh|voice/requirements.txt) voice=1 inst=1 ;;
       voice/*) voice=1 ;;
-      dispatch/core.py|dispatch/settings.py|dispatch/prompts.py|dispatch/i18n.py|dispatch/filepaths.py|dispatch/pushfiles.py) hot=1 web=1 ev=1 ;;
+      dispatch/core.py|dispatch/settings.py|dispatch/prompts.py|dispatch/i18n.py|dispatch/filepaths.py|dispatch/pushfiles.py|dispatch/guard.py) hot=1 web=1 ev=1 ;;
       dispatch/server.py) rc=1 web=1 ;;
       dispatch/open_loops.py) web=1 ev=1 ;;
       dispatch/tmuxscreen.py) web=1 ev=1 ;;
       dispatch/webpush.py) web=1 ;;
-      dispatch/events.py) ev=1 ;;
+      dispatch/events.py|dispatch/producer_watch.py) ev=1 ;;
       maestro/.claude/hooks/*) hook=1 ;;
       modules/*) web=1 ev=1 ;;
       rendered/user/*) units+=("${f#rendered/user/}") ;;
@@ -638,7 +648,7 @@ after_steps() {  # repository paths copied; $RESTARTED = 1 if maestro-web has ju
   fi
   ((inst)) && say "  voice: run the installation again: cd ~/voice && sh install.sh"
   ((voice)) && say "  maestro-voice: sudo -n /usr/bin/systemctl restart maestro-voice.service"
-  ((hot)) && say "  core.py, settings.py, prompts.py, i18n.py, filepaths.py, pushfiles.py: hot-reloaded at the next tool call; check there is no \"new version in error\" warning"
+  ((hot)) && say "  core.py, settings.py, prompts.py, i18n.py, filepaths.py, pushfiles.py, guard.py: hot-reloaded at the next tool call; check there is no \"new version in error\" warning"
   ((ev)) && say "  maestro-events: systemctl --user restart maestro-events (check: ~/dispatch/.venv/bin/python ~/dispatch/events.py --check)"
   ((rc)) && say "  server.py: Reconnect dispatch (/mcp in tmux) — tell the Producer / the Director"
   ((hook)) && say "  hook: nothing, read again at the next SessionStart"
@@ -774,6 +784,7 @@ deploy() {
   fi
   install_files "$label" ${todo[@]+"${todo[@]}"}
   record "$label" "$branch" ${COPIED[@]+"${COPIED[@]}"}
+  watch_accept ${COPIED[@]+"${COPIED[@]}"}
   write_engine
   say "Copied ${#COPIED[@]} file(s) from $label ($branch); backup: $(short "$BACKUP")"
   for f in ${COPIED[@]+"${COPIED[@]}"}; do say "  $f"; done
@@ -847,6 +858,7 @@ rollback() {
   for rel in "${gone[@]}"; do rm -f -- "${ROOT:?}/$rel"; done
   prune_backups
   record "retour $name" "-" "${all[@]}"
+  watch_accept "${all[@]}"
   say "Reinstalled from $name: ${#files[@]} file(s), ${#gone[@]} deleted; replaced state backed up in $(short "$b")"
   [[ $groups == *" units "* ]] && daemon_reload
   RESTARTED=0

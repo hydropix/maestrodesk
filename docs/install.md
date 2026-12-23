@@ -105,7 +105,7 @@ conversation, so do it only when it is idle and only if a change needs it.
 |---|---|
 | `prompts/producer.md` | `~/maestro/CLAUDE.md` is yours and never rewritten without consent. `maestro update` prints the diff with the generated prompt and asks (terminal only); `maestro update --regen-prompt` replaces it, backup `CLAUDE.md.bak-<date>`. By hand, compare: `python3 ~/dispatch/prompts.py producer \| diff ~/maestro/CLAUDE.md -`. Regenerate (replaces any edit made in that file; keep yours in `<instance>/producer.md`): `python3 ~/dispatch/prompts.py producer -o ~/maestro/CLAUDE.md`. Read at the Producer's next session start. |
 | `dispatch/server.py` | Reconnect the MCP server: `/mcp` in the Producer's session. |
-| `maestro/.claude/settings.json` | Copied only if missing: merge the new permissions into `~/maestro/.claude/settings.json` by hand. |
+| `maestro/.claude/settings.json` | Copied only if missing: merge the new permissions into `~/maestro/.claude/settings.json` by hand, then `python3 ~/dispatch/producer_watch.py --accept` ([guards](guards.md#changes-of-the-producers-instructions)). |
 | `units/*.in`, `install.conf` choices | Done by `./install.sh` (rendered, `daemon-reload`), then the restart above. |
 | Desk state files (`~/.dispatch/web/*.json`) | Nothing: each store converts an older format when it loads it. |
 

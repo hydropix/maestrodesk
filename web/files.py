@@ -5,7 +5,11 @@ Security: only paths cited in the task report are copied, designated by their
 index (never a path coming from the browser), from the task's machine, below MAX_SIZE.
 Remote commands never receive the path in clear: PowerShell encoded in base64
 (-EncodedCommand) for the examination, SFTP protocol (scp -s, no remote shell) for the copy.
+A file in a folder of keys or credentials is refused, by the path cited and by its real path once the links are
+resolved (dispatch/guard.py, docs/guards.md); the real path is the one copied or served.
 """
+import base64
+import binascii
 import logging
 import os
 import re
@@ -22,6 +26,7 @@ _DISPATCH = _os.environ.get("DISPATCH_CODE") or _os.path.join(_os.path.dirname(_
 if _DISPATCH not in _sys.path:
     _sys.path.insert(0, _DISPATCH)
 import i18n  # noqa: E402
+import guard  # noqa: E402  (dispatch/guard.py: secret places, never served)
 import filepaths  # noqa: E402  (dispatch/filepaths.py: FILE: lines, rule shared with task_result)
 import pushfiles  # noqa: E402  (dispatch/pushfiles.py: attachments copied to a PC, shared with run_task)
 
@@ -169,17 +174,47 @@ _run = pushfiles._run
 _unreachable = pushfiles._unreachable
 
 
+# Real path of a file on Windows: GetFinalPathNameByHandle resolves symbolic links, junctions (parent folders included),
+# subst drives and 8.3 names. Not available (blocked Add-Type, exotic disk): the plain path, only if nothing in it can
+# hide another place (no reparse point, no `~1`); otherwise nothing, and the file is refused.
+REAL_PS = r"""$ErrorActionPreference='Stop'
+function Out-Text($k,$s){$k+' '+[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$s))}
+$api=$null
+try{$api=Add-Type -PassThru -Name Final -Namespace MaestroFs -MemberDefinition '
+[DllImport("kernel32",CharSet=CharSet.Unicode,SetLastError=true)]public static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFile(string n,uint a,uint s,IntPtr p,uint d,uint f,IntPtr t);
+[DllImport("kernel32",CharSet=CharSet.Unicode,SetLastError=true)]public static extern uint GetFinalPathNameByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle h,System.Text.StringBuilder b,uint l,uint f);'}catch{}
+function Get-RealPath($p){
+ $i=Get-Item -LiteralPath $p -Force
+ if($api){$h=$null;try{$h=$api::CreateFile($p,0,7,[IntPtr]::Zero,3,0x02000000,[IntPtr]::Zero)
+  if(-not $h.IsInvalid){$b=New-Object Text.StringBuilder 4096
+   $n=$api::GetFinalPathNameByHandle($h,$b,4096,0);if($n -gt 0 -and $n -lt 4096){return $b.ToString()}}}catch{}finally{if($h){$h.Dispose()}}}
+ $w=$i;while($w){if(($w.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $w.Name -match '~\d'){return ''}
+  if($w -is [IO.FileInfo]){$w=$w.Directory}else{$w=$w.Parent}}
+ return $i.FullName}
+try{$i=Get-Item -LiteralPath $f -Force}catch{'MISSING';exit}
+if($i.PSIsContainer){'DIR';exit}
+Out-Text 'HOME' $env:USERPROFILE
+foreach($r in $places){if($r.StartsWith('~/')){$r=Join-Path $env:USERPROFILE $r.Substring(2)}
+ try{$x=Get-RealPath $r;if($x){Out-Text 'ROOT' $x}}catch{}}
+try{$x=Get-RealPath $f;if($x){Out-Text 'REAL' $x}}catch{}
+'SIZE '+$i.Length"""
+REAL_SH = """b() { printf %s "$2" | base64 | tr -d '\\n' | sed "s/^/$1 /"; echo; }
+if [ -d "$f" ]; then echo DIR; elif [ -f "$f" ]; then b HOME "$HOME"
+for r in "$@"; do case $r in '~/'*) r=$HOME/${r#??} ;; esac
+if [ -e "$r" ]; then b ROOT "$(readlink -f -- "$r")"; fi; done
+b REAL "$(readlink -f -- "$f")"; echo SIZE $(stat -c %s -- "$f"); else echo MISSING; fi"""
+
+
 def probe_command(machine, path):
-    """ssh command that writes "SIZE <bytes>", "DIR" or "MISSING"."""
+    """ssh command that writes "DIR", "MISSING", or the lines HOME, ROOT (secret places, links resolved), REAL (real path
+    of the file), each in base64 of UTF-8, then "SIZE <bytes>"."""
     shell = machine.get("shell", "posix")
     if shell in ("cmd", "powershell"):
-        lit = "'" + path.replace("'", "''") + "'"
-        script = ("$ErrorActionPreference='Stop'; try { $i = Get-Item -LiteralPath " + lit + " -Force; "
-                  "if ($i.PSIsContainer) { 'DIR' } else { 'SIZE ' + $i.Length } } catch { 'MISSING' }")
-        remote = "powershell -NoProfile -NonInteractive -EncodedCommand " + _ps_encoded(script)
+        lit = lambda s: "'" + s.replace("'", "''") + "'"  # noqa: E731
+        script = f"$f={lit(path)}\n$places=@({','.join(map(lit, guard.places(True)))})\n{REAL_PS}"
+        remote = "powershell -NoProfile -NonInteractive -EncodedCommand " + pushfiles._ps_packed(script)
     else:
-        q = shlex.quote(path)
-        remote = f"if [ -d {q} ]; then echo DIR; elif [ -f {q} ]; then echo SIZE $(stat -c %s -- {q}); else echo MISSING; fi"
+        remote = "sh -c " + " ".join(map(shlex.quote, [f"f={shlex.quote(path)}\n{REAL_SH}", "sh", *guard.places(False)]))
     return ["ssh", *SSH_OPTS, machine["host"], remote]
 
 
@@ -190,12 +225,38 @@ def copy_command(machine, path, dest):
     return ["scp", "-s", "-q", *SSH_OPTS, "--", f"{machine['host']}:{remote}", str(dest)]
 
 
+def refuse_sensitive(path, homes=(), roots=()):
+    if guard.sensitive(path, homes, roots):
+        log.warning("file refused, folder of keys or credentials: %s", path)
+        raise FileError(403, i18n.t("srv.fichier_sensible"))
+
+
+def real_path(lines, path):
+    """Path to copy, from the lines of probe_command: the real one (the cited one for a network share, which scp cannot
+    name). FileError if it is in a secret place, or unknown."""
+    got = {"HOME": [], "ROOT": [], "REAL": []}
+    for line in lines:
+        k, _, v = line.strip().partition(" ")
+        if k in got:
+            try:
+                got[k].append(base64.b64decode(v, validate=True).decode("utf-8"))
+            except (binascii.Error, UnicodeDecodeError):
+                continue
+    if not got["REAL"] or not got["REAL"][-1]:
+        raise FileError(403, i18n.t("srv.fichier_non_verifiable"))
+    real = re.sub(r"^\\\\\?\\(?!UNC\\)", "", got["REAL"][-1])
+    refuse_sensitive(real, got["HOME"], got["ROOT"])
+    refuse_sensitive(path, got["HOME"], got["ROOT"])
+    return real if real.startswith("/") or re.match(r"[A-Za-z]:\\", real) else path
+
+
 def fetch_remote(machine, path, dest, run=_run, name=""):
     """Copies a PC's file (SSH) into dest (via dest.part). Raises FileError."""
     if machine.get("shell", "posix") == "posix" and not path.startswith("/"):
         raise FileError(400, i18n.t("srv.chemin_windows_cite_pour_une_machine"))
     if machine.get("shell") in ("cmd", "powershell") and path.startswith("/"):
         raise FileError(400, i18n.t("srv.chemin_linux_cite_pour_une_machine"))
+    refuse_sensitive(path)
     r = run(probe_command(machine, path), 40)
     if r.returncode != 0:  # one more attempt before failing
         log.warning("ssh probe failed (code %s), trying again: %s", r.returncode,
@@ -214,6 +275,7 @@ def fetch_remote(machine, path, dest, run=_run, name=""):
         raise FileError(502, i18n.t("srv.reponse_inattendue_de_la_machine"))
     if int(m.group(1)) > MAX_SIZE:
         raise FileError(413, i18n.t("srv.fichier_trop_gros_mo_max_mo", format(int(m.group(1)) / 2**20, '.0f'), MAX_SIZE // 2**20))
+    path = real_path(out, path)
     # One temporary file per copy, renamed atomically; a failure removes only this file, never the shared folder.
     part = dest.with_name(f"{dest.name}.{uuid.uuid4().hex[:8]}.part")
     for attempt in range(COPY_TRIES):
@@ -246,6 +308,10 @@ def local_file(path, cached, name=""):
     src = Path(path)
     if not path.startswith("/"):
         raise FileError(400, i18n.t("srv.chemin_windows_cite_pour_une_machine"))
+    if guard.local_sensitive(path):
+        log.warning("file refused, folder of keys or credentials: %s", path)
+        raise FileError(403, i18n.t("srv.fichier_sensible"))
+    src = Path(os.path.realpath(src))  # the file checked is the file served, even if a link changes meanwhile
     try:
         if src.is_dir():
             raise FileError(400, i18n.t("srv.c_est_un_dossier_pas_un"))
@@ -284,6 +350,7 @@ class Cache:
         with self._key_lock(key):
             safe = re.sub(r"[^\w.-]", "_", entry["name"])[-120:] or "file"
             dest = self.root / task_id / f"{n}-{safe}"
+            refuse_sensitive(entry["path"])  # also a copy already in the cache
             if machine.get("transport") == "local":
                 return local_file(entry["path"], dest, name)
             if dest.is_file():

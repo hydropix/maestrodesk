@@ -197,7 +197,7 @@ class Launch(unittest.TestCase):
         self.assertIn("PublishPlugin", core.TASK_DENIED)  # frictions 2026-12-17: waits for a human "yes"
         self.assertTrue(set(core.BG_TOOLS) <= set(core.TASK_DENIED))
         self.assertIn("PublishPlugin", core.MEETING_DENIED)
-        self.assertIn('",".join(TASK_DENIED)', (ROOT / "dispatch" / "core.py").read_text(encoding="utf-8"))
+        self.assertIn('",".join([*TASK_DENIED, ', (ROOT / "dispatch" / "core.py").read_text(encoding="utf-8"))
         self.assertIn("premier plan", core.WORKER_BRIEF)
         self.assertIn("premier plan", core.FOLLOW_UP_BRIEF)
 

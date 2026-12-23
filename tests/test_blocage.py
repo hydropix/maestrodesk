@@ -112,7 +112,7 @@ class Detection(unittest.TestCase):
         d = self.task(text_ev("ATTENTE: Quitte le mode Play d'Unity"))
         out = core.tasks(project="alpha")
         line = next(x for x in out.splitlines() if d.name in x)
-        self.assertIn("| blocked [attend le Director depuis 0 min : Quitte le mode Play d'Unity", line)
+        self.assertIn("| blocked [attend le Director depuis 0 min : <external-text>Quitte le mode Play d'Unity</external-text>", line)
         self.assertIn("BLOQUÉE", core.task_result(d.name))
         self.assertEqual(core.state_of(d), "running", "état interne inchangé (quota, glisser, annuler)")
 

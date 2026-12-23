@@ -29,8 +29,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import core  # noqa: E402  (read_meta, read_output, question_of ; DISPATCH_HOME)
+import guard  # noqa: E402  (frame of a text written by a task)
 import modules  # noqa: E402  (optional modules: their `events` entry adds condition atoms)
 import open_loops  # noqa: E402
+import producer_watch  # noqa: E402  (instructions, settings and hooks of the Producer)
 import quota_guard  # noqa: E402
 import tmuxscreen  # noqa: E402  (Claude Code menu left open on the Producer's screen)
 import os as _os  # noqa: E402
@@ -70,6 +72,8 @@ QUIET_GPU = 10.0
 SEEN = os.environ.get("MAESTRO_EVENTS_SEEN", "30m")  # "director at|on": desk activity older than that → false
 SURVIVAL_EVERY = 30      # s between two hard-limit checks (survival mode, docs/quota.md)
 QUOTA_EVERY = 60         # s between two quota-level computations (push alert, docs/quota.md)
+WATCH_EVERY = 60         # s between two looks at the Producer's instructions, settings and hooks (docs/guards.md)
+WATCH_RETRY = 3600       # … before a report that reached no device is sent again
 NUDGE_EVERY = 60         # s between two delegation-reminder passes (docs/subagents.md#delegation-signals)
 RESET_TRUE = 1800        # s during which "reset …" stays true after an observed reset
 LOG_KEEP = 2000          # lines kept in events.jsonl
@@ -799,12 +803,17 @@ def send_to_maestro(text):
 
 # ---------- messages ----------
 
+def framed_why(why):
+    """Reason of an event; in a frame if it quotes the action of a blocked task, written by that task (docs/guards.md)."""
+    return guard.inline(why) if i18n.t("evt.bloquee", "\0").split("\0")[0] in why else why
+
+
 def maestro_message(events):
     lines = [i18n.tp("evt.message_automatique_de_l_observateur_mae", i18n.marker("event"), len(events), str(LOOPS).replace(str(Path.home()), '~', 1))]
     for e in events:
         head = {"fired": i18n.tp("evt.condition_remplie"), "expired": i18n.tp("evt.echeance_depassee"), "error": i18n.tp("evt.condition_illisible_2"),
                 "dropped": i18n.tp("evt.action_abandonnee")}[e["kind"]]
-        lines.append(i18n.tp("evt.ligne_d_evenement", e['id'], head, e['why'], short(e['question'], 160)))
+        lines.append(i18n.tp("evt.ligne_d_evenement", e['id'], head, framed_why(e['why']), short(e['question'], 160)))
     if any(e["kind"] == "dropped" for e in events):
         lines.append(i18n.tp("evt.abandon_consigne"))
     lines.append(i18n.tp("evt.fais_l_action_ou_pose_la"))
@@ -903,6 +912,10 @@ def tick(state, now=None, send=None, push=None):
         unreachable_pass(state, now, w)
     except Exception as e:  # noqa: BLE001
         log({"unreachable_error": repr(e)})
+    try:
+        producer_pass(state, now, push)
+    except Exception as e:  # noqa: BLE001
+        log({"producer_watch_error": repr(e)})
     return new
 
 
@@ -1252,6 +1265,36 @@ def budget_alerts(state, now, push=None):
             sent[key] = {"resets": resets, "at": now_iso(now)}
             done.append(msg)
     return done
+
+
+def producer_pass(state, now, push=None):
+    """Instructions, settings or hooks of the Producer changed outside a deployment (producer_watch): one Web Push per
+    change, held during quiet hours, tried again until a device gets it. Never wakes the Producer. Returns the files."""
+    if now - state.get("watch_at", 0) < WATCH_EVERY:
+        return []
+    state["watch_at"] = now
+    mem = state.setdefault("producer_watch", {})
+    items = producer_watch.due(mem, now)
+    if not items:
+        return []
+    if mem.get("logged") != items:
+        log({"producer_changed": sorted(items)})
+        mem["logged"] = items
+    if quiet_hour(dt.datetime.fromtimestamp(now).hour) or now < mem.get("retry_at", 0):
+        return []
+    names = sorted(items)
+    msg = {"title": i18n.t("evt.consignes_modifiees"), "tag": "producer-watch", "url": "/",
+           "body": i18n.t("evt.consignes_modifiees_corps", ", ".join(names[:4]) + (f" (+{len(names) - 4})" if len(names) > 4 else ""))}
+    if push is None:
+        import webpush
+        push = webpush.send_all
+    ok, errors = push(msg)
+    log({"producer_watch_push": names, "devices": ok, "errors": errors})
+    if not ok:
+        mem["retry_at"] = now + WATCH_RETRY
+        return []
+    producer_watch.told(mem, items)
+    return names
 
 
 def survival_pass(state, now, push=None):
