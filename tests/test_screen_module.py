@@ -1,5 +1,5 @@
-"""Module `screen` (modules/screen/README.md): "View screen" link on the card of the PCs that have an address in the
-setting screen_urls. Pure part (addresses) anywhere; server part and Chromium part on Linux, fake data only.
+"""Module `screen` (modules/screen/README.md): "Screen" on the first line of the card of the PCs that have an address
+in the setting screen_urls. Pure part (addresses) anywhere; server part and Chromium part on Linux, fake data only.
 Run: ~/dispatch/.venv/bin/python -m unittest tests.test_screen_module"""
 import contextlib
 import http.server
@@ -288,7 +288,8 @@ class Desk(unittest.TestCase):
 
     def test_module_off(self):
         self.open("none")
-        self.assertEqual(self.b.js("document.querySelectorAll('[data-card-link], .m-links').length"), 0)
+        self.assertEqual(self.b.js("document.querySelectorAll('[data-card-link], .m-links, .hact').length"), 0)
+        self.assertEqual(self.b.js("document.querySelectorAll('.machine .hero .h1 > .st').length"), 3)
 
 
 @unittest.skipUnless(tl and tl.CHROMIUM and tl.VENV_PY.exists(), "Chromium ou venv de dispatch absent")
@@ -336,7 +337,7 @@ class Window(unittest.TestCase):
         self.open()
         # one action per PC: the button for the listed one, the link for the other
         self.assertEqual(sorted(self.actions()), [["m:pc-a", "BUTTON"], ["m:pc-b", "A"]])
-        self.assertEqual(self.b.js(f"document.querySelector('{self.BTN}').textContent === i18n.t('ui.voir_lecran')"), True)
+        self.assertEqual(self.b.js(f"document.querySelector('{self.BTN}').textContent === i18n.t('ui.ecran_titre')"), True)
         self.show()
         self.assertEqual(self.frames(), [[self.relay.origin + "/?host=1", "allow-scripts allow-same-origin allow-forms allow-pointer-lock",
                                           "local-network; autoplay"]])
@@ -605,7 +606,117 @@ class Window(unittest.TestCase):
         self.assertEqual(self.frames(), [])
 
     def actions(self):
-        return self.b.js("[...document.querySelectorAll('.m-links > *')].map((x) => [x.closest('[data-obj]').dataset.obj, x.tagName])")
+        return self.b.js("[...document.querySelectorAll('.machine .hero .h1 > .hact')].map((x) => [x.closest('[data-obj]').dataset.obj, x.tagName])")
+
+    def is_open(self, want):
+        """State of the button: icon filled, title. Drawn again right after the change, without a refresh of the desk."""
+        self.b.wait(f"document.querySelector('{self.BTN}').classList.contains('on') === {json.dumps(want)}", 2)
+        key = "deja_ouvert_0" if want else "voir_de_0"
+        self.assertEqual(self.b.js(f"(() => {{ const e = document.querySelector('{self.BTN}'), t = i18n.t('ui.ecran_{key}', 'Atelier'); return [e.title === t, e.getAttribute('aria-label') === t, getComputedStyle(e.querySelector('rect')).fill !== 'none']; }})()"), [True, True, want])
+
+    def test_button_follows_the_card(self):
+        self.open()
+        self.b.wait("mbLoaded", 10)
+        self.is_open(False)
+        self.show()
+        self.is_open(True)
+        # folded: still open; a click brings the same card back, unfolded
+        self.b.js("winMin('screen:pc-a', true)")
+        self.is_open(True)
+        self.b.js(f"document.querySelector('{self.BTN}').click()")
+        self.assertEqual(self.b.js("[document.querySelectorAll('.scr-win').length, !!wins['screen:pc-a'].min, order.at(-1)]"), [1, False, "screen:pc-a"])
+        self.assertEqual(self.relay.hits, ["load"], "same stream")
+        # page loaded again: the card is there, the button says so
+        self.b.wait("!saveTimer", 10)
+        time.sleep(2)  # layout sent
+        self.load()
+        self.b.wait(f"!!document.querySelector('{self.WIN}')", 10)
+        self.is_open(True)
+        # filed in a box: no longer open; opened again from the button: one card
+        self.b.js("boxStore('screen:pc-a')")
+        self.is_open(False)
+        self.b.js(f"document.querySelector('{self.BTN}').click()")
+        self.is_open(True)
+        self.assertEqual(self.b.js("[document.querySelectorAll('[data-obj=\"screen:pc-a\"]').length, boxHas('screen:pc-a')]"), [1, False])
+        self.b.js(f"document.querySelector('{self.WIN} .win-x').click()")
+        self.is_open(False)
+
+    def test_pc_off(self):
+        """Disabled, icon struck through: the button and the link alike; back when the PC is."""
+        self.open()
+        def metrics(age, off):
+            m = {"at": time.time() - age, "cpu": 20, "hist": [], "ram": {"used": 2 ** 33, "total": 2 ** 35}, "disk": None, "gpus": []}
+            m.update({"offline": True} if off else {})
+            (self.s.home / "metrics.json").write_text(json.dumps({"machines": {"pc-a": m, "pc-b": m}}), encoding="utf-8")
+        metrics(4 * 3600, True)
+        self.b.wait("document.querySelectorAll('.machine.is-off').length === 2", 20)
+        self.assertEqual(self.b.js("[...document.querySelectorAll('.hact')].map((e) => [e.tagName, e.disabled, e.querySelectorAll('svg path').length, e.hasAttribute('href'), e.title === i18n.t('ui.ecran_hors_ligne_0', placeOf(e.dataset.machine))])"),
+                         [["BUTTON", True, 2, False, True]] * 2)
+        self.b.js(f"document.querySelector('{self.BTN}').click()")
+        self.assertEqual(self.b.js("objs.has('screen:pc-a')"), False)
+        metrics(0, False)
+        self.b.wait("!document.querySelector('.machine.is-off')", 20)
+        self.assertEqual(sorted(self.actions()), [["m:pc-a", "BUTTON"], ["m:pc-b", "A"]])
+
+    def test_other_modules_keep_their_place(self):
+        self.open()
+        self.b.js("""Maestro.modules.define('other', (desk) => { desk.cardButton({id: 'x', label: 'Other', click: () => { window.__x = 1; }}); desk.cardsChanged(); }); 1""")
+        self.b.wait("document.querySelectorAll('.m-id > .m-links > [data-card-btn=\"other:x\"]').length === 3", 2)
+        self.b.js("document.querySelector('[data-card-btn=\"other:x\"]').click()")
+        self.assertEqual(self.b.js("[window.__x, document.querySelectorAll('.m-links > *').length, document.querySelectorAll('.hact').length]"), [1, 3, 2])
+
+    # First line of the card: heights with and without the action, right edge of the content minus that of the action,
+    # word shown, state cut, overlap of the state and the action, lines of the state
+    LINE = """(() => { const c = document.querySelector('[data-obj="m:pc-a"]'), h = c.querySelector('.h1'), st = h.querySelector('.st'), a = h.querySelector('.hact'), w = a.querySelector('.w');
+      const R = (e) => e.getBoundingClientRect(), g = (e, p) => getComputedStyle(e, p), H = R(h).height, box = R(c.querySelector('.m-id'));
+      const rng = document.createRange(); rng.selectNodeContents(st);
+      const out = {right: Math.round(box.right - R(a).right), word: w.offsetWidth, cut: st.scrollWidth > st.clientWidth, apart: R(st).right <= R(a).left && (g(st).overflowX !== 'visible' || R(rng).right <= R(a).left + 1),
+        lines: Math.round(R(st).height / parseFloat(g(h).lineHeight) || 1), touch: R(a).height - parseFloat(g(a, '::after').top) - parseFloat(g(a, '::after').bottom), svg: g(a.querySelector('svg')).display !== 'none'};
+      a.style.display = 'none'; out.same = Math.abs(R(h).height - H) < 0.5; a.style.display = ''; return out; })()"""
+    LONG = "document.querySelector('[data-obj=\"m:pc-a\"] .st').textContent = 'Off or unreachable since the last daily check of this PC, a long state'; 1"
+
+    def test_first_line(self):
+        self.open()
+        self.b.js("stopAnim(); V.z = 1; { const p = pos['m:pc-a']; V.x = 80 - p[0]; V.y = 80 - p[1]; } applyView(); 1")
+        self.b.page("Input.dispatchMouseEvent", type="mouseMoved", x=5, y=5)
+        self.b.settle()
+        x = self.b.js(self.LINE)
+        self.assertEqual({k: x[k] for k in ("right", "word", "cut", "apart", "same", "svg")}, {"right": 0, "word": 0, "cut": False, "apart": True, "same": True, "svg": True})
+        # word on hover, to the left of the icon, which does not move
+        cx, cy = self.center(self.BTN + " svg")
+        self.b.page("Input.dispatchMouseEvent", type="mouseMoved", x=cx, y=cy)
+        self.b.wait(f"document.querySelector('{self.BTN} .w').offsetWidth > 25", 5)
+        self.b.settle()
+        self.assertAlmostEqual(self.center(self.BTN + " svg")[0], cx, delta=1)
+        self.assertEqual(self.b.js(f"(() => {{ const w = document.querySelector('{self.BTN} .w'); return [w.scrollWidth <= w.clientWidth, w.getBoundingClientRect().right <= w.parentNode.querySelector('svg').getBoundingClientRect().left]; }})()"), [True, True], "whole word, before the icon")
+        self.b.js(self.LONG)
+        x = self.b.js(self.LINE)
+        self.assertEqual([x["right"], x["cut"], x["apart"], x["same"]], [0, True, True, True])
+        self.b.page("Input.dispatchMouseEvent", type="mouseMoved", x=5, y=5)
+        self.b.wait(f"document.querySelector('{self.BTN} .w').offsetWidth === 0", 5)
+        # keyboard focus
+        self.b.js("document.querySelector('[data-obj=\"m:pc-a\"] .eng-btn').focus(); 1")
+        for ty in ("keyDown", "keyUp"):
+            self.b.page("Input.dispatchKeyEvent", type=ty, key="Tab", code="Tab", windowsVirtualKeyCode=9)
+        self.assertEqual(self.b.js(f"document.activeElement === document.querySelector('{self.BTN}')"), True)
+        self.b.wait(f"document.querySelector('{self.BTN} .w').offsetWidth > 25", 5)
+        self.b.page("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "reduce"}])
+        self.assertEqual(self.b.js(f"getComputedStyle(document.querySelector('{self.BTN} .w')).transitionProperty"), "none")
+
+    def test_first_line_on_a_phone(self):
+        self.open(390, 844, mobile=True)
+        for width, svg in ((390, True), (340, False)):
+            self.b.screen(width, 844, True)
+            self.b.js("phHome(); phOpen('m:pc-a'); delete sigs.machines; objs.get('m:pc-a')._mk = null; renderMachines(); 1")
+            self.b.wait("!!document.querySelector('.ph-body [data-obj=\"m:pc-a\"] .hact')", 5)
+            self.b.settle()
+            x = self.b.js(self.LINE)
+            self.assertEqual({k: x[k] for k in ("right", "apart", "same", "svg")}, {"right": 0, "apart": True, "same": True, "svg": svg}, width)
+            self.assertGreater(x["word"], 25)
+            self.assertGreaterEqual(x["touch"], 44)
+            self.b.js("document.querySelector('[data-obj=\"m:pc-a\"] .st').textContent = 'Off or not reachable now'; 1")
+            x = self.b.js(self.LINE)
+            self.assertEqual([x["right"], x["cut"], x["apart"], x["same"], x["lines"]], [0, False, True, True, 2], width)
 
     def test_filed_in_a_box_like_any_card(self):
         self.open()

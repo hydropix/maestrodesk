@@ -27,6 +27,10 @@ once releases start.
   by itself (`allow` without `fullscreen`): the desk does it for it.
 - Module `screen`: the stream is also cut after 30 s when nobody can see it (tab hidden, card out of the view or tiny at
   the far zoom), as for a folded card, and starts again by itself on return.
+- Module `screen`: "View screen" becomes "Screen" on the first line of the PC card, at the right of its state (one line
+  less): icon alone, word on hover and with the keyboard focus, always there on a phone; icon filled while the card of
+  that screen is open, disabled and struck through when the PC is off. Module API: `place: 'state'`, `icon` and `active`
+  of `desk.cardLink` / `desk.cardButton`, `desk.cardsChanged`. See [docs/modules.md](docs/modules.md#desk-side).
 - `run_task` and `follow_up` take `attachments`: files the Director uploaded on the desk (host paths under
   `~/.dispatch/uploads` only; any other path, `..` or a missing file is refused, nothing launched), copied to the
   worker's PC at launch with the desk's mechanism (now `dispatch/pushfiles.py`, shared with `web/files.py`), with

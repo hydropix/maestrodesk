@@ -539,6 +539,23 @@ html:not(.phone) .win.min:not(.dwin) .win-bar.mt-bar{margin-bottom:-12px;padding
 .hero .h1{display:flex;align-items:center;gap:9px;min-width:0;font:600 18px Inter,sans-serif;color:var(--txt-h);white-space:nowrap}
 .hero .h2{font-size:14px;color:var(--txt2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .hero.idle .h1,.hero.off .h1{font-weight:500;color:var(--txt2)}
+.hero .h1 .st{min-width:0;overflow:hidden;text-overflow:ellipsis}
+/* Action of a module on the first line (desk.cardLink / cardButton, place 'state'): icon, word on hover and with the
+   keyboard focus; always there on a phone. Negative margins: the line keeps the height it has without it.
+   ::before = hover background, ::after = area to click (44 px high on a phone) */
+.hact{position:relative;flex:none;align-self:flex-start;margin:-3px 0 -3px auto;height:27px;padding:0;border:0;background:none;border-radius:8px;display:inline-flex;flex-direction:row-reverse;align-items:center;gap:0;font:600 13px/1 Inter,sans-serif;color:var(--txt2);text-decoration:none;cursor:pointer;white-space:nowrap}
+.hact+.hact{margin-left:12px}
+.hact::after{content:"";position:absolute;inset:-5px -10px}
+.hact::before{content:"";position:absolute;inset:0 -8px;border-radius:8px;background:transparent}
+.hact:not(:disabled):hover::before{background:var(--sleep-rim)}
+.hact>*{position:relative}
+.hact svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.hact:hover,.hact.on{color:var(--txt-h)}
+.hact:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.hact:disabled{opacity:.5;cursor:default;color:var(--txt2)}
+.hact .w{max-width:0;overflow:hidden;opacity:0;line-height:21px;transition:max-width .18s ease-out,opacity .18s}
+.hact:not(:disabled):is(:hover,:focus-visible) .w,html.phone .hact .w{max-width:60px;opacity:1;margin-right:6px}
+@media (prefers-reduced-motion:reduce){.hact .w{transition:none}}
 .m-badges,.m-links{display:flex;flex-wrap:wrap;gap:6px}
 .machine.c-ask{box-shadow:var(--dev-sh),0 0 0 1.5px var(--sig-rim),0 0 60px var(--sig-halo)}
 .m-proj{display:flex;flex-direction:column;gap:8px}
@@ -1152,6 +1169,11 @@ html.phone .tip{z-index:45}
 .ph-body .m-act{white-space:normal}
 .ph-body .m-res{grid-template-columns:repeat(2,minmax(0,1fr))!important}
 .ph-body .hero .h1{font-size:16px;white-space:normal;line-height:1.25}
+.ph-body .hero .h1 .st{overflow:visible}
+.ph-body .hact{height:32px;margin-block:-6px;font-size:14px}
+.ph-body .hact::after{inset:-6px -12px}
+.ph-body .hact .w{line-height:22px}
+@media (max-width:350px){.ph-body .hact svg{display:none}html.phone .hact .w{margin-right:0}.ph-body .hact::after{inset-block:-8px}}
 .ph-body .hero .h2{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .ph-body .drawer-list{grid-template-columns:repeat(2,minmax(0,1fr))}
 /* Window (file, task, memory): fills the panel */

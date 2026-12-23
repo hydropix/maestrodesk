@@ -16,3 +16,5 @@ html:not(.phone) .scr-win.min [data-scr="full"]{display:none}
 .scr-exit.on span,.scr-exit:hover span,.scr-exit:focus-visible span{display:inline}
 .scr-exit:focus-visible{outline:2px solid var(--focus);outline-offset:-3px}
 @media (pointer:coarse){.scr-exit{padding:10px 22px}}
+/* Action on the card of a PC: screen open = icon filled */
+.hact.on[data-card-btn="screen:window"] svg rect{fill:currentColor}
