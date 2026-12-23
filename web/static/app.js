@@ -7170,11 +7170,12 @@ const goAttr = (p) => (p.id ? ` data-task="${esc(p.id)}" title="${i18n.t('ui.ouv
 // Card header: PC state only (Working / In meeting + account, Idle, Off); running tasks and meetings
 // are all in the "Running" list (variant A chosen by the Director on 2026-12-10)
 function heroHtml(m, act, off, offTxt, lastTxt, ok) {
-  if (off) return `<div class="hero off"><div class="h1"><span class="led"></span>${offTxt}</div>${lastTxt ? `<div class="h2" title="${i18n.t('ui.derniere_tache')}">${lastTxt}</div>` : ''}</div>`;
-  if (!act.length) return `<div class="hero idle"><div class="h1"><span class="led ${ok ? 'led-t' : ''}"></span>${i18n.t('ui.au_repos')}</div>${lastTxt ? `<div class="h2" title="${i18n.t('ui.derniere_tache')}">${lastTxt}</div>` : ''}</div>`;
+  const h1 = (led, txt) => `<div class="h1"><span class="led ${led}"></span><span class="st">${txt}</span>${stateActsHtml(m)}</div>`;
+  if (off) return `<div class="hero off">${h1('', offTxt)}${lastTxt ? `<div class="h2" title="${i18n.t('ui.derniere_tache')}">${lastTxt}</div>` : ''}</div>`;
+  if (!act.length) return `<div class="hero idle">${h1(ok ? 'led-t' : '', i18n.t('ui.au_repos'))}${lastTxt ? `<div class="h2" title="${i18n.t('ui.derniere_tache')}">${lastTxt}</div>` : ''}</div>`;
   const nT = act.filter((a) => a.k === 'run' || a.k === 'blk').length, nM = act.length - nT, nB = act.filter((a) => a.k === 'blk').length;
   const st = [nT ? (i18n.many(nT) ? i18n.t('ui.0_taches_en_cours', nT) : i18n.t('ui.0_tache_en_cours', nT)) : '', nB ? `<span class="bk">${i18n.many(nB) ? i18n.t('ui.0_attendent_ton_action', nB) : i18n.t('ui.0_attend_ton_action', nB)}</span>` : '', nM ? (i18n.many(nM) ? i18n.t('ui.0_reunions_ouvertes', nM) : i18n.t('ui.0_reunion_ouverte', nM)) : ''].filter(Boolean).join(' · ');
-  return `<div class="hero busy"><div class="h1"><span class="led ${nT ? 'on' : ledOf(act[0])}"></span>${nT ? i18n.t('ui.au_travail') : i18n.t('ui.en_reunion')}</div><div class="h2">${st}</div></div>`;
+  return `<div class="hero busy">${h1(nT ? 'on' : ledOf(act[0]), nT ? i18n.t('ui.au_travail') : i18n.t('ui.en_reunion'))}<div class="h2">${st}</div></div>`;
 }
 // Row of the "Running" list: title (2 lines at most), project (meeting: "Meeting with you · project · state"); on the right RUNNING / MEETING + duration
 // Meeting: its card icon (WIN_ICO.meet) in place of the round dot; the dot state becomes the color (`.mico`, `mt-busy` = the lead is answering: orange pulsing)
@@ -7191,28 +7192,46 @@ function drawerHtml(m, idle) {
 }
 const HEALTH_FRESH = 600;  // s: maximum age of health.json (daily check) to say off / online
 const LAST = { running: i18n.t('ui.en_cours_3'), done: i18n.t('ui.terminee_2'), failed: i18n.t('ui.en_echec'), interrupted: i18n.t('ui.interrompue'), needs_input: i18n.t('ui.attend_une_reponse'), cancelled: i18n.t('ui.annulee_2') };
-// Links and buttons of the modules on a PC card (desk.cardLink, desk.cardButton): [module, id, href ('' = button), label,
-// title], http(s) only; one that fails is left out
+// PC off or unreachable. Online according to the minute's reading; failing that, the daily check (8 am) as long as it is
+// less than HEALTH_FRESH s old: beyond that, stale → neither "off" nor "online" on its basis (incident of 2026-12-09)
+function machPower(m) {
+  const h = m.health || {}, R = resParts(m.metrics), live = !!R && !R.offline && R.age < 180;
+  const hFresh = (Date.now() - (Date.parse(D?.health_checked) || 0)) / 1000 < HEALTH_FRESH;
+  return { off: !m.running && (R ? !live : hFresh && h.state === 'offline'), ok: live || (hFresh && h.state === 'ok') };
+}
+// Links and buttons of the modules on a PC card (desk.cardLink, desk.cardButton), http(s) only; one that fails is left
+// out. `state`: on the first line, after the state of the PC (icon, word on hover); there, `off` = PC off, `on` = active(m)
 const cardLinks = (m) => MOD.cards.flatMap((c) => {
   try {
-    if (c.click) return c.visible && !c.visible(m, D) ? [] : [[c.module, c.id, '', c.label, String(c.title?.(m) || c.label)]];
-    const href = String(c.href(m, D) || '');
-    return /^https?:\/\//i.test(href) ? [[c.module, c.id, href, c.label, String(c.title?.(m) || c.label)]] : [];
+    const href = c.click ? '' : String(c.href(m, D) || '');
+    if (c.click ? c.visible && !c.visible(m, D) : !/^https?:\/\//i.test(href)) return [];
+    const state = c.place === 'state', off = state && machPower(m).off, on = state && !!c.active?.(m, D);
+    return [{ key: c.module + ':' + c.id, btn: !!c.click, href, label: c.label, title: String(c.title?.(m, { off, on }) || c.label), state, icon: c.icon, off, on }];
   } catch (e) { return []; }
 });
 function cardLinksHtml(m) {
-  const l = cardLinks(m);
-  return l.length ? `<div class="m-links">${l.map(([mid, id, href, label, title]) => !href ? `<button type="button" class="key win-btn" data-card-btn="${esc(mid + ':' + id)}" data-machine="${esc(m.name)}" title="${esc(title)}" aria-label="${esc(title)}">${esc(label)}</button>` : `<a class="key win-btn" data-card-link="${esc(mid + ':' + id)}" href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="${esc(title)}" aria-label="${esc(title)}">${esc(label)} ↗</a>`).join('')}</div>` : '';
+  const l = cardLinks(m).filter((c) => !c.state);
+  return l.length ? `<div class="m-links">${l.map((c) => c.btn ? `<button type="button" class="key win-btn" data-card-btn="${esc(c.key)}" data-machine="${esc(m.name)}" title="${esc(c.title)}" aria-label="${esc(c.title)}">${esc(c.label)}</button>` : `<a class="key win-btn" data-card-link="${esc(c.key)}" href="${esc(c.href)}" target="_blank" rel="noopener noreferrer" title="${esc(c.title)}" aria-label="${esc(c.title)}">${esc(c.label)} ↗</a>`).join('')}</div>` : '';
+}
+// First line of the card. PC off: always a disabled button (a link cannot be disabled), icon struck through
+const stateActsHtml = (m) => cardLinks(m).filter((c) => c.state).map((c) => {
+  const at = `class="hact${c.on ? ' on' : ''}" title="${esc(c.title)}" aria-label="${esc(c.title)}"`;
+  const kids = `<svg viewBox="0 0 24 24" aria-hidden="true">${WIN_ICO[c.icon] || ''}${c.off ? '<path d="M4 21 20 2"/>' : ''}</svg><span class="w">${esc(c.label)}</span>`;
+  if (c.btn || c.off) return `<button type="button" ${at} data-card-${c.btn ? 'btn' : 'link'}="${esc(c.key)}" data-machine="${esc(m.name)}"${c.off ? ' disabled' : ''}>${kids}</button>`;
+  return `<a ${at} data-card-link="${esc(c.key)}" href="${esc(c.href)}" target="_blank" rel="noopener noreferrer">${kids}</a>`;
+}).join('');
+// What a module says of its links and buttons changed (desk.cardsChanged): cards redrawn once, after the current code
+let cardsDue = false;
+function cardsChanged() {
+  if (cardsDue) return;
+  cardsDue = true;
+  queueMicrotask(() => { cardsDue = false; if (D) renderMachines(); });
 }
 function machineHtml(m) {
   const h = m.health || {};
   const Q = quotaParts(m.quota, m.account);
   const R = resParts(m.metrics);
-  // Online according to the minute's reading; failing that, the daily check (8 am) as long as it is
-  // less than HEALTH_FRESH s old: beyond that, stale → neither "off" nor "online" on its basis (incident of 2026-12-09)
-  const live = R && !R.offline && R.age < 180;
-  const hFresh = (Date.now() - (Date.parse(D?.health_checked) || 0)) / 1000 < HEALTH_FRESH;
-  const off = !m.running && (R ? !live : hFresh && h.state === 'offline');
+  const { off, ok } = machPower(m);
   const l = m.last;
   const lastTxt = l && l.state !== 'running' ? `${esc(l.title || l.project)} · ${LAST[l.state] || esc(l.state)} ${tm(esc(ago(l.ended_ago ?? l.age)))}` : '';
   // Connection: only if it requires an action
@@ -7229,7 +7248,7 @@ function machineHtml(m) {
     <div class="m-head">
       ${dialHtml(Q, m.running, Q.aria + Q.seen + (conn ? ' · ' + conn : ''))}
       <div class="m-id">
-        ${heroHtml(m, P.act, off, offTxt, lastTxt, live || (hFresh && h.state === 'ok'))}${badges}
+        ${heroHtml(m, P.act, off, offTxt, lastTxt, ok)}${badges}
         <div class="m-q" data-tm title="${esc((i18n.t('ui.compte') + ' ') + (m.account || m.name) + Q.seen)}">${chipsHtml(Q, i18n.t('ui.quota_releve_a_la_prochaine_tache'))}</div>${cardLinksHtml(m)}
       </div>
     </div>
@@ -7264,7 +7283,7 @@ world.addEventListener('click', (e) => {
 // time strings (tm / data-tm, patched in place by tmPatch): the key that says whether a PC card must be rewritten
 const machKey = (html) => tmKey(html).replace(/--p[hc]:-\d+ms/g, '');
 function renderMachines() {
-  if (!changed('machines', [D.machines, D.machines.map(cardLinks), D.machines.map((m) => machineTasks(m.name).map((t) => [t.id, t.state, t.answered, tasksRead.has(t.id), t.title, t.blocked])), D.meetings, mhShown, Math.floor(Date.now() / 6e4)])) return;
+  if (!changed('machines', [D.machines, D.machines.map((m) => cardLinks(m)), D.machines.map((m) => machineTasks(m.name).map((t) => [t.id, t.state, t.answered, tasksRead.has(t.id), t.title, t.blocked])), D.meetings, mhShown, Math.floor(Date.now() / 6e4)])) return;
   const fresh = [];
   let dirty = false;
   for (const m of D.machines) {
@@ -7872,7 +7891,8 @@ window.__stab = { report: () => stabReport(), reset: () => { stab.t0 = Date.now(
 // Declarations: desk.window(type, {restore(id, w), close(id), min(id, on), busy(id), title, tool, prefix,
 // box: {icon, head(id), open(id)}}), desk.button({id, icon, title,
 // label, visible(D), click}), desk.menu({id, icon, label, sub, visible(D), click}), desk.cardLink({id, label, title(m),
-// href(m, D)}), desk.cardButton({id, label, title(m), visible(m, D), click(m, D)}), desk.onState(fn(D)),
+// href(m, D)}), desk.cardButton({id, label, title(m), visible(m, D), click(m, D)}) (both: place: 'state' = first line of the
+// card, with icon and active(m, D)), desk.cardsChanged(), desk.onState(fn(D)),
 // desk.icon(name, svgPaths), desk.dictKind(name, spec). Exports: Maestro.modules.get(id).
 const MOD_RESERVED = ['t:', 'r:', 'mt:', 'd:', 'a:', 'f:', 'u:', 'm:', 'q:', 'g:', TALK_PFX, MB_PFX]; // window keys of the core
 const modShown = (x, d) => { try { return x.visible ? !!x.visible(d) : true; } catch (e) { return false; } };
@@ -7918,6 +7938,7 @@ function deskFor(mid) {
     menu: (m) => { MOD.menu.push({ ...m, id: mid + ':' + m.id, module: mid }); },
     cardLink: ({ click, ...c }) => modCard(mid, c),
     cardButton: ({ href, ...c }) => { if (typeof c.click !== 'function') throw new Error('cardButton: click'); modCard(mid, c); },
+    cardsChanged,
     onState: (fn) => { MOD.state.push((d2) => fn(d2)); },
     icon: (name, paths) => { WIN_ICO[name] ??= paths; PH_ICON[name] ??= paths; },
     dictKind: (name, spec) => { if (DICT_KINDS[name]) throw new Error(i18n.t('ui.sorte_de_champ_deja_prise', name)); DICT_KINDS[name] = { ...spec, micTitle: spec.micTitle || (i18n.t('ui.dicter') + ' ') + (spec.to || '') }; },

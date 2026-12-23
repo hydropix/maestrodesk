@@ -1,6 +1,7 @@
 'use strict';
-// Module screen (README.md): "View screen" on the card of a PC. For the machines of screen_window, a card (window) of the
-// desk that shows the page of its screen in a frame; for the others of screen_urls, a link to this page (new tab).
+// Module screen (README.md): "Screen" on the first line of the card of a PC. For the machines of screen_window, a card
+// (window) of the desk that shows the page of its screen in a frame; for the others of screen_urls, a link to this page
+// (new tab).
 // Addresses are checked by web.py; the core builds the link (new tab, no opener) and the button.
 Maestro.modules.define('screen', (desk) => {
   const { t, esc } = desk, PFX = 'screen:';
@@ -97,7 +98,7 @@ Maestro.modules.define('screen', (desk) => {
           <span>${esc(t('ui.ecran_plein_quitter'))}</span><span class="scr-exit-h">${esc(t('ui.ecran_plein_echap'))}</span></button></div>
       <div class="win-rs" title="${esc(t('ui.redimensionner'))}" aria-hidden="true"></div>`;
     const r = { id, machine, el, body: el.querySelector('.win-body'), exit: el.querySelector('.scr-exit'), frame: null, origin: '', url: '', keys: undefined, away: 0, back: 0, cut: false, blocked: false };
-    recs.set(id, r);
+    recs.set(id, r); desk.cardsChanged();
     el.querySelector('[data-scr="show"]').addEventListener('click', () => start(r));
     el.querySelector('[data-scr="full"]').addEventListener('click', () => full(r));
     // click, not pointerdown: the release would go to the PC
@@ -130,7 +131,7 @@ Maestro.modules.define('screen', (desk) => {
     desk.phOpen(id); // phone only
     start(r); // does nothing when the screen cannot show here: the card says why
   }
-  // "View screen" on the card of a PC. Not possible here: said in one sentence, the tab is only offered
+  // "Screen" on the card of a PC. Not possible here: said in one sentence, the tab is only offered
   function open(name) {
     const why = where(name), href = hrefOf(name);
     if (!why || recs.has(PFX + name)) return show(PFX + name);
@@ -143,7 +144,7 @@ Maestro.modules.define('screen', (desk) => {
     box: { icon: 'screen', head: (id) => { const m = id.slice(PFX.length); return { t: t('ui.ecran_de_0', nameOf(m)), s: m, p: nameOf(m) }; }, open: show },
     // Desk loaded: the window comes back without its stream, which waits for a click (« Resume »)
     restore(id, w) { if (!w.machine || id !== PFX + w.machine) return false; if (!recs.has(id)) build(id, w.machine, true); return true; },
-    close(id) { const r = recs.get(id); recs.delete(id); watch(); return r && stop(r); },
+    close(id) { const r = recs.get(id); recs.delete(id); desk.cardsChanged(); watch(); return r && stop(r); },
     min(id, on) {
       const r = recs.get(id); if (!r) return;
       if (!on && r.cut) start(r); else if (on && r.frame) r.away ||= Date.now(); // cut by sightSeen
@@ -221,18 +222,14 @@ Maestro.modules.define('screen', (desk) => {
   desk.onState(check);
   addEventListener('resize', () => { if (desk.isPhone()) check(); });
 
-  desk.cardLink({
-    id: 'screen',
-    label: t('ui.voir_lecran'),
-    title: (m) => t('ui.voir_lecran_de_0', m.place || m.name),
-    href: (m) => (listed(m.name) ? '' : hrefOf(m.name)),
-  });
-  // One action per PC: this button when it is listed in screen_window (always, to say why when it cannot open), else the link
+  // One action per PC, on the first line of its card: this button when it is listed in screen_window (always, to say why
+  // when it cannot open; open already = its card is brought back), else the link
+  const act = { place: 'state', icon: 'screen', label: t('ui.ecran_titre') };
+  const say = (key) => (m, s) => t(s.off ? 'ui.ecran_hors_ligne_0' : s.on ? 'ui.ecran_deja_ouvert_0' : key, m.place || m.name);
+  desk.cardLink({ ...act, id: 'screen', title: say('ui.voir_lecran_de_0'), href: (m) => (listed(m.name) ? '' : hrefOf(m.name)) });
   desk.cardButton({
-    id: 'window',
-    label: t('ui.voir_lecran'),
-    title: (m) => t('ui.ecran_voir_de_0', m.place || m.name),
-    visible: (m) => listed(m.name),
+    ...act, id: 'window', title: say('ui.ecran_voir_de_0'),
+    visible: (m) => listed(m.name), active: (m) => recs.has(PFX + m.name),
     click: (m) => open(m.name),
   });
   return { open, recs, opts, SANDBOX, ALLOW };

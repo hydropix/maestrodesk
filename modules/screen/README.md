@@ -2,7 +2,7 @@
 
 Parent: [modules](../../docs/modules.md).
 
-"View screen" on the card of a PC: one action. For the machines you list in `screen_window`, it opens a card (window) of
+"Screen" on the first line of the card of a PC, after its state: one action. For the machines you list in `screen_window`, it opens a card (window) of
 the desk that shows the web page set for that machine. For the others, it is a link that opens this page in a new tab. It works with
 any remote-screen tool that has a web page: the module contains no code of such a tool and installs nothing.
 
@@ -42,9 +42,15 @@ Other sources of the settings (`MAESTRO_SCREEN_URLS`, a JSON object; `MAESTRO_SC
 | Part | Role |
 |---|---|
 | `web.py` | Checks the addresses and adds `screen_urls` (`{machine: address}`, valid ones only) and `screen_window` (machines whose card is allowed), `screen_refused` (`{machine: reason}`: listed, but the settings prevent it) to `/api/state`; gives their origins to the desk page's policy (`api.frame_src`): anyone who can open the desk can read them, so put no secret in an address |
-| `static/screen.js`, `static/screen.css` | The card; declares the button with `desk.cardButton` (machines listed) and the link with `desk.cardLink` ([modules](../../docs/modules.md#desk-side)); the core writes it with `target="_blank"` and `rel="noopener noreferrer"`: the opened page has no access to the desk's page and does not receive its address |
+| `static/screen.js`, `static/screen.css` | The card; declares the button with `desk.cardButton` (machines listed) and the link with `desk.cardLink`, both with `place: 'state'` ([modules](../../docs/modules.md#desk-side)); the core writes it with `target="_blank"` and `rel="noopener noreferrer"`: the opened page has no access to the desk's page and does not receive its address |
 
-The action stays on the card of a PC that is off: the desk does not know whether the tool answers.
+| Action on the card of a PC | Look |
+|---|---|
+| Computer | Icon of a screen; the word "Screen" on its left on hover and with the keyboard focus |
+| Phone | The word is always there, about 44 px high to touch; 350 px wide or less: the word alone |
+| Card of that screen open on the desk, folded or stopped included | Icon filled; a click brings that card back. Filed in a box = not open |
+| PC off or unreachable | Disabled, icon struck through. The desk does not know whether the tool answers: a PC wrongly seen as off has no action until its next reading |
+| No valid address | Nothing, first line of the same height |
 
 ## Card of the desk
 
@@ -71,7 +77,7 @@ with another name than in the registry) has the link.
 
 | Behaviour | Detail |
 |---|---|
-| Start | Only on a click ("View screen", card opened from a box, "Resume"). A desk that is loaded brings the card back without its stream, with "Resume" |
+| Start | Only on a click ("Screen" on the card of the PC, card opened from a box, "Resume"). A desk that is loaded brings the card back without its stream, with "Resume" |
 | Boxes | Filed like any card (stream cut), key `screen:<machine>`; opened from a box = preview, which a live screen keeps open until it is closed or pinned |
 | Out of sight | Stream cut after 30 s, sound included, started again when the card is back in sight (only if this rule had cut it): card folded, tab hidden, card wholly out of the view, hidden behind another screen in full screen, or under 320 px wide on the screen at the far zoom level ([0.19 / 0.22](../../docs/desk-scale.md#zoom-levels)). A frame that is not displayed still believes it is visible |
 | In full screen | Never cut while the tab shows; tab hidden: the rule above, and the card is back out of full screen |
@@ -97,6 +103,7 @@ Tests: `tests/test_screen_module.py` (fake page, no video).
 
 ## Not verified
 
+- "Screen" on the card of a PC: under a finger on a real phone, and with a screen reader.
 - With a real remote-screen tool, in the installed app (PWA) and on a real phone.
 - Full screen asked by the page of a real tool (tested with a fake page on the same site as the desk).
 - Way out of full screen: above a real video, with the mouse captured (hold Esc), on a real tablet, Firefox and Safari.
