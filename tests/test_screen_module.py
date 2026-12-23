@@ -64,6 +64,49 @@ class Addresses(unittest.TestCase):
                 self.assertNotRegex(p.read_text(encoding="utf-8").lower(), r"sunshine|moonlight|meshcentral|parsec", p.name)
 
 
+class Here(unittest.TestCase):
+    """PC of the browser: certain, or "" (nothing blocked)."""
+    ANGLE = "ANGLE (NVIDIA, NVIDIA GeForce RTX {} (0x00002684) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+    CF = {"via": "cloudflare", "lieu": "studio", "machine": None, "appareil": "pc"}
+
+    def here(self, renderer=ANGLE.format(4070), where=CF, places=None, **cards):
+        metrics = {n: {} if c is None else {"gpus": [{"name": x} for x in c]} for n, c in cards.items()}
+        return screen.machine_here(where, renderer, dict.fromkeys(cards, {}), (dict.fromkeys(cards, "studio") if places is None else places).get, metrics)
+
+    def test_model(self):
+        for text, want in ((self.ANGLE.format(4070), "geforce rtx 4070"), ("NVIDIA GeForce RTX 4070", "geforce rtx 4070"), ("GeForce RTX 4070", "geforce rtx 4070"),
+                           ("ANGLE (NVIDIA GeForce RTX 4070 Direct3D11 vs_5_0 ps_5_0)", "geforce rtx 4070"),
+                           ("ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti SUPER (0x1) Direct3D11 vs_5_0 ps_5_0, D3D11)", "geforce rtx 4070 ti super"),
+                           ("ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 4070/PCIe/SSE2, OpenGL 4.5.0)", "geforce rtx 4070"),
+                           ("ANGLE (NVIDIA, Vulkan 1.3.0 (NVIDIA NVIDIA GeForce RTX 4070 (0x00002786)), NVIDIA)", "geforce rtx 4070"),
+                           ("NVIDIA RTX A6000", "rtx a6000"),
+                           ("ANGLE (NVIDIA, NVIDIA GeForce GTX 980 Direct3D11 vs_5_0 ps_5_0), or similar", ""), ("ANGLE (AMD, AMD Radeon(TM) Graphics (0x1) Direct3D11)", ""),
+                           ("ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)", ""), ("", ""), (None, ""), ("NVIDIA", "")):
+            self.assertEqual(screen.gpu_model(text), want, text)
+
+    def test_by_address(self):
+        w = {"via": "tailscale", "lieu": "exterieur", "machine": "pc-a", "appareil": "pc"}
+        self.assertEqual(self.here("", w, **{"pc-a": None, "pc-b": None}), "pc-a")
+        self.assertEqual(self.here("", {**w, "machine": "laptop"}, **{"pc-a": None}), "")
+
+    def test_by_place_and_card(self):
+        self.assertEqual(self.here(**{"pc-a": ["NVIDIA GeForce RTX 4070"], "pc-b": ["NVIDIA GeForce RTX 4070 Ti"], "pc-c": []}), "pc-a")
+        same = {"pc-a": ["NVIDIA GeForce RTX 4070"], "pc-b": ["NVIDIA GeForce RTX 4070"]}
+        self.assertEqual(self.here(**same), "", "two PCs of the place have it")
+        self.assertEqual(self.here(places={"pc-a": "maison", "pc-b": "studio"}, **same), "pc-b", "the other one is elsewhere")
+        self.assertEqual(self.here(places={"pc-b": "studio"}, **same), "", "a PC without a known place may be this one")
+
+    def test_not_certain(self):
+        a = {"pc-a": ["NVIDIA GeForce RTX 4070"]}
+        self.assertEqual(self.here(**a), "pc-a")
+        self.assertEqual(self.here(**a, **{"pc-b": None}), "", "cards of a PC of the place never read")
+        self.assertEqual(self.here(places={}, **a), "")
+        self.assertEqual(self.here(self.ANGLE.format(4080), **a), "")
+        self.assertEqual(self.here("", **a), "")
+        for where in (None, {**self.CF, "appareil": "telephone"}, {**self.CF, "lieu": "exterieur"}):
+            self.assertEqual(self.here(where=where, **a), "", where)
+
+
 class Windows(unittest.TestCase):
     """screen_window: which addresses may be framed, and what the desk page's policy becomes."""
 
@@ -122,7 +165,7 @@ class Windows(unittest.TestCase):
                 self.assertEqual(host.csp("base"), f"base; frame-src 'self' {RELAY}", repr(b))
 
 
-def desk(modules, urls=URLS, public=None, **conf):
+def desk(modules, urls=URLS, public=None, env=None, **conf):
     """test_decisions.Server with two PCs and the setting in the instance file."""
     s = td.Server()
     s.home.mkdir(parents=True, exist_ok=True)
@@ -136,12 +179,41 @@ def desk(modules, urls=URLS, public=None, **conf):
     s.env.update(MAESTRO_INSTANCE=str(inst), MAESTRO_MODULES=modules)
     for k in ("MAESTRO_SCREEN_URLS", "MAESTRO_SCREEN_WINDOW", "MAESTRO_PUBLIC_URL"):
         s.env.pop(k, None)
+    s.env.update(env(s) if env else {})
     s.start()
     return s
 
 
+def two_pcs(s):
+    """pc-a and pc-b at the same place, with different graphics cards; the requests of the tests come from a tunnel."""
+    t = Path(s.tmp.name)
+    (t / "ts.json").write_text("{}", encoding="utf-8")
+    (t / "lieux.json").write_text(json.dumps({"ips": {"198.51.100.7": "studio"}, "machines": {"pc-a": "studio", "pc-b": "studio", "pc-bad": "maison"}}), encoding="utf-8")
+    (s.home / "metrics.json").write_text(json.dumps({"machines": {n: {"at": time.time(), "cpu": 5, "hist": [], "disks": [], "ram": {"used": 2 ** 33, "total": 2 ** 35},
+        "gpus": [{"name": f"NVIDIA GeForce RTX {g}", "util": 1, "mem_used": 1, "mem_total": 9, "temp": 40}]} for n, g in (("pc-a", 4070), ("pc-b", 4080))}}), encoding="utf-8")
+    return {"MAESTRO_CF_PROXY": "127.0.0.0/8", "MAESTRO_TAILSCALE_STATUS": str(t / "ts.json"), "MAESTRO_LIEUX_FILE": str(t / "lieux.json"),
+            "MAESTRO_PRESENCE_FILE": str(t / "web" / "presence.json")}
+
+
 @unittest.skipUnless(tl and tl.VENV_PY.exists(), "venv de dispatch absent")
 class Server(unittest.TestCase):
+    def here(self, s, card, ip="198.51.100.7", ua="Windows"):
+        import urllib.parse
+        import urllib.request
+        q = urllib.parse.quote(Here.ANGLE.format(card))
+        r = urllib.request.Request(f"{s.base}/api/m/screen/here?gpu={q}", headers={"CF-Connecting-IP": ip, "User-Agent": ua})
+        with urllib.request.urlopen(r, timeout=10) as a:
+            return json.loads(a.read())["machine"]
+
+    def test_pc_of_each_browser(self):
+        s = self.serve("screen,presence", env=two_pcs)
+        self.assertEqual([self.here(s, c) for c in (4070, 4080, 4090)], ["pc-a", "pc-b", ""])
+        self.assertEqual(self.here(s, 4070, ip="203.0.113.9"), "", "another place")
+        self.assertEqual(self.here(s, 4070, ua="Android Mobile"), "")
+
+    def test_pc_unknown_without_presence(self):
+        self.assertEqual(self.here(self.serve("screen", env=two_pcs), 4070), "")
+
     def state(self, s):
         import urllib.request
         with urllib.request.urlopen(s.base + "/api/state", timeout=10) as r:
@@ -299,11 +371,11 @@ class Window(unittest.TestCase):
     WIN = "[data-obj=\"screen:pc-a\"]"
     X = "Maestro.modules.get('screen')"
 
-    def open(self, w=1600, h=1000, mobile=False, public=None, urls=None, full_page=False, **conf):
+    def open(self, w=1600, h=1000, mobile=False, public=None, urls=None, full_page=False, modules="screen", **conf):
         self.relay = FakeRelay()
         self.addCleanup(self.relay.close)
         urls = urls or {"pc-a": self.relay.origin + ("/?full=1" if full_page else "/?host=1"), "pc-b": self.relay.origin + "/?host=2"}
-        self.s = desk("screen", urls=urls, public=public, **{"screen_window": ["pc-a"], **conf})
+        self.s = desk(modules, urls=urls, public=public, **{"screen_window": ["pc-a"], **conf})
         self.addCleanup(self.s.close)
         prof = tempfile.TemporaryDirectory(prefix="screen-win-")
         self.addCleanup(prof.cleanup)
@@ -351,6 +423,57 @@ class Window(unittest.TestCase):
         self.assertEqual(self.relay.wait(["load", "stop"]), ["load", "stop"], "the page is left cleanly")
         self.b.wait("!document.querySelector('.scr-win') && !document.querySelector('.scr-win iframe')", 5)
         self.assertEqual(self.b.js("[history.length, laySafe()]"), [n, True])
+
+    def at(self, card, delay=0):
+        """Browser on the PC that has this graphics card, behind the tunnel; `delay`: ms before the desk knows it."""
+        self.b.page("Network.enable")
+        self.b.page("Network.setExtraHTTPHeaders", headers={"CF-Connecting-IP": "198.51.100.7"})
+        self.b.page("Page.enable")
+        self.b.page("Page.addScriptToEvaluateOnNewDocument", source=f"""HTMLCanvasElement.prototype.getContext = ((real) => function (kind, ...a) {{
+            return kind !== 'webgl' ? real.call(this, kind, ...a) : {{ getExtension: (n) => (n === 'WEBGL_debug_renderer_info' ? {{ UNMASKED_RENDERER_WEBGL: 1 }} : null), getParameter: () => {json.dumps(Here.ANGLE.format(card))} }}; }})(HTMLCanvasElement.prototype.getContext);
+          window.fetch = ((real) => async (u, ...a) => {{ if (String(u).includes('/screen/here')) await new Promise((r) => setTimeout(r, {delay})); return real(u, ...a); }})(window.fetch);""")
+        self.load()
+
+    ACTS = "[...document.querySelectorAll('.hact')].map((e) => [e.closest('[data-obj]').dataset.obj, e.tagName, !!e.disabled, e.title === i18n.t('ui.ecran_ce_pc'), e.querySelectorAll('svg path').length]).sort()"
+
+    def test_never_on_itself(self):
+        self.open(modules="screen,presence", env=two_pcs)
+        self.show()  # PC not known: as before; the card is kept in the layout
+        self.b.wait("!saveTimer", 10)
+        time.sleep(2)  # layout sent
+        self.relay.hits.clear()
+        self.at(4070, delay=1500)
+        self.b.wait(f"!!document.querySelector('{self.WIN}')", 10)
+        self.b.js("MOD.types.screen.box.open('screen:pc-a')")  # before the answer: waits
+        self.b.wait(f"document.querySelector('{self.BTN}').disabled", 10)
+        self.assertEqual(self.b.js(self.ACTS), [["m:pc-a", "BUTTON", True, True, 1], ["m:pc-b", "A", False, False, 1]], "disabled, not struck through")
+        # card already there: the sentence, neither stream nor tab, whatever asks for it
+        self.b.js(f"{self.X}.open('pc-a'); MOD.types.screen.box.open('screen:pc-a'); winMin('screen:pc-a', true); winMin('screen:pc-a', false); document.querySelector('{self.WIN} [data-scr=show]').click()")
+        self.assertEqual(self.b.js(f"(() => {{ const q = (s) => document.querySelector('{self.WIN} ' + s); return [q('.scr-txt').textContent === i18n.t('ui.ecran_ce_pc'), q('.scr-off').hidden, q('[data-scr=show]').hidden, q('[data-scr=tab]').hidden]; }})()"), [True, False, True, True])
+        # filed in a box, then taken out
+        self.b.js("boxStore('screen:pc-a')")
+        self.b.js("MOD.types.screen.box.open('screen:pc-a')")
+        time.sleep(2)
+        self.assertEqual((self.frames(), [h for h in self.relay.hits if h == "load"]), ([], []))
+        # no card: a sentence, the tab is not offered
+        self.b.js(f"document.querySelector('{self.WIN} .win-x').click()")
+        self.b.js(f"{self.X}.open('pc-a')")
+        self.assertEqual(self.b.js("[objs.has('screen:pc-a'), document.querySelector('#toast').textContent.startsWith(i18n.t('ui.ecran_ce_pc')), !!document.querySelector('#toast button')]"), [False, True, False])
+
+    def test_other_pc_of_the_same_place(self):
+        self.open(modules="screen,presence", env=two_pcs)
+        self.at(4080)
+        self.b.wait("[...document.querySelectorAll('.hact')].some((e) => e.disabled)", 10)
+        self.assertEqual(self.b.js(self.ACTS), [["m:pc-a", "BUTTON", False, False, 1], ["m:pc-b", "BUTTON", True, True, 1]], "its own link is disabled")
+        self.show()
+
+    def test_answer_that_never_comes(self):
+        """The desk does not know the PC in time: the screen opens; known later: the stream stops."""
+        self.open(modules="screen,presence", env=two_pcs)
+        self.at(4070, delay=6000)
+        self.show()
+        self.assertEqual(self.relay.wait(["load", "stop"]), ["load", "stop"])
+        self.b.wait(f"!document.querySelector('{self.WIN} iframe')", 5)
 
     def test_fold(self):
         self.open()

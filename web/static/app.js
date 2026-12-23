@@ -7200,24 +7200,24 @@ function machPower(m) {
   return { off: !m.running && (R ? !live : hFresh && h.state === 'offline'), ok: live || (hFresh && h.state === 'ok') };
 }
 // Links and buttons of the modules on a PC card (desk.cardLink, desk.cardButton), http(s) only; one that fails is left
-// out. `state`: on the first line, after the state of the PC (icon, word on hover); there, `off` = PC off, `on` = active(m)
+// out. `state`: on the first line, after the state of the PC (icon, word on hover); there, `off` = PC off, `on` = active(m), `no` = blocked(m)
 const cardLinks = (m) => MOD.cards.flatMap((c) => {
   try {
     const href = c.click ? '' : String(c.href(m, D) || '');
     if (c.click ? c.visible && !c.visible(m, D) : !/^https?:\/\//i.test(href)) return [];
-    const state = c.place === 'state', off = state && machPower(m).off, on = state && !!c.active?.(m, D);
-    return [{ key: c.module + ':' + c.id, btn: !!c.click, href, label: c.label, title: String(c.title?.(m, { off, on }) || c.label), state, icon: c.icon, off, on }];
+    const state = c.place === 'state', off = state && machPower(m).off, on = state && !!c.active?.(m, D), no = state && !!c.blocked?.(m, D);
+    return [{ key: c.module + ':' + c.id, btn: !!c.click, href, label: c.label, title: String(c.title?.(m, { off, on, blocked: no }) || c.label), state, icon: c.icon, off, on, no }];
   } catch (e) { return []; }
 });
 function cardLinksHtml(m) {
   const l = cardLinks(m).filter((c) => !c.state);
   return l.length ? `<div class="m-links">${l.map((c) => c.btn ? `<button type="button" class="key win-btn" data-card-btn="${esc(c.key)}" data-machine="${esc(m.name)}" title="${esc(c.title)}" aria-label="${esc(c.title)}">${esc(c.label)}</button>` : `<a class="key win-btn" data-card-link="${esc(c.key)}" href="${esc(c.href)}" target="_blank" rel="noopener noreferrer" title="${esc(c.title)}" aria-label="${esc(c.title)}">${esc(c.label)} ↗</a>`).join('')}</div>` : '';
 }
-// First line of the card. PC off: always a disabled button (a link cannot be disabled), icon struck through
+// First line of the card. PC off or action blocked: always a disabled button (a link cannot be disabled); off: icon struck through
 const stateActsHtml = (m) => cardLinks(m).filter((c) => c.state).map((c) => {
   const at = `class="hact${c.on ? ' on' : ''}" title="${esc(c.title)}" aria-label="${esc(c.title)}"`;
   const kids = `<svg viewBox="0 0 24 24" aria-hidden="true">${WIN_ICO[c.icon] || ''}${c.off ? '<path d="M4 21 20 2"/>' : ''}</svg><span class="w">${esc(c.label)}</span>`;
-  if (c.btn || c.off) return `<button type="button" ${at} data-card-${c.btn ? 'btn' : 'link'}="${esc(c.key)}" data-machine="${esc(m.name)}"${c.off ? ' disabled' : ''}>${kids}</button>`;
+  if (c.btn || c.off || c.no) return `<button type="button" ${at} data-card-${c.btn ? 'btn' : 'link'}="${esc(c.key)}" data-machine="${esc(m.name)}"${c.off || c.no ? ' disabled' : ''}>${kids}</button>`;
   return `<a ${at} data-card-link="${esc(c.key)}" href="${esc(c.href)}" target="_blank" rel="noopener noreferrer">${kids}</a>`;
 }).join('');
 // What a module says of its links and buttons changed (desk.cardsChanged): cards redrawn once, after the current code

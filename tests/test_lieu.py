@@ -78,6 +78,12 @@ class TestLocator(unittest.TestCase):
     def cf(self, ip, ua=PC_UA):
         return self.loc.classify("172.30.0.2", {"CF-Connecting-IP": ip, "User-Agent": ua})
 
+    def test_question_without_activity_learns_nothing(self):
+        self.loc.observe("100.72.0.1", {"User-Agent": PC_UA})  # PC of a known place, just active
+        ask = ("172.30.0.2", {"CF-Connecting-IP": "82.0.0.200", "User-Agent": PC_UA})
+        self.assertEqual(self.loc.classify(*ask, learn=False)["lieu"], "exterieur")
+        self.assertEqual(self.loc.classify(*ask)["lieu"], "studio")
+
     def test_tailscale_machine_fixe(self):
         w = self.loc.classify("100.72.0.1", {"User-Agent": PC_UA})
         self.assertEqual(w, {"via": "tailscale", "lieu": "studio", "machine": "pc-studio", "appareil": "pc"})

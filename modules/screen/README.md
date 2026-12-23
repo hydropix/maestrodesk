@@ -52,6 +52,27 @@ Other sources of the settings (`MAESTRO_SCREEN_URLS`, a JSON object; `MAESTRO_SC
 | PC off or unreachable | Disabled, icon struck through. The desk does not know whether the tool answers: a PC wrongly seen as off has no action until its next reading |
 | No valid address | Nothing, first line of the same height |
 
+## Never on itself
+
+The screen of a PC does not open in a browser that runs on this same PC: the picture would film itself in a loop. "Screen"
+is disabled there (link or button, not struck through) and says why on hover. A card already there (desk loaded, taken out of a
+box, opened from another device) shows the sentence instead of the stream, without loading the page and without the tab.
+
+Each browser asks `GET /api/m/screen/here?gpu=<its graphics card, by WebGL>` when the desk loads (`machine_here` in `web.py`).
+A stream waits for the answer, 3 s at most. Not known: asked again every 5 minutes; known: kept until the desk is reloaded.
+It needs the module [`presence`](../presence/README.md) and its settings (`cf_proxy`, `lieux.json`); this module has no setting for it.
+
+| Desk opened through | PC of the browser |
+|---|---|
+| Its tailnet address | The machine of that address |
+| The Cloudflare tunnel (`cf_proxy`) | The only machine of the registry at the place of the request (public address) whose NVIDIA card, read by the metrics, is the one of the browser |
+| Anything else (loopback, other proxy) | Not known |
+
+**Not known = nothing is blocked**, as before: module `presence` off; phone; unknown place, VPN; machine without a place; two
+PCs of the place with the same card, or one whose cards were never read; browser that runs on another card than an NVIDIA one
+(integrated graphics, no hardware acceleration) or hides its name (Firefox). Wrongly blocked in one case: a PC that is
+not in the registry, at the same place, with the same card as the only registered one.
+
 ## Card of the desk
 
 When the card cannot show the screen, the click says why in one sentence and offers the tab (`ui.ecran_*`); it never
@@ -103,6 +124,7 @@ Tests: `tests/test_screen_module.py` (fake page, no video).
 
 ## Not verified
 
+- PC of the browser: on real PCs, in particular which card Chrome or Edge gives on a PC that also has integrated graphics.
 - "Screen" on the card of a PC: under a finger on a real phone, and with a screen reader.
 - With a real remote-screen tool, in the installed app (PWA) and on a real phone.
 - Full screen asked by the page of a real tool (tested with a fake page on the same site as the desk).

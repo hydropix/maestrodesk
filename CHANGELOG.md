@@ -31,6 +31,10 @@ once releases start.
   less): icon alone, word on hover and with the keyboard focus, always there on a phone; icon filled while the card of
   that screen is open, disabled and struck through when the PC is off. Module API: `place: 'state'`, `icon` and `active`
   of `desk.cardLink` / `desk.cardButton`, `desk.cardsChanged`. See [docs/modules.md](docs/modules.md#desk-side).
+- Module `screen`: the screen of a PC no longer opens in a browser that runs on this same PC (the picture filmed itself in a
+  loop): "Screen" disabled there, sentence instead of the stream in a card already open. The PC is recognised with the
+  module `presence`; when it is not certain, nothing is blocked. Module API: `blocked` of `desk.cardLink` /
+  `desk.cardButton`. See [modules/screen/README.md](modules/screen/README.md#never-on-itself).
 - `run_task` and `follow_up` take `attachments`: files the Director uploaded on the desk (host paths under
   `~/.dispatch/uploads` only; any other path, `..` or a missing file is refused, nothing launched), copied to the
   worker's PC at launch with the desk's mechanism (now `dispatch/pushfiles.py`, shared with `web/files.py`), with

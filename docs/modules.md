@@ -99,7 +99,8 @@ global name); `Maestro.modules.get(id)` returns `exports` (tests); also `.active
 | `cardLink({id, label, title(m), href(m, D)})` | Link in the header of a PC card (`m`: row of `D.machines`), opened in a new tab without opener; absent while `href` returns nothing or anything but an `http(s)://` address. Built by the core because a card is rewritten at each change: a node added by a script would be lost |
 | `cardButton({id, label, title(m), visible(m, D), click(m, D)})` | Button at the same place, built by the core for the same reason |
 | `cardLink`, `cardButton` with `place: 'state', icon, active(m, D)` | Same action on the first line of the card, at the right of the state of the PC (`.hact`): icon `icon` (`icon()` below), `label` (one short word, 60 px at most) on hover and with the keyboard focus, always there on a phone. PC off: disabled, icon struck through. `active(m, D)` true: class `on`, its look is up to the module's CSS. `title(m, {off, on})` gives the text of each case. No module there: line unchanged |
-| `cardsChanged()` | What `visible`, `active`, `href` or `title` return has changed: PC cards redrawn now, not at the next refresh |
+| `cardLink`, `cardButton` with `place: 'state', blocked(m, D)` | True: action disabled on this browser, icon not struck through; `title(m, {off, on, blocked})` says why |
+| `cardsChanged()` | What `visible`, `blocked`, `active`, `href` or `title` return has changed: PC cards redrawn now, not at the next refresh |
 | `onState(fn)` | `fn(D)` at each `/api/state` refresh |
 | `icon(name, paths)` | Icon (24 × 24 SVG paths) for `winTile(name)` and the phone menu |
 | `dictKind(name, spec)` | Kind of dictable field (`DICT_KINDS`, `data-dict`); `pieces: true`: Ctrl+V of an image in the field, sent by `send(text, input)` or read in `fieldPieces` ([attachments](attachments.md)) |
@@ -121,7 +122,7 @@ on phones) appears only with `voice`. "Ask…" appears only with `aside`. `prese
 | `voice` | off | `voice.py`, `dictee.py`; speech service in `voice/` (`maestro-voice`); interface in the core | `POST /api/m/voice/dictate`, `POST /api/m/voice/dictee/delete`, `POST /api/m/voice/dictee/learn`, `/add`, `/ignore`; `voice` key of the state; `dictee` key of the memory; corrections note |
 | `aside` | on | Throwaway side question on a selection of the desk; interface in the core | `POST /api/m/aside/ask` (body ≤ 400 kB) |
 | `run` | off | "Run on <machine>" on the `run:<machine>` blocks of the Producer's messages: confirmed command run over SSH, output, exit code, journal — [run](run.md) | `POST /api/m/run/start`, `GET /api/m/run/status`, `GET /api/m/run/list` |
-| `screen` | off | "Screen" on the first line of the card of the PCs that have an address in `screen_urls`: opens it in a card of the desk for the machines of `screen_window`, in a new tab for the others; the security of the access depends on the tool behind it — [README](../modules/screen/README.md) | `screen_urls`, `screen_window` and `screen_refused` keys of the state; `frame-src` of the page |
+| `screen` | off | "Screen" on the first line of the card of the PCs that have an address in `screen_urls`: opens it in a card of the desk for the machines of `screen_window`, in a new tab for the others; the security of the access depends on the tool behind it — [README](../modules/screen/README.md) | `GET /api/m/screen/here` (PC of the browser, with `presence`); `screen_urls`, `screen_window` and `screen_refused` keys of the state; `frame-src` of the page |
 
 A private module can live in the instance folder (`$MAESTRO_INSTANCE/modules/<id>/`): it is discovered after the
 engine's modules, with the same manifest rules. The instance's `config.json` enables it with `"modules"`.
