@@ -3,7 +3,7 @@
 Parent: [registry](registry.md). Code: `dispatch/open_loops.py` (`open_items`, `options_of`, `steps_of`, `is_action`),
 `web/answered.py`, `web/todo.py`, `web/app.py` (`/api/state`, `/api/decision/answered`, `/api/todo/step`,
 `/api/loop/image`), `web/static/app.js`. Tests: `tests/test_chantiers.py`, `tests/test_decision_repondue.py`
-(server); `tests/test_decisions.py`, `tests/test_chantiers_ui.py` (browser).
+(server); `tests/test_decision_grisee.py` (page functions in node); `tests/test_decisions.py`, `tests/test_chantiers_ui.py` (browser).
 
 ## Registry fields read by the desk
 
@@ -33,8 +33,9 @@ Hooks: `check-loops.sh` only checks the object, `id` and `status`: the new field
 | Answered | Mark kept on the host, the same for every browser (PC and phone): `POST /api/decision/answered {key, sig}` (key `l:<registry id>` or `t:<task>`), sent by the desk with the answer (`decAnswered` → `decMark`) and by "Mark done" of a thing to do; `answered.json` next to `layout.json` (`{version, items: {key: {at, sig}}}`), atomic write |
 | Fingerprint `dsig` | `/api/state` adds `dsig`, `answered_at`, `reasked` to each open registry item (`loop_sig`: question, recommendation, options, recommended; not `last_reminded`) and to each worker question still waiting (`task_sig`: question). `answered_at` = mark with the same fingerprint: out of the "Pending (n)" count, never placed again, "answer sent" in the list, **no time limit** until the Producer closes the item |
 | Answered item | Leaves the "To decide" window (and the "To do" window) on every desk at the next read, box card removed |
-| Rewritten after the answer | Mark with another fingerprint → `reasked`: counted again, shown again **once** on PC (`dec.reask` key → fingerprint, in the desktop layout); its buttons are active (other text) |
-| Local fallback | No server mark (old server, failed POST): this browser's `dec.sent`, 2 h (`DEC_SENT_TTL`), as before |
+| Rewritten after the answer | Mark with another fingerprint → `reasked`: counted again, shown again **once** on PC (`dec.reask` key → fingerprint, in the desktop layout); its buttons are active: the page remembers its own answers (`qAnswered`) by the same `dsig`, so a changed description or recommended option is enough; rewritten while the answer leaves = the mark goes to the question answered, the new one stays to decide |
+| Never greyed while to decide | A card fully answered from this page but not `decSent` (local mark expired, asked again) forgets that answer (`cardHtml`). Double click: a second click (`dblSend`) sends nothing, the next decision being already under the pointer; an answer already leaving (`decSending`) is not sent twice |
+| Local fallback | No server mark (old server, failed POST): this browser's `dec.sent`, 2 h (`DEC_SENT_TTL`); in the page that answered, only for the question answered (`decMine`: key → `dsig`), even if the server still says `reasked` for an earlier answer (failed POST, or `/api/state` read before the mark) |
 | Pruning | At each mark: `l:` keys of items no longer `open` (registry readable only), marks older than 60 days, 500 max |
 
 ## Ticked steps (`web/todo.py`)
