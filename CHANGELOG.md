@@ -172,6 +172,9 @@ once releases start.
 
 ### Fixed
 
+- Phone: an answered decision leaves the "Pending" list at once, as on the PC (it stayed there, greyed, until the Producer
+  closed it); it comes back with the typed text and a message if the send fails. The desk also reads its state as soon as
+  it returns to the foreground.
 - "To decide": a decision asked again under the same id with only a description or the recommended option changed, or
   answered twice while its answered mark was late or lost, stayed greyed until a reload. A double click no longer reaches
   the next decision, and a decision rewritten while its answer leaves is no longer taken as answered.

@@ -77,5 +77,65 @@ class Grisee(unittest.TestCase):
                                    "const r = await Promise.all([answer(), answer()]); out.push(r, sent, view())"), [False, "ACTIVE", [True, False], 2, "out"])
 
 
+# Phone list: the real renderQuestions and its grouping, the cards replaced by their key
+PHONE = """
+let D, phone = true, now = 1000, timers = [];
+const els = {}, $ = (s) => (els[s] ||= { innerHTML: '', get firstChild() { return this.innerHTML; } });
+const i18n = { t: (k, ...a) => [k, ...a].join(' ') }, esc = String, isPhone = () => phone, dictBusyIn = () => false;
+const sigs = {}, changed = (k, v) => { const s = JSON.stringify(v); if (sigs[k] === s) return false; sigs[k] = s; return true; };
+const decSending = new Set(), decSent = (k) => decSending.has(k) || !!D.items.find((c) => c.key === k)?.answered;
+const decItems = () => D.items, todoItems = () => [], chTitle = (c) => c.ch;
+const qAnswered = new Map(), qPicks = new Map(), adPick = new Map(), adSkip = new Set();
+const cardHtml = (c) => `[${c.key}]`, adChHtml = (x) => `[${x.ch}:${x.items.map((c) => c.key)}]`;
+const performance = { now: () => now }, document = { hidden: false };
+const setTimeout = (f, ms) => { timers.push(ms); return timers.length; }, clearTimeout = (t) => { if (t) timers[t - 1] = null; }, poll = () => {};
+let decLeftAt = -1e9, pollT = 0;
+%s
+const it = (key, o) => ({ key, title: key, meta: '', secs: [], ...o });
+const list = (...items) => { D = { items }; renderQuestions(); return [els['#questions'].innerHTML, els['#q-title'].innerHTML.replace(/<.*?>/g, '')]; };
+const out = []; %s; console.log(JSON.stringify(out));
+"""
+
+
+@unittest.skipUnless(NODE, "node missing")
+class PhoneList(unittest.TestCase):
+    def play(self, body, names=("renderQuestions", "adGroups", "adAllHtml"), consts=()):
+        code = "\n".join([const(n) for n in consts] + [fn(n) for n in names])
+        r = subprocess.run([NODE, "-"], input=PHONE % (code, body), capture_output=True, text=True, encoding="utf-8", timeout=20)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_answered_card_leaves(self):
+        """Alone or in a chantier, answered here (send running) or from another device: out of the list and of its count."""
+        rows = self.play("out.push(list(it('a'), it('b'), it('c', { ch: 'z' }), it('d', { ch: 'z' })));"
+                         "out.push(list(it('a', { answered: 1 }), it('b'), it('c', { ch: 'z', answered: 1 }), it('d', { ch: 'z' })));"
+                         "decSending.add('b'); out.push(list(it('a'), it('b'))); decSending.clear(); out.push(list(it('a'), it('b')))")
+        self.assertIn("[z:c,d]", rows[0][0])
+        self.assertIn("[a][b]", rows[0][0])
+        self.assertEqual(rows[0][1], "ui.a_decider_3 4")
+        self.assertIn("[z:d]", rows[1][0])
+        self.assertIn("[b]", rows[1][0])
+        self.assertNotIn("[a]", rows[1][0])
+        self.assertEqual(rows[1][1], "ui.a_decider_3 2")
+        self.assertEqual(rows[2:], [["[a]", "ui.a_decider_3 1"], ["[a][b]", "ui.a_decider_3 2"]])  # leaves, back after a failure
+
+    def test_last_card(self):
+        rows = self.play("out.push(list(it('a', { answered: 1 }))); out.push(list())")
+        self.assertIn("ui.ad_plus_rien", rows[0][0])
+        self.assertIn("ui.reponses_envoyees_au_producer", rows[0][0])
+        self.assertEqual(rows[0][1], "ui.rien_a_decider")
+        self.assertIn("ui.quand_une_decision", rows[1][0])
+
+    def test_tap_right_after_a_departure(self):
+        """The next card takes the place of the one that leaves: a quick second tap does not answer it (phone only)."""
+        self.assertEqual(self.play("const tap = (detail) => dblSend({ detail, target: { closest: () => ({}) } });"
+                                   "out.push(tap(1)); decLeftAt = now; now += 200; out.push(tap(1)); phone = false; out.push(tap(1), tap(2)); phone = true; now += 400; out.push(tap(1))",
+                                   (), ("DBL_TAP_MS", "dblSend")), [False, True, False, True, False])
+
+    def test_one_poll_timer(self):
+        self.assertEqual(self.play("pollNext(); pollNext(); document.hidden = true; pollNext(); out.push(timers)", ("pollNext",)),
+                         [[None, None, 15000]])
+
+
 if __name__ == "__main__":
     unittest.main()
