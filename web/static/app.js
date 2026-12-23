@@ -7845,7 +7845,7 @@ function cfRestore() {
     else { giveBack(d.main); dictPrefix = d.prefix || ''; }
   }
   if (d.why === 'layout') { if (d.shown || d.main) toast(d.main ? i18n.t('ui.bureau_mis_a_jour_0', where) : i18n.t('ui.bureau_mis_a_jour_la_disposition')); }
-  else if (d.main) toast(i18n.t(d.why === 'leave' ? 'ui.bureau_retrouve_0' : 'ui.session_renouvelee_0', where));
+  else if (d.main) toast(d.why === 'leave' ? i18n.t('ui.bureau_retrouve_0', where) : i18n.t('ui.session_renouvelee_0', where));
   cfFields = Array.isArray(d.fields) ? d.fields : [];
 }
 // Window fields: restored when the window is there (after the first /api/state), collapsed form reopened
