@@ -7087,6 +7087,7 @@ function resParts(x) {
   const cpuAvg = moyenneRecente(h, 1);
   const peak = (i) => h.reduce((a, r) => Math.max(a, r[i] ?? 0), 0);
   const ramPc = x.ram && x.ram.total ? (100 * x.ram.used) / x.ram.total : null;
+  const libre = x.commit && x.commit.total ? x.commit.total - x.commit.used : null; // reservable memory (docs/memory.md)
   const g = (x.gpus || [])[0];
   const vram = g && g.mem_total ? (100 * g.mem_used) / g.mem_total : null;
   const disks = (x.disks || []).map((d) => ({ ...d, pc: d.size ? 100 - (100 * d.free) / d.size : 0 }));
@@ -7096,7 +7097,9 @@ function resParts(x) {
   const r = {
     age: Date.now() / 1000 - x.at, offline: !!x.offline,
     cpu: { v: x.cpu, peak: peak(1), lvl: niveau(cpuAvg, SEUILS.cpu) },
-    ram: { v: ramPc, peak: peak(2), lvl: niveau(ramPc, SEUILS.ram), txt: x.ram ? pair(x.ram.used, x.ram.total) : '' },
+    ram: { v: ramPc, peak: peak(2), lvl: x.commit_low ? 'alert' : niveau(ramPc, SEUILS.ram),
+      txt: x.commit_low ? i18n.t('ui.memoire_reservable_court', go(libre)) : x.ram ? pair(x.ram.used, x.ram.total) : '',
+      tip: libre == null ? '' : i18n.t('ui.memoire_reservable', go(libre)) },
     gpu: g && { v: g.util, peak: peak(3), vram, temp: g.temp, name: g.name,
       lvl: pire(niveau(vram, SEUILS.vram), tlvl),
       txt: pair(g.mem_used * 2 ** 20, g.mem_total * 2 ** 20) },
@@ -7104,7 +7107,8 @@ function resParts(x) {
   };
   r.alerts = [];
   if (r.cpu.lvl === 'alert') r.alerts.push(`CPU ${Math.round(cpuAvg)} %`);
-  if (r.ram.lvl === 'alert') r.alerts.push(i18n.t('ui.memoire_3', Math.round(ramPc)));
+  if (x.commit_low) r.alerts.push(i18n.t('ui.memoire_reservable_court', go(libre)));
+  else if (r.ram.lvl === 'alert') r.alerts.push(i18n.t('ui.memoire_3', Math.round(ramPc)));
   if (r.gpu && r.gpu.lvl === 'alert') r.alerts.push(tlvl === 'alert' ? `GPU ${g.temp} °C` : `VRAM ${Math.round(vram)} %`);
   if (r.disk && r.disk.lvl === 'alert') r.alerts.push(i18n.t('ui.0_1_libres', r.disk.id, go(r.disk.free)));
   return r;
@@ -7119,7 +7123,7 @@ function resHtml(R) {
   const cell = (k, val, bar, sub, lv, title = '') => `<div class="res ${lv}" title="${esc(title)}"><div class="res-h"><span class="res-k">${k}</span><span class="res-v">${val}</span></div>${bar}<div class="res-s">${sub}</div></div>`;
   const cells = [
     cell('CPU', pc(R.cpu.v), meter(R.cpu.v, R.cpu.peak, R.cpu.lvl), i18n.t('ui.pic_0', pc(R.cpu.peak)), R.cpu.lvl, i18n.t('ui.charge_processeur_trait_pic_sur_30')),
-    cell(i18n.t('ui.memoire_2'), pc(R.ram.v), meter(R.ram.v, R.ram.peak, R.ram.lvl), R.ram.txt, R.ram.lvl),
+    cell(i18n.t('ui.memoire_2'), pc(R.ram.v), meter(R.ram.v, R.ram.peak, R.ram.lvl), R.ram.txt, R.ram.lvl, R.ram.tip),
     R.gpu ? cell('GPU', pc(R.gpu.v), meter(R.gpu.vram, 0, R.gpu.lvl) , R.gpu.temp >= 75 ? `${R.gpu.temp} °C · ${R.gpu.txt}` : R.gpu.txt, R.gpu.lvl, i18n.t('ui.calcul_pic_c_barre_memoire_video', R.gpu.name, pc(R.gpu.v), pc(R.gpu.peak), R.gpu.temp ?? '?')) : '',
     R.disk ? cell(i18n.t('ui.disque'), go(R.disk.free), meter(R.disk.pc, 0, R.disk.lvl), i18n.t('ui.libres_sur', esc(R.disk.id)), R.disk.lvl, i18n.t('ui.espace_libre_barre_place_occupee') + (R.disk.others.length ? ' · ' + i18n.t('ui.autres_0', R.disk.others.map((d) => i18n.t('ui.0_1_libres', d.id, go(d.free))).join(', ')) : '')) : '',
   ].filter(Boolean);

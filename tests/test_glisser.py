@@ -114,7 +114,7 @@ def new_task(prompt="VITE", stream=True, **meta):
 def start(d, fake="", grace=1, pending=3, cmd=None):
     env = {k: v for k, v in os.environ.items() if k != "UNIT_STOPS_ALL"}
     proc = subprocess.Popen(["sh", "-c", core.WRAPPER, "sh", *(cmd or [sys.executable, str(FAKE_PY)])], cwd=d,
-                            start_new_session=True, env={**env, "T": str(d), "GRACE": str(grace), "BG_WAIT": "60",
+                            start_new_session=True, env={**env, **core.wrapper_env(d), "GRACE": str(grace), "BG_WAIT": "60",
                                                          "PENDING_WAIT": str(pending), "FAKE": fake})
     meta = core.read_meta(d)
     meta["pid"] = proc.pid

@@ -29,6 +29,8 @@
   "chain_follow_max": 10,
   "chain_compact_max": 2,
   "unreachable_fail_minutes": 10,
+  "memory_warn_gb": 8,
+  "memory_model_gb": 16,
   "quota_mode": "levels",
   "quota_week_ratio": 0.11,
   "quota_producer_reserve": 5,

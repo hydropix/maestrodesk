@@ -130,6 +130,12 @@ SETTINGS: tuple[Setting, ...] = (
             "Minutes a worker PC may stay unreachable (metrics probe offline, SSH port closed) before maestro-events "
             "fails its running tasks (docs/tasks.md#unreachable-machine). A machine's own `unreachable_minutes` in "
             "the registry wins. 0 = off."),
+    Setting("memory_warn_gb", float, 8, ("MAESTRO_MEMORY_WARN_GB",),
+            "Reservable memory (GB, commit) of a worker PC under which a task starts with a visible warning "
+            "(docs/memory.md). A machine's own `memory_warn_gb` in the registry wins. 0 = off."),
+    Setting("memory_model_gb", float, 16, ("MAESTRO_MEMORY_MODEL_GB",),
+            "Reservable memory (GB, commit) of a worker PC under which a task declared `loads_model` is refused "
+            "(docs/memory.md). A machine's own `memory_model_gb` in the registry wins. 0 = off."),
     Setting("quota_mode", str, "levels", ("MAESTRO_QUOTA_MODE",),
             "What decides a task's start under the quota rule (docs/quota-budget.md): 'levels' = levels by fixed "
             "thresholds (the budget is computed and shown only); 'budget' = the task's estimated cost must fit in the "

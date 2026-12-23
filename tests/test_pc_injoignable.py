@@ -223,7 +223,7 @@ class ConnectionLost(Base):
         turn = json.dumps(text_ev("Je lance le bake."))
         (d / "prompt.txt").write_text("x")
         subprocess.run(["sh", "-c", core.WRAPPER, "sh", "sh", "-c", f"echo '{turn}'; exit 255"], cwd=d, timeout=20,
-                       env={**os.environ, "T": str(d)}, stdin=subprocess.DEVNULL)
+                       env={**os.environ, **core.wrapper_env(d)}, stdin=subprocess.DEVNULL)
         for n in ("exit", "ssh_lost"):
             if (d / n).exists():
                 os.utime(d / n, (now - ago,) * 2)

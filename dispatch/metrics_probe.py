@@ -4,8 +4,9 @@ the host itself (machine `transport: "local"`) through /proc and statvfs.
 
 Run every minute by maestro-metrics.timer. No Claude token consumed.
 Writes ~/.dispatch/metrics.json, read by the web desk:
-  {machines: {nom: {at, cpu, ram:{used,total}, gpus:[{name,util,mem_used,mem_total,temp}],
+  {machines: {nom: {at, cpu, ram:{used,total}, commit?:{used,total}, gpus:[{name,util,mem_used,mem_total,temp}],
                     disks:[{id,free,size}], boot, hist:[[at,cpu,ram%,gpu%,vram%]…], offline?}}}
+commit = memory the system can still promise to programs (docs/memory.md); absent = unknown, never 0.
 Tracked disks: C: and the drives of the machine's projects (not virtual / RAM drives);
 host: / and the mount points of its projects' folders.
 """
@@ -30,7 +31,7 @@ $cpu=(Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage 
 $g=@(); $smi=Get-Command nvidia-smi -ErrorAction SilentlyContinue
 if($smi){ $g=@(& $smi.Source --query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu --format=csv,noheader,nounits) }
 $d=@(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | ForEach-Object { @{id=$_.DeviceID; size=$_.Size; free=$_.FreeSpace} })
-[pscustomobject]@{cpu=$cpu; ram_total=$os.TotalVisibleMemorySize; ram_free=$os.FreePhysicalMemory; gpu=$g; disks=$d; up=$os.LastBootUpTime} | ConvertTo-Json -Compress -Depth 4
+[pscustomobject]@{cpu=$cpu; ram_total=$os.TotalVisibleMemorySize; ram_free=$os.FreePhysicalMemory; commit_total=$os.TotalVirtualMemorySize; commit_free=$os.FreeVirtualMemory; gpu=$g; disks=$d; up=$os.LastBootUpTime} | ConvertTo-Json -Compress -Depth 4
 """
 ENC = base64.b64encode(PS.encode("utf-16-le")).decode()
 
@@ -68,6 +69,25 @@ def mount_of(path: str) -> str:
     return str(p)
 
 
+def commit_of(total, free) -> dict:
+    """{"commit": {used, total}} from bytes, or {} when a value is missing: unknown is never "0 free"."""
+    if not total or free is None:
+        return {}
+    return {"commit": {"used": max(0, total - free), "total": total}}
+
+
+def commit_local(mem: dict) -> dict:
+    """Linux: CommitLimit binds only with vm.overcommit_memory=2; in the other modes it says nothing (unknown)."""
+    try:
+        strict = Path("/proc/sys/vm/overcommit_memory").read_text().strip() == "2"
+    except OSError:
+        return {}
+    limit, used = mem.get("CommitLimit"), mem.get("Committed_AS")
+    if not strict or limit is None or used is None:
+        return {}
+    return commit_of(limit, limit - used)
+
+
 def probe_local(paths: set[str]) -> dict:
     """The host itself: CPU over 1 s, memory (MemAvailable), disks of the given folders."""
     t0, i0 = cpu_times()
@@ -90,6 +110,7 @@ def probe_local(paths: set[str]) -> dict:
     return {
         "at": time.time(), "cpu": round(100 * (1 - (i1 - i0) / ((t1 - t0) or 1)), 1),
         "ram": {"used": mem["MemTotal"] - mem.get("MemAvailable", 0), "total": mem["MemTotal"]},
+        **commit_local(mem),
         "gpus": gpus, "disks": list(disks.values()), "boot": boot,
     }
 
@@ -107,10 +128,12 @@ def probe(machine: dict, drives: set[str]) -> dict | None:
     raw = json.loads(line)
     gpus = gpu_rows(raw.get("gpu"))
     total, free = num(raw.get("ram_total")) or 0, num(raw.get("ram_free")) or 0
+    ctotal, cfree = num(raw.get("commit_total")), num(raw.get("commit_free"))
     boot = re.search(r"\d{10,}", str(raw.get("up") or ""))
     return {
         "at": time.time(), "cpu": num(raw.get("cpu")),
         "ram": {"used": (total - free) * 1024, "total": total * 1024},
+        **commit_of(ctotal and ctotal * 1024, None if cfree is None else cfree * 1024),
         "gpus": gpus,
         "disks": [{"id": d["id"], "free": d["free"], "size": d["size"]} for d in raw.get("disks") or []
                   if d.get("id") in drives and (d.get("size") or 0) > 2**30],

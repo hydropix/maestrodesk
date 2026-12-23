@@ -292,7 +292,7 @@ class Wrapper(unittest.TestCase):
         t0 = time.time()
         env = {k: v for k, v in os.environ.items() if k != "UNIT_STOPS_ALL"}  # set if the test runs inside a local task
         subprocess.run(["sh", "-c", core.WRAPPER, "sh", "sh", "-c", WORKER], timeout=60,
-                       env={**env, "T": str(d), "GRACE": "1", "BG_WAIT": str(bg_wait), "MODE": mode,
+                       env={**env, **core.wrapper_env(d), "GRACE": "1", "BG_WAIT": str(bg_wait), "MODE": mode,
                             "NOISE_WAIT": "3", "RESULT": RESULT, "CHANGED": CHANGED})
         return d, time.time() - t0
 

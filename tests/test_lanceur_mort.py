@@ -207,7 +207,7 @@ class Settle(Base):
     def test_vrai_lanceur_tue(self):
         d = new_task(age=0)
         p = subprocess.Popen(["sh", "-c", core.WRAPPER, "sh", "sleep", "300"], cwd=d, start_new_session=True,
-                             env={**os.environ, "T": str(d), "GRACE": "1", "BG_WAIT": "60"}, **core.NO_STDIO)
+                             env={**os.environ, **core.wrapper_env(d), "GRACE": "1", "BG_WAIT": "60"}, **core.NO_STDIO)
         self.addCleanup(p.wait)
         core.write_meta(d, {**core.read_meta(d), **core.launcher_id(p.pid)})
         self.assertEqual(core.state_of(d), "running")
