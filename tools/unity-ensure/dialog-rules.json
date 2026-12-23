@@ -1,0 +1,25 @@
+{
+  "_doc": "Read by dialog-probe.ps1 with -Act neutral. Policy: every blocking Unity window is closed. Order: (1) a rule below (window title regex, optional message regex; action click = a Win32 button by label, close = WM_CLOSE then Escape; ask = left to a human); (2) the first of neutralButtons present, or a lone OK; (3) otherwise close (WM_CLOSE, then Escape). A button listed in neverClick is never clicked (it writes a versioned file): the window is closed instead. closeIfNoButton is obsolete (a click on a button that is not a Win32 control always becomes a close). Exit 3 only if the window does not close at all.",
+  "neutralButtons": ["No", "Cancel", "Close", "Ignore", "No Thanks", "Not Now", "Later", "Skip", "Dismiss"],
+  "neverClick": ["Dismiss Forever", "Don't Show Again", "Do not show again", "Never Show Again"],
+  "rules": [
+    { "name": "fmod-events-renamed", "title": "^Events Renamed$", "action": "click", "button": "No", "otherButtons": ["Yes"],
+      "why": "FMOD: do not run the Event Reference Updater (it rewrites sound references)" },
+    { "name": "fmod-repair-libraries", "title": "^Repair FMOD Libraries$", "action": "click", "button": "Ignore", "otherButtons": ["Repair", "Try Again"],
+      "why": "FMOD: leave the libraries as checked in" },
+    { "name": "fmod-folder-metadata", "title": "^Update FMOD Folder Metadata$", "action": "click", "button": "Ignore", "otherButtons": ["Update Metadata", "Try Again"],
+      "why": "FMOD: would rewrite a .meta file" },
+    { "name": "upm-missing-signature", "title": "^Missing Signature$", "action": "click", "button": "Close", "closeIfNoButton": true, "otherButtons": ["Open Package Manager"],
+      "why": "Package Manager notice about unsigned packages: nothing to change" },
+    { "name": "upm-invalid-signature", "title": "^Invalid Signature$", "action": "click", "button": "Close", "closeIfNoButton": true, "otherButtons": ["Open Package Manager"],
+      "why": "Package Manager notice: nothing to change (reported for a human to look at)" },
+    { "name": "upm-packages-with-errors", "title": "^Packages with Errors$", "action": "click", "button": "Dismiss", "otherButtons": ["Open Package Manager", "Dismiss Forever"],
+      "why": "Dismiss Forever would write ProjectSettings/PackageManagerSettings.asset (versioned)" },
+    { "name": "scene-modified", "title": "Scene\\(s\\) Have Been Modified|^Save Scene", "action": "click", "button": "Cancel", "otherButtons": ["Save", "Don't Save"],
+      "why": "Cancel aborts the operation; Save writes the scene, Don't Save loses work" },
+    { "name": "api-updater", "title": "API Update Required|Script Updating Consent", "action": "click", "button": "No Thanks", "otherButtons": ["I Made a Backup. Go Ahead!"],
+      "why": "The API updater rewrites scripts" },
+    { "name": "project-upgrade", "title": "(?i)upgrade|non-matching editor|safe mode|different version", "action": "close",
+      "why": "Closing answers Cancel / quit: the project is left as is (a human upgrades later if wanted)" }
+  ]
+}

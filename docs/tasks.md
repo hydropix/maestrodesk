@@ -245,7 +245,9 @@ task (the relaunch in a real scope was tried once on WSL on 2026-12-22, from a s
 
 A project registered with `"unity": true` gets an extra rule in its prompt: before an Unity command, probe the
 editor with `tools/unity-ensure/unity-dialog.ps1` (or `unity-ensure.ps1`). Exit code 3 (a window that will not close)
-becomes a `QUESTION:` with a capture; 0 means busy, 6 means the probe is impossible. The scripts are installed
+becomes a `QUESTION:` with a capture; 0 means busy, 6 means the probe is impossible. `unity-ensure.ps1` closes the
+blocking windows itself with a cancel-type answer and ends with 8 instead of 0: the worker reports them. With `-Close`
+it ignores the calling session, it alone, and refuses (4) while another one works in the project. The scripts are installed
 per PC and keep their paths in a local `projects.json` ([tools/unity-ensure/README.md](../tools/unity-ensure/README.md)).
 
 The same rule (slot `plastic_checkin`, 1st launch only) tells the worker to check in a Plastic merge with
