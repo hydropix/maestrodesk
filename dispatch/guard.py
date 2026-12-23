@@ -29,7 +29,8 @@ PILOT_SETTINGS = '{"deniedMcpServers":[{"serverName":"%s"}]}' % PILOT_SERVER  # 
 # an entry covers the file, or the folder and all it holds. Never `[!x]`: Claude Code reads it as "`!` or `x`".
 
 # Private keys by name, without their .pub: names whose end differs from `.pub`, letter by letter
-_SSH_KEYS = ("~/.ssh/id_*[ac-z0-9_]", "~/.ssh/id_*[a-tv-z0-9_]b", "~/.ssh/id_*[a-oq-z0-9_]ub", "~/.ssh/id_*[a-z0-9_]pub",
+_SSH_KEYS = ("~/.ssh/id_*[ac-zAC-Z0-9_-]", "~/.ssh/id_*[a-tv-zA-TV-Z0-9_-][bB]",
+             "~/.ssh/id_*[a-oq-zA-OQ-Z0-9_-][uU][bB]", "~/.ssh/id_*[a-zA-Z0-9_-][pP][uU][bB]",
              "~/.ssh/*.pem", "~/.ssh/*.key", "~/.ssh/*.ppk")
 _READ = (*_SSH_KEYS, "~/.claude/.credentials.json", "~/.git-credentials", "~/.aws/credentials", "~/.docker/config.json",
          "~/.kube/config")

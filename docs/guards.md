@@ -29,6 +29,7 @@ One built-in list in `guard.py`, completed by the setting `secret_paths`, used i
 | Not readable by a task (`_READ*`, precise files) | `~/.ssh`: `id_*` except `*.pub`, `*.pem`, `*.key`, `*.ppk`; `~/.claude/.credentials.json`, `~/.git-credentials`, `~/.aws/credentials`, `~/.docker/config.json`, `~/.kube/config`; Linux: `~/.netrc`, `~/.config/gh/hosts.yml`, private keys of `~/.gnupg`; Windows: `~/_netrc`, the same of gh and gpg under `AppData/Roaming`; host: `~/.dispatch/chat-token`, `push/vapid.pem`, `<instance>/web-token` |
 | Never served by the desk (`_NOT_SERVED`, on top) | whole folders `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.azure`, `~/.kube`, `gh`, `gcloud`, Windows credential stores; `~/.claude.json*`, `/proc`, `~/.dispatch/push`, `<instance>/env` |
 
+A key of `~/.ssh` under another name (`~/.ssh/deploy`) is **not** covered for reading: add it to `secret_paths`.
 `~/.ssh/config`, `known_hosts` and `*.pub` stay readable by tasks. A denied folder cannot even be listed: name files.
 
 ### `secret_paths`
@@ -44,7 +45,9 @@ One built-in list in `guard.py`, completed by the setting `secret_paths`, used i
 | `C:\…` or `C:/…` | Windows |
 
 `*`, `?`, `[a-z]`; no negated class (`[!x]`: Claude Code reads it as "`!` or `x`"). An entry covers the file, or the folder and its contents. Entries of another form are
-ignored. Read at each task launch and at each file request.
+ignored. Read at each task launch and at each file request. The
+rules travel on the command line of the task (8191 characters at most on Windows; about 6500 with 15 entries): prefer a
+folder or a wildcard to a long list.
 
 ### What a task can still do
 
@@ -72,7 +75,7 @@ A tag already in the text is defused (`<` becomes `‹`). `FILE:`, `QUESTION:`, 
 reads the raw report, not the framed one.
 
 Framed by the core: report, error log, refused commands and paths of the `FILE:` lines in `task_result`; action of a
-`WAIT:`; in messages sent from the desk, option labels of a `QUESTION:` or a registry item and quotes of discussions.
+`WAIT:`, also in an `[event]` message; in messages sent from the desk, option labels of a `QUESTION:` or a registry item and quotes of discussions.
 
 **In a module**, a message sent in the user's name that quotes a ticket, a page or a label:
 
@@ -97,7 +100,7 @@ is skipped, the message still goes). The desk shows the message without them. In
 After a hand edit of these files (merge of `settings.json`, "always allow" in the Producer's session), run `--accept` or
 get one alert.
 
-Limits: a change undone within 3 minutes is not reported; a program under the same account can rewrite the reference, or
+Limits: MCP servers declared in `~/.claude.json` are not watched (Claude Code rewrites this file all the time); a change undone within 3 minutes is not reported; a program under the same account can rewrite the reference, or
 change the instance's prompt and render it.
 
 ## Upgrading

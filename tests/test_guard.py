@@ -42,7 +42,7 @@ class Rules(unittest.TestCase):
         hit = lambda n: any(re.fullmatch(r, ".ssh/" + n) for r in rx)  # noqa: E731
         # Claude Code reads `[!b]` as "`!` or `b`": the rule would deny the .pub and let the key through
         self.assertFalse([r for r in guard.read_rules(WIN) if "[!" in r or "[^" in r])
-        for n in ("id_ed25519", "id_rsa", "id_github", "id_hub", "id_rsa.bak", "x.pem", "x.key"):
+        for n in ("id_ed25519", "id_rsa", "id_github", "id_hub", "id_rsa.bak", "id_x_WORK", "id_x_LAB", "id_x-", "id_XPUB", "x.pem", "x.key"):
             self.assertTrue(hit(n), n)
         for n in ("id_ed25519.pub", "id_github.pub", "config", "known_hosts", "authorized_keys"):
             self.assertFalse(hit(n), n)
@@ -214,6 +214,13 @@ class Launch(unittest.TestCase):
         self.assertNotIn("--settings", args[0])
         self.assertIn("powershell", self.ssh[0][-1])
         self.assertLess(len(self.ssh[0][-1]), 8000)  # cmd.exe limit: 8191
+        import settings
+        long_list = [f"C:\\Users\\someone\\some folder\\secrets\\file-{i:02d}.json" for i in range(15)]
+        with mock.patch.dict(os.environ, {"MAESTRO_SECRET_PATHS": json.dumps(long_list)}):
+            self.assertEqual(len(settings.get("secret_paths")), 15)
+            self.core.launch("w", "work")
+        self.assertIn("Read(//c/Users/someone/some?folder/secrets/file-14.json)", self.denied(args[1]))
+        self.assertLess(len(self.ssh[1][-1]), 8000)
 
     def test_meetings_unchanged(self):
         args = ",".join(self.core.meeting_args({}, "s", False))

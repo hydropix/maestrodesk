@@ -29,6 +29,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import core  # noqa: E402  (read_meta, read_output, question_of ; DISPATCH_HOME)
+import guard  # noqa: E402  (frame of a text written by a task)
 import modules  # noqa: E402  (optional modules: their `events` entry adds condition atoms)
 import open_loops  # noqa: E402
 import producer_watch  # noqa: E402  (instructions, settings and hooks of the Producer)
@@ -802,12 +803,17 @@ def send_to_maestro(text):
 
 # ---------- messages ----------
 
+def framed_why(why):
+    """Reason of an event; in a frame if it quotes the action of a blocked task, written by that task (docs/guards.md)."""
+    return guard.inline(why) if i18n.t("evt.bloquee", "\0").split("\0")[0] in why else why
+
+
 def maestro_message(events):
     lines = [i18n.tp("evt.message_automatique_de_l_observateur_mae", i18n.marker("event"), len(events), str(LOOPS).replace(str(Path.home()), '~', 1))]
     for e in events:
         head = {"fired": i18n.tp("evt.condition_remplie"), "expired": i18n.tp("evt.echeance_depassee"), "error": i18n.tp("evt.condition_illisible_2"),
                 "dropped": i18n.tp("evt.action_abandonnee")}[e["kind"]]
-        lines.append(i18n.tp("evt.ligne_d_evenement", e['id'], head, e['why'], short(e['question'], 160)))
+        lines.append(i18n.tp("evt.ligne_d_evenement", e['id'], head, framed_why(e['why']), short(e['question'], 160)))
     if any(e["kind"] == "dropped" for e in events):
         lines.append(i18n.tp("evt.abandon_consigne"))
     lines.append(i18n.tp("evt.fais_l_action_ou_pose_la"))
