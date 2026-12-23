@@ -83,3 +83,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File %USERPROFILE%\Tools\unity-en
 - Closing is always a cancel-type answer, never "Go Ahead" / "Save" / "Repair"; `--accept-upgrades` is deliberately not used. The editor is opened with `-ignorecompilererrors`, so compile errors do not raise the Safe Mode dialog.
 - OCR may misread a character (`UI` read as `Ul`): the message is for the report, the decision relies on the window title. Buttons of a UI Toolkit window are recognized only if their label is listed in `dialog-rules.json` (`button`, `otherButtons`, `neutralButtons`).
 - Opening a second editor next to a heavily importing one can exhaust RAM (a full ProjectA reimport used about 46 GB).
+
+## Not verified
+- Closing a real editor with `session-guard.ps1` in place (tested whole with a fake Unity CLI and fake processes; the recognition of the caller was also checked, read-only, on a real session over SSH).
+- A session run with `CLAUDE_CONFIG_DIR` set (its records and transcripts are looked for there too).
