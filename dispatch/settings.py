@@ -54,13 +54,10 @@ SETTINGS: tuple[Setting, ...] = (
             "\"-id\" = off, \"all\" / \"none\". Env form is comma-separated, e.g. presence,voice,-aside "
             "(dispatch/modules.py)."),
     Setting("screen_urls", dict, {}, ("MAESTRO_SCREEN_URLS",),
-            "Module screen: http(s) address opened by the \"View screen\" link of each PC card, by machine name of the "
-            "registry, e.g. {\"pc-a\": \"https://screen.example.com/\"}. The link is not an access control "
-            "(modules/screen/README.md). Empty = no link."),
-    Setting("screen_window", list, [], ("MAESTRO_SCREEN_WINDOW",),
-            "Module screen: machines of screen_urls whose screen opens in a card of the desk (a frame), not in a new tab, e.g. "
-            "[\"pc-a\"]. Their addresses are then allowed in the desk's frame-src; needs public_url "
-            "(modules/screen/README.md). Env form is comma-separated. Empty = new tab only."),
+            "Module screen: address of the web page that shows the screen of each PC, by machine name of the registry, e.g. "
+            "{\"pc-a\": \"https://screen.example.com/\"}. Shown in a card of the desk: its origin is allowed in the desk's "
+            "frame-src; needs https, another origin than the desk, and public_url. Not an access control "
+            "(modules/screen/README.md). Empty = no action."),
     Setting("web_auth", str, "none", ("MAESTRO_WEB_AUTH",),
             "Desk authentication, comma-separated modes, any one suffices: none | token | cloudflare-access | "
             "tailscale. 'none' is accepted only when the desk listens on loopback addresses (web/auth.py)."),
@@ -163,7 +160,7 @@ SETTINGS: tuple[Setting, ...] = (
             "Days of quota-history.jsonl over which the Producer's consumption outside tasks is measured."),
 )
 BY_KEY = {s.key: s for s in SETTINGS}
-CSV_LISTS = {"modules", "user_aliases", "screen_window"}  # list settings also accepted as a comma-separated string
+CSV_LISTS = {"modules", "user_aliases"}  # list settings also accepted as a comma-separated string
 
 _cache: dict = {"path": None, "mtime": None, "data": {}}
 

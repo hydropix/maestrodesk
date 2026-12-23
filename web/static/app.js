@@ -12,7 +12,7 @@ const uiK = () => window.MaestroLayout?.uiK?.() || 1;
 // layout.js), otherwise --ui-k. Set as inline zoom on the element; JS positions: divide by this value.
 function anchorK(el) {
   const k = uiK(), L = window.MaestroLayout;
-  if (!el || !L?.anchorScale || isPhone() || !world.contains(el)) return k;
+  if (!el || !L?.anchorScale || isPhone() || fullId || !world.contains(el)) return k;
   return L.anchorScale(V.z, k, window.devicePixelRatio);
 }
 function setUiZoom(el, k) { el.style.zoom = String(k); return k; }
@@ -72,31 +72,22 @@ document.addEventListener('click', (e) => {
   const w = window.open(u.href, '_blank', '');
   if (w) { try { w.opener = null; } catch (err) { /* autre origine */ } } else location.assign(u.href);
 });
-// Files of the desk (task file, attachment, discussion file) never replace the app (Director 2026-12-13: a PDF opened in
-// the installed app took the whole window, with no way back but the system's Back button). A plain link to one of them
-// opens the viewer (#lb: PDF frame, text, card); the "Tab ↗" buttons (.win-open, #lb-tab) keep their new tab, except in
-// the app on a touch screen, where the file goes to the system (download → phone's reader) and the app stays as it was.
+// Files of the desk (task file, attachment, discussion file) always open in the app: neither tab nor separate window, and
+// never in place of the desk (Director 2026-12-13, 2026-12-23). A link to one of them opens the viewer (#lb: PDF frame,
+// text, card), with Ctrl / Shift and the middle button too; what cannot be shown is offered as a download.
 const DESK_FILE = /^\/api\/(?:file|upload|talk\/file)$/;
 const touchUi = () => isPhone() || matchMedia('(pointer: coarse)').matches;
-function fileOut(href, name) {
-  const t = Object.assign(document.createElement('a'), { href, download: name || '' });
-  document.body.append(t); t.click(); t.remove();
-}
 function fileOfLink(a, u) {
   const p = u.searchParams, name = (p.get('name') || p.get('f') || a.title || a.textContent || '').split('/').pop().trim() || '?';
   const ext = (/\.([^.]+)$/.exec(name) || [])[1]?.toLowerCase() || '';
   return { url: u.pathname + u.search, name, ext, kind: IMG_EXT_TALK.has(ext) ? 'image' : ext === 'pdf' ? 'pdf' : 'other', path: a.title || name, sub: u.pathname === '/api/talk/file' ? i18n.t('ui.discussion') : '' };
 }
-document.addEventListener('click', (e) => {
-  if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+function deskFileClick(e) {
+  if (e.defaultPrevented || e.button > 1) return;
   const a = e.target.closest?.('a[href]');
   if (!a || a.hasAttribute('download')) return;
   let u; try { u = new URL(a.href, location.href); } catch (err) { return; }
   if (u.origin !== location.origin || !DESK_FILE.test(u.pathname)) return;
-  if (a.matches('.win-open, #lb-tab')) { // explicit "Tab ↗": leaves for real, never in place of the app
-    if (appMode() && touchUi()) { e.preventDefault(); fileOut(a.href, a.closest('#lb') ? lb.list[lb.i]?.name : a.closest('.win')?.querySelector('.win-name')?.textContent); }
-    return;
-  }
   e.preventDefault(); e.stopPropagation();
   const f = fileOfLink(a, u);
   if (f.kind !== 'image') { lbOpen([f], 0); return; }
@@ -104,7 +95,8 @@ document.addEventListener('click', (e) => {
     .map((x) => { try { return [x, new URL(x.href, location.href)]; } catch (err) { return null; } })
     .filter((x) => x && DESK_FILE.test(x[1].pathname)).map(([x, v]) => fileOfLink(x, v)).filter((g) => g.kind === 'image');
   lbOpen(imgs.length ? imgs : [f], Math.max(0, imgs.findIndex((g) => g.url === f.url)));
-}, true);
+}
+for (const ev of ['click', 'auxclick']) document.addEventListener(ev, deskFileClick, true);
 window.fetch = async (input, init) => {
   const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
   if (!isApi(url)) return rawFetch(input, init);
@@ -279,6 +271,7 @@ let lod = 0; // zoom level (lod.js): 0 near, 1 middle, 2 far (rereading suspende
 const lodKept = (el) => el.matches(':focus-within') || dictBusyIn(el);
 function inSight(id) {
   if (document.hidden) return false;
+  if (id === fullId) return true;
   if (!visObs || isPhone()) return true; // phone: one panel at a time, nothing to spare
   const el = objs.get(id); if (!el) return false;
   if ((wins[id]?.min || lod >= 2) && !lodKept(el)) return false;
@@ -340,6 +333,7 @@ function lodApply() {
 
 // ---------- objets ----------
 const objs = new Map(); // id -> element
+let fullId = null; // window in full screen (winFull), never kept in the layout
 // PC cards are m:<machine>; mind map cards m:<map id> too (box key of the server, fiches.item_key): told apart by wins
 const isMach = (id) => id.startsWith('m:') && wins[id]?.type !== 'mindmap';
 let tipFor = null; // machine whose running-tasks tooltip is open
@@ -359,7 +353,7 @@ function placeObj(id) {
 }
 function restack() { order = order.filter((id) => objs.has(id) || pos[id]); order.forEach((id, i) => { const el = objs.get(id); if (el) el.style.zIndex = i + 1; }); }
 function toFront(id) { order = order.filter((o) => o !== id).concat(id); restack(); }
-function rectOf(id) { const el = objs.get(id); return { x: pos[id][0], y: pos[id][1], w: el.offsetWidth, h: el.offsetHeight }; }
+function rectOf(id) { const el = objs.get(id); if (id === fullId) return { x: pos[id][0], y: pos[id][1], w: wins[id].w, h: wins[id].h }; return { x: pos[id][0], y: pos[id][1], w: el.offsetWidth, h: el.offsetHeight }; }
 // Same from the sizes kept by the ResizeObserver (no forced layout), offset* until the first measure
 function rectKept(id) { const s = sizeOf.get(id); return s ? { x: pos[id][0], y: pos[id][1], w: s[0], h: s[1] } : rectOf(id); }
 function bounds(rect = rectOf) {
@@ -375,6 +369,7 @@ register('console', $('#o-console'), [760, 200]);
 // in the button (test_repli.test_chevron_centre)
 const MIN_ICO = (up) => `<svg class="min-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${up ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}"/></svg>`;
 const MIN_BTN = `<button type="button" class="key win-btn win-min" aria-label="${i18n.t('ui.reduire')}" title="${i18n.t('ui.reduire_le_contenu_est_garde')}">${MIN_ICO(true)}</button>`;
+const FULL_BTN = `<button type="button" class="key win-btn win-full" aria-pressed="false" title="${i18n.t('ui.plein_ecran_aide')}">${i18n.t('ui.ecran_plein')}</button>`; // winFull
 const CON_H = [520, 2400]; // console height: min, max (900 by default, see app.css)
 if (sizes.console) $('#o-console').style.height = clamp(sizes.console, ...CON_H) + 'px';
 // Old Tasks and Questions panels (replaced by History and one window per decision)
@@ -528,6 +523,7 @@ $('#z-fit').onclick = () => frameAll();
 document.addEventListener('keydown', (e) => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey || isPhone()) return;
   const k = e.key;
+  if (fullId) { if (/^([-+=_0]|Add|Subtract)$/.test(k) || e.code === 'Numpad0') e.preventDefault(); return; } // the desk behind does not move
   if (k === '+' || k === '=' || k === 'Add') zoomStep(1, ...center());
   else if (k === '-' || k === '_' || k === 'Subtract') zoomStep(-1, ...center());
   else if (k === '0' || e.code === 'Numpad0') zoomTo(1, ...center());
@@ -541,7 +537,7 @@ addEventListener('resize', drawMini);
 // fits entirely with a margin; box → the box; floor, HUD, pointer outside the window or unknown → "See all".
 // Never during typing (focused field, dictation) nor with Ctrl / Alt / ⌘; key repeat ignored.
 const READ_PX = 17; // text of the console messages (.b-mae, .b-user: app.css)
-const fBlocked = () => { const a = document.activeElement; return isField(a) || !!a?.matches?.('select') || !!rec || dictDirect || !dpEl.hidden || !lb.el.hidden; };
+const fBlocked = () => { const a = document.activeElement; return isField(a) || !!a?.matches?.('select') || !!rec || dictDirect || !dpEl.hidden || !lb.el.hidden || !!fullId; };
 let ptrAt = null; // last pointer position in the window (null = unknown or left)
 addEventListener('pointermove', (e) => { ptrAt = [e.clientX, e.clientY]; }, { capture: true, passive: true });
 addEventListener('pointerdown', (e) => { ptrAt = [e.clientX, e.clientY]; }, { capture: true, passive: true });
@@ -682,7 +678,7 @@ function beginPinch() {
   start = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, x: V.x, y: V.y, z: V.z };
 }
 vp.addEventListener('pointerdown', (e) => {
-  if (isPhone()) return; // phone: native scrolling, nothing moves
+  if (isPhone() || fullId) return; // phone, window in full screen: native scrolling, nothing moves
   const middle = e.pointerType === 'mouse' && e.button === 1;
   const t = e.target;
   if (rcWants(e)) { rcBegin(e); return; } // right click on the floor: menu if released without moving
@@ -779,7 +775,7 @@ function overText(el, x, y) {
   return false;
 }
 vp.addEventListener('dblclick', (e) => {
-  if (isPhone()) return;
+  if (isPhone() || fullId) return;
   if (document.elementFromPoint(e.clientX, e.clientY)?.closest('.con-rs')) { delete sizes.console; $('#o-console').style.height = ''; drawMini(); save(); return; }
   // Element under the pointer: after a drag (setPointerCapture), the dblclick is targeted at #vp
   const t = document.elementFromPoint(e.clientX, e.clientY) || e.target;
@@ -794,6 +790,7 @@ vp.addEventListener('dblclick', (e) => {
 });
 vp.addEventListener('wheel', (e) => {
   if (isPhone()) return;
+  if (fullId) { if (e.ctrlKey) e.preventDefault(); return; }
   const sc = e.target.closest('[data-scroll],.task-detail,.q-text,.twin-body');
   if (sc && !e.ctrlKey && sc.scrollHeight > sc.clientHeight) return; // native scrolling
   e.preventDefault();
@@ -814,6 +811,7 @@ vp.addEventListener('gesturestart', (e) => { if (isPhone()) return; e.preventDef
 vp.addEventListener('gesturechange', (e) => {
   if (isPhone()) return;
   e.preventDefault();
+  if (fullId) return;
   zoomBy(Math.log(e.scale / gScale), e.clientX, e.clientY, TAU.smooth); gScale = e.scale;
 });
 vp.addEventListener('gestureend', (e) => { if (!isPhone()) e.preventDefault(); });
@@ -1048,10 +1046,18 @@ function attHtml(task, files, machine, cls = '') {
 const MD_EXT = new Set(['md', 'markdown']);
 const TEXT_EXT = new Set(['txt', 'log', 'json', 'jsonl', 'csv', 'tsv', 'xml', 'yaml', 'yml', 'toml', 'ini', 'cfg', 'conf', 'py', 'js', 'ts',
   'rs', 'cs', 'cpp', 'c', 'h', 'hpp', 'sh', 'ps1', 'bat', 'sql', 'diff', 'patch', 'shader', 'hlsl', 'glsl', 'wgsl']);
+const HTML_EXT = new Set(['html', 'htm']); // web/files.py HTML_VIEW
+const htmlView = (f) => HTML_EXT.has(f.ext) && !!f.task && !f.rel && !f.url; // task file: the server renders it in a CSP sandbox (&view=1)
+// HTML page: own sandbox of the frame (no script) + the server's
+function htmlFrame(f, url, cls) {
+  const fr = Object.assign(document.createElement('iframe'), { className: cls, title: f.name, src: url + '&view=1', referrerPolicy: 'no-referrer' });
+  fr.setAttribute('sandbox', '');
+  return fr;
+}
 const TEXT_MAX = 2 * 1024 * 1024;
 const VIDEO_EXT = new Set(['mp4', 'webm', 'mov']); // web/files.py VIDEOS
 const AUDIO_EXT = new Set(['wav', 'mp3', 'ogg', 'oga', 'opus', 'flac', 'm4a']); // web/files.py AUDIOS
-const viewOf = (f) => (f.kind === 'image' ? 'image' : VIDEO_EXT.has(f.ext) ? 'video' : AUDIO_EXT.has(f.ext) ? 'audio' : f.ext === 'pdf' ? 'pdf' : MD_EXT.has(f.ext) ? 'md' : TEXT_EXT.has(f.ext) ? 'text' : 'other');
+const viewOf = (f) => (f.kind === 'image' ? 'image' : htmlView(f) ? 'html' : VIDEO_EXT.has(f.ext) ? 'video' : AUDIO_EXT.has(f.ext) ? 'audio' : f.ext === 'pdf' ? 'pdf' : MD_EXT.has(f.ext) ? 'md' : TEXT_EXT.has(f.ext) ? 'text' : 'other');
 // Identity of a document card: canonical key given by the server (f.doc = f:<task>:<n>
 // of its first delivery); the same document delivered again (same path, or same name in a task's follow-up)
 // = the same card, in several versions. Without doc (older server): the delivery itself.
@@ -1188,6 +1194,7 @@ function audBox(f, url, msg, autoplay) {
         return;
       }
       if (!r.ok) why = i18n.t('ui.fichier_non_recupere_1', d.error || i18n.t('ui.erreur_0', r.status));
+      else if (!box.querySelector('.win-dl')) box.append(Object.assign(document.createElement('a'), { className: 'key hot win-dl', href: url, download: f.name, textContent: i18n.t('ui.telecharger_0', f.name) }));
     } catch (e) { why = e.message; }
     msg(why);
   };
@@ -1215,7 +1222,6 @@ const attOf = (b) => {
 // Files cited by the linked task (FICHIER: / OUVRIR: lines of its report) and by the task ids quoted in the question:
 // one compact row (pictures, videos, HTML boards, then other files), click = viewer / window, nothing copied until shown
 // (pictures lazy, boards in a lazy sandboxed frame served with &view=1, web/files.py HTML_VIEW_CSP).
-const HTML_EXT = new Set(['html', 'htm']); // web/files.py HTML_VIEW
 const DV_MAX = 8, DV_TASKS = 3, DV_FRAMES = 2; // tiles shown (then "+n"), tasks read per decision, live board previews
 const DV_ID = /\b\d{4}-\d{6}-[0-9a-f]{4}\b/g; // dispatch new_task_id
 const dvFetched = new Map(); // task outside the survey → {files, machine} from /api/task/<id>; null = asked (once per page)
@@ -1338,7 +1344,6 @@ function lbShow(i) {
   $('#lb-count').textContent = n > 1 ? `${lb.i + 1} / ${n}` : '';
   $('#lb-name').textContent = f.name; $('#lb-name').title = f.path || f.name;
   $('#lb-sub').textContent = f.sub || (f.rel ? relLbl(f) : f.machine || '');
-  $('#lb-tab').href = url;
   $('#lb-plan').hidden = !!f.url; // media outside tasks (module): no window on the map
   lb.el.classList.remove('lb-real', 'lb-ready');
   lb.msg.hidden = false; lb.msg.textContent = f.rel || f.url ? i18n.t('ui.chargement') : i18n.t('ui.copie_depuis', f.via || f.machine || i18n.t('ui.la_machine'));
@@ -1347,9 +1352,8 @@ function lbShow(i) {
   lb.el.classList.toggle('lb-video', isVid);
   lb.el.classList.toggle('lb-file', isFile);
   lb.doc.replaceChildren();
-  if (isFile) { $('#lb-tab').title = i18n.t('ui.ouvrir_le_fichier_seul'); lbDoc(f, url); return; }
+  if (isFile) { lbDoc(f, url); return; }
   $('#lb-plan').title = isVid ? i18n.t('ui.poser_la_video_sur_le_plan') : i18n.t('html.poser_limage_sur_le_plan_dans');
-  $('#lb-tab').title = isVid ? i18n.t('ui.ouvrir_la_video_seule_dans_un') : i18n.t('html.ouvrir_limage_seule_dans_un_onglet');
   if (isVid) { lbVideo(f, url); return; }
   lbVidStop();
   lb.img.onload = () => {
@@ -1361,9 +1365,9 @@ function lbShow(i) {
   };
   lb.img.onerror = async () => {
     if (lb.list[lb.i] !== f) return;
-    let why = i18n.t('ui.image_illisible');
-    try { const r = await fetch(url + '&check=1', { cache: 'no-store' }); const d = await r.json().catch(() => ({})); if (!r.ok) why = d.error || i18n.t('ui.erreur_0', r.status); } catch (e) { why = e.message; }
-    if (lb.list[lb.i] === f) lb.msg.textContent = i18n.t('ui.fichier_non_recupere_1', why);
+    let why = i18n.t('ui.image_illisible'), here = false; // here: the file is there, only not readable → download
+    try { const r = await fetch(url + '&check=1', { cache: 'no-store' }); const d = await r.json().catch(() => ({})); here = r.ok; if (!r.ok) why = d.error || i18n.t('ui.erreur_0', r.status); } catch (e) { why = e.message; }
+    if (lb.list[lb.i] === f) lb.msg.replaceChildren(here ? fileCard(f, url, why) : i18n.t('ui.fichier_non_recupere_1', why));
   };
   lb.img.src = url;
 }
@@ -1375,7 +1379,7 @@ function lbVideo(f, url) {
   v.onerror = async () => {
     if (lb.list[lb.i] !== f || !v.getAttribute('src')) return;
     const me = vidErr(v);
-    let why = i18n.t('ui.video_illisible_dans_ce_navigateur') + (me ? ' (' + me + ')' : '');
+    let why = i18n.t('ui.video_illisible_dans_ce_navigateur') + (me ? ' (' + me + ')' : ''), here = false;
     try {
       const r = await fetch(url + '&check=1' + vidErrQ(me), { cache: 'no-store' }); const d = await r.json().catch(() => ({}));
       if (r.status === 202) { // large file: copy from the PC in progress, the player is restarted until it is done
@@ -1383,9 +1387,10 @@ function lbVideo(f, url) {
         setTimeout(() => { if (lb.list[lb.i] === f && v.getAttribute('src') === url) { v.src = url; v.play().catch(() => {}); } }, 3000);
         return;
       }
+      here = r.ok;
       if (!r.ok) why = i18n.t('ui.fichier_non_recupere_1', d.error || i18n.t('ui.erreur_0', r.status));
     } catch (e) { why = e.message; }
-    if (lb.list[lb.i] === f) { lb.msg.hidden = false; lb.msg.textContent = why; }
+    if (lb.list[lb.i] === f) { lb.msg.hidden = false; lb.msg.replaceChildren(here ? fileCard(f, url, why) : why); }
   };
   v.dataset.vkey = url;
   v.src = url;
@@ -1415,9 +1420,8 @@ async function lbDoc(f, url) {
     done(audBox(f, url, (text) => { if (here()) { lb.msg.hidden = false; lb.msg.textContent = text; } }, true));
     return;
   }
-  if (HTML_EXT.has(f.ext) && f.task && !f.rel && !f.url) { // HTML board: own sandbox (frame) + server CSP sandbox (&view=1)
-    const fr = Object.assign(document.createElement('iframe'), { className: 'lb-frame lb-html', title: f.name, src: url + '&view=1' });
-    fr.setAttribute('sandbox', ''); fr.referrerPolicy = 'no-referrer';
+  if (htmlView(f)) {
+    const fr = htmlFrame(f, url, 'lb-frame lb-html');
     lb.doc.replaceChildren(fr);
     fr.onload = () => { if (here()) { lb.msg.hidden = true; lb.el.classList.add('lb-ready'); } };
     return;
@@ -1455,7 +1459,7 @@ $('#lb-x').onclick = lbClose;
 $('#lb-plan').onclick = () => { const f = lb.list[lb.i]; lbClose(); if (f) openWin(f, false, false, true); };
 lb.stage.addEventListener('click', (e) => {
   if (lb.swiped) { lb.swiped = false; return; }
-  if (e.target === lb.vid) return; // video controls
+  if (e.target === lb.vid || e.target.closest('.win-dl')) return; // video controls, download
   if (lb.doc.contains(e.target) && e.target !== lb.doc) return; // PDF, text, card
   if (e.target !== lb.img) { lbClose(); return; } // click beside the image
   if (!lb.el.classList.contains('lb-real') && !lb.el.classList.contains('lb-zoomable')) return;
@@ -1496,7 +1500,7 @@ const isField = (e) => !!e?.matches?.(FIELD_SEL) && !e.disabled && !e.readOnly;
 function fieldZones() {
   const out = [], act = document.activeElement;
   for (const [id, o] of objs) {
-    if (wins[id]?.min || !pos[id]) continue;
+    if (wins[id]?.min || !pos[id] || id === fullId) continue;
     const box = rectOf(id), or = o.getBoundingClientRect(), k = or.width / box.w || V.z; // object reference: true even if a focus scrolled #vp
     for (const f of o.querySelectorAll(FIELD_SEL)) {
       if (!isField(f) || !f.getClientRects().length) continue;
@@ -1561,6 +1565,7 @@ const holdView = (auto, id) => !!auto || (!!id && (id === peekOpening || id === 
 // framed view (wide: window wider than the screen → fit). Restoration: order and view from the layout.
 function winEnter(id, restore, auto, wide = true) {
   if (auto && !restore) focusGuard(id);
+  if (!auto && !restore) winFull(null); // opened by the user from a window in full screen: shown on the desk
   toFront(id);
   drawMini(); save();
   if (restore || holdView(auto, id)) return;
@@ -1606,7 +1611,7 @@ function openWin(f, restore, auto, pick) {
   const kind = view === 'md' ? i18n.t('ui.document') : (f.ext || i18n.t('ui.fichier_3')).slice(0, 4).toUpperCase();
   el.innerHTML = `<div class="win-bar">${winTile(view === 'md' || view === 'pdf' ? 'doc' : view === 'image' ? 'img' : view === 'text' ? 'code' : 'file')}
     <div class="win-t"><div class="win-name" title="${esc(f.path)}">${esc(f.name)}</div><div class="lbl">${esc(kind)} · ${esc(f.rel ? relLbl(f) : f.machine || '')}<span class="win-vers"></span></div></div>
-    <a class="key win-btn win-open" href="${url}" target="_blank" rel="noopener noreferrer"${f.inline ? '' : ' download'}>${f.inline ? i18n.t('ui.onglet') : i18n.t('ui.telecharger')}</a>
+    ${f.inline ? '' : `<a class="key win-btn win-open" href="${url}" download="${esc(f.name)}">${i18n.t('ui.telecharger')}</a>`}${view === 'other' ? '' : FULL_BTN}
     ${MIN_BTN}<button type="button" class="key win-btn win-x" aria-label="${i18n.t('ui.fermer')}" title="${i18n.t('ui.fermer')}">×</button></div>
     <div class="win-body"></div>${view === 'image' || view === 'video' ? '' : '<span class="win-fold" aria-hidden="true"></span>'}<div class="win-rs" title="${i18n.t('ui.redimensionner')}" aria-hidden="true"></div>`;
   world.appendChild(el);
@@ -1669,11 +1674,14 @@ async function loadWin(el, f, view, url) {
     if (view === 'image') {
       const im = Object.assign(new Image(), { className: 'win-img', alt: f.name, src: url, draggable: false, title: i18n.t('ui.agrandir') });
       im.onclick = () => lbOpen([f], 0);
+      im.onerror = () => { if (im.isConnected) show(fileCard(f, url, i18n.t('ui.image_illisible'))); };
       show(im);
     } else if (view === 'pdf' && !pdfFrameOk()) { // touch screen: no PDF in a frame (its "open" would replace the app)
       show(fileCard(f, url, i18n.t('ui.pdf_telephone'), i18n.t('ui.ouvrir_dans_le_lecteur')));
     } else if (view === 'pdf') {
       show(Object.assign(document.createElement('iframe'), { className: 'win-frame', title: f.name, src: url }));
+    } else if (view === 'html') {
+      show(htmlFrame(f, url, 'win-frame'));
     } else if (view === 'video') {
       const v = Object.assign(document.createElement('video'), { className: 'win-video', controls: true, loop: true, preload: 'metadata', playsInline: true, src: url });
       v.dataset.vkey = url;
@@ -1687,7 +1695,7 @@ async function loadWin(el, f, view, url) {
           setTimeout(() => { if (v.isConnected && v.getAttribute('src') === url) v.src = url; }, 3000);
           return;
         }
-        msg(i18n.t('ui.video_illisible_onglet_0', me ? ' (' + me + ')' : ''));
+        show(fileCard(f, url, i18n.t('ui.video_illisible_dans_ce_navigateur') + (me ? ' (' + me + ')' : '')));
       };
       show(v);
     } else if (view === 'audio') { // msg() replaces the player by the reason; a copy in progress keeps it (retry)
@@ -2380,6 +2388,7 @@ const DESK_TAKE = 20, DESK_URGENT = 60, DESK_BUSY = 5000;
 const deskSeen = new Set(); // commands already claimed (or being claimed) by this screen
 const deskKey = (c) => (c.kind === 'meeting' ? 'mt:' : c.kind === 'task' ? 't:' : c.kind === 'report' ? 'r:' : c.kind === 'postit' ? PI_PFX : c.kind === 'mindmap' ? MMUI.PFX : 'u:') + c.target;
 const deskBusy = () => {
+  if (fullId) return true; // nothing opened by the Producer takes the user out of full screen
   const ae = document.activeElement, typingField = ae && (/^(INPUT|TEXTAREA)$/.test(ae.tagName) || ae.isContentEditable);
   return !!lastKey && Date.now() - lastKey < DESK_BUSY && (typingField || !!msgEl.value.trim());
 };
@@ -2779,8 +2788,8 @@ function talkAttHtml(id, names) {
   if (!names?.length) return '';
   return `<span class="dl-att">${names.map((n) => {
     const url = talkFileUrl(id, 'pj/' + n), ext = (/\.([^.]+)$/.exec(n) || [])[1]?.toLowerCase() || '';
-    return IMG_EXT_TALK.has(ext) ? `<a class="dl-att-img" href="${esc(url)}" target="_blank" rel="noopener" title="${esc(n)}"><img alt="${esc(n)}" src="${esc(url)}" loading="lazy"></a>`
-      : `<a class="dl-att-f" href="${esc(url)}" target="_blank" rel="noopener" title="${esc(n)}"><span class="att-ico">${esc(ext.slice(0, 4).toUpperCase() || '?')}</span><span class="att-name">${esc(n)}</span></a>`;
+    return IMG_EXT_TALK.has(ext) ? `<a class="dl-att-img" href="${esc(url)}" title="${esc(n)}"><img alt="${esc(n)}" src="${esc(url)}" loading="lazy"></a>`
+      : `<a class="dl-att-f" href="${esc(url)}" title="${esc(n)}"><span class="att-ico">${esc(ext.slice(0, 4).toUpperCase() || '?')}</span><span class="att-name">${esc(n)}</span></a>`;
   }).join('')}</span>`;
 }
 const IMG_EXT_TALK = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp']);
@@ -2844,7 +2853,7 @@ function renderTalkWin(id, quick) {
   const fsig = JSON.stringify(files);
   if (fd.dataset.sig !== fsig) {
     fd.dataset.sig = fsig;
-    domPatch(fd.querySelector('.dl-flist'), files.map((f) => `<a class="dl-f" href="${esc(talkFileUrl(d.id, f.name))}" target="_blank" rel="noopener" title="${esc(f.name)}">` +
+    domPatch(fd.querySelector('.dl-flist'), files.map((f) => `<a class="dl-f" href="${esc(talkFileUrl(d.id, f.name))}" title="${esc(f.name)}">` +
       `<span class="att-ico">${esc(((/\.([^.]+)$/.exec(f.name) || [])[1] || '?').slice(0, 4).toUpperCase())}</span><span class="dl-fn">${esc(f.name)}</span>` +
       `<span class="dl-fs">${f.pj ? i18n.t('ui.piece_jointe_0', sizeTxt(f.size)) : sizeTxt(f.size)}</span></a>`).join(''));
   }
@@ -3614,11 +3623,12 @@ function arrived(id, auto, restore) {
   if (id !== BOX_ID && boxHas(id)) boxPrune((it) => boxWin(it) === id); // opened (History, Pending…): no longer in the box
   if (!restore && id !== BOX_ID) peekOn(id); // card filed in a Director's box opened here (click, History…): preview
   mbMark(id);
+  if (auto && !restore && fullId && id !== fullId) fullNews(id);
   if (auto) { wins[id].unseen = true; if (boxKind(id)) wins[id].auto = true; save(); if (isPhone()) phNotify(id); else wave(id); }
   objs.get(id).classList.toggle('unseen', !!wins[id].unseen);
 }
 // Window already open, reopened by a click: foreground, recentered if out of view, same wave as on opening
-function refocus(id) { const g = objs.get(id); if (g) delete g.dataset.guard; winMin(id, false); toFront(id); if (!isVisible(id)) centerOn(id); wave(id); }
+function refocus(id) { if (id === fullId) return; winFull(null); const g = objs.get(id); if (g) delete g.dataset.guard; winMin(id, false); toFront(id); if (!isVisible(id)) centerOn(id); wave(id); }
 function wave(id) {
   if (reduceMotion.matches) return;
   // On-screen position once the view has arrived (centerOn/fit animate it), brought back to the edge if out of view
@@ -3649,6 +3659,7 @@ function winRename(a, b, patch) {
   wins[b] = { ...wins[a], ...patch }; delete wins[a];
   order = order.map((o) => (o === a ? b : o));
   phStack.forEach((x, i) => { if (x === a) phStack[i] = b; });
+  if (fullId === a) fullId = b;
   el.dataset.obj = b;
   for (const o of [visObs, sizeObs]) { o?.unobserve(el); o?.observe(el); } // observed again: its first report carries b
   onView.delete(a); stale.delete(a); sizeOf.delete(a);
@@ -3656,6 +3667,7 @@ function winRename(a, b, patch) {
   return true;
 }
 function closeWin(id, quiet) { // quiet: no saving (the caller takes care of it)
+  if (id === fullId) winFull(null);
   if (id === MEM_ID) { clearInterval(mem.timer); mem.el = null; mem.sig = ''; }
   if (id === HIST_ID) { hist.el = null; hist.sig = ''; }
   if (id === JR_ID) { clearInterval(jr.timer); clearTimeout(jr.qTimer); jr.el = null; jr.sig = ''; jr.data = null; }
@@ -3685,6 +3697,7 @@ function closeWin(id, quiet) { // quiet: no saving (the caller takes care of it)
   } else gone?.remove();
   objs.delete(id);
   delete pos[id]; delete wins[id];
+  if (fullId) fullNews();
   order = order.filter((o) => o !== id);
   if (id === peekId) { peekId = null; peekHov = null; }
   mbMark(id);
@@ -3766,7 +3779,7 @@ function openReportWin(id, restore, auto) {
   el.innerHTML = `<div class="win-bar">${winTile('report', true)}
     <div class="win-t"><div class="win-name"></div><div class="lbl twin-sub"></div></div>
     <span class="twin-st"></span>
-    ${MIN_BTN}<button type="button" class="key win-btn win-x" aria-label="${i18n.t('ui.fermer_c1')}" title="${i18n.t('ui.fermer_c1')}">×</button></div>
+    ${FULL_BTN}${MIN_BTN}<button type="button" class="key win-btn win-x" aria-label="${i18n.t('ui.fermer_c1')}" title="${i18n.t('ui.fermer_c1')}">×</button></div>
     <div class="win-body rwin-body" data-scroll><div class="win-msg">${i18n.t('ui.chargement')}</div></div>
     <div class="rwin-foot"><button type="button" class="key win-btn" data-open-task="${esc(id)}">${i18n.t('ui.ouvrir_la_tache')}</button></div>
     <div class="win-rs" title="${i18n.t('ui.redimensionner')}" aria-hidden="true"></div>`;
@@ -4291,11 +4304,11 @@ let peekT = 0, peekD = Infinity;
 const PEEK_GRACE = 450;
 function peekGone() {
   peekT = 0; peekD = Infinity;
-  if (peekId && modBusy(peekId)) return; // live screen: the frame hides the pointer from the page, closed by hand
+  if (peekId && (peekId === fullId || modBusy(peekId))) return; // live screen: the frame hides the pointer from the page, closed by hand
   if (peekId && peekHov === peekId && !mode && !document.querySelector('.win.sizing')) closeWin(peekId);
 }
 function peekWatch(x, y, t) {
-  if (!peekId || peekHov !== peekId || isPhone() || mode || !objs.has(peekId)) return;
+  if (!peekId || peekHov !== peekId || peekId === fullId || isPhone() || mode || !objs.has(peekId)) return;
   const k = CSS.escape(peekId);
   if (t?.closest?.(`[data-obj="${k}"], .fcard[data-box="${k}"]`)) { clearTimeout(peekT); peekT = 0; peekD = Infinity; return; }
   const r = objs.get(peekId).getBoundingClientRect();
@@ -5438,6 +5451,7 @@ document.addEventListener('pointerdown', (e) => {
 // during the fold (meeting thread, Memory...) would lose its position: noted at fold, restored at unfold (left at bottom = at bottom).
 function winMin(id, on) {
   const w = wins[id], el = objs.get(id); if (!w || !el || !!w.min === !!on) return;
+  if (on && id === fullId) winFull(null);
   delete w.auto; // folded: taken in hand (box threshold)
   if (on) {
     el._scr = [...el.querySelectorAll('*')].filter((n) => n.scrollTop || n.scrollLeft)
@@ -5459,6 +5473,82 @@ function minSync(id) {
   b.innerHTML = MIN_ICO(!on); b.setAttribute('aria-label', on ? i18n.t('ui.deplier') : i18n.t('ui.reduire')); b.title = on ? i18n.t('ui.deplier') : b.dataset.t;
 }
 world.addEventListener('click', (e) => { const b = e.target.closest('.win-min'); if (b) { const id = b.closest('[data-obj]').dataset.obj; winMin(id, !wins[id]?.min); } });
+// ---------- full screen of a window, inside the app ----------
+// Button "Full screen" (FULL_BTN) of the windows that show a content (file, report); again or Esc: back to the size and place
+// of before. Styles only (class full on the window, winfull on <html>: app.css): the element is not moved in the page, so
+// frame, player, text being typed and scroll go on. Not the browser's own full screen, which would leave the toast,
+// the viewer and the dictation unusable behind. Never entered by itself. View, places and sizes (V, pos, wins) are not touched.
+// Phone: no button, the panel of a window already fills the screen. docs/desk-fullscreen.md
+let fullBack = null, fullSeen = []; // fullBack: scroll of before; fullSeen: windows arrived behind
+function winFull(id) {
+  if (id === fullId || (id && (isPhone() || !objs.get(id)?.querySelector('.win-full')))) return;
+  if (fullId) {
+    const el = objs.get(fullId), keep = scrollKeep(el), back = fullBack;
+    fullId = fullBack = null; fullSeen = [];
+    el.classList.remove('full'); el.querySelector('.win-new')?.remove(); fullBtn(el, false);
+    document.documentElement.classList.remove('winfull');
+    keep(back);
+    drawMini();
+  }
+  if (!id) return;
+  winMin(id, false); toFront(id); hideTip(); stopAnim();
+  clearTimeout(peekT); peekT = 0; // preview: no longer closed by the pointer
+  const el = objs.get(id), keep = scrollKeep(el);
+  fullId = id;
+  document.documentElement.classList.add('winfull'); el.classList.add('full'); fullBtn(el, true);
+  fullBack = keep();
+  save();
+}
+function fullBtn(el, on) {
+  const b = el.querySelector('.win-full');
+  b.textContent = on ? i18n.t('ui.ecran_plein_quitter') : i18n.t('ui.ecran_plein');
+  b.setAttribute('aria-pressed', String(on));
+}
+// Reading position across a change of width: the block at the top of each scrolled area stays there. Returns the function
+// to call after the change; back = what it returned the previous time: area not scrolled since → exactly as it was then.
+function scrollKeep(el) {
+  const at = [...el.querySelectorAll('*')].filter((n) => n.scrollTop || n.scrollLeft).map((n) => {
+    const top = n.getBoundingClientRect().top;
+    let a = null;
+    for (let p = n, c; (c = [...p.children].find((x) => x.getBoundingClientRect().bottom > top + 1)); p = c) { a = c; if (c.getBoundingClientRect().top >= top) break; }
+    const r = a?.getBoundingClientRect();
+    return { n, a, f: r?.height ? (top - r.top) / r.height : 0, top: n.scrollTop, left: n.scrollLeft };
+  });
+  return (back) => {
+    for (const s of at) {
+      const b = back?.find((x) => x.n === s.n), r = s.a?.getBoundingClientRect(), o = s.n.getBoundingClientRect();
+      if (b && Math.abs(b.now - s.top) < 2) { s.n.scrollTop = b.top; s.n.scrollLeft = b.left; }
+      else if (r) s.n.scrollTop += (r.top + s.f * r.height - o.top) / (o.width / s.n.offsetWidth || 1);
+    }
+    return at.map((s) => ({ n: s.n, top: s.top, left: s.left, now: s.n.scrollTop }));
+  };
+}
+// Window arrived by itself behind the one in full screen: said in its bar until it is left; a click goes to the last one
+function fullNews(id) {
+  if (id) fullSeen = [...fullSeen.filter((x) => x !== id), id];
+  fullSeen = fullSeen.filter((x) => objs.has(x));
+  const btn = objs.get(fullId).querySelector('.win-full'), n = fullSeen.length;
+  let b = btn.parentNode.querySelector('.win-new');
+  if (!n) { b?.remove(); return; }
+  if (!b) { b = Object.assign(document.createElement('button'), { type: 'button', className: 'key win-btn win-new' }); btn.before(b); }
+  b.textContent = i18n.many(n) ? i18n.t('ui.fenetres_arrivees', n) : i18n.t('ui.fenetre_arrivee', n);
+  b.title = i18n.t('ui.fenetre_arrivee_aide');
+}
+world.addEventListener('mousedown', (e) => { if (e.target.closest('.win-full') && isField(document.activeElement)) e.preventDefault(); }); // the field being typed in keeps the cursor
+world.addEventListener('click', (e) => {
+  const b = e.target.closest('.win-full,.win-new'); if (!b) return;
+  if (b.matches('.win-new')) { refocus(fullSeen.at(-1)); return; }
+  const id = b.closest('[data-obj]').dataset.obj;
+  winFull(id === fullId ? null : id);
+  fullAt = fullId ? performance.now() : 0;
+});
+// Double-click on the button: its second click would land on what has just come under the pointer (image, link)
+let fullAt = 0;
+for (const ev of ['click', 'dblclick']) world.addEventListener(ev, (e) => { if (e.detail > 1 && fullAt && performance.now() - fullAt < 600) { e.preventDefault(); e.stopPropagation(); } }, true);
+document.addEventListener('keydown', (e) => { // after the viewer, the dictation and the small forms, which keep their Esc
+  if (e.key !== 'Escape' || !fullId || e.defaultPrevented || e.isComposing) return;
+  e.preventDefault(); winFull(null);
+});
 // Windows open before the reload (the file comes from the homelab cache, otherwise re-copied)
 // Restoration: an invalid entry of the layout (shared between PCs) is forgotten instead of stopping the script
 const CORE_TYPES = new Set(['aside', 'task', 'mem', 'hist', 'jr', 'report', 'box', 'pile', 'mbox', 'meeting', 'talks', 'talk', 'decision', 'decide', 'todo', 'gal', 'update', 'note', 'pis', 'mindmap']);
@@ -7709,6 +7799,7 @@ window.visualViewport?.addEventListener('resize', phViewport);
 window.visualViewport?.addEventListener('scroll', phViewport);
 function phMode() {
   const on = isPhone();
+  if (on) winFull(null); // the phone layout moves the windows into its own panel, which fills the screen
   document.documentElement.classList.toggle('phone', on);
   msgEl.rows = on ? 1 : 2;
   if (!on) { phMenuClose(); phNote.hidden = true; phStack.length = 0; phRender(true); applyView(); }
@@ -7724,7 +7815,7 @@ applyView();
 // (≤ 12 h): console text (PC: input area; phone: dictation review) and [data-dict] fields of the
 // windows (TO DECIDE, task, meeting, aside), found by object id and field rank.
 const CF_FIELDS = '[data-dict] input, [data-dict] textarea';
-function cfSaveDrafts(why) { // why: 'layout' (reload to take over the layout from another PC)
+function cfSaveDrafts(why) { // why: 'layout' (reload to take over the layout from another PC), 'leave' (leaveTo)
   if (!cfExpired && !why) return;
   let main = msgEl.value.trim(), prefix = dictPrefix;
   if (!dpEl.hidden && dp.text && CX === consoleTarget) { // review open (phone: the text returns there after a failure)
@@ -7754,7 +7845,7 @@ function cfRestore() {
     else { giveBack(d.main); dictPrefix = d.prefix || ''; }
   }
   if (d.why === 'layout') { if (d.shown || d.main) toast(d.main ? i18n.t('ui.bureau_mis_a_jour_0', where) : i18n.t('ui.bureau_mis_a_jour_la_disposition')); }
-  else if (d.main) toast(i18n.t('ui.session_renouvelee_0', where));
+  else if (d.main) toast(d.why === 'leave' ? i18n.t('ui.bureau_retrouve_0', where) : i18n.t('ui.session_renouvelee_0', where));
   cfFields = Array.isArray(d.fields) ? d.fields : [];
 }
 // Window fields: restored when the window is there (after the first /api/state), collapsed form reopened
@@ -7768,6 +7859,31 @@ function cfRestoreFields() {
   });
   if (++cfTries > 15) cfFields = [];
 }
+// ---------- outside page in place of the desk, then Back (desk.leaveTo, module screen: sign-in) ----------
+// Same window: neither tab nor popup. Back reloads the desk (layout + drafts above) or, when the browser kept the page
+// alive (pageshow persisted), shows it untouched. What a reload would lose is named first (docs/desk-fullscreen.md).
+function leaveLoss() {
+  const l = [], has = (x) => !!x?.length;
+  if (has(pieces) || [...fieldPieces.values()].some(has) || [...talkWins.values()].some((t) => has(t.pieces))) l.push(i18n.t('ui.quitter_perd_pieces'));
+  if ([...piWins.values()].some((s) => s.edit)) l.push(i18n.t('ui.quitter_perd_postit'));
+  if (adPick.size || adOther.size || adSkip.size || qPicks.size) l.push(i18n.t('ui.quitter_perd_choix'));
+  if (asides.size) l.push(i18n.t('ui.quitter_perd_aparte'));
+  if (rec || dictDirect || (!dpEl.hidden && !(dp.text && CX === consoleTarget))) l.push(i18n.t('ui.quitter_perd_dictee'));
+  if (sending) l.push(i18n.t('ui.quitter_perd_envoi'));
+  return l;
+}
+function leaveTo(url) { // true: the page is leaving
+  let u; try { u = new URL(url); } catch (e) { return false; }
+  if (!/^https?:$/.test(u.protocol)) return false;
+  const lost = leaveLoss();
+  if (lost.length && !confirm(i18n.t('ui.quitter_perd_0', lost.join(', ')))) return false;
+  cfSaveDrafts('leave');
+  location.assign(u.href);
+  return true;
+}
+// Page kept alive: nothing was lost, the copy must not come back at a later load
+addEventListener('pageshow', (e) => { if (e.persisted && !cfExpired) try { localStorage.removeItem(CF_DRAFT_LS); } catch (err) { /* unavailable */ } });
+
 // ---------- layout changed on another PC ----------
 // Director's choice (2026-12-08, answer A): on returning to a tab, the desk takes over the up-to-date layout if another
 // PC (or tab) changed it, drafts kept. Detection: D.layout_at ("at" kept on the homelab) ≠ base of the
@@ -7788,7 +7904,7 @@ function layInUse() { return Date.now() - lastUse < LAY_IDLE; }
 // A module window that a reload would interrupt (live screen: the page sees no gesture made inside the frame)
 const modBusy = (one) => Object.entries(wins).some(([id, w]) => { try { return (!one || id === one) && !!MOD.types[w.type]?.busy?.(id); } catch (e) { return false; } });
 function laySafe() {
-  return !(modBusy() || mode || boxDrag || rec || dictDirect || !dpEl.hidden || sending || pieces.length || asides.size || mbPend.length || mbFlight);
+  return !(fullId || modBusy() || mode || boxDrag || rec || dictDirect || !dpEl.hidden || sending || pieces.length || asides.size || mbPend.length || mbFlight);
 }
 function layRefresh() {
   if (layReloading || !laySafe()) return false;
@@ -7919,7 +8035,7 @@ const DESK = {
   get D() { return D; }, wins, objs, pos, phStack, world, msgEl,
   $, esc, md, hhmm, whenFr, dur, toast, post, send, poll, save, copyText, cpBubble, autosize, isPhone, placeOf, lbOpen,
   register, winEnter, winPlace, memoSize, memoPlace, winTile, winMin, toFront, isVisible, centerOn, closeWin, drawMini, winRename, arrived, refocus, deskToast,
-  phOpen, phBack, phHome, dictKit, dictPrefixOf, dictClear, dictTarget, micClick, touchKb, fieldPieces,
+  leaveTo, phOpen, phBack, phHome, dictKit, dictPrefixOf, dictClear, dictTarget, micClick, touchKb, fieldPieces,
   MIN_BTN, MIC_SVG, MEET_LOCK, STATES, DICT_KINDS,
   active: modActive,
   // texts of the desk (i18n.js): desk.t with a key and arguments, language and Intl locale of the `lang` setting

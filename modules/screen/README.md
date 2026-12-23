@@ -2,8 +2,8 @@
 
 Parent: [modules](../../docs/modules.md).
 
-"Screen" on the first line of the card of a PC, after its state: one action. For the machines you list in `screen_window`, it opens a card (window) of
-the desk that shows the web page set for that machine. For the others, it is a link that opens this page in a new tab. It works with
+"Screen" on the first line of the card of a PC, after its state: opens a card (window) of the desk that shows the web page set
+for that machine in `screen_urls`. Never a new tab nor a separate window. It works with
 any remote-screen tool that has a web page: the module contains no code of such a tool and installs nothing.
 
 > **It does not protect the screen.** The module does not check, protect or start access to the screen: that depends
@@ -20,8 +20,7 @@ In `$MAESTRO_INSTANCE/config.json`:
   "screen_urls": {
     "pc-a": "https://screen.example.com/?host=1"
   },
-  "public_url": "https://desk.example.com",
-  "screen_window": ["pc-a"]
+  "public_url": "https://desk.example.com"
 }
 ```
 
@@ -29,20 +28,20 @@ In `$MAESTRO_INSTANCE/config.json`:
 |---|---|
 | `modules` | Add `"screen"` to the list you already have; then restart `maestro-web` |
 | Key of `screen_urls` | Name of the machine in the dispatch registry (`machines` of `~/.dispatch/config.json`), not the display name of its card |
-| Value | `http://` or `https://` address with a host. Refused: any other scheme, spaces, control characters, `\`, an invalid port, a user name or password in the address (`user:pass@`) |
+| Value | `https://` address with a host, on [conditions](#card-of-the-desk); an `http://` one is kept, but the click only says why it cannot show. Refused: any other scheme, spaces, control characters, `\`, an invalid port, a user name or password in the address (`user:pass@`) |
 | Refused address | No button for that PC; the machine's name, without the address, is written once to the log of `maestro-web`. The other PCs are not affected |
 | Changing an address | Read again at each refresh of the desk: no restart |
 | Machine without an address | Card unchanged |
-| `screen_window` | Machines whose screen opens in a card of the desk; empty by default: link to a new tab, and the desk's security policy does not change. Conditions: [card](#card-of-the-desk). A machine refused is written once to the log of `maestro-web` |
+| Security policy | The origin of each address is added to the desk page's `frame-src`. An address that cannot be framed is written once to the log of `maestro-web` |
 
-Other sources of the settings (`MAESTRO_SCREEN_URLS`, a JSON object; `MAESTRO_SCREEN_WINDOW`, comma-separated): [configuration](../../docs/configuration.md#settings).
+Other source of the setting (`MAESTRO_SCREEN_URLS`, a JSON object): [configuration](../../docs/configuration.md#settings).
 
 ## How it works
 
 | Part | Role |
 |---|---|
-| `web.py` | Checks the addresses and adds `screen_urls` (`{machine: address}`, valid ones only) and `screen_window` (machines whose card is allowed), `screen_refused` (`{machine: reason}`: listed, but the settings prevent it) to `/api/state`; gives their origins to the desk page's policy (`api.frame_src`): anyone who can open the desk can read them, so put no secret in an address |
-| `static/screen.js`, `static/screen.css` | The card; declares the button with `desk.cardButton` (machines listed) and the link with `desk.cardLink`, both with `place: 'state'` ([modules](../../docs/modules.md#desk-side)); the core writes it with `target="_blank"` and `rel="noopener noreferrer"`: the opened page has no access to the desk's page and does not receive its address |
+| `web.py` | Checks the addresses and adds `screen_urls` (`{machine: address}`, valid ones only) and `screen_refused` (`{machine: reason}`: the settings prevent it) to `/api/state`; gives their origins to the desk page's policy (`api.frame_src`): anyone who can open the desk can read them, so put no secret in an address |
+| `static/screen.js`, `static/screen.css` | The card; declares the button with `desk.cardButton`, `place: 'state'` ([modules](../../docs/modules.md#desk-side)) |
 
 | Action on the card of a PC | Look |
 |---|---|
@@ -55,8 +54,8 @@ Other sources of the settings (`MAESTRO_SCREEN_URLS`, a JSON object; `MAESTRO_SC
 ## Never on itself
 
 The screen of a PC does not open in a browser that runs on this same PC: the picture would film itself in a loop. "Screen"
-is disabled there (link or button, not struck through) and says why on hover. A card already there (desk loaded, taken out of a
-box, opened from another device) shows the sentence instead of the stream, without loading the page and without the tab.
+is disabled there (not struck through) and says why on hover. A card already there (desk loaded, taken out of a
+box, opened from another device) shows the sentence instead of the stream, without loading the page.
 
 Each browser asks `GET /api/m/screen/here?gpu=<its graphics card, by WebGL>` when the desk loads (`machine_here` in `web.py`).
 A stream waits for the answer, 3 s at most. Not known: asked again every 5 minutes; known: kept until the desk is reloaded.
@@ -75,8 +74,7 @@ not in the registry, at the same place, with the same card as the only registere
 
 ## Card of the desk
 
-When the card cannot show the screen, the click says why in one sentence and offers the tab (`ui.ecran_*`); it never
-opens it by itself. The tab is also in the header of the card.
+When the card cannot show the screen, the click says why in one sentence (`ui.ecran_*`) and opens nothing.
 
 | Reason | Case |
 |---|---|
@@ -85,8 +83,7 @@ opens it by itself. The tab is also in the header of the card.
 | `public_url` | Empty, or not https |
 | Address of the screen | Not https, or the same origin as the desk |
 
-A machine that has no valid address in `screen_urls` has no action; a machine absent from `screen_window` (or written
-with another name than in the registry) has the link.
+A machine that has no valid address in `screen_urls` has no action.
 
 | Condition | Rule |
 |---|---|
@@ -94,7 +91,7 @@ with another name than in the registry) has the link.
 | Desk | `public_url` set, and the desk opened at that address. At any other address, and on a phone: no stream, the click says why |
 | Tool | Its pages must accept to be framed by the desk (no `X-Frame-Options`; `frame-ancestors` with the desk's address only). If its session cookie is `SameSite`, serve it on the same site as the desk (a subdomain) |
 | Setting changed, module updated | Reload the desk: the policy and the scripts are sent with the page |
-| Sign-in on another site | Not possible in the frame (only the tool's own origin is allowed): the card says so, sign in once in a new tab |
+| Sign-in on another site | Not possible in the frame (only the tool's own origin is allowed): the card says so and offers ["Sign in again"](#sign-in-to-do-again) |
 
 | Behaviour | Detail |
 |---|---|
@@ -109,6 +106,23 @@ with another name than in the registry) has the link.
 | Button or shortcut of the page | Enters full screen, does not leave it: the page does not know it is in full screen |
 | Tool set to go in full screen at the first click | Turn that setting off in the tool: it never sees its own request succeed and may keep each click for a new try |
 | Layout changed on another PC | Not taken over (page reload) while a screen shows, or is cut because it is out of sight (not folded) |
+
+### Sign-in to do again
+
+"Sign in again" opens the address of the screen **in place of the desk, in the same window** (`desk.leaveTo`, `app.js`): the tool
+sends to its sign-in page as it would anywhere. Then Back (Alt + ←), once per page crossed. No tab, no popup, never without a click.
+
+The button shows only when the frame is really redirected to another site: an error the tool shows in its own page is not seen by
+the desk (close the card, open it again). The browser does not say which card was refused: it is the next one to load. Another
+screen that loads at that very instant may be marked instead: "Resume" on it; close and open the blank one.
+
+| On return | Detail |
+|---|---|
+| Card | Its stream starts again by itself, once (`sessionStorage` `maestro.screen-back`, 30 min). Sign-in not done: the card says it again |
+| Kept | Windows, their places, the view (layout); text of the console and of the dictation fields of the windows (`localStorage` `maestro.cf-drafts`, 12 h) |
+| Lost, asked first (`leaveLoss`) | Attachments not sent, post-it being written, choices not sent, asides, dictation or send in progress |
+| Lost without a question | Scroll positions, preview of a filed card, a word being corrected in the dictation corrections. The other live screens wait for "Resume" |
+| Page kept alive by the browser (back/forward cache) | Nothing is lost |
 
 Protections: `frame-src 'self' <origin>` and nothing else; `sandbox="allow-scripts allow-same-origin allow-forms
 allow-pointer-lock"` (no navigation of the desk, no popup, dialog nor download); `allow="local-network;
@@ -126,6 +140,9 @@ Tests: `tests/test_screen_module.py` (fake page, no video).
 
 - PC of the browser: on real PCs, in particular which card Chrome or Edge gives on a PC that also has integrated graphics.
 - "Screen" on the card of a PC: under a finger on a real phone, and with a screen reader.
+- "Sign in again" in the installed app: how the window shows an outside page and its way back, number of Back steps after a real
+  sign-in, a tool that takes Alt + ← for itself once its stream runs.
+- Return with the page kept alive by the browser (tested with a simulated event).
 - With a real remote-screen tool, in the installed app (PWA) and on a real phone.
 - Full screen asked by the page of a real tool (tested with a fake page on the same site as the desk).
 - Way out of full screen: above a real video, with the mouse captured (hold Esc), on a real tablet, Firefox and Safari.

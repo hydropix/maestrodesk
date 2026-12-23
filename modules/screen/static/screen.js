@@ -1,8 +1,8 @@
 'use strict';
-// Module screen (README.md): "Screen" on the first line of the card of a PC. For the machines of screen_window, a card
-// (window) of the desk that shows the page of its screen in a frame; for the others of screen_urls, a link to this page
-// (new tab).
-// Addresses are checked by web.py; the core builds the link (new tab, no opener) and the button.
+// Module screen (README.md): "Screen" on the first line of the card of a PC opens a card (window) of the desk that shows the
+// page of its screen (screen_urls) in a frame. Never a tab nor a separate window: what stops it is said in one sentence; a
+// sign-in the frame cannot show takes the place of the desk, on a click (signIn).
+// Addresses are checked by web.py; the core builds the button.
 Maestro.modules.define('screen', (desk) => {
   const { t, esc } = desk, PFX = 'screen:';
   const opts = { foldMs: 30000, blankMs: 1500, exitMs: 5000, askMs: 3000 }; // out of sight this long: stream cut; longest wait for the page to leave its frame; text of the exit button shown; longest wait for the PC of this browser
@@ -11,12 +11,12 @@ Maestro.modules.define('screen', (desk) => {
   const SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-pointer-lock';
   // No full screen by the page itself: it could not be left with the button of the desk, which does it instead (message below).
   const ALLOW = 'local-network; autoplay';
-  const recs = new Map(); // window id -> {id, machine, el, body, exit, frame, origin, url, keys, away (out of sight since, 0 = in sight), back (checks in sight again), cut, blocked}
+  const recs = new Map(); // window id -> {id, machine, el, body, exit, frame, origin, url, keys, away (out of sight since, 0 = in sight), back (checks in sight again), cut, blocked, loaded}
 
   const hrefOf = (name) => (Object.hasOwn(desk.D?.screen_urls || {}, name) ? desk.D.screen_urls[name] : '');
   const originOf = (u) => { try { return new URL(u).origin; } catch (e) { return ''; } };
   const refusedOf = (name) => (Object.hasOwn(desk.D?.screen_refused || {}, name) ? desk.D.screen_refused[name] : '');
-  const listed = (name) => !!hrefOf(name) && ((desk.D?.screen_window || []).includes(name) || !!refusedOf(name)); // in screen_window
+  const listed = (name) => !!hrefOf(name);
   // ---------- PC of this browser ----------
   // Its own screen must not open here: the picture would film itself in a loop. The server knows the PC by its address or,
   // behind a tunnel, by its place and the graphics card below (web.py, machine_here). '' = not known: nothing is blocked.
@@ -50,9 +50,10 @@ Maestro.modules.define('screen', (desk) => {
   function start(r) {
     if (r.frame || !desk.D || where(r.machine)) return;
     if (!asked) { answer.then(() => { if (recs.get(r.id) === r) start(r); }); return; } // never loaded, even for an instant, on its own PC
-    Object.assign(r, { away: 0, back: 0, url: hrefOf(r.machine), origin: originOf(hrefOf(r.machine)), cut: false, blocked: false, keys: undefined });
+    Object.assign(r, { away: 0, back: 0, url: hrefOf(r.machine), origin: originOf(hrefOf(r.machine)), cut: false, blocked: false, loaded: false, keys: undefined });
     const f = r.frame = Object.assign(document.createElement('iframe'), { className: 'win-frame', title: t('ui.ecran_de_0', nameOf(r.machine)), referrerPolicy: 'no-referrer' });
     f.setAttribute('sandbox', SANDBOX); f.setAttribute('allow', ALLOW);
+    f.addEventListener('load', () => { if (r.frame === f) frameLoaded(r); });
     f.src = r.url;
     r.body.appendChild(f);
     watch(); draw(r);
@@ -115,15 +116,15 @@ Maestro.modules.define('screen', (desk) => {
     el.innerHTML = `<div class="win-bar">${desk.winTile('screen')}
       <div class="win-t"><div class="win-name">${esc(title)}</div><div class="lbl">${esc(machine)}</div></div>
       <button type="button" class="key win-btn" data-scr="full" title="${esc(t('ui.ecran_plein_aide'))}" hidden>${esc(t('ui.ecran_plein'))}</button>
-      <a class="key win-btn" data-scr="tab" target="_blank" rel="noopener noreferrer" title="${esc(t('ui.ecran_nouvel_onglet'))}" hidden>${esc(t('ui.onglet'))}</a>
       ${desk.MIN_BTN}<button type="button" class="key win-btn win-x" aria-label="${close}" title="${close}">×</button></div>
-      <div class="win-body"><div class="scr-off"><span class="scr-txt"></span><button type="button" class="key hot win-dl" data-scr="show">${esc(t('ui.ecran_afficher'))}</button></div>
+      <div class="win-body"><div class="scr-off"><span class="scr-txt"></span><button type="button" class="key hot win-dl" data-scr="sign" hidden>${esc(t('ui.ecran_reconnecter'))}</button><button type="button" class="key hot win-dl" data-scr="show">${esc(t('ui.ecran_afficher'))}</button></div>
         <button type="button" class="scr-exit" aria-label="${esc(t('ui.ecran_plein_quitter'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
           <span>${esc(t('ui.ecran_plein_quitter'))}</span><span class="scr-exit-h">${esc(t('ui.ecran_plein_echap'))}</span></button></div>
       <div class="win-rs" title="${esc(t('ui.redimensionner'))}" aria-hidden="true"></div>`;
     const r = { id, machine, el, body: el.querySelector('.win-body'), exit: el.querySelector('.scr-exit'), frame: null, origin: '', url: '', keys: undefined, away: 0, back: 0, cut: false, blocked: false };
     recs.set(id, r); desk.cardsChanged();
     el.querySelector('[data-scr="show"]').addEventListener('click', () => start(r));
+    el.querySelector('[data-scr="sign"]').addEventListener('click', () => signIn(r));
     el.querySelector('[data-scr="full"]').addEventListener('click', () => full(r));
     // click, not pointerdown: the release would go to the PC
     r.exit.addEventListener('click', () => { exitTo = r; document.exitFullscreen().catch(() => {}); });
@@ -135,15 +136,13 @@ Maestro.modules.define('screen', (desk) => {
     return r;
   }
   function draw(r) {
-    const why = desk.D ? where(r.machine) : '', href = hrefOf(r.machine), q = (k) => r.el.querySelector(`[data-scr="${k}"]`);
+    const why = desk.D ? where(r.machine) : '', q = (k) => r.el.querySelector(`[data-scr="${k}"]`);
     const w = desk.wins[r.id], title = titleOf(r.machine, w?.name), nm = r.el.querySelector('.win-name');
     if (w) w.name = title;
     if (nm.textContent !== title) { nm.textContent = title; r.el.setAttribute('aria-label', title); }
-    const a = q('tab');
-    if (href && a.getAttribute('href') !== href) a.href = href;
-    a.hidden = !href || why === 'self'; // in a tab too the picture would film itself
     q('full').hidden = !r.frame;
-    q('show').hidden = !!why;
+    q('show').hidden = !!why; q('sign').hidden = !!why || !r.blocked;
+    q('show').classList.toggle('hot', !r.blocked);
     r.el.querySelector('.scr-off').hidden = !!r.frame && !r.blocked;
     const text = why ? whyText(why) : t(r.blocked ? 'ui.ecran_refusee' : r.cut ? 'ui.ecran_coupe_repli' : 'ui.ecran_arrete');
     const s = r.el.querySelector('.scr-txt'); if (s.textContent !== text) s.textContent = text;
@@ -155,12 +154,34 @@ Maestro.modules.define('screen', (desk) => {
     desk.phOpen(id); // phone only
     start(r); // does nothing when the screen cannot show here: the card says why
   }
-  // "Screen" on the card of a PC. Not possible here: said in one sentence, the tab is only offered
+  // ---------- sign-in to do again ----------
+  // Another site may show it, which the frame refuses: the page of the screen takes the place of the desk, in the same window
+  // (desk.leaveTo keeps the drafts). On the way back the stream of this card starts again, once: it was asked by that click.
+  const BACK = 'maestro.screen-back', BACK_MAX = 30 * 60e3;
+  let back = '';
+  function signIn(r) {
+    const url = hrefOf(r.machine); if (!url || where(r.machine)) return draw(r);
+    try { sessionStorage.setItem(BACK, JSON.stringify({ id: r.id, at: Date.now() })); } catch (e) { /* « Resume » stays */ }
+    if (!desk.leaveTo(url)) takeBack();
+  }
+  function takeBack() {
+    let b = null;
+    try { b = JSON.parse(sessionStorage.getItem(BACK) || 'null'); sessionStorage.removeItem(BACK); } catch (e) { /* none */ }
+    return b && Date.now() - b.at < BACK_MAX && String(b.id).startsWith(PFX) ? b.id : '';
+  }
+  function comeBack() { // once the PCs are read and the windows of the layout are there
+    if (!back || !desk.D || !Maestro.modules.ready) return;
+    const id = back, r = recs.get(id); back = '';
+    if (r) start(r); else if (listed(id.slice(PFX.length))) show(id); // r missing: preview of a box, not in the layout
+  }
+  back = takeBack();
+  addEventListener('pageshow', (e) => { if (e.persisted) { back = takeBack(); comeBack(); } }); // page kept alive by the browser
+
+  // "Screen" on the card of a PC. Not possible here: said in one sentence
   function open(name) {
-    const why = where(name), href = hrefOf(name);
+    const why = where(name);
     if (!why || recs.has(PFX + name)) return show(PFX + name);
-    if (why === 'self') return desk.toast(whyText(why));
-    desk.deskToast(whyText(why), () => window.open(href, '_blank', 'noopener,noreferrer'), t('ui.ecran_nouvel_onglet'), 20000);
+    desk.toast(whyText(why));
   }
 
   desk.icon('screen', '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>');
@@ -233,28 +254,43 @@ Maestro.modules.define('screen', (desk) => {
   // Click elsewhere on the desk: the frame gives the focus back (keys no longer go to the PC, next click in it is seen)
   addEventListener('pointerdown', () => { const a = document.activeElement; last = null; if ([...recs.values()].some((r) => r.frame && r.frame === a)) a.blur(); }, true);
 
-  // Frame refused by the policy of the desk page: address changed in the settings since the page was loaded, or the framed
-  // page redirected to another site (sign-in): the browser then reports the address asked first
+  // Frame refused by the policy of the desk page: address changed in the settings since the page was loaded (its own origin is
+  // reported), or framed page redirected to another site (sign-in): Chromium reports that other site, not the frame. The frame
+  // is then the one that loads next (error page of the browser), else the only one that has not loaded yet.
+  const OFF_MS = 1500, off = []; // refusals of another site not matched with a frame yet (times)
+  function refuse(r) { stop(r); r.blocked = true; draw(r); }
+  function frameLoaded(r) {
+    r.loaded = true;
+    while (off.length && Date.now() - off[0] > OFF_MS) off.shift();
+    if (off.length) { off.shift(); refuse(r); }
+  }
   document.addEventListener('securitypolicyviolation', (e) => {
     if (e.effectiveDirective !== 'frame-src') return;
-    for (const r of recs.values()) if (r.frame && originOf(e.blockedURI) === r.origin) { stop(r); r.blocked = true; draw(r); }
+    const live = [...recs.values()].filter((r) => r.frame), own = live.filter((r) => originOf(e.blockedURI) === r.origin);
+    if (own.length) { own.forEach(refuse); return; }
+    if (!live.length) return;
+    const at = Date.now(); off.push(at);
+    setTimeout(() => {
+      const i = off.indexOf(at); if (i < 0) return;
+      off.splice(i, 1);
+      const w = [...recs.values()].filter((r) => r.frame && !r.loaded);
+      if (w.length === 1) refuse(w[0]);
+    }, OFF_MS);
   });
 
   function check() { // each state, and at once when the window takes the phone layout (it would move the frame, hence reload it)
     if (!desk.D) return;
     for (const r of recs.values()) { if (self(r.machine)) r.cut = false; if (r.frame && (where(r.machine) || hrefOf(r.machine) !== r.url)) stop(r); else draw(r); }
+    comeBack();
   }
   desk.onState(check);
   addEventListener('resize', () => { if (desk.isPhone()) check(); });
 
-  // One action per PC, on the first line of its card: this button when it is listed in screen_window (always, to say why
-  // when it cannot open; open already = its card is brought back), else the link
-  // PC of this browser: both disabled
-  const act = { place: 'state', icon: 'screen', label: t('ui.ecran_titre'), blocked: (m) => self(m.name) };
-  const say = (key) => (m, s) => s.blocked ? whyText('self') : t(s.off ? 'ui.ecran_hors_ligne_0' : s.on ? 'ui.ecran_deja_ouvert_0' : key, m.place || m.name);
-  desk.cardLink({ ...act, id: 'screen', title: say('ui.voir_lecran_de_0'), href: (m) => (listed(m.name) ? '' : hrefOf(m.name)) });
+  // One action per PC that has an address, on the first line of its card (always there, to say why when it cannot open; open
+  // already = its card is brought back). PC of this browser: disabled
   desk.cardButton({
-    ...act, id: 'window', title: say('ui.ecran_voir_de_0'),
+    place: 'state', icon: 'screen', id: 'window', label: t('ui.ecran_titre'), blocked: (m) => self(m.name),
+    title: (m, s) => (s.blocked ? whyText('self') : t(s.off ? 'ui.ecran_hors_ligne_0' : s.on ? 'ui.ecran_deja_ouvert_0' : 'ui.ecran_voir_de_0', m.place || m.name)),
     visible: (m) => listed(m.name), active: (m) => recs.has(PFX + m.name),
     click: (m) => open(m.name),
   });

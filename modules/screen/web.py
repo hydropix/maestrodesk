@@ -1,5 +1,5 @@
-"""Screen module: address of the web page that shows each PC's screen (setting screen_urls), given to the desk, and the
-machines whose page may also be framed in a window of the desk (setting screen_window).
+"""Screen module: address of the web page that shows each PC's screen (setting screen_urls), given to the desk, which shows
+it in a frame of one of its windows.
 
 Off by default. Access to the screen is protected by the tool behind the address, not here (README.md).
 """
@@ -53,24 +53,23 @@ def origin(url):
     return f"{u.scheme}://{u.hostname}" + (f":{u.port}" if u.port not in (None, default) else "")
 
 
-def windows(names, addresses, desk):
-    """({machine: origin}, {machine: reason}): the screens a card of the desk may show, and those it cannot although they
-    are listed. `desk` = public_url: without it, nothing (reason "public_url": the page could not tell its usual address);
+def windows(addresses, desk):
+    """({machine: origin}, {machine: reason}): the screens a card of the desk may show, and those it cannot.
+    `desk` = public_url: without it, nothing (reason "public_url": the page could not tell its usual address);
     reason "address": not https, or the desk's own origin (the frame's sandbox would protect nothing)."""
     out, refused = {}, {}
     home = origin(desk) if desk else None
-    if names and not home:
-        _warn(("", "public_url"), "setting screen_window ignored: public_url is empty or not an https address")
-        return out, {m: "public_url" for m in names if isinstance(m, str) and m in addresses}
-    for machine in names:
-        o = origin(addresses.get(machine)) if isinstance(machine, str) else None
+    if addresses and not home:
+        _warn(("", "public_url"), "no screen can show: public_url is empty or not an https address")
+        return out, dict.fromkeys(addresses, "public_url")
+    for machine, url in addresses.items():
+        o = origin(url)
         if o and o != home:
             out[machine] = o
         else:
-            if isinstance(machine, str) and machine in addresses:
-                refused[machine] = "address"
-            _warn((repr(machine), "window", repr(o)), f"no window for {machine!r} (screen_window: needs an https address in "
-                  "screen_urls, on another origin than the desk)")
+            refused[machine] = "address"
+            _warn((machine, "window", repr(o)), f"the screen of {machine!r} cannot show (screen_urls: needs an https address, "
+                  "on another origin than the desk)")
     return out, refused
 
 
@@ -122,15 +121,9 @@ def register(api):
 
     def framed():
         cfg = api.dispatch.load_config()
-        try:
-            names = get("screen_window", cfg)
-        except ValueError:
-            _warn(("", "screen_window"), "setting screen_window is not a list of machines")
-            return {}, {}
-        return windows(names, addresses(cfg), get("public_url", cfg)) if names else ({}, {})
+        return windows(addresses(cfg), get("public_url", cfg))
 
     api.state("screen_urls", lambda: addresses(api.dispatch.load_config()))
-    api.state("screen_window", lambda: list(framed()[0]))
     api.state("screen_refused", lambda: framed()[1])
     api.frame_src(lambda: framed()[0].values())
 

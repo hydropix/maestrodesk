@@ -307,11 +307,12 @@ class TestNavigateur(unittest.TestCase):
         b.js(f"lbOpen([{f}], 0)")
         b.wait("!lb.msg.hidden && lb.msg.textContent.startsWith('vidéo illisible')", 20)
         self.assertRegex(b.js("lb.msg.textContent"), r"vidéo illisible dans ce navigateur \((format non pris en charge|décodage)")
+        self.assertEqual(b.js("lb.msg.querySelector('a.win-dl')?.download"), "casse.webm")
         b.js("lbClose()")
         b.js(f"openWin({f}, false, false, true)")
         W = f"document.querySelector('[data-obj=\"f:{tid}:0\"] .win-msg')"
         b.wait(f"!!{W} && {W}.textContent.startsWith('vidéo illisible')", 20)
-        self.assertIn("Onglet", b.js(f"{W}.textContent"))
+        self.assertEqual(b.js(f"[{W}.querySelector('a.win-dl')?.download, {W}.textContent.includes('nglet')]"), ["casse.webm", False])
 
     def test_telephone(self):
         b = self.b
