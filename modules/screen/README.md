@@ -112,6 +112,10 @@ A machine that has no valid address in `screen_urls` has no action.
 "Sign in again" opens the address of the screen **in place of the desk, in the same window** (`desk.leaveTo`, `app.js`): the tool
 sends to its sign-in page as it would anywhere. Then Back (Alt + ←), once per page crossed. No tab, no popup, never without a click.
 
+The button shows only when the frame is really redirected to another site: an error the tool shows in its own page is not seen by
+the desk (close the card, open it again). The browser does not say which card was refused: it is the next one to load. Another
+screen that loads at that very instant may be marked instead: "Resume" on it; close and open the blank one.
+
 | On return | Detail |
 |---|---|
 | Card | Its stream starts again by itself, once (`sessionStorage` `maestro.screen-back`, 30 min). Sign-in not done: the card says it again |
@@ -138,6 +142,7 @@ Tests: `tests/test_screen_module.py` (fake page, no video).
 - "Screen" on the card of a PC: under a finger on a real phone, and with a screen reader.
 - "Sign in again" in the installed app: how the window shows an outside page and its way back, number of Back steps after a real
   sign-in, a tool that takes Alt + ← for itself once its stream runs.
+- Return with the page kept alive by the browser (tested with a simulated event).
 - With a real remote-screen tool, in the installed app (PWA) and on a real phone.
 - Full screen asked by the page of a real tool (tested with a fake page on the same site as the desk).
 - Way out of full screen: above a real video, with the mouse captured (hold Esc), on a real tablet, Firefox and Safari.
