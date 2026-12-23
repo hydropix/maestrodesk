@@ -483,6 +483,8 @@ class Window(unittest.TestCase):
         self.b.wait(f"document.fullscreenElement === window.__f.parentElement && document.querySelector('{self.EXIT}').getClientRects().length > 0", 10)
         text = f"[...document.querySelectorAll('{self.EXIT} span')].map((s) => s.getClientRects().length > 0)"
         self.assertEqual(self.b.js(f"[document.querySelector('{self.EXIT}').classList.contains('on'), ...{text}]"), [True] * 3)
+        self.assertEqual(self.b.js("(() => { const r = window.__f.getBoundingClientRect(); return [r.x, r.y, r.width === innerWidth, r.height === innerHeight, getComputedStyle(window.__f).borderRadius]; })()"),
+                         [0, 0, True, True, "0px"], "the picture fills the screen")
         self.b.wait(f"!document.querySelector('{self.EXIT}').classList.contains('on')", 5)
         self.assertEqual(self.b.js(text), [False, False], "small once the text is gone")
         x, y = self.center(self.EXIT)

@@ -2067,7 +2067,7 @@
  "ui.ecran_plein_aide": "Plein écran ; les touches vont au PC (maintenir Échap pour sortir)",
  "ui.ecran_plein_refuse": "Plein écran refusé par le navigateur",
  "ui.ecran_plein_quitter": "Quitter le plein écran",
- "ui.ecran_plein_echap": "ou maintenir Échap (souris capturée)",
+ "ui.ecran_plein_echap": "ou maintenir Échap",
  "ui.ecran_nouvel_onglet": "Ouvrir dans un nouvel onglet",
  "ui.fiche_module_absent": "Module désactivé : « {0} » reste dans sa boîte",
  "srv.pc_injoignable_coupure": "PC {0} injoignable : connexion coupée à {1}.",

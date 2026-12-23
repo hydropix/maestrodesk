@@ -79,6 +79,7 @@ with another name than in the registry) has the link.
 | Click in the image | Brings the card to the front. A click on the rest of the desk takes the keyboard back from the frame |
 | Full screen | Button of the card or of the page. The body of the card goes in full screen, never the frame alone (everything outside the element in full screen is inert, the exit tab would not take clicks): the page may not do it itself, the desk does it on its [message](#card-of-the-desk). The desk captures the reserved keys (`navigator.keyboard.lock`, Chromium) as long as it lasts, for the page cannot do it from a frame |
 | Leave full screen | Tab at the top centre, on a click, a tap, or Enter when it has the focus: with its text for 5 s on entry and on hover, small the rest of the time. The click does not reach the PC; the card is as before, same stream. Hold Esc: the way out with the keyboard (Tab goes to the PC) and when the page has captured the mouse, for no click reaches the desk then. Why a tab and not a band at the top edge: the desk sees no pointer over the frame, and a strip along the edge would take clicks meant for the PC |
+| Button or shortcut of the page | Enters full screen, does not leave it: the page does not know it is in full screen |
 | Tool set to go in full screen at the first click | Turn that setting off in the tool: it never sees its own request succeed and may keep each click for a new try |
 | Layout changed on another PC | Not taken over (page reload) while a screen shows, or is cut because it is out of sight (not folded) |
 

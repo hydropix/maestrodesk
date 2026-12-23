@@ -2067,7 +2067,7 @@
  "ui.ecran_plein_aide": "Full screen; the keys go to the PC (hold Esc to leave)",
  "ui.ecran_plein_refuse": "Full screen refused by the browser",
  "ui.ecran_plein_quitter": "Exit full screen",
- "ui.ecran_plein_echap": "or hold Esc (mouse captured)",
+ "ui.ecran_plein_echap": "or hold Esc",
  "ui.ecran_nouvel_onglet": "Open in a new tab",
  "ui.fiche_module_absent": "Module off: “{0}” stays in its box",
  "srv.pc_injoignable_coupure": "PC {0} unreachable: connection lost at {1}.",
