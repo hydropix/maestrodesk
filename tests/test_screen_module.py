@@ -71,7 +71,7 @@ class Here(unittest.TestCase):
 
     def here(self, renderer=ANGLE.format(4070), where=CF, places=None, **cards):
         metrics = {n: {} if c is None else {"gpus": [{"name": x} for x in c]} for n, c in cards.items()}
-        return screen.machine_here(where, renderer, dict.fromkeys(cards, {}), (places or dict.fromkeys(cards, "studio")).get, metrics)
+        return screen.machine_here(where, renderer, dict.fromkeys(cards, {}), (dict.fromkeys(cards, "studio") if places is None else places).get, metrics)
 
     def test_model(self):
         for text, want in ((self.ANGLE.format(4070), "geforce rtx 4070"), ("NVIDIA GeForce RTX 4070", "geforce rtx 4070"), ("GeForce RTX 4070", "geforce rtx 4070"),
