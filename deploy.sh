@@ -586,7 +586,8 @@ restart_web() {
   [[ -n $before ]] || say "Warning: /api/state does not answer ($STATE_URL$([[ -n $TOKEN ]] || printf ', no token: token mode?')), cleanup request cannot be checked."
   if [[ ${before%% *} == '"clearing"' ]]; then
     say "Session cleanup in progress: waiting for its end (${CLEAR_WAIT} s at most)"
-    for ((i = 0; i < CLEAR_WAIT; i++)); do
+    local end=$((SECONDS + CLEAR_WAIT))
+    while ((SECONDS < end)); do
       sleep 1; after=$(session_of)
       # no answer: not a proof that it is over
       if [[ -n $after ]]; then before=$after; [[ ${before%% *} == '"clearing"' ]] || break; fi

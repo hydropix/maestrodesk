@@ -185,7 +185,7 @@ class TestTueAChaqueTouche(Base):
 
     def test_consigne(self):
         for placeholder in (False, True):
-            for n in range(1, 5):  # C-u, load-buffer, paste-buffer, Enter
+            for n in range(1, 4):  # load-buffer, paste-buffer, Enter
                 for when in ("before", "after"):
                     with self.subTest(key=n, when=when, placeholder=placeholder):
                         self.again()
@@ -196,8 +196,8 @@ class TestTueAChaqueTouche(Base):
                         self.restart()
                         self.assertIsNotNone(self.reset.public()["step"])
                         self.settle(0.5)
-                        sent = (n, when) == (4, "after")
-                        pasted = (n, when) in ((3, "after"), (4, "before"))
+                        sent = (n, when) == (3, "after")
+                        pasted = (n, when) in ((2, "after"), (3, "before"))
                         self.assertEqual(len(self.tmux.typed), 1 if sent else 0)
                         self.assertEqual(self.cleared(), 0)
                         if sent:
@@ -214,6 +214,19 @@ class TestTueAChaqueTouche(Base):
                             self.assertEqual(self.reset.step, "pending")
                             self.tick()
                             self.assertEqual(self.reset.step, "handoff")
+
+
+    def test_consigne_et_brouillon(self):
+        """Instruction pasted, then text typed after it while the desk is down: both left."""
+        self.tmux.die = (2, "after")
+        with self.assertRaises(Killed):
+            self.ask()
+        self.tmux.line += " mon brouillon"
+        kept = self.tmux.line
+        self.restart()
+        self.settle()
+        self.assertEqual((self.tmux.line, self.tmux.typed, self.reset.step), (kept, [], None))
+        self.assertIn("laissé tel quel", self.reset.last["error"])
 
 
 class TestReprise(Base):
@@ -236,6 +249,16 @@ class TestReprise(Base):
         self.tick()
         self.assertTrue(self.reset.last["ok"], self.reset.last)
         self.assertEqual(self.cleared(), 1)
+
+    def test_tue_pendant_le_titre(self):
+        """/rename typed long after the last line of the new transcript: still a success, line cleaned."""
+        self.killed_at(3, "after")
+        old = time.time() - 10
+        os.utime(self.path, (old, old))
+        self.restart()
+        self.settle()
+        self.assertTrue(self.reset.last["ok"], self.reset.last)
+        self.assertEqual((self.tmux.line, self.cleared(), self.tmux.typed[-1]), ("", 1, "/rename Maestro"))
 
     def test_entree_sans_trace(self):
         """Enter pressed, nothing came: never pressed again."""
@@ -354,6 +377,64 @@ class TestTexteAuTerminal(Base):
         self.tmux.add = " attends"
         self.settle()
         self.assertEqual((self.tmux.line, self.cleared(), self.reset.step), ("/clear attends", 0, None))
+
+    def test_pendant_la_consigne(self):
+        """Text added after the paste, or after a lost first Enter: neither sent nor erased."""
+        for lost, on in ((0, "maestro"), (1, "Enter")):  # last argument of paste-buffer; Enter
+            with self.subTest(on=on):
+                self.placeholder = True
+                self.tmux.lost, self.tmux.line, self.tmux.typed = lost, "", []
+
+                def add(args):
+                    if args[-1] == on:
+                        self.tmux.line += " attends"
+                self.tmux.on_key = add
+                self.ask()
+                self.assertEqual((self.tmux.line, self.tmux.typed), ("[Pasted text #1] attends", []))
+                self.assertIsNone(self.reset.step)
+                self.assertIn("laissé tel quel", self.reset.last["error"])
+
+    def test_consigne_entree_perdue(self):
+        self.placeholder = True
+        self.tmux.lost = 1
+        self.ask()
+        self.assertEqual((self.reset.step, self.tmux.line, len(self.tmux.typed)), ("handoff", "", 1))
+
+    def test_consigne_jamais_prise(self):
+        self.placeholder = True
+        self.tmux.lost = 9
+        self.ask()
+        self.assertEqual((self.reset.step, self.tmux.line, self.tmux.typed), (None, "", []))
+
+    def test_ecran_illisible_apres_la_frappe(self):
+        """/clear typed, then a dialog hides the input area: settled once it can be read again, without a restart."""
+        self.app.RECOVER_MAX = 5
+        self.ready()
+
+        def hide(args):
+            self.tmux.unread = args[-1] == "/clear"
+        self.tmux.on_key = hide
+        self.tick(2)
+        self.assertEqual((self.reset.step, self.tmux.line), ("clearing", "/clear"))
+        self.tmux.unread, self.tmux.on_key = False, None
+        self.settle()
+        self.assertEqual((self.cleared(), self.tmux.line), (1, ""))
+        self.assertTrue(self.reset.last["ok"], self.reset.last)
+
+    def test_titre_entrees_perdues(self):
+        """Every Enter of /rename lost: the line does not stay in the terminal, the cleanup is a success."""
+        for lost in (1, 9):
+            with self.subTest(lost=lost):
+                self.terminal()
+                self.ready()
+
+                def lose(args):
+                    if args[-1].startswith("/rename"):
+                        self.tmux.lost = lost
+                self.tmux.on_key = lose
+                self.tick()
+                self.assertTrue(self.reset.last["ok"], self.reset.last)
+                self.assertEqual((self.tmux.line, "/rename Maestro" in self.tmux.typed), ("", lost == 1))
 
     def test_entree_perdue(self):
         """First Enter ignored: pressed again only because the line is still exactly /clear."""

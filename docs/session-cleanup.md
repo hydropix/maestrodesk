@@ -26,8 +26,8 @@ The state is in `session-reset.json` (`MAESTRO_RESET_STATE`); each phase is save
 |---|---|
 | The input area is read before each key | `dispatch/tmuxscreen.input_text` on `capture-pane -e`: text between the last two rules, without the greyed suggestion; `None` = no input area recognised (menu, dialog), never taken for "empty" |
 | Nothing is typed over somebody's text | Instruction and `/clear` need an empty input area; otherwise the request waits (reason in `session.wait`), `handoff` until its timeout |
-| Nothing but our command is submitted | Enter only if the area holds exactly the command, read again after the 0.8 s of the command menu; the second Enter (10 s without a new transcript) too |
-| Nothing but our command is erased | `C-u` only if the area holds exactly the command |
+| Nothing but our text is submitted | Enter only if the area holds exactly the command, read again after the 0.8 s of the command menu, or our paste alone (`[Pasted text #1]`, the instruction itself); the later Enters (nothing received) too |
+| Nothing but our text is erased | `C-u` only if the area holds exactly the command. Given up without a restart too: the command is withdrawn; screen unreadable at that moment = settled like an interruption (`Unsettled`) |
 | No `/clear` without a note up to date | Note written after the instruction, turn over, no message from the user since, and nothing else received after the note (`[event]`, end of a background wait: `note_stale`); otherwise back to `pending`, new note |
 
 A message sent by the user from the desk still clears the input area first (`send_to_maestro` without `keep_typed`).
@@ -47,11 +47,11 @@ under the tmux lock, whatever `MAESTRO_SESSION_RESET` says now (`off`: line eras
 |---|---|---|
 | `ask` | Instruction in the transcript | Goes on in `handoff` |
 | `ask` | Empty for 20 s | Back to `pending`, sent again after the usual checks |
-| `ask` | The instruction in clear | Erased, back to `pending` |
+| `ask` | The instruction in clear, alone | Erased, back to `pending` |
 | `typed` | `/clear`, or empty for 20 s | Erased; back to `handoff`: every check again, then `/clear` (it had never been submitted) |
 | `entered`, or state of an older version | `/clear` | Erased, cleanup abandoned: never submitted a second time |
 | `entered` | Empty, no new transcript for 20 s | Abandoned, "check the session" |
-| any after `ask` | New transcript born from the old one (`derived-from`) | Success; our leftover command erased, `/rename` if the area is empty |
+| `rename`, or any after `ask` with a new transcript born from the old one (`derived-from`) | — | Success; our leftover command erased, `/rename` if the area is empty |
 | any | Any other text | Left as it is, abandoned with a message |
 | any | Input area unreadable for 120 s | Nothing typed, abandoned with a message |
 
