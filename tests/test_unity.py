@@ -6,6 +6,7 @@ import os, sys  # noqa: E401
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lang_fr  # noqa: E402,F401  (French texts verified: MAESTRO_LANG=fr, tests/lang_fr.py)
 import importlib.util
+import json
 import os
 import re
 import tempfile
@@ -117,7 +118,7 @@ class Registre(unittest.TestCase):
 
 class Sonde(unittest.TestCase):
     FILES = ("unity-ensure.ps1", "unity-dialog.ps1", "dialog-probe.ps1", "open-project.ps1", "projects.ps1",
-             "eval-close.cs", "README.md", "projects.example.json")
+             "eval-close.cs", "README.md", "projects.example.json", "session-guard.ps1", "dialog-rules.json")
 
     def read(self, name):
         return (TOOLS / name).read_text(encoding="utf-8")
@@ -146,11 +147,34 @@ class Sonde(unittest.TestCase):
         self.assertIn("$ErrorActionPreference = 'Continue'", fn)  # stderr natif sous Stop (PowerShell 5.1)
         self.assertEqual(text.count("Exit-Ensure 3 $script:dialogMessage"), 2)
 
-    def test_lecture_seule(self):
-        """The probe does not click, type or close anything."""
+    def test_lecture_seule_par_defaut(self):
+        """The probe closes a window only with -Act neutral, never kills the editor nor moves mouse or focus."""
+        self.assertIn("[ValidateSet('none', 'neutral')][string]$Act = 'none'", self.read("unity-dialog.ps1"))
         probe = self.read("dialog-probe.ps1")
-        for api in ("SendInput", "keybd_event", "mouse_event", "PostMessage", "WM_CLOSE", "BM_CLICK"):
-            self.assertNotIn(api, probe)
+        self.assertIn("if ($act -ne 'neutral') { $act = 'none' }", probe)
+        self.assertEqual(probe.count("Invoke-Decision $dialog"), 1)
+        guard = probe.index("if ($act -ne 'neutral' -or $decision.action -eq 'ask'")
+        self.assertLess(guard, probe.index("Invoke-Decision $dialog"))
+        for name in ("dialog-probe.ps1", "unity-dialog.ps1"):
+            for api in ("SendInput", "keybd_event", "mouse_event", "SetForegroundWindow", "Stop-Process", "TerminateProcess"):
+                self.assertNotIn(api, self.read(name), name)
+
+    def test_regles(self):
+        """Every rule is a cancel-type answer: no button that writes a versioned file is ever clicked."""
+        rules = json.loads(self.read("dialog-rules.json"))
+        self.assertIn("Dismiss Forever", rules["neverClick"])
+        self.assertFalse(set(rules["neverClick"]) & set(rules["neutralButtons"]))
+        for rule in rules["rules"]:
+            re.compile(rule["title"])
+            self.assertIn(rule["action"], ("click", "close", "ask"), rule["name"])
+            if rule["action"] == "click":
+                self.assertIn(rule["button"], rules["neutralButtons"], rule["name"])
+
+    def test_code_8(self):
+        """Ready after closed windows: exit 8, so that the caller reports them."""
+        text = self.read("unity-ensure.ps1")
+        self.assertIn("if ($Code -eq 0 -and $result.dialogsClosed.Count -gt 0) {", text)
+        self.assertIn("[ValidateSet('neutral', 'none')][string]$DialogAct = 'neutral'", text)
 
 
 if __name__ == "__main__":
