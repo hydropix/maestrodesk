@@ -101,6 +101,9 @@ global name); `Maestro.modules.get(id)` returns `exports` (tests); also `.active
 | `cardLink`, `cardButton` with `place: 'state', icon, active(m, D)` | Same action on the first line of the card, at the right of the state of the PC (`.hact`): icon `icon` (`icon()` below), `label` (one short word, 60 px at most) on hover and with the keyboard focus, always there on a phone. PC off: disabled, icon struck through. `active(m, D)` true: class `on`, its look is up to the module's CSS. `title(m, {off, on})` gives the text of each case. No module there: line unchanged |
 | `cardLink`, `cardButton` with `place: 'state', blocked(m, D)` | True: action disabled on this browser, icon not struck through; `title(m, {off, on, blocked})` says why |
 | `cardsChanged()` | What `visible`, `blocked`, `active`, `href` or `title` return has changed: PC cards redrawn now, not at the next refresh |
+| `messageButton({id, label(it), icon(it), title(it), visible(it), active(it), click(it)})` | Button on each reply of the Producer, after its time (`it`: item of `D.chat`; `icon`: name given to `icon()`). Built by the core, in `.ts`: kept with its focus when the thread is redrawn, left out of the text of the message. `active` true: class `on` |
+| `messagesChanged()` | What these functions return has changed: buttons redrawn now, scroll kept |
+| `onMic(fn)`, `micOpen()` | `fn()` just before the microphone is asked for a dictation (cut any sound there, synchronously); microphone opening or recording |
 | `onState(fn)` | `fn(D)` at each `/api/state` refresh |
 | `icon(name, paths)` | Icon (24 × 24 SVG paths) for `winTile(name)` and the phone menu |
 | `dictKind(name, spec)` | Kind of dictable field (`DICT_KINDS`, `data-dict`); `pieces: true`: Ctrl+V of an image in the field, sent by `send(text, input)` or read in `fieldPieces` ([attachments](attachments.md)) |
@@ -125,6 +128,7 @@ on phones) appears only with `voice`. "Ask…" appears only with `aside`. `prese
 | `aside` | on | Throwaway side question on a selection of the desk; interface in the core | `POST /api/m/aside/ask` (body ≤ 400 kB) |
 | `run` | off | "Run on <machine>" on the `run:<machine>` blocks of the Producer's messages: confirmed command run over SSH, output, exit code, journal — [run](run.md) | `POST /api/m/run/start`, `GET /api/m/run/status`, `GET /api/m/run/list` |
 | `screen` | off | "Screen" on the first line of the card of the PCs that have an address in `screen_urls`: opens it in a card of the desk; the security of the access depends on the tool behind it — [README](../modules/screen/README.md) | `GET /api/m/screen/here` (PC of the browser, with `presence`); `screen_urls` and `screen_refused` keys of the state; `frame-src` of the page |
+| `speak` | off | "Listen" on the Producer's replies, read by a local voice (`maestro-speak`, Kyutai Pocket TTS, French) — [README](../modules/speak/README.md) | `POST /api/m/speak/plan`, `/say`, `/stop` |
 
 A private module can live in the instance folder (`$MAESTRO_INSTANCE/modules/<id>/`): it is discovered after the
 engine's modules, with the same manifest rules. The instance's `config.json` enables it with `"modules"`.

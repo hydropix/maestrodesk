@@ -150,7 +150,7 @@ class Shipped(unittest.TestCase):
                     os.environ.pop(k, None)
                 else:
                     os.environ[k] = v
-        self.assertEqual({k: m.enabled for k, m in found.items()}, {"aside": True, "presence": False, "run": False, "screen": False, "voice": False})
+        self.assertEqual({k: m.enabled for k, m in found.items()}, {"aside": True, "presence": False, "run": False, "screen": False, "speak": False, "voice": False})
         for m in found.values():
             self.assertEqual(m.source, "engine")
             self.assertIsNotNone(m.entry("web"), m.id)

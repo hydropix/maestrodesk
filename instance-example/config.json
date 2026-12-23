@@ -18,6 +18,8 @@
   "assistant_title": "Producer",
   "user_aliases": [],
   "desk_url": "",
+  "speak_lang": "fr",
+  "speak_words": {},
   "update_check_hours": 12,
   "follow_cost_guard": 150000,
   "follow_cost_switch": 50000,

@@ -176,6 +176,12 @@ code.cp-done,.win-md code.cp-done{background:var(--pre-bg);color:var(--t3)}
 .b-mae h3{margin:.4em 0;font:600 17px 'Space Grotesk',sans-serif;letter-spacing:.04em;color:var(--txt-h)}
 .b-compact{align-self:center;font:500 12px 'JetBrains Mono',monospace;color:var(--ts);text-align:center;opacity:.8}
 .ts{font:500 11px 'JetBrains Mono',monospace;color:var(--ts);margin-top:6px}
+/* Button of a module on a message (desk.messageButton): on the line of the time, as discreet as it */
+.msg-act{display:inline-flex;align-items:center;gap:5px;min-height:24px;margin-left:8px;padding:0 7px;border:0;border-radius:8px;background:none;color:var(--txt2);font:500 12px Inter,sans-serif;vertical-align:middle;cursor:pointer;opacity:.8;transition:opacity .15s,color .15s}
+.msg-act:hover{color:var(--o3);opacity:1}
+.msg-act:focus-visible{opacity:1;outline:2px solid var(--focus);outline-offset:1px}
+.msg-act svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+html.phone .msg-act{min-height:40px;padding:0 10px;font-size:13px}
 .card{max-width:560px;display:flex;align-items:center;gap:16px;padding:14px 16px;border-radius:16px;background:var(--card-bg);box-shadow:var(--card-sh);cursor:pointer;border:0;color:inherit;text-align:left;font:inherit}
 .card:hover{background:var(--card-bg-h)}
 .ring{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none}

@@ -1,0 +1,14 @@
+{
+  "id": "speak",
+  "version": "1.0.0",
+  "name": "Listen",
+  "description": "\"Listen\" button on the Producer's replies: read aloud by a voice that runs on the host (Kyutai Pocket TTS, maestro-speak). The text never leaves the machine.",
+  "requires_engine": ">=0.1",
+  "default_enabled": false,
+  "web": "web.py",
+  "docs": "README.md",
+  "static": [
+    "speak.js",
+    "speak.css"
+  ]
+}

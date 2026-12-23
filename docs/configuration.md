@@ -19,7 +19,7 @@ Notes:
 
 - A list setting (`twins`, `modules`, `tailscale_users`, `user_aliases`) given as an environment string is
   either comma-separated (`modules`, `user_aliases`) or a JSON array (`twins`, `tailscale_users`).
-- `screen_urls` given as an environment string is a JSON object.
+- `screen_urls` and `speak_words` given as environment strings are JSON objects.
 - An empty environment variable is ignored (the next source applies).
 - `MAESTRO_INSTANCE` itself is read before any setting. It is not in the table.
 
@@ -50,6 +50,8 @@ Notes:
 | `follow_cost_switch` | `MAESTRO_FOLLOW_COST_SWITCH` | `50000` | Context (tokens) from which the Producer's `follow_up` that changes model is refused even within `prompt_cache_ttl` (the cache is per exact model); `confirm_cost=true` launches it anyway. `0` = off. See [tasks](tasks.md) |
 | `follow_cost_max` | `MAESTRO_FOLLOW_COST_MAX` | `250000` | Context (tokens) above which the Producer's `follow_up` is refused even with a warm cache and the same model; advice: a new `run_task` with a summary; `confirm_cost=true` launches it anyway. `0` = off. See [tasks](tasks.md) |
 | `prompt_cache_ttl` | `MAESTRO_PROMPT_CACHE_TTL` | `3600` | Lifetime (seconds) of the workers' prompt cache (Claude Code writes a 1 h cache). Used by the `follow_up` cost warnings and by `follow_cost_guard` |
+| `speak_lang` | `MAESTRO_SPEAK_LANG` | `fr` | [Module `speak`](../modules/speak/README.md#settings): language in which the replies are read, that of the installed voice model |
+| `speak_words` | `MAESTRO_SPEAK_WORDS` | `{}` | Module `speak`: pronunciations `{written: said}` (env: JSON) |
 | `update_check_hours` | `MAESTRO_UPDATE_CHECK_HOURS` | `12` | Hours between two checks of the desk for a newer engine on GitHub: one request to `api.github.com` with the installed commit, the repository and the branch. `0` = off, no request. See [update-check](update-check.md) |
 | `memory_warn_gb` | `MAESTRO_MEMORY_WARN_GB` | `8` | Reservable memory (GB) of a PC under which a task starts with a warning. A machine's own value in the registry wins. `0` = off. See [memory](memory.md) |
 | `memory_model_gb` | `MAESTRO_MEMORY_MODEL_GB` | `16` | Reservable memory (GB) of a PC under which a task declared `loads_model` is refused. A machine's own value in the registry wins. `0` = off. See [memory](memory.md) |
@@ -89,6 +91,7 @@ These are read directly, not through the table. Most are set by the unit files; 
 | `MAESTRO_MODULES_PATH` | — | Extra module folders, separated by `os.pathsep` (tests, development) |
 | `MAESTRO_SESSION_RESET` | `off` | Session reset of the desk: `off` (button greyed out), `manual` (button), `auto` (button and automatic rule) |
 | `MAESTRO_STT_URL` | — | Address of the speech service for the `voice` module; the desk unit sets it to `http://127.0.0.1:8741` when dictation is installed |
+| `MAESTRO_SPEAK_URL` | `http://127.0.0.1:8742` | Address of the voice of the module `speak`; loopback only |
 | `MAESTRO_FFMPEG` | `ffmpeg` in `PATH` | Path of `ffmpeg`, for video thumbnails |
 | `MAESTRO_TMUX_SOCKET` | `maestro` | tmux socket name of the Producer session |
 | `MAESTRO_ENGINE` | the clone | Engine folder used by `bin/maestro` and the tests |
@@ -108,8 +111,8 @@ cp -r ~/src/maestrodesk/instance-example ~/maestro-instance
 | Path in the instance | Role |
 |---|---|
 | `config.json` | Settings (table above). Keys not listed keep their default |
-| `install.conf` | Installation choices written by `install.sh` (`MODE`, `SERVICE_USER`, `SANDBOX`, `VOICE`, `ON_FAILURE`, `CLAUDE_MODEL`, `CLAUDE_EFFORT`, `REMOTE_CONTROL`). Read or changed with `maestro conf`; applied by `maestro units` |
-| `env/<unit>.env` | Extra environment for one unit (`maestro.env`, `web.env`, `events.env`, `quota.env`, `metrics.env`, `health.env`, `loops.env`, `hygiene.env`, `voice.env`). Loaded with `EnvironmentFile=-`, so a missing file is not an error. Keep secrets here, mode 600 |
+| `install.conf` | Installation choices written by `install.sh` (`MODE`, `SERVICE_USER`, `SANDBOX`, `VOICE`, `SPEAK`, `ON_FAILURE`, `CLAUDE_MODEL`, `CLAUDE_EFFORT`, `REMOTE_CONTROL`). Read or changed with `maestro conf`; applied by `maestro units` |
+| `env/<unit>.env` | Extra environment for one unit (`maestro.env`, `web.env`, `events.env`, `quota.env`, `metrics.env`, `health.env`, `loops.env`, `hygiene.env`, `voice.env`, `speak.env`). Loaded with `EnvironmentFile=-`, so a missing file is not an error. Keep secrets here, mode 600 |
 | `producer.md` | Optional sections laid over the engine's `prompts/producer.md`. A section is the text before the first `## ` line, or one `## ` heading and its text; an instance section replaces the engine section with the same heading; a new heading is appended |
 | `prompts/worker/<lang>.md` | Optional slots that override those of the engine's `prompts/worker/<lang>.md` (`<!-- slot: name -->` lines, e.g. `model_rule`) |
 | `prompts/desk/<lang>.md` | Optional slots that override those of the engine's `prompts/desk/<lang>.md` (`chat_brief`, `ask_system`, `aside_system`…) |
