@@ -110,7 +110,9 @@ def machine_here(where, renderer, machines, place_of, metrics):
 
 
 def register(api):
+    import screen_clip  # here: the folder of the module is on sys.path once it is loaded (dispatch/modules.py)
     get = api.dispatch.settings.get
+    screen_clip.register(api, get)
 
     def addresses(cfg):
         try:

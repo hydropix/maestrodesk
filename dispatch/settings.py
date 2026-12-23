@@ -58,6 +58,10 @@ SETTINGS: tuple[Setting, ...] = (
             "{\"pc-a\": \"https://screen.example.com/\"}. Shown in a card of the desk: its origin is allowed in the desk's "
             "frame-src; needs https, another origin than the desk, and public_url. Not an access control "
             "(modules/screen/README.md). Empty = no action."),
+    Setting("screen_clipboard", list, [], ("MAESTRO_SCREEN_CLIPBOARD",),
+            "Module screen: machines of screen_urls whose clipboard follows Ctrl+C, Ctrl+X and Ctrl+V of their screen card, e.g. "
+            "[\"pc-a\"]. Needs the helper of tools/desk-clip on each of them, the script of the page of the tool and web_auth "
+            "cloudflare-access (modules/screen/clip.md). Empty = off."),
     Setting("web_auth", str, "none", ("MAESTRO_WEB_AUTH",),
             "Desk authentication, comma-separated modes, any one suffices: none | token | cloudflare-access | "
             "tailscale. 'none' is accepted only when the desk listens on loopback addresses (web/auth.py)."),

@@ -1,18 +1,26 @@
 """Module `screen` (modules/screen/README.md): "Screen" on the first line of the card of the PCs that have an address
 in the setting screen_urls. Pure part (addresses) anywhere; server part and Chromium part on Linux, fake data only.
 Run: ~/dispatch/.venv/bin/python -m unittest tests.test_screen_module"""
+import base64
 import contextlib
 import http.server
 import importlib.util
 import io
 import json
+import os
+import re
+import subprocess
 import sys
 import tempfile
 import threading
 import time
 import types
 import unittest
+import urllib.error
+import urllib.request
+import uuid
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
@@ -87,7 +95,7 @@ class StillInstall(unittest.TestCase):
         self.assertEqual(self.run_it("--check"), 1)
         self.assertEqual((self.page.read_bytes(), self.script.exists()), (self.PAGE, False), "--check writes nothing")
         self.assertEqual(self.run_it(), 0)
-        self.assertEqual(self.script.read_bytes(), (ROOT / "modules" / "screen" / "still.js").read_bytes())
+        self.assertEqual(self.script.read_bytes(), b"\n".join((ROOT / "modules" / "screen" / n).read_bytes() for n in ("still.js", "clip.js")))
         page = self.page.read_bytes()
         self.assertRegex(page, rb'<script src="desk-still\.js\?v=[0-9a-f]{12}" data-desk="https://desk\.example\.com"></script></head>')
         self.assertEqual((self.run_it(), self.run_it("--check"), self.page.read_bytes()), (0, 0, page), "again: nothing changes")
@@ -222,12 +230,12 @@ class Windows(unittest.TestCase):
                 self.assertEqual(host.csp("base"), f"base; frame-src 'self' {RELAY}", repr(b))
 
 
-def desk(modules, urls=URLS, public=None, env=None, **conf):
+def desk(modules, urls=URLS, public=None, env=None, windows=(), **conf):
     """test_decisions.Server with two PCs and the setting in the instance file."""
     s = td.Server()
     s.home.mkdir(parents=True, exist_ok=True)
     (s.home / "config.json").write_text(json.dumps({"projects": {}, "machines": {
-        m: {"host": "local", "shell": "posix", "claude": "true", "transport": "local", "place": p}
+        m: {"host": m, "shell": "cmd", "claude": "true", "place": p} if m in windows else {"host": "local", "shell": "posix", "claude": "true", "transport": "local", "place": p}
         for m, p in (("pc-a", "Atelier"), ("pc-b", "Salon"), ("pc-bad", "Grenier"))}}), encoding="utf-8")
     inst = Path(s.tmp.name) / "instance"
     inst.mkdir()
@@ -315,6 +323,219 @@ class Server(unittest.TestCase):
         self.assertEqual((self.csp(s), self.state(s)["screen_refused"]), (CSP, {"pc-a": "public_url"}))
 
 
+@unittest.skipUnless(td and tl.VENV_PY.exists(), "Linux and the venv of dispatch needed")
+class ClipServer(unittest.TestCase):
+    """POST /api/m/screen/clip, with a fake ssh: no real PC nor clipboard."""
+    MARK = "s3cret-é€-marker"
+
+    def serve(self, local="1", **conf):
+        self.relay = FakeRelay()
+        self.addCleanup(self.relay.close)
+        self.log = tempfile.NamedTemporaryFile(prefix="screen-log-")
+        self.addCleanup(self.log.close)
+        real = subprocess.Popen
+        with mock.patch.object(td.subprocess, "Popen", lambda *a, **k: real(*a, **{**k, "stdout": self.log, "stderr": self.log})):
+            self.s = desk("screen", env=with_ssh(self, self.relay, local), windows=("pc-a", "pc-b"), **{"screen_clipboard": ["pc-a", "pc-bad", "nope", 5], **conf})
+        self.addCleanup(self.s.close)
+        self.session = str(uuid.uuid4())
+
+    def call(self, op, text=None, headers=None, **more):
+        body = {"machine": "pc-a", "session": self.session, "op": op, **({} if text is None else {"text": text}), **more}
+        h = {"Content-Type": "application/json", "X-Maestro": "1", "Origin": self.s.base, "Sec-Fetch-Site": "same-origin", **(headers or {})}
+        req = urllib.request.Request(self.s.base + "/api/m/screen/clip", json.dumps(body).encode(), {k: v for k, v in h.items() if v})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
+    def test_both_ways(self):
+        self.serve()
+        with urllib.request.urlopen(self.s.base + "/api/state", timeout=10) as r:
+            self.assertEqual(json.loads(r.read())["screen_clipboard"], ["pc-a"], "known, Windows, over SSH")
+        pc = self.relay.pc
+        pc.put("already there")
+        self.assertEqual(self.call("arm")[0], 410, "not opened")
+        self.assertEqual(self.call("open"), (200, {"state": "ok"}))
+        self.assertEqual(self.call("paste", self.MARK), (200, {"state": "set"}))
+        self.assertEqual(pc.text, self.MARK)
+        self.assertEqual(self.call("arm"), (200, {"state": "ok"}))
+        pc.put(self.MARK + "\n2")
+        self.assertEqual(self.call("copy"), (200, {"state": "text", "text": self.MARK + "\n2"}))
+        pc.put(self.MARK, "secret")
+        self.call("arm")
+        pc.put(self.MARK, "secret")
+        self.assertEqual(self.call("copy"), (200, {"state": "secret"}))
+        self.assertEqual(self.call("paste", self.MARK), (200, {"state": "kept"}))
+        pc.put("x")
+        self.call("mark")
+        big = "é" * 1_000_000
+        self.assertEqual((self.call("paste", big), pc.text == big), ((200, {"state": "set"}), True))
+        self.assertEqual(self.call("paste", "x" * 1_000_001)[0], 400)
+        # helper lost: said once, closed, opened again
+        pc.there = False
+        code, out = self.call("paste", self.MARK)
+        self.assertEqual(code, 503)
+        self.assertNotIn("s3cret", str(out))
+        self.assertEqual(self.call("ping")[0], 410)
+        self.assertEqual(self.call("open")[0], 503)
+        pc.there = True
+        self.assertEqual(self.call("open")[0], 200)
+        self.assertEqual((self.call("close")[0], self.call("ping")[0]), (200, 410))
+        # nothing of it in the log nor in the files of the desk
+        self.log.flush()
+        self.assertIn(b"/api/m/screen/clip", Path(self.log.name).read_bytes())
+        for f in [Path(self.log.name), *(x for x in Path(self.s.tmp.name).rglob("*") if x.is_file())]:
+            data = f.read_bytes()
+            self.assertFalse(b"s3cret" in data or base64.b64encode(self.MARK.encode())[:10] in data, f)
+
+    def test_refused(self):
+        self.serve()
+        for h in ({"Sec-Fetch-Site": None}, {"Sec-Fetch-Site": "same-site"}, {"Authorization": "Bearer x"}):
+            self.assertEqual(self.call("open", headers=h)[0], 403, h)
+        self.assertGreaterEqual(self.call("open", headers={"Origin": "https://evil.example.com"})[0], 400)
+        for more, code in (({"machine": "pc-b"}, 404), ({"machine": "pc-bad"}, 404), ({"machine": ["pc-a"]}, 404), ({"session": "x"}, 400), ({"op": "read"}, 400),
+                           ({"text": "x"}, 400)):
+            self.assertEqual(self.call(**{"op": "open", **more})[0], code, more)
+        self.call("open")
+        for bad in ({"text": ""}, {"text": 5}, {}):
+            self.assertEqual(self.call(**{"op": "paste", **bad})[0], 400, bad)
+        self.assertEqual(set(self.relay.pc.ops), {"ping", "mark"}, "nothing reached the PC")
+
+    def test_only_through_cloudflare_access(self):
+        self.serve(local="")
+        self.assertEqual(self.call("open")[0], 403)
+        self.assertEqual(self.relay.pc.ops, [])
+
+    def test_off_by_default(self):
+        self.serve(screen_clipboard=[])
+        self.assertEqual(self.call("open")[0], 404)
+
+
+class ClipRules(unittest.TestCase):
+    """screen_clip.py without a server."""
+
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("screen_clip_t", ROOT / "modules" / "screen" / "screen_clip.py")
+        cls.clip = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.clip)
+
+    def test_caller(self):
+        good = {"Origin": "https://desk.example.com", "Sec-Fetch-Site": "same-origin"}
+
+        def ask(who, ip="203.0.113.5", **h):
+            app = types.SimpleNamespace(BINDS=["198.51.100.2"], AUTH=types.SimpleNamespace(identify=lambda i, x: who))
+            return self.clip.caller(app, types.SimpleNamespace(headers={**good, **h}, client_address=(ip, 1)))
+        self.assertEqual(ask("cloudflare:a@example.com"), "cloudflare:a@example.com")
+        for who, ip, h in (("tailscale:a@example.com", "203.0.113.5", {}), ("token", "203.0.113.5", {}), ("none", "203.0.113.5", {}), (None, "203.0.113.5", {}),
+                           ("cloudflare:a", "127.0.0.1", {}), ("cloudflare:a", "::ffff:127.0.0.1", {}), ("cloudflare:a", "198.51.100.2", {}), ("cloudflare:a", "", {}),
+                           ("cloudflare:a", "203.0.113.5", {"Authorization": "Bearer x"}), ("cloudflare:a", "203.0.113.5", {"Origin": None}),
+                           ("cloudflare:a", "203.0.113.5", {"Sec-Fetch-Site": "same-site"})):
+            with self.assertRaises(self.clip.Refused, msg=(who, ip, h)):
+                ask(who, ip, **h)
+
+    def test_machines(self):
+        reg = {"a": {"host": "a", "shell": "cmd"}, "b": {"host": "b", "shell": "powershell"}, "c": {"host": "c", "shell": "posix"},
+               "d": {"host": "d", "shell": "cmd", "transport": "local"}, "e": {"shell": "cmd"}}
+        self.assertEqual(self.clip.machines(["b", "a", "a", "c", "d", "e", "f", None, []], reg), ["b", "a"])
+
+    def test_same_limits(self):
+        js, cs = (ROOT / "modules/screen/static/screen.js").read_text(encoding="utf-8"), (ROOT / "tools/desk-clip/desk-clip.cs").read_text(encoding="utf-8")
+        self.assertEqual({int(re.search(r"CLIP_MAX = (\d+)", js)[1]), int(re.search(r"TextMax = (\d+)", cs)[1])}, {self.clip.TEXT_MAX})
+
+    def test_page_script_says_nothing(self):
+        self.assertNotRegex((ROOT / "modules/screen/clip.js").read_text(encoding="utf-8"), r"console\.|localStorage|sessionStorage|fetch\(|clipboard\.read")
+
+
+class FakePC:
+    """PC displayed: its clipboard, its helper (same answers as tools/desk-clip/desk-clip.cs), what its programs do of the keys."""
+
+    def __init__(self):
+        self.text, self.seq, self.state = "", 1, "text"
+        self.mark = self.armed = None
+        self.keys, self.pasted, self.ops, self.got = [], [], [], []
+        self.copies = "from the PC"  # what Ctrl+C copies there; None = nothing selected
+        self.lag = 0     # seconds before each answer
+        self.there = True
+        self.ctrl = False
+        self.lock = threading.RLock()
+
+    def put(self, text, state="text"):
+        with self.lock:
+            self.text, self.state, self.seq = text, state, self.seq + 1
+
+    def key(self, k):
+        with self.lock:
+            self.keys.append(k)
+            if k.endswith("ControlLeft"):
+                self.ctrl = k[0] == "+"
+            elif k in ("+KeyC", "+KeyX") and self.ctrl and self.copies is not None:
+                self.put(self.copies, self.state)
+            elif k == "+KeyV":
+                self.pasted.append(self.text if self.ctrl else "(letter v)")
+        return "ok"
+
+    def line(self, body):
+        if not self.there:
+            return ""
+        n, op, *more = body.split()
+        time.sleep(self.lag)
+        self.ops.append(op)
+        if op == "copy":
+            end = time.time() + 1
+            while self.seq == self.armed and time.time() < end:
+                time.sleep(0.02)
+        with self.lock:
+            if op == "mark":
+                self.mark = self.seq
+            elif op == "arm":
+                self.armed = self.seq
+            elif op == "copy":
+                if self.seq == self.armed:
+                    return n + " none"
+                if self.state != "text":
+                    return f"{n} {self.state}"
+                self.mark = self.seq
+                return f"{n} text " + base64.b64encode(self.text.encode()).decode()
+            elif op == "paste":
+                if self.seq != self.mark:
+                    return n + " kept"
+                self.got.append(base64.b64decode(more[0]).decode())
+                self.put(self.got[-1])
+                self.mark = self.seq
+                return n + " set"
+        return n + " ok"
+
+
+FAKE_SSH = """#!%s
+import sys, urllib.request
+if not sys.argv[-1].endswith("desk-clip.exe relay"):
+    sys.exit(255)
+def ask(line):
+    return urllib.request.urlopen("%s/pc", line, timeout=20).read()
+print("Welcome to this PC", flush=True)
+if not ask(b"0 ping"):
+    sys.exit(3)
+print("0 ready 1", flush=True)
+for line in sys.stdin.buffer:
+    out = ask(line)
+    if not out:
+        break
+    print(out.decode(), flush=True)
+"""
+
+
+def with_ssh(case, relay, local="1"):
+    """env of desk(): fake ssh in front of the others."""
+    d = tempfile.TemporaryDirectory(prefix="screen-ssh-")
+    case.addCleanup(d.cleanup)
+    f = Path(d.name) / "ssh"
+    f.write_text(FAKE_SSH % (sys.executable, relay.origin))
+    f.chmod(0o755)
+    return lambda s: {"PATH": d.name + os.pathsep + os.environ.get("PATH", ""), "MAESTRO_CLIP_TEST_LOCAL": local}
+
+
 class FakeRelay:
     """Page of a remote-screen tool: tells the server when it loads and when it is left, asks the parent for the keyboard on
     each click of its « full screen » version (same message, sent like a real relay after its own request)."""
@@ -351,7 +572,18 @@ class FakeRelay:
       if (kind === 'big') { c.width = 5000; c.height = 4000; const x = c.getContext('2d'); x.scale(5000 / W, 4000 / H); two(x); }
       </script></body>"""
 
+    # `?pic=keys`: listens like a real tool (on the document, keys down only once, own paste handler), one request at a time
+    KEYS = """<!doctype html><title>keys</title><script src="/still.js" data-desk="%s"></script><body style="margin:0;height:100vh"><input id="own"><script>
+      const tell = (k) => { const x = new XMLHttpRequest(); x.open('POST', '/key', false); x.send(k); }, down = new Set();
+      fetch('/hit/load', {method: 'POST'});
+      document.addEventListener('keydown', (e) => { if (e.target.id === 'own') return; e.preventDefault(); if (!down.has(e.code)) { down.add(e.code); tell('+' + e.code); } });
+      document.addEventListener('keyup', (e) => { if (e.target.id === 'own') return; e.preventDefault(); if (down.delete(e.code)) tell('-' + e.code); });
+      document.addEventListener('paste', (e) => { if (e.target.id !== 'own') tell('typed'); });
+      addEventListener('blur', () => { for (const k of down) tell('-' + k); down.clear(); });
+      </script></body>"""
+
     def __init__(self):
+        self.pc = FakePC()
         self.desk = ""  # origin given to still.js
         self.go = True  # kind `late`: draws
         self.silent = False
@@ -376,9 +608,11 @@ class FakeRelay:
                     page, kind = json.dumps(relay.go).encode(), "application/json"
                 elif self.path == "/still.js":
                     kind = "text/javascript"
-                    page = (ROOT / "modules" / "screen" / "still.js").read_bytes()
+                    page = b"\n".join(p.read_bytes() for p in still_install.SOURCES)
                     if relay.silent:
                         page = page.replace(b"grab(e.data.requestId,", b"void (e.data.requestId,")
+                elif "pic=keys" in self.path:
+                    page = (FakeRelay.KEYS % relay.desk).encode()
                 elif "pic=" in self.path:
                     page = (FakeRelay.PIC % (relay.desk, self.path.split("pic=")[1])).encode()
                 if self.path == "/login":
@@ -398,7 +632,14 @@ class FakeRelay:
                 self.end_headers()
 
             def do_POST(self):
-                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                body = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
+                if self.path in ("/pc", "/key"):  # helper of the PC, through the fake ssh; key received by the page of the tool
+                    out = (relay.pc.line(body) if self.path == "/pc" else relay.pc.key(body)).encode()
+                    self.send_response(200)
+                    self.send_header("Content-Length", str(len(out)))
+                    self.end_headers()
+                    self.wfile.write(out)
+                    return
                 (events if self.path.startswith("/ev/") else hits).append(self.path.rsplit("/", 1)[1])
                 self.send_response(204)
                 self.end_headers()
@@ -1181,6 +1422,192 @@ class Window(unittest.TestCase):
         self.hold()
         self.b.wait(f"document.querySelector('{self.SIGN}').hidden === false", 10)
         self.assertIsNone(self.colors(), "the message must be read")
+
+    # ---------- clipboard ----------
+    def clip(self, ready=True, before=None):
+        """Card shown on a PC with the helper, focus in its frame, viewer's clipboard = "mine"."""
+        relay = FakeRelay()  # closed by open()
+        if before:
+            before(relay.pc)
+        with mock.patch(f"{__name__}.FakeRelay", lambda: relay):
+            self.open(pic="keys", env=with_ssh(self, relay), windows=("pc-a",), screen_clipboard=["pc-a"])
+        self.pc = relay.pc
+        self.b.page("Emulation.setFocusEmulationEnabled", enabled=True)
+        self.b.js("const x = document.createElement('textarea'); x.id = 'probe'; x.style.cssText = 'position:fixed;left:0;top:0;z-index:99999'; document.body.append(x); 1")
+        self.show()
+        if ready:
+            self.b.wait(f"{self.HELPER}.clip?.on", 15)
+        self.mine("mine")
+        self.enter()
+
+    def enter(self):
+        self.b.js(f"document.querySelector('{self.WIN} iframe').focus(); 1")
+        time.sleep(0.4)
+
+    def press(self, letter, up=True, ctrl_up=True, command=None):
+        """Ctrl + letter with a real key; `command`: what the browser does of it (headless has no menu to do it)."""
+        def ev(ty, key, code, vk, mod, **kw):
+            self.b.page("Input.dispatchKeyEvent", type=ty, key=key, code=code, windowsVirtualKeyCode=vk, modifiers=mod, **kw)
+        ev("rawKeyDown", "Control", "ControlLeft", 17, 2)
+        ev("rawKeyDown", letter, "Key" + letter.upper(), ord(letter.upper()), 2, **({"commands": [command]} if command else {}))
+        if ctrl_up:
+            ev("keyUp", "Control", "ControlLeft", 17, 0)
+        if up:
+            ev("keyUp", letter, "Key" + letter.upper(), ord(letter.upper()), 0)
+
+    def mine(self, text=None):
+        """Clipboard of the viewer, through a field of the desk and its keys: no permission asked. Read, or set to `text`."""
+        self.b.js(f"(() => {{ const p = document.getElementById('probe'); p.value = {json.dumps(text or '')}; p.focus(); p.select(); }})()")
+        self.press("v" if text is None else "c", command="paste" if text is None else "copy")
+        time.sleep(0.2)
+        return self.b.js("document.getElementById('probe').value")
+
+    def until(self, fn, want, timeout=8):
+        end = time.time() + timeout
+        while fn() != want and time.time() < end:
+            time.sleep(0.05)
+        self.assertEqual(fn(), want, self.pc.keys)
+
+    def note(self):
+        return self.b.js(f"document.querySelector('{self.WIN} .scr-note').textContent")
+
+    def said(self, key):
+        self.b.wait(f"document.querySelector('{self.WIN} .scr-note').textContent === i18n.t('{key}')", 8)
+
+    def test_clipboard_to_the_pc(self):
+        self.clip()
+        self.pc.put("old")
+        self.enter()
+        self.mine("é à € \"q\"\nline 2")
+        self.enter()
+        self.press("v", command="paste")  # Ctrl released before the answer of the PC
+        self.until(lambda: self.pc.pasted, ["é à € \"q\"\nline 2"])
+        self.until(lambda: self.pc.keys, ["+ControlLeft", "+KeyV", "-ControlLeft", "-KeyV"])
+        self.assertEqual(self.note(), "")
+        # again: nothing goes, same paste; then something copied on the PC with its mouse is not lost
+        self.press("v", command="paste")
+        self.until(lambda: len(self.pc.pasted), 2)
+        self.assertEqual(len(self.pc.got), 1)
+        self.pc.put("right click")
+        self.press("v", command="paste")
+        self.until(lambda: self.pc.pasted[-1], "right click")
+
+    def test_clipboard_keys_stay_in_order(self):
+        self.clip()
+        self.pc.lag = 0.3
+        self.press("v", command="paste")
+        for ty in ("rawKeyDown", "keyUp"):
+            self.b.page("Input.dispatchKeyEvent", type=ty, key="Enter", code="Enter", windowsVirtualKeyCode=13)
+        self.until(lambda: self.pc.keys, ["+ControlLeft", "+KeyV", "-ControlLeft", "-KeyV", "+Enter", "-Enter"])
+        self.assertEqual(self.pc.pasted, ["mine"])
+
+    def test_clipboard_from_the_pc(self):
+        self.clip()
+        self.pc.copies = "é € from the PC\r\n2"
+        for k in ("c", "x"):
+            self.press(k)
+            self.until(lambda: self.pc.ops[-1:], ["copy"])
+            self.assertEqual(self.pc.keys[-4:], ["+ControlLeft", "+Key" + k.upper(), "-ControlLeft", "-Key" + k.upper()])
+            time.sleep(0.5)
+            self.assertEqual((self.mine(), self.note()), ("é € from the PC\n2", ""))
+            self.mine("mine")
+            self.enter()
+        # pasted at once on the same PC: the new copy, not what the viewer had
+        self.pc.copies = "newest"
+        self.press("c")
+        self.press("v", command="paste")
+        self.until(lambda: self.pc.pasted, ["newest"])
+        self.assertEqual(self.pc.got, [])
+
+    def test_clipboard_left_right_after_the_copy(self):
+        self.clip()
+        self.pc.lag = 0.3
+        self.press("c")
+        self.b.js("document.getElementById('probe').focus(); 1")
+        self.until(lambda: self.pc.ops[-1:], ["copy"])
+        self.assertIn("+KeyC", self.pc.keys)
+        time.sleep(1)
+        self.assertEqual(self.mine(), "from the PC")
+
+    def test_clipboard_nothing_or_confidential(self):
+        self.clip()
+        self.pc.copies = None
+        self.press("c")
+        time.sleep(2)
+        self.assertEqual((self.mine(), self.note()), ("mine", ""), "nothing selected: clipboard not touched")
+        self.enter()
+        self.pc.copies, self.pc.state = "pass word", "secret"
+        self.press("c")
+        self.said("ui.ecran_clip_secret")
+        self.press("v", command="paste")  # still pasted on its own PC
+        self.until(lambda: self.pc.pasted, ["pass word"])
+        self.assertEqual(self.mine(), "mine")
+        self.enter()
+        self.pc.copies, self.pc.state = "", "other"
+        self.press("c")
+        self.said("ui.ecran_clip_texte")
+        self.assertEqual(self.mine(), "mine")
+
+    def test_clipboard_only_on_these_keys(self):
+        """Nothing is read nor sent by moving around, typing, or with other keys; fields of the tool keep their keys."""
+        self.clip()
+        for _ in range(2):
+            self.b.js("document.getElementById('probe').focus(); 1")
+            self.enter()
+        for ty in ("rawKeyDown", "keyUp"):
+            self.b.page("Input.dispatchKeyEvent", type=ty, key="a", code="KeyA", windowsVirtualKeyCode=65)
+        self.pc.put("copied on the PC")
+        for mod in (3, 10):  # AltGr, Ctrl+Shift
+            for ty in ("rawKeyDown", "keyUp"):
+                self.b.page("Input.dispatchKeyEvent", type=ty, key="c", code="KeyC", windowsVirtualKeyCode=67, modifiers=mod)
+        time.sleep(1)
+        self.assertEqual(set(self.pc.ops), {"ping", "mark"})
+        self.assertEqual(self.mine(), "mine")
+
+    def test_clipboard_without_the_helper(self):
+        """No helper: the page of the tool gets its keys as before."""
+        self.clip(ready=False, before=lambda pc: setattr(pc, "there", False))
+        time.sleep(1.5)
+        self.assertFalse(self.b.js(f"!!{self.HELPER}.clip?.on"))
+        self.press("c")
+        self.press("v", command="paste")
+        self.until(lambda: self.pc.keys, ["+ControlLeft", "+KeyC", "-ControlLeft", "-KeyC", "+ControlLeft", "+KeyV", "-ControlLeft", "-KeyV"])
+        self.assertEqual(self.note(), "")
+
+    def test_clipboard_helper_lost(self):
+        self.clip()
+        self.pc.put("old")
+        self.enter()
+        self.pc.there = False
+        self.press("v", command="paste")
+        self.said("ui.ecran_clip_echec")
+        self.assertEqual(self.pc.pasted, [], "an older copy is not pasted instead")
+        self.assertFalse(self.b.js(f"!!{self.HELPER}.clip?.on"))
+        self.press("v", command="paste")
+        self.until(lambda: self.pc.pasted, ["old"])  # as without the helper
+
+    def test_clipboard_messages_refused(self):
+        self.clip()
+        self.pc.ops.clear()
+        ask = ("(() => { const f = document.querySelector('%s iframe').contentWindow; dispatchEvent(new MessageEvent('message', {origin: %s, source: %s, "
+               "data: {type: 'DESK_CLIP_ASK', requestId: %s, op: %s, text: %s}})); return 1; })()")
+        me = f"'{self.relay.origin}'"
+        for origin, source, rid, op, text in (("'https://evil.example.com'", "f", "'1'", "'paste'", "'x'"), (me, "window", "'1'", "'paste'", "'x'"), (me, "f", "5", "'paste'", "'x'"),
+                                              (me, "f", "'1'", "'open'", "'x'"), (me, "f", "'1'", "'paste'", "{}"), (me, "f", "'1'", "'paste'", "''"), (me, "f", "'1'", "'copy'", "''")):
+            self.b.js(ask % (self.WIN, origin, source, rid, op, text))
+        self.b.js("document.getElementById('probe').focus(); 1")  # frame without the focus
+        self.b.js(ask % (self.WIN, me, "f", "'1'", "'paste'", "'x'"))
+        self.b.js(ask % (self.WIN, me, "f", "'1'", "'arm'", "''"))
+        time.sleep(1)
+        self.assertEqual(self.pc.ops, [])
+
+    def test_clipboard_closed_with_the_stream(self):
+        self.clip()
+        self.hold()
+        self.b.wait("!document.querySelector('.scr-win iframe')", 5)
+        self.assertIsNone(self.b.js(f"{self.HELPER}.clip"))
+        self.hold()
+        self.b.wait(f"{self.HELPER}.clip?.on", 15)
 
     # ---------- sign-in on another site ----------
     SIGN = WIN + ' [data-scr="sign"]'
