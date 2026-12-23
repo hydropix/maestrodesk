@@ -61,9 +61,8 @@ maestro-events (user service): `when` conditions of the registry → `[event]` m
   a plain link to `/api/file`, `/api/upload` or `/api/talk/file` (discussion files, Markdown links) is caught and opens
   the viewer `#lb` (image, video, PDF in a frame, text / Markdown read in place, download card otherwise; × and Esc
   close it). On a touch screen (`touchUi`: phone layout or `pointer: coarse`) no PDF goes into a frame (`pdfFrameOk`):
-  a card offers "Open in the reader" (`download` → the system's reader, the app stays behind). "Tab ↗" (`.win-open`,
-  `#lb-tab`) keeps its new tab (on a computer's installed app: a separate app window), except in the installed app on
-  a touch screen, where it downloads (`fileOut`).
+  a card offers "Open in the reader" (`download` → the system's reader, the app stays behind). No content of
+  the desk opens a tab or a separate window; windows grow with their "Full screen" button: [desk-fullscreen](desk-fullscreen.md).
 - Sounds (`files.AUDIOS` = `wav`, `mp3`, `ogg`, `oga`, `opus`, `flac`, `m4a`, mirrored by `app.js` `AUDIO_EXT`) are
   served inline (`audio/*` in `files.INLINE`, `Range` → 206 like a video; also under `~/.dispatch/files`, `HOME_EXT`).
   An attachment shows a chip: ▶ / ❚❚, time and total, seek bar; its name opens a window with the native `<audio>`
@@ -214,8 +213,8 @@ more. An earlier version left some behind, sometimes the last copy of a document
   needs Chromium; CI paused). The session clean-up waiting before `/clear` is tested with fakes only.
 - Large files (2026-12-12): a real copy of about 500 MB from a Windows PC through a reverse proxy (202, then the player
   resumes in a real browser), real `scp` throughput against `COPY_TIMEOUT`; large images and PDFs have no automatic retry.
-- Files opened in the installed app (2026-12-13): PDF window and viewer, discussion links, "Tab ↗" in the app on
-  Android / iPhone (download → system reader) and on a computer (separate window). Not tried in a browser.
+- Files opened in the installed app (2026-12-13): PDF window and viewer, discussion links in the app on
+  Android / iPhone and on a computer. Not tried in a real installed app.
 - Sounds (2026-12-14): a real iPhone / Android (tap, lock screen), Safari (`ogg`, `opus` unsupported there), 24-bit or
   float WAV, a copy longer than `COPY_WAIT` (202, retry: a retried `play()` may need a second tap on iOS). Browser test
   `tests/test_audio.py` covers desktop and phone width in headless Chromium.

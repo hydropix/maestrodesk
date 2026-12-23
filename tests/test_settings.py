@@ -79,13 +79,6 @@ class Settings(unittest.TestCase):
             with self.assertRaises(ValueError):
                 settings.get("screen_urls", {"screen_urls": bad})
 
-    def test_screen_window(self):
-        self.assertEqual(settings.get("screen_window"), [])
-        self.write({"screen_window": ["pc-a"]})
-        self.assertEqual(settings.source("screen_window"), (["pc-a"], "instance"))
-        os.environ["MAESTRO_SCREEN_WINDOW"] = "pc-a, pc-b"
-        self.assertEqual(settings.get("screen_window"), ["pc-a", "pc-b"])
-
     def test_bad_or_missing_instance_file(self):
         (self.inst / "config.json").write_text("{not json", encoding="utf-8")
         settings._cache.update(path=None)

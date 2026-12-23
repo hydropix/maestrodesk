@@ -8,6 +8,14 @@ once releases start.
 
 ### Added
 
+- "Full screen" on the windows of documents, images, videos, sounds, PDF, HTML pages and on reports: the window fills the whole
+  app; again or Esc, back to its size and place, reading position, playback and typed text kept. A window that arrives
+  meanwhile is announced in the bar. HTML files of a task are now shown (sandboxed) in their window. See
+  [docs/desk-fullscreen.md](docs/desk-fullscreen.md).
+- **Removed**: "Tab ↗" and every tab or separate window for a content of the desk (they left the installed app). What cannot be
+  shown is offered as a download. Module `screen`: no more link to a new tab; every machine of `screen_urls` opens in its
+  card. **Upgrading**: the setting `screen_window` no longer exists (ignored); `screen_urls` now needs https addresses and
+  `public_url`, and allows these origins in the desk's `frame-src`. Not on a phone, nor at another address of the desk.
 - Memory of the PCs: the memory Windows can still reserve (commit) is read every minute with the RAM and shown on the PC
   card. Under `memory_warn_gb` (8 GB) a task starts with a visible warning; a task declared `loads_model=true`
   (`run_task`, `follow_up`) is refused under `memory_model_gb` (16 GB). No recent reading never blocks. **Upgrading**:

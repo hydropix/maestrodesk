@@ -1,7 +1,7 @@
 """Files opened from the desk never replace the app (Director 2026-12-13: a PDF opened in the installed app took the
 whole window, only the system's Back button got out). Static checks of web/static/app.js, no browser: plain links to
-desk files are caught (viewer #lb), no PDF in a frame on a touch screen (card + download), "Tab ↗" downloads in the
-installed app on a touch screen, the viewer has its document area, the PDF window is large.
+desk files are caught (viewer #lb), no PDF in a frame on a touch screen (card + download), no link of the desk
+opens a tab or a separate window but the ones to outside sites, the viewer has its document area, the PDF window is large.
 Run: ~/dispatch/.venv/bin/python -m unittest tests.test_fichier_dans_app"""
 import re
 import unittest
@@ -30,8 +30,17 @@ class FichierDansApp(unittest.TestCase):
         self.assertIn("f.ext === 'pdf' && !pdfFrameOk()", JS)  # viewer
         self.assertRegex(JS, r"function fileCard[\s\S]{0,300}download: f\.name")
 
-    def test_onglet_telecharge_dans_l_app_tactile(self):
-        self.assertRegex(JS, r"a\.matches\('\.win-open, #lb-tab'\)\)[\s\S]{0,120}appMode\(\) && touchUi\(\)[\s\S]{0,80}fileOut\(")
+    def test_aucun_onglet_pour_un_contenu_du_bureau(self):
+        """Every `_blank` / window.open left is a link to an outside site (docs/desk-fullscreen.md): listed here one by one."""
+        outside = ('<a href="$2"', '<a href="${href}"', 'class="upd-link"', "D.rc_url", "data-card-link", "window.open(u.href, '_blank', '')", "// ")
+        root = ROOT / "web" / "static"
+        for p in [*root.glob("*.js"), root / "index.html", *(ROOT / "modules").rglob("static/*.js")]:
+            for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
+                if "_blank" in line or "window.open(" in line:
+                    self.assertTrue(any(x in line for x in outside), f"{p.name}:{n} {line.strip()[:160]}")
+        for lang in ("fr", "en"):
+            cat = (ROOT / "i18n" / f"{lang}.json").read_text(encoding="utf-8")
+            self.assertNotRegex(cat, r"Onglet ↗|Tab ↗|nouvel onglet|new tab")
 
     def test_visionneuse_a_une_zone_document(self):
         self.assertIn('id="lb-doc"', HTML)
