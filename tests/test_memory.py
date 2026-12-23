@@ -90,6 +90,17 @@ class Launch(Base):
         self.assertEqual(set(core.TASKS.iterdir()), before)
         self.assertNotIn("memory", core.run_task("alpha", "x"))  # 12 GB: an ordinary task, no warning
 
+    def test_accepted_model_is_not_told_to_load_nothing(self):
+        cfg = core.load_config()
+        cfg["machines"]["pc"]["memory_model_gb"] = 2  # small PC: under the warning threshold
+        core.save_config(cfg)
+        write_metrics(pc=reading(free=3))
+        out = core.run_task("alpha", "x", loads_model=True)
+        self.assertIn("⚠ memory: pc can only reserve 3.0 GB", out)
+        self.assertIn("The task may load it", out)
+        self.assertNotIn("Do not load any AI model",
+                         (core.task_dir(self.tid(out)) / "prompt.txt").read_text(encoding="utf-8"))
+
     def test_prompt_text_is_never_guessed(self):
         write_metrics(pc=reading(free=3))
         core.run_task("alpha", "load the model and run the inference")
@@ -159,6 +170,19 @@ class Continuation(Base):
             with self.assertRaises(ValueError):
                 core.follow_up(tid, "load another model", loads_model=True)
             self.assertEqual(slip.call_count, 1)
+
+    def test_injected_declaration_is_kept(self):
+        write_metrics(pc=reading(free=40))
+        tid = self.tid(core.run_task("alpha", "x"))
+        core.METRICS.unlink()
+        with mock.patch.object(core, "live_task", lambda t: tid):
+            self.assertIn("was not checked", core.follow_up(tid, "load a model", loads_model=True))
+        self.finish(tid)  # never read: relaunched by dispatch, still declared
+        write_metrics(pc=reading(free=12))
+        with self.assertRaises(ValueError) as e:
+            core.slip_flush(tid)
+        self.assertIn("REFUSED", str(e.exception))
+        self.assertEqual(len(core.late_slips(core.task_dir(tid))), 1)  # not lost
 
     def queue(self, **kw):
         return core.enqueue(core.load_config(), "run", "alpha", "x", {"account": "a", "why": "w"}, **kw)

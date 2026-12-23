@@ -1960,7 +1960,8 @@ def memory_note(meta: dict) -> str:
     """Line added to the answer of a launch: low memory, or a declared model that could not be checked."""
     mem = meta.get("memory") or {}
     if mem.get("state") == "low":
-        return "\n" + i18n.t("core.memoire_basse", meta["machine"], _gb(mem["free"]), _gb(mem["warn"]))
+        return "\n" + i18n.t("core.memoire_basse_modele" if meta.get("loads_model") else "core.memoire_basse",
+                             meta["machine"], _gb(mem["free"]), _gb(mem["warn"]))
     if mem.get("state") == "unknown":
         return "\n" + i18n.t("core.memoire_inconnue", meta["machine"])
     return ""
@@ -2769,7 +2770,7 @@ def launch(project: str, prompt: str, resume_session: str | None = None, parent:
         head += app_launch_rule(machine)
         head += project_rule(project, proj)
     head += quota_rule(cfg, proj["machine"])
-    if mem["state"] == "low":
+    if mem["state"] == "low" and not loads_model:  # declared and accepted (thresholds of a small PC): it may load it
         head += "\n\n" + _P("memory_low", free=_gb(mem["free"]))
     brief = head + hygiene_rule(task_id, local) + recovery + sep + tail
     with _LaunchLock():  # what was checked before the slow steps may have changed: nothing starts without this
@@ -3670,10 +3671,12 @@ def follow_up(task_id: str, message: str, model: str | None = None, effort: str 
         except SessionBusy:  # resumed by someone else (desk, maestro-events) meanwhile: the message is injected there
             if last:
                 raise
+    mem_note = ""
     if loads_model:  # an injection never goes through launch(): checked here, before anything is copied
-        cfg, proj = load_config(), read_meta(task_dir(live)).get("project")
-        if proj in cfg["projects"]:
-            memory_check(cfg, proj, True)
+        cfg, lm = load_config(), read_meta(task_dir(live))
+        if lm.get("project") in cfg["projects"]:
+            mem = memory_check(cfg, lm["project"], True)
+            mem_note = memory_note({"machine": lm.get("machine"), "memory": mem, "loads_model": True})
     if pj:
         cfg, lm = load_config(), read_meta(task_dir(live))
         mach = cfg["machines"].get(lm.get("machine"))
@@ -3681,8 +3684,11 @@ def follow_up(task_id: str, message: str, model: str | None = None, effort: str 
             raise ValueError(i18n.t("srv.machine_inconnue", lm.get("machine")))
         message = attach_to(mach, pj, message)[0]
     r = slip(live, message, by=i18n.t("core.le_producer"), relay=relay)
+    if loads_model:  # kept for a relaunch of the unread message and for the next follow-ups
+        with _LaunchLock():
+            write_meta(task_dir(live), {**read_meta(task_dir(live)), "loads_model": True})
     note = (" " + i18n.t("core.model_effort_ignores_la_session_tourne")) if model or effort else ""
-    return slip_reply(r) + note
+    return slip_reply(r) + note + mem_note
 
 
 def _follow(task_id: str, message: str, model: str | None = None, effort: str | None = None,

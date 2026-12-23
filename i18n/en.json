@@ -2076,6 +2076,7 @@
  "core.memoire_refus_modele": "REFUSED — nothing launched: this task loads an AI model and {0} can only reserve {1} GB more memory (minimum {2} GB, setting memory_model_gb). Programs already open could crash, even if RAM looks free. Free memory on that PC (close or restart a heavy application), then launch again.",
  "core.memoire_ailleurs": "Same repo on a PC with enough memory: {0}.",
  "core.memoire_basse": "⚠ memory: {0} can only reserve {1} GB more (warning under {2} GB). The task has started; no AI model should be loaded on this PC for now.",
+ "core.memoire_basse_modele": "⚠ memory: {0} can only reserve {1} GB more (warning under {2} GB), above the minimum set for loading a model on this PC. The task may load it.",
  "core.memoire_inconnue": "⚠ memory: no recent reading of the reservable memory of {0}, the model load was not checked.",
  "core.memoire_marque": "[low memory at start: {0} GB reservable]",
  "ui.memoire_reservable": "Reservable memory: {0} left. It can run out while RAM looks free.",

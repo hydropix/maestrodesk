@@ -37,6 +37,9 @@ twins, start from the queue. Meetings (read-only) are not checked.
 Both are settings, `0` = off; a machine's own `memory_warn_gb` / `memory_model_gb` in the registry win (a PC whose
 RAM + page file is around 16 GB needs a lower `memory_model_gb`, otherwise it refuses every model).
 
+With `memory_model_gb` under `memory_warn_gb`, a declared task may start in the warning zone: it gets the warning, not
+the rule against loading a model.
+
 Defaults are estimates, not measured limits: 8 GB leaves room for a worker, its tools and a build; 16 GB is about the
 weights of a 7 to 8 billion parameter model in 16 bits, which pass through reserved memory even when they end up on
 the GPU. A larger model needs a higher value.
@@ -46,7 +49,8 @@ the GPU. A larger model needs a higher value.
 `run_task(..., loads_model=true)`. Nothing is guessed from the prompt.
 
 - `follow_up` inherits the declaration of the previous task; `loads_model=false` lifts it for a follow-up that loads
-  nothing, `true` sets it. On a running task the message is injected without a check unless `true` is given.
+  nothing, `true` sets it. On a running task the message is injected without a check unless `true` is given: then the memory
+  is checked first and the task becomes declared.
 - Quota queue: the declaration is kept (`queue.json`) and checked at the start, not at the arrival. Refused then: the
   task is `failed`, the reason is in its `err.log` and the Producer is woken. A twin without enough memory is not offered.
 - Before a Reconnect of dispatch: `extra(name="run_task", arguments={..., "loads_model": true})`.
@@ -59,6 +63,8 @@ that amount instead of the RAM, and the card gets a badge. The desk uses `memory
 ## Limits
 
 - A task that loads a model without declaring it gets the warning only.
+- A desk message to a finished declared task inherits the declaration and can be refused; the desk cannot lift it, only
+  `follow_up(loads_model=false)` can.
 - Two declared tasks started within a minute or two both see the memory before either model is loaded.
 
 Not verified: the desk card in a browser; a real refusal on an installation.

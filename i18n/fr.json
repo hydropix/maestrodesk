@@ -2076,6 +2076,7 @@
  "core.memoire_refus_modele": "REFUSÉ — rien n'a été lancé : cette tâche charge un modèle d'IA et {0} ne peut plus réserver que {1} Go de mémoire (minimum {2} Go, réglage memory_model_gb). Les programmes déjà ouverts pourraient planter, même si la RAM semble libre. Libérer de la mémoire sur ce PC (fermer ou redémarrer une application lourde), puis relancer.",
  "core.memoire_ailleurs": "Même dépôt sur un PC qui a assez de mémoire : {0}.",
  "core.memoire_basse": "⚠ mémoire : {0} ne peut plus réserver que {1} Go (avertissement sous {2} Go). La tâche est partie ; ne charger aucun modèle d'IA sur ce PC pour l'instant.",
+ "core.memoire_basse_modele": "⚠ mémoire : {0} ne peut plus réserver que {1} Go (avertissement sous {2} Go), au-dessus du minimum réglé pour charger un modèle sur ce PC. La tâche peut le charger.",
  "core.memoire_inconnue": "⚠ mémoire : pas de relevé récent de la mémoire réservable de {0}, le chargement du modèle n'a pas été contrôlé.",
  "core.memoire_marque": "[mémoire basse au départ : {0} Go réservables]",
  "ui.memoire_reservable": "Mémoire réservable : {0} restants. Elle peut s'épuiser alors que la RAM semble libre.",
