@@ -31,6 +31,8 @@ EnvironmentFile=-@INSTANCE@/env/web.env
 ExecStartPre=/bin/sh -c 'i=0; for a in $$(echo "$$MAESTRO_WEB_BIND" | tr , " "); do case $$a in 127.*|0.0.0.0|::|::1|localhost) continue;; esac; until ip -o addr show 2>/dev/null | grep -qwF "$$a"; do i=$$((i + 1)); [ $$i -ge 90 ] && exit 1; sleep 2; done; done'
 ExecStart=@HOME@/dispatch/.venv/bin/python @HOME@/web/app.py
 Restart=always
+# One OnFailure= when systemd gives up, not one per crash (systemd >= 254, ignored before: docs/install.md, Failure alerts).
+RestartMode=direct
 RestartSec=10
 # Read-only everywhere except the folders below ("-": the unit still starts if one is missing).
 @sandbox@ReadWritePaths=-@HOME@/.dispatch/files

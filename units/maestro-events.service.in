@@ -6,6 +6,10 @@
 [Unit]
 Description=MaestroDesk event watcher (when subscriptions)
 After=default.target
+@onfailure@OnFailure=@ON_FAILURE@
+# Gives up (failed) after 10 starts in 15 min; the restarts of a deployment count too.
+StartLimitIntervalSec=900
+StartLimitBurst=10
 
 [Service]
 Type=simple
@@ -20,6 +24,8 @@ Environment=MALLOC_MMAP_THRESHOLD_=131072
 EnvironmentFile=-@INSTANCE@/env/events.env
 ExecStart=@HOME@/dispatch/.venv/bin/python -u @HOME@/dispatch/events.py
 Restart=always
+# One OnFailure= when systemd gives up, not one per crash (systemd >= 254, ignored before: docs/install.md, Failure alerts).
+RestartMode=direct
 RestartSec=30
 Nice=10
 MemoryMax=128M

@@ -2,6 +2,7 @@
 # Weekly purge and disk-space report of the Producer's working files. Always a user unit.
 [Unit]
 Description=MaestroDesk file hygiene (purge and report)
+@onfailure@OnFailure=@ON_FAILURE@
 
 [Service]
 Type=oneshot

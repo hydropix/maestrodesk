@@ -44,7 +44,7 @@ The installer never writes sudoers rules.
 | `--instance DIR` | Instance folder. Default `~/maestro-instance` of the owner (or `$MAESTRO_INSTANCE`). |
 | `--voice` / `--no-voice` | Dictation module: runs `voice/install.sh` (speech service, about 700 MB). Default off. |
 | `--speak` / `--no-speak` | Voice of the module `speak`: runs `modules/speak/install.sh` (about 250 MB) and its service. Default off; the module is switched on in `config.json` ([README](../modules/speak/README.md)). |
-| `--on-failure UNIT` | Unit started when a service fails, e.g. `notify-failure@%n.service`. `""` = none. |
+| `--on-failure UNIT` | Unit started when a service fails, e.g. `notify-failure@%n.service`. `""` = none. The unit is yours to write: [Failure alerts](#failure-alerts). |
 | `--sandbox auto\|on\|off` | Namespace sandbox of the user units. `auto` probes the host. System units are always sandboxed unless `off`. |
 | `--remote-control NAME` | Name of the Remote Control session for the Producer (claude.ai / mobile app). `""` = off. Default `maestro`. |
 | `--service-user NAME` | With `--system` only. |
@@ -106,7 +106,7 @@ conversation, so do it only when it is idle and only if a change needs it.
 | `prompts/producer.md` | `~/maestro/CLAUDE.md` is yours and never rewritten without consent. `maestro update` prints the diff with the generated prompt and asks (terminal only); `maestro update --regen-prompt` replaces it, backup `CLAUDE.md.bak-<date>`. By hand, compare: `python3 ~/dispatch/prompts.py producer \| diff ~/maestro/CLAUDE.md -`. Regenerate (replaces any edit made in that file; keep yours in `<instance>/producer.md`): `python3 ~/dispatch/prompts.py producer -o ~/maestro/CLAUDE.md`. Read at the Producer's next session start. |
 | `dispatch/server.py` | Reconnect the MCP server: `/mcp` in the Producer's session. |
 | `maestro/.claude/settings.json` | Copied only if missing: merge the new permissions into `~/maestro/.claude/settings.json` by hand, then `python3 ~/dispatch/producer_watch.py --accept` ([guards](guards.md#changes-of-the-producers-instructions)). |
-| `units/*.in`, `install.conf` choices | Done by `./install.sh` (rendered, `daemon-reload`), then the restart above. |
+| `units/*.in`, `install.conf` choices | Done by `./install.sh` (rendered, `daemon-reload`), then the restart above. `OnFailure=`, `RestartMode=` and `StartLimit*` apply at the `daemon-reload`, without a restart. |
 | Desk state files (`~/.dispatch/web/*.json`) | Nothing: each store converts an older format when it loads it. |
 
 Kept: the instance folder, `~/.dispatch` (data), `~/maestro/CLAUDE.md`, `~/maestro/.claude/settings.json`. Replaced
@@ -235,7 +235,26 @@ Global option: `--instance DIR`. Environment: `MAESTRO_INSTANCE`.
 | `this clone is not readable by ...` | System mode: clone the repository where the service user can read it. |
 | `could not enable linger` | Ask an administrator to run `loginctl enable-linger <user>`. |
 
+## Failure alerts
+
+`ON_FAILURE` (`--on-failure`, or `maestro conf --set ON_FAILURE=…` then `./install.sh`) names the unit that systemd starts
+when a service fails. MaestroDesk does not provide it.
+
+| Subject | Detail |
+|---|---|
+| Where the alert unit must exist | In **both** managers: `/etc/systemd/system/` for the system units, `~/.config/systemd/user/` of the service user for the user units. In system mode `maestro-events`, `maestro-hygiene`, `maestro-dictee` and `maestro-speak` are still user units. In user mode, the user side is enough. |
+| Missing on one side | No error: the journal of the service only says `Failed to enqueue OnFailure= job, ignoring: Unit … not found`. Check: `systemctl cat 'notify-failure@x.service'` and `systemctl --user cat 'notify-failure@x.service'`. |
+| Services with an alert | All but `maestro-metrics` (every minute) and `maestro-quota` (every 15 min): each failed run would send one. |
+| One alert per breakdown | The services that are always restarted have `RestartMode=direct`: a crash followed by a restart is silent, the alert leaves when systemd gives up. |
+| When systemd gives up | More than 5 starts in 15 min (`maestro-events`: 10). Restarts by hand and by a deployment count. |
+| systemd older than 254 | `RestartMode=` is unknown: a warning in the journal, the unit works, and each crash sends an alert (6 for a limit of 5) instead of one. |
+| No alert | A service that crashes too slowly to reach the limit (about every 3 min or more; `maestro-events`, every 90 s or more) is restarted for ever. Likewise `maestro` when its wait for the API ends on `TimeoutStartSec` (connections that hang): it keeps trying until the network is back. See `systemctl show <unit> -p NRestarts`. |
+| After the alert | The service stays stopped, and `try-restart` (`maestro update`) does not start it. Once the cause is fixed: `systemctl [--user] reset-failed <unit>`, then `systemctl [--user] start <unit>`. |
+
 ## Not verified
+
+- An alert received from a real alert unit; `RestartMode=direct` on a version of systemd other than 255 (tried there with
+  small test units: crash, clean exit, failed or timed-out `ExecStartPre`, `forking`).
 
 - Host distributions other than WSL Ubuntu 24.04 (systemd 255).
 - `--voice` on a real host (the speech service still lives in `voice/`).
