@@ -191,6 +191,9 @@ once releases start.
 
 ### Fixed
 
+- Tasks: the instruction about scratch files no longer contradicts itself: those of the task's `tmp` folder are left to the purge,
+  only those created elsewhere are deleted, one by one, by their full literal path; a refused deletion is left as is and
+  reported ([docs/tasks.md](docs/tasks.md#hygiene)).
 - `tools/unity-ensure`: amounts of memory no longer depend on the language of Windows (`-MinFreeGB 0,58` was read as 58); the
   import workers of an editor are no longer taken for editors (`-Close` could end with 4 after closing it).
 - `tools/unity-ensure`: `unity-ensure -StatusOnly` no longer closes windows nor waits: one read-only look (0 ready, 3 blocked by a

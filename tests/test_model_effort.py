@@ -552,6 +552,23 @@ class Consignes(unittest.TestCase):
         self.assertIn("never work around a refused deletion",
                       (ROOT / "prompts" / "worker" / "en.md").read_text(encoding="utf-8"))
 
+    def test_brouillons_sans_contradiction(self):
+        """Rule 1 deletes only outside the tmp folder that rule 7 leaves to the purge; rule 8: how to delete, a refusal stands."""
+        for local, tmp in ((True, "/t/tmp/"), (False, "\\t\\tmp\\")):
+            rule = core.hygiene_rule("t", local)
+            first, seventh = rule[rule.index("1) "):rule.index("2) ")], rule[rule.index("7) "):rule.index("8) ")]
+            self.assertIn("que tu as créés hors de", first)
+            for part in (first, seventh):
+                self.assertIn(tmp, part)
+            self.assertIn("n'y supprime rien", seventh)
+            for words in ("chemin complet et littéral (ni variable, ni joker, ni `~`, ni `..`)", "jamais un dossier qui sert à plusieurs tâches",
+                          "si c'est refusé, laisse le fichier et cite-le dans le compte rendu", "signale-le sans l'afficher"):
+                self.assertIn(words, rule[rule.index("8) "):])
+            self.assertNotIn("{{", rule)
+        en = (ROOT / "prompts" / "worker" / "en.md").read_text(encoding="utf-8")
+        for words in ("you created outside {{tmp}}", "delete nothing there", "full literal path", "leave the file and name it in the report"):
+            self.assertIn(words, en)
+
     def test_memes_reperes_question_et_rapport(self):
         """Frictions 2026-12-08: report said 1/2/2b/3/4, the QUESTION: said A–E."""
         self.assertIn("mêmes repères (A, B…) que la question", core.WORKER_BRIEF)

@@ -266,7 +266,7 @@ def local_files_rule(task_id: str) -> str:
 
 
 # Clean repository after check-in / commit (Director's request, 2026-12-08: 26 Unity files left "modified"
-# on a Unity project after a check-in, byte-identical on the server). docs/tasks.md#hygiene, rule 8.
+# on a Unity project after a check-in, byte-identical on the server). docs/tasks.md#hygiene, rule 5.
 WORKSPACE_RULE = _P("workspace_rule")
 
 
