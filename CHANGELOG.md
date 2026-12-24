@@ -144,6 +144,11 @@ once releases start.
 
 ### Changed
 
+- `tools/plastic-checkin`: a check-in requires the fingerprint given by `-DryRun` (`-Fingerprint`) and is refused, with nothing
+  sent, if the list or the content of a file has changed since (exit 8); outside a merge the files to send must be named
+  (exit 3 without), so the work of another session is no longer carried along. The worker instruction describes the two
+  steps. **Upgrading**: copy the tool on each worker PC and deploy `dispatch` together; a call of the former form is
+  refused. See [tools/plastic-checkin/README.md](tools/plastic-checkin/README.md).
 - Unity projects: the instruction given to the workers follows the tool: the probe is run with `-Act neutral`, the worker lets
   it close the blocking windows without asking and names each one in its report; a `QUESTION:` only for a window that does not
   close. Copy `tools/unity-ensure` on the PCs first ([docs/tasks.md](docs/tasks.md#unity-projects)).

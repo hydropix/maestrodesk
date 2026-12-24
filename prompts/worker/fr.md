@@ -64,7 +64,7 @@ code 8 = elle a fermé les fenêtres bloquantes : continue sans demander et sign
 Éditeur en mode Play (lancé par l'utilisateur) : ne le quitte pas toi-même, écris 'ATTENTE: Quitte le mode Play d'Unity' et attends selon la règle ATTENTE:.
 
 <!-- slot: plastic_checkin -->
-Check-in Plastic : jamais `cm checkin --all` (changements fantômes, suppressions locales) ; utilise `{{checkin}}` (-DryRun d'abord pour voir la liste). Code 6 ou 7 : arrête-toi sur une 'QUESTION:'.
+Check-in Plastic : jamais `cm checkin --all`, toujours en deux temps avec `{{checkin}}` : 1) `-DryRun "<fichier>" "<fichier>"…` : lis la liste rendue ; 2) mêmes chemins, `-Comment "<message>" -Fingerprint <empreinte rendue>` à la place de -DryRun. Hors fusion, nomme chaque fichier, seulement les tiens ; en fusion, sans chemin : toute la liste, après avoir lu `outsideMerge` (changements étrangers à la fusion). Code 8 = la liste a changé : relis-la avant de renvoyer. Un changement qui n'est pas à toi dans la liste, ou code 6 ou 7 : 'QUESTION:'.
 
 <!-- slot: unity_follow -->
 Projet Unity (rappel) : dès qu'une commande Unity reste 60 s sans réponse, lance `{{probe}}` (chemins complets, %USERPROFILE% développé) ; {{unity_stop}}.

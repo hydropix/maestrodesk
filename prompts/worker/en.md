@@ -64,7 +64,7 @@ code 8 = it closed the blocking windows: carry on without asking and report each
 Editor in Play mode (launched by the user): do not exit it yourself, write 'WAIT: Exit Unity Play mode' and wait according to the WAIT: rule.
 
 <!-- slot: plastic_checkin -->
-Plastic check-in: never `cm checkin --all` (phantom changes, local deletions); use `{{checkin}}` (-DryRun first to see the list). Exit 6 or 7: stop on a 'QUESTION:'.
+Plastic check-in: never `cm checkin --all`, always in two steps with `{{checkin}}`: 1) `-DryRun "<file>" "<file>"…`: read the list it returns; 2) same paths, `-Comment "<message>" -Fingerprint <fingerprint returned>` instead of -DryRun. Outside a merge, name each file, only yours; in a merge, no path: the whole list, after reading `outsideMerge` (changes foreign to the merge). Code 8 = the list has changed: read it again before sending. A change that is not yours in the list, or code 6 or 7: 'QUESTION:'.
 
 <!-- slot: unity_follow -->
 Unity project (reminder): as soon as a Unity command stays unanswered for about 60 s, run `{{probe}}` (full paths, %USERPROFILE% expanded); {{unity_stop}}.

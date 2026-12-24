@@ -5,17 +5,30 @@ Checks in the pending changes of a Plastic SCM workspace without `cm checkin --a
 Reference copy: this repository, `tools/plastic-checkin/`, installed per user in `%USERPROFILE%\Tools\plastic-checkin\`
 (copy `plastic-checkin.ps1` and this file; nothing else, no per-PC configuration).
 
+Always two calls, with the same paths:
+
 ```
-powershell -NoProfile -ExecutionPolicy Bypass -File %USERPROFILE%\Tools\plastic-checkin\plastic-checkin.ps1 -Workspace <folder> -Comment "<message>" [-CommentFile <file>] [-DryRun] [-UndoIdentical] [-Changeset <n>] [-Json]
+powershell -NoProfile -ExecutionPolicy Bypass -File %USERPROFILE%\Tools\plastic-checkin\plastic-checkin.ps1 -Workspace <folder> -DryRun [options] ["<path>" "<path>" ...]
+powershell -NoProfile -ExecutionPolicy Bypass -File %USERPROFILE%\Tools\plastic-checkin\plastic-checkin.ps1 -Workspace <folder> -Comment "<message>" -Fingerprint <fingerprint of the first call> [options] ["<path>" "<path>" ...]
 ```
+
+Options: `-CommentFile <file>`, `-PathsFile <file>` (UTF-8, one path per line, added to the others), `-UndoIdentical`, `-Changeset <n>`, `-Json`.
+
+| | Paths | What is sent |
+|---|---|---|
+| No merge under way | **Required**: files or folders, absolute or relative to `-Workspace`, at the end of the command, each one an argument (no comma, no wildcard, not the workspace itself) | The pending changes at these paths; the others are listed in `notRequested[]` and left alone |
+| Merge under way | Optional | The whole list (or the paths given). `outsideMerge[]`: the changes `cm` does not tie to the merge, to read first, they may be another session's |
+
+"Merge under way" is read in the merge information of the pending items, never taken from the caller.
 
 | Exit | Meaning |
 |---|---|
-| 0 | done, or nothing to check in (`-DryRun`: list printed). Read `message`, `notSent` and `outside`: changes can remain |
-| 2 | bad usage (workspace or comment file missing, no comment) |
-| 3 | refused: `-All` |
+| 0 | done, or nothing to check in (`-DryRun`: list and `fingerprint`). Read `message`, `notSent`, `notRequested` and `outside`: changes can remain |
+| 2 | bad usage (workspace, comment file or paths file missing, no comment, a path that is not one or that has no pending change) |
+| 3 | refused, nothing checked in (`refused`): `-All`; no path outside a merge; no `-Fingerprint`; a folder of the list contains pending changes that were not requested (`detail`), and `cm` would send them too |
 | 6 | `cm` failed (status, undo, checkin), its list of changes is not understood (`detail`: the first lines; nothing is checked in), or the loaded changeset is not readable (pass `-Changeset`). `error` says "the check-in WAS DONE" when only the status read after it is unusable: do not run it again |
 | 7 | too many paths for one command line (`-MaxCommandChars`, 28000): one changeset cannot be split, check in folders by hand |
+| 8 | refused, nothing checked in nor undone: the list, the content of a file or the paths are not those of the `-DryRun`. Run it again and read the new list |
 
 ## How it works
 1. Loaded changeset: `cm status --header` (first `cs:<n>`), or `-Changeset`.
@@ -31,10 +44,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File %USERPROFILE%\Tools\plastic-
 3. For each existing file: `cm cat "<file>#cs:<n>" --file=<temp>`, then size and SHA-256 compared. Identical: left out
    (`identical[]`); `-UndoIdentical` also runs one `cm undo` on them. Directories, added, deleted and moved items (both paths), and
    files absent from the changeset are kept (`toCheckin[]`).
-4. One `cm checkin <paths> --applychanged -c=<comment>` (the script never passes `--all` / `-a`), then a second status:
+4. Fingerprint: 16 hexadecimal digits of the SHA-256 of the loaded changeset and, for each item of `toCheckin[]`, its state,
+   paths, merge information and content. Identical files and the order of the list do not count. It is computed again and
+   compared before the undo and the check-in.
+5. One `cm checkin <paths> --applychanged -c=<comment>` (the script never passes `--all` / `-a`), then a second status:
    `stillPending` is the number of changes left (`notSent` and `outside` not counted).
 
-Use `-DryRun` first on a real merge to read the two lists. `-Json` prints one JSON object (`exit`, `changeset`,
+`-Json` prints one JSON object (`exit`, `changeset`, `merge`, `fingerprint`, `outsideMerge`, `notRequested`,
 `pending`, `identical`, `toCheckin`, `notSent`, `outside`, `message`, `checkin`, `stillPending`, or `error` / `refused`).
 
 Test: `tests/test_plastic_checkin.py` (real script, fake `cm` through `PLASTIC_CM` that prints the real formats; skipped
@@ -42,7 +58,9 @@ without PowerShell). Checked on a real workspace with `-DryRun` (`cm` 10.0.16, c
 a console in code page 850 and without a console).
 
 ## Not verified
+- On a real merge: the merge information `cm` prints for its items (anything but `NO_MERGES` or nothing counts as a merge).
+  If it were missing, the script would ask for paths, never send more. Same for a check-in limited to some paths during a merge.
 - On a real server: the check-in itself, `cm undo` on a file pending in a merge, check-in of deleted / moved items by
   path, and the lines of moved items (`MV`, `LM`: format taken from another tool that reads them).
 - A pending folder is passed to `cm checkin` by path, and `cm` applies a check-in recursively: whether identical files
-  below it are then sent too.
+  below it are then sent too (other changes below it are refused, exit 3).
