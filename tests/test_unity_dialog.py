@@ -1,5 +1,5 @@
 """tools/unity-ensure: the probe looks at and acts on the editor of the asked project only, says everything it closed, and
-`unity-ensure -StatusOnly` never acts. The real scripts run on Windows with fake processes, a fake scheduled task, a fake
+`unity-ensure -StatusOnly` never acts; no editor is opened when little memory can still be reserved. The real scripts run on Windows with fake processes, a fake scheduled task, a fake
 Unity CLI and fake windows: no real editor, window or task is reached. docs/tasks.md#unity-projects."""
 import json
 import os
@@ -15,23 +15,30 @@ ROOT = Path(__file__).resolve().parent.parent
 TOOLS = ROOT / "tools" / "unity-ensure"
 
 # Functions named like the cmdlets win over them, in the scripts called from here too (dynamic scope).
-# Editors: 901 = Alpha (accented folder), 902 = Beta, 903 = import worker of Alpha.
+# Editors: 901 = Alpha (accented folder), 902 = Beta; 903 and 904 = their import workers.
 COMMON = r"""
 param([string]$Dir, [string]$Script, [string]$ArgsFile)
+$env:USERPROFILE = Join-Path $Dir 'home'; $env:CLAUDE_CONFIG_DIR = $null
+if (Test-Path -LiteralPath (Join-Path $Dir 'culture')) {
+    [Threading.Thread]::CurrentThread.CurrentCulture = (Get-Content -LiteralPath (Join-Path $Dir 'culture') -Raw).Trim()
+    '{0:N1}' -f 1.5 | Set-Content -LiteralPath (Join-Path $Dir 'number.log')
+}
 $start = (Get-Date).AddSeconds(-60)
 $alpha = (Get-Content -LiteralPath (Join-Path $Dir 'tool\projects.json') -Raw -Encoding UTF8 | ConvertFrom-Json).Alpha
 $beta = Join-Path $Dir 'beta'
-function New-Fake($Id, $Path) {
-    [pscustomobject]@{ Name = 'Unity.exe'; ProcessId = $Id; ParentProcessId = 1; SessionId = 1; CreationDate = $start; CommandLine = "Unity.exe -projectPath `"$Path`"" } }
+function New-Fake($Id, $Path, $Worker) {
+    [pscustomobject]@{ Name = 'Unity.exe'; ProcessId = $Id; ParentProcessId = 1; SessionId = 1; CreationDate = $start; PrivatePageCount = 6GB
+        CommandLine = "Unity.exe $Worker -projectPath `"$Path`"" } }
 function Get-CimInstance { param($ClassName, $Filter)
     if ($Filter -match 'explorer') { return [pscustomobject]@{ Name = 'explorer.exe'; SessionId = 1 } }
-    if ($Filter -notmatch 'Unity' -or (Test-Path -LiteralPath (Join-Path $Dir 'no-editor'))) { return }
-    New-Fake 902 $beta
+    if ($ClassName -eq 'Win32_OperatingSystem') { return Get-Content -LiteralPath (Join-Path $Dir 'memory.json') -Raw | ConvertFrom-Json }
+    if ($Filter -and $Filter -notmatch 'Unity' -or (Test-Path -LiteralPath (Join-Path $Dir 'no-editor'))) { return }
+    New-Fake 902 $beta; New-Fake 904 $beta '-batchMode -name AssetImportWorker0'
     if (Test-Path -LiteralPath (Join-Path $Dir 'only-beta')) { return }
-    New-Fake 901 $alpha; New-Fake 903 $alpha
+    New-Fake 901 $alpha; New-Fake 903 $alpha '-batchMode -name AssetImportWorker0'
 }
 function Get-Process { param($Name, $Id, $ErrorAction)
-    if ($Name -eq 'Unity') { 901, 902, 903 | ForEach-Object { [pscustomobject]@{ Id = $_; SessionId = 1 } } }
+    if ($Name -eq 'Unity') { 901, 902, 903, 904 | ForEach-Object { [pscustomobject]@{ Id = $_; SessionId = 1 } } }
     elseif ($Id) { [pscustomobject]@{ Id = $Id; SessionId = 1 } }
 }
 function schtasks { 'schtasks' | Add-Content -LiteralPath (Join-Path $Dir 'tasks.log'); $global:LASTEXITCODE = 1 }
@@ -71,8 +78,8 @@ exit [int](Get-Content -LiteralPath (Join-Path $dir 'dialog.code') -Raw)
 """
 
 FAKE_CLI = r"""@echo off
-echo %* >>"{dir}\cli.log"
-if "%2"=="status" (type "{dir}\status.tsv") else (type "{dir}\editor.json")
+echo %1 %2 %3 %4 %5 >>"{dir}\cli.log"
+if "%2"=="status" (type "{dir}\status.tsv") else (if "%~5"=="script eval" (type "{dir}\eval.json") else (type "{dir}\editor.json"))
 """
 
 
@@ -144,14 +151,14 @@ class Sonde(Tool):
 
     def test_sans_projet_lecture_seule(self):
         code, report = self.probe()
-        self.assertEqual((code, len(report["editors"])), (3, 3), report)
+        self.assertEqual((code, len(report["editors"])), (3, 4), report)
         self.assertEqual((report["acted"], self.log("touched.log")), ([], []))
 
     def test_sonde_sans_cible_n_agit_pas(self):
         """A request without `pids` (older caller) never closes anything, even with act = neutral."""
         requests = self.d / "tool" / "requests"
         requests.mkdir()
-        for extra, seen in (({}, 3), ({"pids": None}, 3), ({"pids": []}, 0)):
+        for extra, seen in (({}, 4), ({"pids": None}, 4), ({"pids": []}, 0)):
             with self.subTest(extra):
                 (requests / "dialog.json").write_text(json.dumps({"id": "a", "act": "neutral", **extra}))
                 (self.d / "args.json").write_text("{}")
@@ -178,6 +185,18 @@ class Ensure(Tool):
         self.state("starting")
         self.flag("editor.json", '{"status":"ready","compiling":false,"domainReloadInProgress":false,"playMode":"stopped"}')
         self.dialog(0)
+        self.memory()
+        # Up to the scheduled task (fake, answers "missing": exit 6), an opening goes through the installed version check
+        self.patch("unity-ensure.ps1", re.escape(r"C:\Program Files\Unity\Hub\Editor"), str(self.d / "hub"))
+        (self.d / "hub" / "6000.3" / "Editor").mkdir(parents=True)
+        self.flag("hub/6000.3/Editor/Unity.exe")
+        (self.alpha / "ProjectSettings").mkdir()
+        (self.alpha / "ProjectSettings" / "ProjectVersion.txt").write_text("m_EditorVersion: 6000.3\n")
+
+    def memory(self, commit=40.0, ram=30.0, **over):
+        """Free memory in GB, given in KB as Win32_OperatingSystem does; None = not readable."""
+        kb = {"FreeVirtualMemory": commit, "FreePhysicalMemory": ram, "TotalVirtualMemorySize": 90.0, **over}
+        self.flag("memory.json", json.dumps({k: v if v is None else round(v * 2 ** 20) for k, v in kb.items()}))
 
     def state(self, word):
         self.flag("status.tsv", f"7800\t{word}\t{self.d / 'beta'}\t6000.3\t902\n")
@@ -203,6 +222,7 @@ class Ensure(Tool):
                 self.assertEqual(len(report["dialogs"]), 1 if dialog == 3 else 0)
                 for call in self.log("dialog.log"):
                     self.assertIn("-Act none", call)  # whatever -DialogAct says
+            self.assertEqual(report["memory"], {"commitFreeGB": 40, "commitLimitGB": 90, "ramFreeGB": 30})
         self.assertFalse((self.d / "tool" / "requests").exists())  # no lock, no request
 
     def test_status_only_editeur_ferme(self):
@@ -224,6 +244,76 @@ class Ensure(Tool):
         self.assertTrue(self.log("dialog.log"))
         for call in self.log("dialog.log"):
             self.assertRegex(call, r"(?i)-Project .*beta -Act neutral")
+
+    # Opening Alpha while Beta is open. Exit 6 with schtasks called = the memory check let it through.
+    def open_alpha(self, **args):
+        self.flag("only-beta")
+        self.state("ready")
+        (self.d / "tasks.log").unlink(missing_ok=True)
+        code, report = self.run_tool("unity-ensure.ps1", Project="Alpha", **args)
+        opened = "schtasks" in self.log("tasks.log")
+        self.assertEqual(code, 6 if opened else code, report)
+        return "opened" if opened else code, report
+
+    def test_memoire_reservable(self):
+        self.flag("eval.json", '{"success":true,"data":{"result":"clean"}}')
+        self.memory(commit=2.9)  # plenty of free RAM: the case of the incident
+        code, report = self.open_alpha()
+        self.assertEqual((code, report["action"]), (7, "none"), report)
+        self.assertIn("can only reserve 2.9 GB more", report["messages"][-1])
+        self.assertIn("24.0 GB needed", report["messages"][-1])
+        self.assertEqual(report["relaunch"], [{"project": "Beta", "pid": 902, "heldGB": 12}])  # with its import worker
+        self.assertTrue(any("propose to the user to relaunch it" in m for m in report["messages"]), report)
+        self.assertEqual(report["closed"], [])  # proposed, not done
+        for commit, args in ((24.1, {}), (2.9, {"MinCommitGB": "0"}), (2.9, {"MinCommitGB": "2,5"}), (None, {})):
+            with self.subTest(commit=commit, **args):
+                self.memory(commit=commit)
+                code, report = self.open_alpha(**args)
+                self.assertEqual(code, "opened", report)
+                self.assertEqual(any("unknown: not checked" in m for m in report["messages"]), commit is None)
+
+    def test_memoire_meme_sans_autre_editeur(self):
+        self.memory(commit=5)
+        self.flag("no-editor")
+        code, report = self.run_tool("unity-ensure.ps1", Project="Alpha")
+        self.assertEqual((code, report["relaunch"], self.log("tasks.log")), (7, [], []), report)
+
+    def test_ram_libre(self):
+        self.flag("eval.json", '{"success":true,"data":{"result":"clean"}}')
+        self.memory(ram=11.5)
+        code, report = self.open_alpha()
+        self.assertEqual(code, 7, report)
+        self.assertIn("11.5 GB RAM free, 12.0 GB needed", report["messages"][-1])
+
+    def test_relance_proposee_seulement_si_propre_et_inutilise(self):
+        self.memory(commit=3)
+        self.flag("eval.json", '{"success":true,"data":{"result":"play=False;busy=False;dirtyScene=True;dirtyPrefab=False"}}')
+        code, report = self.open_alpha()
+        self.assertEqual((code, report["relaunch"]), (7, []), report)
+        self.assertIn("not clean", report["messages"][0])
+        self.flag("eval.json", '{"success":true,"data":{"result":"clean"}}')
+        folder = self.d / "home" / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(self.d / "beta"))
+        folder.mkdir(parents=True)
+        (folder / "22222222-2222-4222-8222-222222222222.jsonl").write_text("{}\n")
+        (self.d / "cli.log").unlink()
+        code, report = self.open_alpha()
+        self.assertEqual((code, report["relaunch"], self.log("cli.log")), (7, [], []), report)  # the editor in use is not even asked
+
+    def test_nombres_quelle_que_soit_la_langue(self):
+        self.memory(commit=0.58, ram=30.5)
+        self.flag("no-editor")
+        for culture, shown in (("fr-FR", "1,5"), ("en-US", "1.5")):
+            with self.subTest(culture):
+                self.flag("culture", culture)
+                for floor, refused in (("0,57", False), ("0.57", False), ("0,65", True), ("0.65", True)):
+                    (self.d / "tasks.log").unlink(missing_ok=True)
+                    code, report = self.run_tool("unity-ensure.ps1", Project="Alpha", MinCommitGB=floor)
+                    self.assertEqual(code == 7, refused, (floor, report))
+                    self.assertEqual(report["memory"]["commitFreeGB"], 0.6)
+                    self.assertEqual("schtasks" in self.log("tasks.log"), not refused)
+                self.assertEqual(self.log("number.log"), [shown])  # the culture was really in force
+        for bad in ("1.234,5", "x", "-1"):
+            self.assertEqual(self.run_tool("unity-ensure.ps1", Project="Alpha", MinCommitGB=bad)[0], 2)
 
 
 if __name__ == "__main__":

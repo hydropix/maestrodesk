@@ -44,6 +44,9 @@ Defaults are estimates, not measured limits: 8 GB leaves room for a worker, its 
 weights of a 7 to 8 billion parameter model in 16 bits, which pass through reserved memory even when they end up on
 the GPU. A larger model needs a higher value.
 
+Opening a Unity editor has its own check on the PC, in the tool that opens it
+([tools/unity-ensure](../tools/unity-ensure/README.md#memory-before-opening)); ordinary tasks are not concerned.
+
 ## Declaring a task that loads a model
 
 `run_task(..., loads_model=true)`. Nothing is guessed from the prompt.

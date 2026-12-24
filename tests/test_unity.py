@@ -65,7 +65,7 @@ class Brief(unittest.TestCase):
         self.assertIn(f'unity-ensure.ps1 -Project "{PATH_4090}" -Json -OutDir "{out}"', head)
         self.assertIn(f'unity-dialog.ps1 -Project "{PATH_4090}" -Act neutral -Json -OutDir "{out}"', head)
         for words in ("60 s", "code 8", "continue sans demander", "signale chacune dans le compte rendu", "'FICHIER:' par capture",
-                      "code 3", "ne clique rien", "ne réessaie pas", "code 0", "code 6", "`dialogsClosed`, à signaler",
+                      "code 3", "ne clique rien", "ne réessaie pas", "code 0", "code 6", "7 = refus (mémoire", "`relaunch`", "`dialogsClosed`, à signaler",
                       "jamais avec un bouton qui écrirait des fichiers versionnés", "ne tue jamais Unity"):
             self.assertIn(words, head)
         self.assertNotIn("ne ferme rien", head)  # the worker no longer asks before a blocking window is closed
@@ -97,7 +97,7 @@ class Brief(unittest.TestCase):
         self.assertNotIn("unity", core.MEETING_BRIEF.lower())
 
     def test_longueur(self):
-        self.assertLess(len(core.unity_rule(PATH_4090, "1210-000000-abcd", False)), 2150)
+        self.assertLess(len(core.unity_rule(PATH_4090, "1210-000000-abcd", False)), 2400)
         self.assertLess(len(core.unity_rule(PATH_4090, "1210-000000-abcd", True)), 700)
 
 
@@ -127,7 +127,7 @@ class Registre(unittest.TestCase):
 
 class Sonde(unittest.TestCase):
     FILES = ("unity-ensure.ps1", "unity-dialog.ps1", "dialog-probe.ps1", "open-project.ps1", "projects.ps1",
-             "eval-close.cs", "README.md", "projects.example.json", "session-guard.ps1", "dialog-rules.json")
+             "eval-close.cs", "eval-clean.cs", "README.md", "projects.example.json", "session-guard.ps1", "dialog-rules.json")
 
     def read(self, name):
         return (TOOLS / name).read_text(encoding="utf-8")
@@ -167,6 +167,13 @@ class Sonde(unittest.TestCase):
         for name in ("dialog-probe.ps1", "unity-dialog.ps1"):
             for api in ("SendInput", "keybd_event", "mouse_event", "SetForegroundWindow", "Stop-Process", "TerminateProcess"):
                 self.assertNotIn(api, self.read(name), name)
+
+    def test_controle_de_proprete_en_lecture_seule(self):
+        """eval-clean.cs makes the checks of eval-close.cs without quitting."""
+        clean, close = self.read("eval-clean.cs"), self.read("eval-close.cs")
+        self.assertNotIn("Exit(", clean)
+        checks = close[close.index("bool dirtyScene"):close.index("{\n    return")]
+        self.assertIn(checks, clean)
 
     def test_regles(self):
         """Every rule is a cancel-type answer: no button that writes a versioned file is ever clicked."""

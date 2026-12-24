@@ -248,7 +248,9 @@ A project registered with `"unity": true` gets an extra rule in its prompt (slot
 Unity command stays unanswered. Both close the blocking windows of **that project's editor only**, with a cancel-type answer,
 never with a button that writes versioned files (`neverClick`). The worker does not ask first: exit 8 = windows closed,
 it carries on and names each one in its report (title, text, answer, capture). Exit 3 (a window that does not close) becomes a
-`QUESTION:` with a capture; 0 means busy, 6 means the probe is impossible. `unity-ensure.ps1 -StatusOnly` only reads. With `-Close`
+`QUESTION:` with a capture; 0 means busy, 6 means the probe is impossible. Exit 7 of
+`unity-ensure.ps1` (too little memory can still be reserved to open an editor) becomes a `QUESTION:` that proposes to relaunch
+a clean and unused Unity, when there is one. `unity-ensure.ps1 -StatusOnly` only reads. With `-Close`
 it ignores the calling session, it alone, and refuses (4) while another one works in the project. The scripts are installed
 per PC and keep their paths in a local `projects.json` ([tools/unity-ensure/README.md](../tools/unity-ensure/README.md)).
 
