@@ -11,7 +11,8 @@
   instead of waiting or retrying: on Unity < 6000.7 the pipeline cannot report a modal dialog itself.
 
 .PARAMETER Project
-  Optional filter: a project name of projects.json, or a project folder path. Default: every Unity editor of the desktop session.
+  A project name of projects.json, or a project folder path: only the editor of that project is looked at (and acted
+  on). Default: every Unity editor of the desktop session, read-only; -Act neutral requires it.
 .PARAMETER OutDir
   Folder for the PNG captures (default: requests\captures next to this script).
 .PARAMETER Json
@@ -21,7 +22,8 @@
 .PARAMETER Install
   Create (or update) the scheduled task, then probe. Run once per PC from the user's account.
 .PARAMETER Act
-  none (default): read-only. neutral: close every blocking dialog (dialog-rules.json), then probe again.
+  none (default): read-only. neutral: close every blocking dialog of the editor of -Project (dialog-rules.json), then
+  probe again. The editors of other projects are never touched.
 .PARAMETER Rules
   Rules file for -Act neutral (default: dialog-rules.json next to this script).
 
@@ -95,6 +97,7 @@ function Install-ProbeTask {
 }
 
 # ---- main ----
+if ($Act -eq 'neutral' -and -not $Project) { Exit-Probe 2 '-Act neutral needs -Project: only the editor of the asked project may be touched.' }
 $filter = $null
 if ($Project) {
     $key = Resolve-UnityProject $knownProjects $Project
@@ -127,8 +130,15 @@ while (-not $script:lockStream) {
     }
 }
 
+# Read before the probe acts: an editor that quits when its window is closed would no longer have a project.
+$projects = Get-EditorProjects
 $id = [guid]::NewGuid().ToString('N')
-@{ id = $id; outDir = $OutDir; act = $Act; rules = $Rules } | ConvertTo-Json -Compress | Set-Content -LiteralPath $requestFile -Encoding ascii
+$request = @{ id = $id; outDir = $OutDir; act = $Act; rules = $Rules }
+if ($filter) {
+    $request.pids = @($projects.Keys | Where-Object { $projects[$_] -eq $filter } | Sort-Object)
+    if ($request.pids.Count -eq 0) { $result.ok = $true; Exit-Probe 0 "No Unity editor is open on $filter`: nothing probed." }
+}
+$request | ConvertTo-Json -Compress | Set-Content -LiteralPath $requestFile -Encoding ascii
 Remove-Item -LiteralPath $resultFile -ErrorAction SilentlyContinue
 Start-ScheduledTask -TaskName $taskName
 
@@ -140,12 +150,11 @@ while ((Get-Date) -lt $deadline) {
     try { $candidate = Get-Content -LiteralPath $resultFile -Raw | ConvertFrom-Json } catch { continue }
     if ([string]$candidate.id -eq $id) { $report = $candidate; break }
 }
-if (-not $report) { Exit-Probe 6 "The probe did not report back within ${TimeoutSec}s (task '$taskName')." }
+if (-not $report) { Exit-Probe 6 "The probe did not report back within ${TimeoutSec}s (task '$taskName').$(if ($Act -eq 'neutral') { ' It may have closed a window without saying so: look at the captures in ' + $OutDir })" }
 if (-not $report.ok) { Exit-Probe 6 "The probe failed: $($report.error)" }
 
 $result.locked = $report.locked
 $result.idleSeconds = $report.idleSeconds
-$projects = Get-EditorProjects
 foreach ($editor in @($report.editors)) {
     $path = $projects[[int]$editor.pid]
     if ($filter -and $path -ne $filter) { continue }
@@ -156,9 +165,11 @@ foreach ($editor in @($report.editors)) {
     }
     $result.editors += $entry
     if ($entry.blocked) { $result.blocked = $true }
-    $result.acted += @($report.acted | Where-Object { $_ -and [int]$_.pid -eq [int]$editor.pid })
 }
-$closedCount = @($result.acted | Where-Object { $_.closed }).Count
+# Everything the probe did is reported, whatever became of the editor.
+$result.acted = @($report.acted | Where-Object { $_ })
+$closed = @($result.acted | Where-Object { $_.closed })
+$closedText = ($closed | ForEach-Object { "'$($_.title)' -> $($_.answer)" }) -join ', '
 $result.ok = $true
 
 if (-not $Json) {
@@ -177,6 +188,10 @@ if (-not $Json) {
         if ($a.png) { Write-Host "    capture: $($a.png)" }
     }
 }
-if ($result.blocked) { Exit-Probe 3 'At least one editor is blocked by a dialog: only a human may answer it.' }
-if ($closedCount -gt 0) { Exit-Probe 8 "$closedCount dialog(s) answered with a neutral button or closed (see acted[]): report them." }
+if ($result.blocked) {
+    if ($closed.Count -gt 0) { Write-Note "Closed: $closedText. Report them." }
+    if ($Act -eq 'neutral') { Exit-Probe 3 'The editor is still blocked by a dialog that does not close: only a human may answer it.' }
+    Exit-Probe 3 'At least one editor is blocked by a dialog. Read-only: nothing touched.'
+}
+if ($closed.Count -gt 0) { Exit-Probe 8 "$($closed.Count) dialog(s) closed (see acted[]): $closedText. Report them." }
 Exit-Probe 0 $null

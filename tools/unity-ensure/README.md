@@ -20,9 +20,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File %USERPROFILE%\Tools\unity-en
 | 3 | a dialog does not close even after WM_CLOSE and Escape, or a rule says `ask`; nothing more is touched. Seen by `unity-dialog.ps1` (asked from 60 s after the editor start, then every 60 s while not ready: `dialogs[]` = `title`, `message`, `buttons`, `png`), reported by the editor, or suspected (not ready, log silent 3 min, and `unity-dialog` could not tell) |
 | 4 | project ready, but another editor was kept (dirty, in Play, busy, another session in the folder, refused to quit); with `-Close`: the editor was not closed. `kept[]` says why, `messages[]` what to do |
 | 5 | timeout waiting for ready (a large reimport can take 15+ min; the editor stays open, call again) |
-| 6 | editor unreachable / not open (`-StatusOnly`) / no interactive session / launcher failure / `projects.json` missing |
+| 6 | editor unreachable / not open / no interactive session / launcher failure / `projects.json` missing |
 | 7 | refused: global lock held 120 s, or less than `-MinFreeGB` RAM free to open a second editor |
 | 8 | editor ready, after `unity-dialog` closed dialogs (`dialogsClosed[]`: `title`, `message`, `answer`, `rule`, `png`). Report them to the user |
+
+With `-StatusOnly` (read-only: one look, no lock, no wait; nothing is opened, closed or answered, whatever `-DialogAct` says; refused with `-Close` / `-CloseOthers`, exit 2): 0 = ready, 3 = a dialog blocks it (`dialogs[]`, left as is), 5 = open but not ready (busy, or the probe could not tell: `messages[]`), 6 = not open.
 
 ## How it works
 - Opening: scheduled task `Unity-Ensure-Open` (created once with `schtasks /create ... /it`, interactive user, manual trigger) runs `open-project.ps1` in the desktop session. The script writes `requests\open.json` (a project name, never a path) and runs `schtasks /run`. Only the projects of `projects.json` are whitelisted (`-Project` = a name or the folder of one of them).
@@ -39,17 +41,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -File %USERPROFILE%\Tools\unity-en
 On Unity < 6000.7 the pipeline cannot report a modal dialog: every command, `editor_status` included, just times out. When a Unity command has not answered for about 60 s, call:
 
 ```
-powershell -NoProfile -ExecutionPolicy Bypass -File %USERPROFILE%\Tools\unity-ensure\unity-dialog.ps1 [-Project <name>|<folder>] [-Act none|neutral] [-Rules <file>] [-OutDir <folder>] [-Json] [-TimeoutSec 45] [-Install]
+powershell -NoProfile -ExecutionPolicy Bypass -File %USERPROFILE%\Tools\unity-ensure\unity-dialog.ps1 [-Project <name>|<folder>] [-Act none|neutral (with -Project only)] [-Rules <file>] [-OutDir <folder>] [-Json] [-TimeoutSec 45] [-Install]
 ```
 
 | Exit | Meaning |
 |---|---|
 | 0 | no modal dialog: the editor is busy (compile, import, long eval), not blocked |
-| 2 | bad usage |
-| 3 | a dialog does not close (or a rule says `ask`): `editors[].dialogs[]` gives `title`, `message`, `buttons`, `kind` (`dialog` or `progress`), `textSource`, `decision` and `png` (capture). Ask the user (capture + buttons) instead of retrying |
+| 2 | bad usage, `-Act neutral` without `-Project` included |
+| 3 | a dialog does not close (or a rule says `ask`; with `-Act none`: any dialog): `editors[].dialogs[]` gives `title`, `message`, `buttons`, `kind` (`dialog` or `progress`), `textSource`, `decision` and `png` (capture). Ask the user (capture + buttons) instead of retrying |
 | 6 | probe impossible: nobody logged in, task missing (run `-Install`), no report |
 | 8 | `-Act neutral` only: dialogs were closed, nothing blocks any more. `acted[]` gives `title`, `message`, `buttons`, `answer` (`button <label>`, `WM_CLOSE` or `Escape`), `rule`, `closed`, `png` (capture taken before the answer). Report them to the user |
 
+- **Only the editor of `-Project` is concerned**: `unity-dialog.ps1` finds its processes (command line of each `Unity.exe`) before the probe starts and sends their ids (`pids` of `requests\dialog.json`); the probe looks at no other editor. Project not open: exit 0, probe not started. A request without `pids` is read-only. Everything the probe did is in `acted[]` and named in `messages[]`, even if the editor has quit since.
 - **`-Act none` (default) is read-only**: it never clicks, types, focuses or closes anything. Each dialog still carries the `decision` that `-Act neutral` would take.
 - **`-Act neutral`: every blocking window is closed** (closing always gives a cancel-type answer), then probes again (chained dialogs, 4 answer rounds at most). Order:
   1. an explicit rule of `dialog-rules.json` (window title regex, optional message regex): `click` a Win32 button by label, `close`, or `ask` (none shipped);
@@ -85,5 +88,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File %USERPROFILE%\Tools\unity-en
 - Opening a second editor next to a heavily importing one can exhaust RAM (a full ProjectA reimport used about 46 GB).
 
 ## Not verified
+- The targeting by project with two real editors open, and a real `-StatusOnly` (tested whole with fake processes, windows, scheduled task and Unity CLI: `tests/test_unity_dialog.py`).
 - Closing a real editor with `session-guard.ps1` in place (tested whole with a fake Unity CLI and fake processes; the recognition of the caller was also checked, read-only, on a real session over SSH).
 - A session run with `CLAUDE_CONFIG_DIR` set (its records and transcripts are looked for there too).

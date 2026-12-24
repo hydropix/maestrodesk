@@ -63,10 +63,12 @@ class Brief(unittest.TestCase):
         self.assertIn("Projet Unity : l'éditeur", head)
         out = f"%USERPROFILE%\\.dispatch\\outputs\\{tid}"
         self.assertIn(f'unity-ensure.ps1 -Project "{PATH_4090}" -Json -OutDir "{out}"', head)
-        self.assertIn(f'unity-dialog.ps1 -Project "{PATH_4090}" -Json -OutDir "{out}"', head)
-        for words in ("60 s", "code 3", "ne clique rien", "ne réessaie pas", "'FICHIER:' par capture",
-                      "'QUESTION:' dont les options reprennent les boutons", "code 0", "code 6"):
+        self.assertIn(f'unity-dialog.ps1 -Project "{PATH_4090}" -Act neutral -Json -OutDir "{out}"', head)
+        for words in ("60 s", "code 8", "continue sans demander", "signale chacune dans le compte rendu", "'FICHIER:' par capture",
+                      "code 3", "ne clique rien", "ne réessaie pas", "code 0", "code 6", "`dialogsClosed`, à signaler",
+                      "jamais avec un bouton qui écrirait des fichiers versionnés", "ne tue jamais Unity"):
             self.assertIn(words, head)
+        self.assertNotIn("ne ferme rien", head)  # the worker no longer asks before a blocking window is closed
         self.assertIn(f'plastic-checkin.ps1 -Workspace "{PATH_4090}"', head)  # merge check-in: the script, never --all
         self.assertIn("jamais `cm checkin --all`", head)
         self.assertLess(head.index("Projet Unity"), head.index("Hygiène des fichiers"))
@@ -76,7 +78,14 @@ class Brief(unittest.TestCase):
         head = text.rpartition("\n\nTâche :\n")[0]
         self.assertIn("Projet Unity (rappel)", head)
         self.assertNotIn("Projet Unity : l'éditeur", head)
-        self.assertIn("unity-dialog.ps1", head)
+        self.assertIn(f'unity-dialog.ps1 -Project "{PATH_4090}" -Act neutral', head)
+        self.assertIn("continue sans demander", head)
+
+    def test_meme_regle_en_anglais(self):
+        text = (ROOT / "prompts" / "worker" / "en.md").read_text(encoding="utf-8")
+        for words in ("carry on without asking", "never with a button that would write versioned files", "never kill Unity"):
+            self.assertIn(words, text)
+        self.assertNotIn("close nothing", text)
 
     def test_absente_hors_unity(self):
         for proj in ("web", "local"):  # ordinary project; homelab: no Windows probe
@@ -145,7 +154,7 @@ class Sonde(unittest.TestCase):
         fn = re.search(r"function Test-DialogBlocked.*?\n}\n", text, re.S).group(0)
         self.assertNotIn("Exit-Ensure", fn)  # output assigned by the caller: an exit there would lose the JSON
         self.assertIn("$ErrorActionPreference = 'Continue'", fn)  # stderr natif sous Stop (PowerShell 5.1)
-        self.assertEqual(text.count("Exit-Ensure 3 $script:dialogMessage"), 2)
+        self.assertEqual(text.count("Exit-Ensure 3 $script:dialogMessage"), 4)  # wait: editor, silent log, every 60 s; -StatusOnly
 
     def test_lecture_seule_par_defaut(self):
         """The probe closes a window only with -Act neutral, never kills the editor nor moves mouse or focus."""

@@ -4,7 +4,9 @@
 # act = "none" (default): read-only, never clicks, types, focuses or closes anything.
 # act = "neutral": closes every blocking dialog (neutral button, else WM_CLOSE, else Escape; never a neverClick
 #                  button); then probes again (chained dialogs), at most 4 rounds.
-# Input : requests\dialog.json        {"id":"...","outDir":"C:\\...","act":"none|neutral","rules":"C:\\...json"}
+#                  Only on the editors listed in pids (those of the asked project): without a list, read-only.
+# Input : requests\dialog.json        {"id":"...","outDir":"C:\\...","act":"none|neutral","rules":"C:\\...json","pids":[123]}
+#         pids: the only processes looked at (an empty list = none); key absent = every editor, never acted on.
 # Output: requests\dialog.result.json (written atomically, carries the same id)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -402,6 +404,9 @@ try {
     $result.id = [string]$request.id
     $act = [string]$request.act
     if ($act -ne 'neutral') { $act = 'none' }
+    $targeted = [bool]($request.PSObject.Properties['pids'] -and $null -ne $request.pids)
+    $targets = @($request.pids | Where-Object { $_ } | ForEach-Object { [int]$_ })
+    if (-not $targeted) { $act = 'none' }   # an unnamed editor may belong to another project: look, never touch
     $result.act = $act
     $outDir = [string]$request.outDir
     if (-not $outDir -or -not [IO.Path]::IsPathRooted($outDir)) { $outDir = Join-Path $root 'requests\captures' }
@@ -415,7 +420,7 @@ try {
     $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
     $captured = @{}
 
-    foreach ($process in (Get-Process -Name Unity -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $mySession })) {
+    foreach ($process in (Get-Process -Name Unity -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $mySession -and (-not $targeted -or $targets -contains [int]$_.Id) })) {
         $round = 0
         while ($true) {
             $round++

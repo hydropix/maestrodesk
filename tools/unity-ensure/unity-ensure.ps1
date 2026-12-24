@@ -22,7 +22,8 @@
 .PARAMETER Close
   Close this project's own editor (graceful, only if clean and unused). Nothing is opened. Exit 4 if it was kept.
 .PARAMETER StatusOnly
-  Do not open anything: report whether the editor is open and ready.
+  Read-only: say at once whether the editor is open and ready. Nothing is opened, closed or answered, whatever
+  -DialogAct says; a blocking dialog is only reported. Refused with -Close or -CloseOthers.
 .PARAMETER Json
   Machine-readable result on stdout.
 .PARAMETER TimeoutSec
@@ -41,6 +42,7 @@
   neverClick button) and the wait goes on. none: read-only, any dialog gives exit 3.
 
 .NOTES
+  With -StatusOnly: 0 ready | 3 a dialog blocks it (dialogs[]) | 5 open, not ready yet | 6 not open.
   Exit codes: 0 ready | 2 bad usage | 3 a dialog will not close (or suspected) | 4 ready, but some
   other editor was kept (dirty/busy/refused to close) | 5 timeout | 6 editor unreachable or failure | 7 refused
   (lock held, low memory) | 8 ready, after unity-dialog closed dialogs (dialogsClosed[]:
@@ -201,16 +203,16 @@ function Get-BusyReason([string]$ProjectPath) {
     return Get-FolderBusyReason $ProjectPath $processes $script:caller $roots $BusyMinutes
 }
 
-# Asks unity-dialog.ps1 whether a modal dialog blocks this editor (-Act $DialogAct: neutral dialogs are answered
+# Asks unity-dialog.ps1 whether a modal dialog blocks this editor (-Act $Act: with neutral, dialogs are answered
 # there); returns its exit code: 3 = blocked, a human must answer (dialogs copied to $result.dialogs, message in
 # $script:dialogMessage); 0 = no dialog left (busy, not blocked; dialogs answered by unity-dialog are appended to
 # $result.dialogsClosed); 6 = probe impossible (nobody logged in, task missing...), noted once, the log-silence
 # rule stays the fallback; -1 = unity-dialog.ps1 not installed. Never exits itself.
-function Test-DialogBlocked([string]$ProjectPath) {
+function Test-DialogBlocked([string]$ProjectPath, [string]$Act) {
     $ErrorActionPreference = 'Continue'   # local: stderr of a native command must not throw (Windows PowerShell 5.1)
     $dialogScript = Join-Path $toolDir 'unity-dialog.ps1'
     if (-not (Test-Path -LiteralPath $dialogScript)) { return -1 }
-    $probeArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $dialogScript, '-Json', '-Project', $ProjectPath, '-Act', $DialogAct)
+    $probeArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $dialogScript, '-Json', '-Project', $ProjectPath, '-Act', $Act)
     if ($OutDir) { $probeArgs += @('-OutDir', $OutDir) }
     $text = (& powershell.exe @probeArgs 2>$null | Out-String).Trim()
     $code = $LASTEXITCODE
@@ -233,7 +235,8 @@ function Test-DialogBlocked([string]$ProjectPath) {
         }
         $titles = ($result.dialogs | ForEach-Object { "'$($_.title)'" }) -join ', '
         if (-not $titles) { $titles = '(main window disabled, no dialog read)' }
-        $script:dialogMessage = "The editor is blocked by a dialog: $titles. Only a human may answer it; nothing touched (see dialogs[])."
+        $why = if ($Act -eq 'neutral') { 'It does not close: only a human may answer it' } else { 'Read-only: nothing touched' }
+        $script:dialogMessage = "The editor is blocked by a dialog: $titles. $why (see dialogs[])."
         return 3
     }
     if ($code -eq 3) { $code = 6 }   # blocked but unreadable report: handled as a probe failure
@@ -243,6 +246,38 @@ function Test-DialogBlocked([string]$ProjectPath) {
         Write-Note "unity-dialog could not probe: $why"
     }
     return $code
+}
+
+# One look at the editor: 'ready', 'dialog' (it says so itself, message in $script:dialogMessage) or 'busy'. Never exits.
+function Get-Readiness([string]$ProjectPath) {
+    $state = Get-ConnectedState $ProjectPath
+    $result.state = $state
+    if ($state -match 'dialog|blocked') { $script:dialogMessage = "Editor reports state '$state': a dialog waits for a human. Not touching it."; return 'dialog' }
+    if ($state -ne 'ready') { return 'busy' }
+    $status = Invoke-EditorCommand $ProjectPath 'status' @() 20
+    if ($status.Ok -and $status.Result) {
+        $text = [string]$status.Result.status
+        if ($text -match 'dialog|blocked') { $script:dialogMessage = "Editor status '$text': a dialog waits for a human. Not touching it."; return 'dialog' }
+        # An editor in Play mode answers "playing": it is up and responsive, the caller reads play= in state.
+        if ($text -in @('ready', 'playing') -and -not $status.Result.compiling -and -not $status.Result.domainReloadInProgress) {
+            $result.state = "ready;play=$($status.Result.playMode)"
+            return 'ready'
+        }
+    }
+    return 'busy'
+}
+
+# -StatusOnly: one look, then exit. The probe is asked with -Act none, always.
+function Show-Status([string]$ProjectPath) {
+    $editor = Get-Editors | Where-Object { $_.Path -eq $ProjectPath } | Select-Object -First 1
+    if (-not $editor) { Exit-Ensure 6 "$Project editor is not open." }
+    $result.pid = $editor.Pid; $result.session = $editor.Session
+    $look = Get-Readiness $ProjectPath
+    if ($look -eq 'ready') { $result.ready = $true; Exit-Ensure 0 "$Project is ready (pid $($result.pid), state $($result.state))." }
+    $code = Test-DialogBlocked $ProjectPath 'none'
+    if ($code -eq 3 -or $look -eq 'dialog') { Exit-Ensure 3 $script:dialogMessage }
+    $why = if ($code -eq 0) { 'no dialog, it is busy' } else { 'whether a dialog blocks it is unknown' }
+    Exit-Ensure 5 "$Project editor is open but not ready (state '$($result.state)'): $why."
 }
 
 # Exit 3 needs a human; used for a reported dialog state, a dialog seen by unity-dialog.ps1 and a silent, not-ready editor.
@@ -255,24 +290,13 @@ function Wait-EditorReady([string]$ProjectPath, [int]$Seconds) {
         $editor = Get-Editors | Where-Object { $_.Path -eq $ProjectPath } | Select-Object -First 1
         if (-not $editor) { Exit-Ensure 6 'The editor process exited while waiting.' }
         $result.pid = $editor.Pid; $result.session = $editor.Session
-        $state = Get-ConnectedState $ProjectPath
-        $result.state = $state
-        if ($state -match 'dialog|blocked') { Exit-Ensure 3 "Editor reports state '$state': a dialog waits for a human. Not touching it." }
-        if ($state -eq 'ready') {
-            $status = Invoke-EditorCommand $ProjectPath 'status' @() 20
-            if ($status.Ok -and $status.Result) {
-                $text = [string]$status.Result.status
-                if ($text -match 'dialog|blocked') { Exit-Ensure 3 "Editor status '$text': a dialog waits for a human. Not touching it." }
-                # An editor in Play mode answers "playing": it is up and responsive, the caller reads play= in state.
-                if ($text -in @('ready', 'playing') -and -not $status.Result.compiling -and -not $status.Result.domainReloadInProgress) {
-                    $result.state = "ready;play=$($status.Result.playMode)"
-                    return
-                }
-            }
-        }
-        elseif ((Test-Path $logFile) -and ((Get-Date) - (Get-Item $logFile).LastWriteTime).TotalSeconds -gt 180 -and ((Get-Date) - $editor.Start).TotalSeconds -gt 180) {
+        $look = Get-Readiness $ProjectPath
+        if ($look -eq 'dialog') { Exit-Ensure 3 $script:dialogMessage }
+        if ($look -eq 'ready') { return }
+        $state = $result.state
+        if ($state -ne 'ready' -and (Test-Path $logFile) -and ((Get-Date) - (Get-Item $logFile).LastWriteTime).TotalSeconds -gt 180 -and ((Get-Date) - $editor.Start).TotalSeconds -gt 180) {
             # Silent log: a dialog is likely. unity-dialog.ps1 decides when it can (0 = busy, keep waiting).
-            if ($lastDialogCode -ne 0) { $lastDialogCode = Test-DialogBlocked $ProjectPath; $nextDialogProbe = (Get-Date).AddSeconds($DialogAfterSec) }
+            if ($lastDialogCode -ne 0) { $lastDialogCode = Test-DialogBlocked $ProjectPath $DialogAct; $nextDialogProbe = (Get-Date).AddSeconds($DialogAfterSec) }
             if ($lastDialogCode -eq 3) { Exit-Ensure 3 $script:dialogMessage }
             if ($lastDialogCode -ne 0) {
                 Exit-Ensure 3 "Editor is not ready (state '$state') and its log has been silent for 3 minutes: a dialog probably waits for a human. Not touching it."
@@ -280,7 +304,7 @@ function Wait-EditorReady([string]$ProjectPath, [int]$Seconds) {
         }
         if (-not $nextDialogProbe) { $nextDialogProbe = ([datetime]$editor.Start).AddSeconds($DialogAfterSec) }
         if ($DialogAfterSec -gt 0 -and (Get-Date) -ge $nextDialogProbe) {
-            $lastDialogCode = Test-DialogBlocked $ProjectPath
+            $lastDialogCode = Test-DialogBlocked $ProjectPath $DialogAct
             if ($lastDialogCode -eq 3) { Exit-Ensure 3 $script:dialogMessage }
             $nextDialogProbe = (Get-Date).AddSeconds($DialogAfterSec)
         }
@@ -344,7 +368,9 @@ if (-not $name) {
 $Project = $name
 $result.project = $Project
 $projectPath = Normalize-Path $projects[$Project]
+if ($StatusOnly -and ($Close -or $CloseOthers)) { Exit-Ensure 2 '-StatusOnly is read-only: not with -Close or -CloseOthers.' }
 if (-not (Test-Path $unityCli)) { Exit-Ensure 6 "Unity CLI not found: $unityCli" }
+if ($StatusOnly) { Show-Status $projectPath }   # exits; before the lock: it changes nothing
 
 # Global lock: two simultaneous calls must not both open or close editors.
 New-Item -ItemType Directory -Force (Split-Path $lockFile) | Out-Null
@@ -371,7 +397,6 @@ if ($Close) {
 
 $running = Get-Editors | Where-Object { $_.Path -eq $projectPath } | Select-Object -First 1
 if (-not $running) {
-    if ($StatusOnly) { Exit-Ensure 6 "$Project editor is not open." }
     $versionLine = Select-String -Path (Join-Path $projects[$Project] 'ProjectSettings\ProjectVersion.txt') -Pattern 'm_EditorVersion:\s*(\S+)' | Select-Object -First 1
     $version = $versionLine.Matches[0].Groups[1].Value
     if (-not (Test-Path "C:\Program Files\Unity\Hub\Editor\$version\Editor\Unity.exe")) { Exit-Ensure 6 "Editor $version required by $Project is not installed." }
