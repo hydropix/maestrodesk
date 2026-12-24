@@ -8,6 +8,7 @@ import os
 import queue
 import re
 import subprocess
+import sys
 import threading
 import time
 
@@ -20,6 +21,11 @@ SESSION = re.compile(r"[0-9a-f-]{36}", re.ASCII)
 OPS = ("ping", "mark", "arm", "copy", "paste")
 # Relative to the folder of the account, where SSH starts: same line for cmd and PowerShell
 REMOTE = r"Tools\desk-clip\desk-clip.exe relay"
+# Exit code of ssh: its own (255), or the one of the helper (PowerShell turns those into 1)
+ENDED = {255: "SSH connection failed or cut", 1: "helper not installed, or stopped on an error", 3: "nobody signed in on the PC, or helper task missing",
+         4: "pipe of the helper held by another account", 5: "helper left without a request for 3 min"}
+DONE = ("ok", "text", "none", "secret", "other", "long", "set", "kept")  # `none` to `kept`: rules of clip.md, not failures
+FAILED = {"busy": "clipboard of the PC used by another program", "bad": "request refused by the helper"}
 ALLOW_LOCAL = os.environ.get("MAESTRO_CLIP_TEST_LOCAL") == "1"  # tests only
 
 
@@ -27,6 +33,11 @@ class Refused(Exception):
     def __init__(self, code, text):
         super().__init__(text)
         self.code = code
+
+
+def log(machine, op, reason):
+    """Journal of the desk. `reason`: always a text of this file, never one that comes from the request or the PC."""
+    print(f"module screen: clipboard of {machine or 'an unknown PC'}, {op or 'request'} failed: {reason}", file=sys.stderr, flush=True)
 
 
 def caller(app, handler):
@@ -65,7 +76,8 @@ class Link:
         self.p = subprocess.Popen(["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "-o", "ServerAliveInterval=15",
                                    "-o", "ServerAliveCountMax=2", host, REMOTE], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=subprocess.DEVNULL, start_new_session=True)
-        threading.Thread(target=self._read, daemon=True).start()
+        self.reader = threading.Thread(target=self._read, daemon=True)
+        self.reader.start()
 
     def _read(self):
         try:
@@ -76,21 +88,33 @@ class Link:
                 self.lines.put(line.split(), timeout=OPEN_S)
         except (OSError, ValueError, queue.Full):
             pass
+        try:
+            self.p.wait(2)  # its own exit code tells why, the one of close() does not
+        except subprocess.TimeoutExpired:
+            pass
         self.close()
         try:
             self.lines.put_nowait(None)
         except queue.Full:
             pass
 
+    def ended(self):
+        """Why the connection is over, once ssh has ended."""
+        self.reader.join(3)
+        code = self.p.poll()
+        if code is None or code < 0:  # stopped from here
+            return "no answer from the PC in time"
+        return f"{ENDED.get(code, 'connection to the PC lost')} (code {code})"
+
     def _wait(self, number, end):
         while True:
             try:
                 got = self.lines.get(timeout=max(0.01, end - time.monotonic()))
             except queue.Empty:
-                got = None
-            if got is None:
                 self.close()
-                raise RuntimeError("clipboard: no answer from the PC")
+                raise RuntimeError("clipboard: no answer from the PC in time") from None
+            if got is None:
+                raise RuntimeError(f"clipboard: {self.ended()}")
             if got[:1] == [number]:  # else: greeting of the shell, late answer
                 return got[1:]
 
@@ -114,8 +138,9 @@ class Link:
                 self.p.stdin.flush()
                 got = self._wait(number, time.monotonic() + OP_S)
             except (OSError, ValueError):
+                why = self.ended()
                 self.close()
-                raise RuntimeError("clipboard: connection to the PC lost") from None
+                raise RuntimeError(f"clipboard: {why}") from None
             finally:
                 stuck.cancel()
             try:
@@ -138,17 +163,21 @@ class Clipboard:
         self.links, self.lock = {}, threading.Lock()
 
     def drop(self, key, link=None):
+        """True if it was still there"""
         with self.lock:
-            if link is None or self.links.get(key) is link:
-                link = self.links.pop(key, None)
+            found = self.links.pop(key, None) if link is None or self.links.get(key) is link else None
+        link = found or link
         if link:
             link.close()
+        return bool(found)
 
     def reap(self):
         with self.lock:
             old = [(k, x) for k, x in self.links.items() if time.monotonic() - x.used > IDLE_S or x.p.poll() is not None]
         for k, x in old:
-            self.drop(k, x)
+            lost = x.p.poll() is not None
+            if self.drop(k, x) and lost:
+                log(k[0], "connection", x.ended())
 
     def loop(self):
         while True:
@@ -157,7 +186,8 @@ class Clipboard:
 
     def handle(self, handler):
         """POST clip {machine, session, op, text?} -> {state, text?}. op: open, close, ping, mark, arm, copy, paste. Raw route:
-        no message of an error may quote the body."""
+        no message of an error may quote the body. Each failure goes to the journal, with the PC."""
+        data = None
         try:
             who = caller(self.app, handler)
             length = int(handler.headers.get("Content-Length") or 0)
@@ -174,6 +204,14 @@ class Clipboard:
             answer = 503, {"error": str(e) if isinstance(e, RuntimeError) else "clipboard: connection to the PC impossible"}
         except Exception as e:  # noqa: BLE001  (its text could hold the clipboard)
             answer = 500, {"error": f"clipboard: {type(e).__name__}"}
+        try:
+            state = answer[1].get("state")
+            if state not in DONE:
+                name, op = (data.get(k) for k in ("machine", "op")) if isinstance(data, dict) else (None, None)
+                log(name if isinstance(name, str) and name in self.listed() else None, op if op in (*OPS, "open", "close") else None,
+                    answer[1]["error"].removeprefix("clipboard: ") if "error" in answer[1] else FAILED.get(state, "answer not understood"))
+        except Exception as e:  # noqa: BLE001  (same reason; the answer must leave)
+            log(None, None, type(e).__name__)
         handler._json(*answer)
 
     def do(self, who, data):

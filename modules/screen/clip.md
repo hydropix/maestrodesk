@@ -61,7 +61,23 @@ Between the page of the tool and the desk, one exact origin each way, never `*`.
 | `DESK_CLIP_ANSWER` `{requestId, state}` | desk → page, never with the text |
 
 Route: `{machine, session, op, text?}`, `op`: `open`, `close`, `ping` (every minute), or one of the helper → `{state, text?}`. One `ssh` per card,
-closed with the stream, or after 150 s without a request; 8 at most.
+closed with the stream, or after 150 s without a request; 8 at most. The helper also ends by itself
+([when](../../tools/desk-clip/README.md#when-it-ends)).
+
+## When it fails
+
+Each failure seen by the server is one line of the journal of the desk (`journalctl -u maestro-web`), never with the text:
+`module screen: clipboard of pc-a, open failed: nobody signed in on the PC, or helper task missing (code 3)`.
+
+| Reason | Meaning |
+|---|---|
+| `no answer from the PC in time` | Connection open, but no answer: 20 s for the start of the helper, 6 s for a request |
+| `... (code N)` | `ssh` ended. 255: SSH itself; 1: helper not installed or stopped on an error (also any code of the helper when the SSH shell is PowerShell); 3: nobody signed in, or task missing; 4: pipe held by another account; 5: helper left without a request for 3 min; other: connection lost |
+| `clipboard of the PC used by another program`, `request refused by the helper` | Answers `busy` and `bad` |
+| `connection closed`, `not set for this machine`, `too many connections`... | Refused by the server. `an unknown PC`: request refused before its machine was read, or machine not in `screen_clipboard` |
+
+Not in the journal: what the rules above keep on purpose (nothing new, confidential, image, too long, something newer), and what only the
+browser sees (its own waits, shorter than those of the server; its refusal to write to the clipboard): the card says it.
 
 Tests: `tests/test_screen_module.py` (`ClipServer`, `ClipRules`, `test_clipboard_*`: fake SSH and PC, real keys in Chromium),
 `tests/test_desk_clip.py` (real helper, on a clipboard of its own, Windows only).
@@ -71,5 +87,6 @@ Tests: `tests/test_screen_module.py` (`ClipServer`, `ClipRules`, `test_clipboard
 - With a real tool, a real PC and a real desk behind Cloudflare Access: delay felt on Ctrl+C and Ctrl+V, full screen with captured keys.
 - Ctrl+C then another program at once (Alt+Tab): tests only move the focus inside the desk.
 - Helper started by its scheduled task from SSH, in the session of the user; PC locked, or with nobody signed in.
+- Pipes of the real SSH server of Windows: the test makes overlapped ones itself. PC cut from the network during a connection.
 - Marks of real password managers; Firefox and Safari; Mac as the viewer (Cmd is not Ctrl: nothing is intercepted).
 - `tests/run.sh` does not run the Windows test: run it by hand on a PC after a change of the helper.

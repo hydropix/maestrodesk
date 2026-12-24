@@ -1,7 +1,8 @@
 // Clipboard of a displayed PC for the module screen of the desk (README.md; modules/screen/clip.md). C# 5: compiled on the
 // PC by the compiler of the .NET Framework (desk-clip.ps1).
 //   desk-clip.exe relay    started over SSH: joins its standard input and output to the pipe of the other one, which it
-//                          starts first when needed (scheduled task, in the session of the user: SSH has no access to it)
+//                          starts first when needed (scheduled task, in the session of the user: SSH has no access to it);
+//                          ends with its input, or after 3 min without a request
 //   desk-clipw.exe serve   same source without a window: holds the clipboard side, leaves 60 s after the last connection
 // The pipe refuses other computers and other users. The content is read only on `copy`, and only if the clipboard has
 // changed since `arm`. Nothing is written to disk nor logged: errors carry no text.
@@ -25,6 +26,7 @@ static class DeskClip
     const int TextMax = 1000000;            // characters, same limit in screen_clip.py and screen.js
     const int LineMax = TextMax * 4 + 100;  // UTF-8 (3 bytes at most per UTF-16 unit) in base64
     const int IdleMs = 60000, ArmMs = 5000, CopyMs = 1000;
+    const int QuietMs = 180000;             // relay: the desk asks something every minute, and gives up after IDLE_S of screen_clip.py (150 s)
 
     static int Main(string[] args)
     {
@@ -32,7 +34,7 @@ static class DeskClip
         try
         {
             if (mode == "serve") return Serve(PipeName(test));
-            if (mode == "relay") return Relay(PipeName(test), test == "");
+            if (mode == "relay") return Relay(PipeName(test), test == "", test != "" && args.Length > 2 ? int.Parse(args[2]) : QuietMs); // third word: tests too
         }
         catch (Exception) { return 1; }
         Console.Error.WriteLine("desk-clip relay | serve");
@@ -44,7 +46,10 @@ static class DeskClip
 
     // ---------- relay ----------
 
-    static int Relay(string name, bool start)
+    static int heard;           // Environment.TickCount of the last bytes of the desk
+    static Timer watch;         // static: a local one could be collected
+
+    static int Relay(string name, bool start, int quiet)
     {
         NamedPipeClientStream pipe = Connect(name, 300);
         if (pipe == null && start)
@@ -58,10 +63,13 @@ static class DeskClip
         if (pipe == null) return 3; // nobody signed in on this PC, or task not installed
         // Pipe opened by someone else under this name: nothing is sent to it
         if (!Me().Equals(pipe.GetAccessControl().GetOwner(typeof(SecurityIdentifier)))) return 4;
-        Stream input = Console.OpenStandardInput(), output = Console.OpenStandardOutput();
-        Thread t = new Thread(delegate() { Pump(input, pipe); Environment.Exit(0); });
+        Stream input = StdPipe.Open(-10) ?? Console.OpenStandardInput(), output = StdPipe.Open(-11) ?? Console.OpenStandardOutput();
+        heard = Environment.TickCount;
+        // Desk gone without a word (network cut): no end of input ever comes, and the pipe takes 16 connections only
+        watch = new Timer(delegate { if (unchecked(Environment.TickCount - Thread.VolatileRead(ref heard)) > quiet) Environment.Exit(5); }, null, 1000, 1000);
+        Thread t = new Thread(delegate() { Pump(input, pipe, true); Environment.Exit(0); });
         t.IsBackground = true; t.Start();
-        Pump(pipe, output);
+        Pump(pipe, output, false);
         return 0;
     }
 
@@ -75,10 +83,10 @@ static class DeskClip
         return null;
     }
 
-    static void Pump(Stream from, Stream to)
+    static void Pump(Stream from, Stream to, bool desk)
     {
         byte[] b = new byte[65536];
-        try { for (int n; (n = from.Read(b, 0, b.Length)) > 0; ) { to.Write(b, 0, n); to.Flush(); } }
+        try { for (int n; (n = from.Read(b, 0, b.Length)) > 0; ) { if (desk) Thread.VolatileWrite(ref heard, Environment.TickCount); to.Write(b, 0, n); to.Flush(); } }
         catch (IOException) { }
         catch (ObjectDisposedException) { }
         Array.Clear(b, 0, b.Length);
@@ -287,4 +295,58 @@ static class DeskClip
     [DllImport("user32", CharSet = CharSet.Unicode)]
     static extern IntPtr CreateWindowEx(uint ex, string cls, string name, uint style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr inst, IntPtr param);
     [DllImport("user32")] static extern bool DestroyWindow(IntPtr w);
+}
+
+// Standard input or output that is a pipe. The SSH server of Windows gives overlapped ones: the streams of Console wait on
+// them for ever. An OVERLAPPED with its own event at each call suits both kinds.
+sealed class StdPipe : Stream
+{
+    readonly IntPtr handle;
+    readonly ManualResetEvent done = new ManualResetEvent(false);
+    StdPipe(IntPtr h) { handle = h; }
+
+    // null when it is something else (console, file, NUL)
+    public static StdPipe Open(int which)
+    {
+        const uint Pipe = 3;
+        IntPtr h = GetStdHandle(which);
+        return GetFileType(h) == Pipe ? new StdPipe(h) : null;
+    }
+
+    int Io(bool read, byte[] b, int offset, int count)
+    {
+        const int Pending = 997;
+        GCHandle pin = GCHandle.Alloc(b, GCHandleType.Pinned);
+        IntPtr o = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(NativeOverlapped)));
+        try
+        {
+            NativeOverlapped v = new NativeOverlapped();
+            v.EventHandle = done.SafeWaitHandle.DangerousGetHandle();
+            Marshal.StructureToPtr(v, o, false);
+            done.Reset();
+            IntPtr at = Marshal.UnsafeAddrOfPinnedArrayElement(b, offset);
+            int n;
+            if (!(read ? ReadFile(handle, at, count, IntPtr.Zero, o) : WriteFile(handle, at, count, IntPtr.Zero, o)) && Marshal.GetLastWin32Error() != Pending
+                || !GetOverlappedResult(handle, o, out n, true)) throw new IOException("standard stream closed"); // the other end is gone
+            return n;
+        }
+        finally { Marshal.FreeHGlobal(o); pin.Free(); }
+    }
+
+    public override int Read(byte[] b, int offset, int count) { return Io(true, b, offset, count); }
+    public override void Write(byte[] b, int offset, int count) { for (int n; count > 0; offset += n, count -= n) n = Io(false, b, offset, count); }
+    public override void Flush() { }
+    public override bool CanRead { get { return true; } }
+    public override bool CanWrite { get { return true; } }
+    public override bool CanSeek { get { return false; } }
+    public override long Length { get { throw new NotSupportedException(); } }
+    public override long Position { get { throw new NotSupportedException(); } set { throw new NotSupportedException(); } }
+    public override long Seek(long offset, SeekOrigin origin) { throw new NotSupportedException(); }
+    public override void SetLength(long value) { throw new NotSupportedException(); }
+
+    [DllImport("kernel32")] static extern IntPtr GetStdHandle(int which);
+    [DllImport("kernel32")] static extern uint GetFileType(IntPtr h);
+    [DllImport("kernel32", SetLastError = true)] static extern bool ReadFile(IntPtr h, IntPtr b, int count, IntPtr read, IntPtr overlapped);
+    [DllImport("kernel32", SetLastError = true)] static extern bool WriteFile(IntPtr h, IntPtr b, int count, IntPtr written, IntPtr overlapped);
+    [DllImport("kernel32", SetLastError = true)] static extern bool GetOverlappedResult(IntPtr h, IntPtr overlapped, out int n, bool wait);
 }

@@ -382,8 +382,13 @@ class ClipServer(unittest.TestCase):
         pc.there = True
         self.assertEqual(self.call("open")[0], 200)
         self.assertEqual((self.call("close")[0], self.call("ping")[0]), (200, 410))
+        # failures in the journal: PC and reason
+        said = [x for x in Path(self.log.name).read_text(encoding="utf-8").splitlines() if x.startswith("module screen: clipboard")]
+        gone = "module screen: clipboard of pc-a, ping failed: connection closed"
+        self.assertEqual(said, [gone.replace("ping", "arm"), "module screen: clipboard of pc-a, paste failed: request not understood",
+                                "module screen: clipboard of pc-a, paste failed: connection to the PC lost (code 0)", gone,
+                                "module screen: clipboard of pc-a, open failed: nobody signed in on the PC, or helper task missing (code 3)", gone])
         # nothing of it in the log nor in the files of the desk
-        self.log.flush()
         self.assertIn(b"/api/m/screen/clip", Path(self.log.name).read_bytes())
         for f in [Path(self.log.name), *(x for x in Path(self.s.tmp.name).rglob("*") if x.is_file())]:
             data = f.read_bytes()
@@ -401,6 +406,23 @@ class ClipServer(unittest.TestCase):
         for bad in ({"text": ""}, {"text": 5}, {}):
             self.assertEqual(self.call(**{"op": "paste", **bad})[0], 400, bad)
         self.assertEqual(set(self.relay.pc.ops), {"ping", "mark"}, "nothing reached the PC")
+        self.relay.pc.state = "busy"
+        self.call("arm")
+        self.relay.pc.put("x", "busy")
+        self.assertEqual(self.call("copy"), (200, {"state": "busy"}))
+        said = Path(self.log.name).read_text(encoding="utf-8")
+        self.assertIn("clipboard of an unknown PC, open failed: not set for this machine", said)
+        self.assertIn("clipboard of pc-a, copy failed: clipboard of the PC used by another program", said)
+        self.assertNotIn("pc-b", said, "a name of the request is not repeated")
+
+    def test_silent_pc_in_the_journal(self):
+        self.serve()
+        self.call("open")
+        self.relay.pc.lag = 8
+        self.assertEqual(self.call("paste", self.MARK)[0], 503)
+        said = Path(self.log.name).read_text(encoding="utf-8")
+        self.assertIn("clipboard of pc-a, paste failed: no answer from the PC in time", said)
+        self.assertNotIn("s3cret", said)
 
     def test_only_through_cloudflare_access(self):
         self.serve(local="")
