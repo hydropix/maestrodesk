@@ -254,11 +254,12 @@ a clean and unused Unity, when there is one. `unity-ensure.ps1 -StatusOnly` only
 it ignores the calling session, it alone, and refuses (4) while another one works in the project. The scripts are installed
 per PC and keep their paths in a local `projects.json` ([tools/unity-ensure/README.md](../tools/unity-ensure/README.md)).
 
-The same rule (slot `plastic_checkin`, 1st launch only) tells the worker to check in a Plastic merge with
+The same rule (slot `plastic_checkin`, 1st launch only) tells the worker to check in on Plastic with
 `tools/plastic-checkin/plastic-checkin.ps1`, never `cm checkin --all`: the script lists the pending changes
 (`cm status`), leaves out the files whose bytes equal the loaded changeset (`cm cat`, SHA-256; `-UndoIdentical` also
-runs `cm undo` on them), then checks in the rest **by path** in one changeset (`-DryRun` lists only). `-All` is
-refused (exit 3); 6 = `cm` failed or its output is not understood (never "nothing to check in"); 7 = too many paths for one command line (one changeset cannot be split).
+runs `cm undo` on them), then checks in the rest **by path** in one changeset. Two steps: `-DryRun` gives the list and its
+fingerprint, the check-in requires that `-Fingerprint` and refuses (8) if the list or a content has changed since, for
+example by another session. Outside a merge the worker must name its files (3 without). `-All` is refused (3); 6 = `cm` failed or its output is not understood (never "nothing to check in"); 7 = too many paths for one command line (one changeset cannot be split).
 Installed per user in `%USERPROFILE%\Tools\plastic-checkin\`; details in
 [tools/plastic-checkin/README.md](../tools/plastic-checkin/README.md).
 

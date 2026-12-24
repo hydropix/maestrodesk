@@ -4,24 +4,32 @@
 .DESCRIPTION
   Lists the pending changes with `cm status`, drops every file whose bytes equal the loaded changeset's version
   (Unity rewrites, touched dates: phantom changes), then checks in the remaining paths by name in ONE changeset.
+  Two calls: -DryRun prints the list and its fingerprint; the check-in requires this -Fingerprint and refuses (exit 8)
+  if the list or the content of a file has changed since. Outside a merge the paths to send must be named.
   The script has no way to run `--all`: `-All` is refused (exit 3).
   Items deleted or moved on disk only (not recorded in Plastic) are listed in `notSent`, never checked in.
-  Exit codes: 0 done (or nothing to check in), 2 bad usage, 3 refused (-All), 6 `cm` failed or its output is not
-  understood (never reported as "nothing to check in"), 7 too many paths.
+  Exit codes: 0 done (or nothing to check in), 2 bad usage (a path that is not pending
+  included), 3 refused (-All, no paths outside a merge, no -Fingerprint, a folder that would carry other changes), 6 `cm` failed or its output is not
+  understood (never reported as "nothing to check in"), 7 too many paths, 8 the list has changed since the -DryRun.
 .EXAMPLE
-  powershell -NoProfile -ExecutionPolicy Bypass -File plastic-checkin.ps1 -Workspace C:\Plastic\Proj -Comment "Merge main" -DryRun -Json
+  powershell -NoProfile -ExecutionPolicy Bypass -File plastic-checkin.ps1 -Workspace C:\Plastic\Proj -DryRun "Assets\A.cs" "Assets\B.cs"
+  powershell -NoProfile -ExecutionPolicy Bypass -File plastic-checkin.ps1 -Workspace C:\Plastic\Proj -Comment "Fix" -Fingerprint 0123456789abcdef "Assets\A.cs" "Assets\B.cs"
 #>
-[CmdletBinding()]
+[CmdletBinding(PositionalBinding = $false)]
 param(
     [Parameter(Mandatory = $true)][string]$Workspace,
     [string]$Comment,
     [string]$CommentFile,
     [string]$Changeset,          # loaded changeset number; default: read from `cm status --header`
-    [switch]$DryRun,             # list and compare, check nothing in
+    [switch]$DryRun,             # list and compare, check nothing in; gives the fingerprint
+    [string]$Fingerprint,        # the one printed by -DryRun for the same paths: required to check in
+    [string]$PathsFile,          # UTF-8 text, one path per line (added to -Path)
     [switch]$UndoIdentical,      # also `cm undo` the identical files (default: only leave them out of the check-in)
     [switch]$Json,
     [switch]$All,                # refused on purpose
-    [int]$MaxCommandChars = 28000
+    [int]$MaxCommandChars = 28000,
+    # What to send: files or folders, absolute or relative to -Workspace. Bare arguments, at the end of the command.
+    [Parameter(ValueFromRemainingArguments = $true)][string[]]$Path
 )
 $ErrorActionPreference = 'Stop'
 $cm = if ($env:PLASTIC_CM) { $env:PLASTIC_CM } else { 'cm' }
@@ -32,12 +40,31 @@ function Out-Result([int]$code, [hashtable]$data) {
     exit $code
 }
 
+# $p is $folder or something below it.
+function Test-Under([string]$p, [string]$folder) {
+    return $p -ieq $folder -or $p.StartsWith($folder + '\', [StringComparison]::OrdinalIgnoreCase) -or $p.StartsWith($folder + '/', [StringComparison]::OrdinalIgnoreCase)
+}
+
 if ($All) {
     Out-Result 3 @{ refused = 'checkin --all is refused: it also takes locally deleted/moved items and every changed file. This script checks in the listed paths only.' }
 }
 if (-not (Test-Path -LiteralPath $Workspace -PathType Container)) { Out-Result 2 @{ error = "Workspace not found: $Workspace" } }
 if (-not $DryRun -and -not $Comment -and -not $CommentFile) { Out-Result 2 @{ error = 'A -Comment or -CommentFile is required (except with -DryRun).' } }
 if ($CommentFile -and -not (Test-Path -LiteralPath $CommentFile)) { Out-Result 2 @{ error = "Comment file not found: $CommentFile" } }
+
+if ($PathsFile -and -not (Test-Path -LiteralPath $PathsFile -PathType Leaf)) { Out-Result 2 @{ error = "Paths file not found: $PathsFile" } }
+
+# Requested paths -> absolute, or exit 2. The workspace itself is not a choice: it would mean "everything".
+$rootPath = (Resolve-Path -LiteralPath $Workspace).ProviderPath.TrimEnd('\', '/')
+$requested = New-Object System.Collections.Generic.List[string]
+$given = @($Path | Where-Object { $_ })
+if ($PathsFile) { $given += @([IO.File]::ReadAllLines((Resolve-Path -LiteralPath $PathsFile).ProviderPath) | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
+foreach ($g in $given) {
+    if ($g.StartsWith('-') -or $g -match '[*?]') { Out-Result 2 @{ error = "Not a path (unknown option or wildcard): $g" } }
+    try { $full = [IO.Path]::GetFullPath([IO.Path]::Combine($rootPath, $g)).TrimEnd('\', '/') } catch { Out-Result 2 @{ error = "Not a path: $g" } }
+    if ($rootPath -ieq $full -or -not (Test-Under $full $rootPath)) { Out-Result 2 @{ error = "Name files or folders inside the workspace, not the workspace itself nor a path outside it: $g" } }
+    $requested.Add($full)
+}
 
 # UTF-8 everywhere: cm output is read as UTF-8 (accented paths), not in the console's OEM code page, and the
 # script's own output (paths in the report) is written as UTF-8 too.
@@ -74,20 +101,19 @@ function Get-Pending([string]$Root) {
     foreach ($line in $s.std) {
         if ($line.Trim() -eq '') { continue }
         $f = $line.Split([char]$FieldSep)
-        $paths = $null
+        $paths = $null; $merge = ''
         if ($f[0] -cmatch '^[A-Z]{2}(\+[A-Z]{2})*$') {
-            if ($f.Count -ge 3 -and $f[2] -match '^(True|False)$') { $paths = @($f[1]) }
-            elseif ($f.Count -ge 5 -and $f[1] -match '^\d+([.,]\d+)?%$' -and $f[4] -match '^(True|False)$') { $paths = @($f[2], $f[3]) }
+            if ($f.Count -ge 3 -and $f[2] -match '^(True|False)$') { $paths = @($f[1]); $merge = [string]$f[3] }
+            elseif ($f.Count -ge 5 -and $f[1] -match '^\d+([.,]\d+)?%$' -and $f[4] -match '^(True|False)$') { $paths = @($f[2], $f[3]); $merge = [string]$f[5] }
         }
         # U+FFFD: bytes that are not UTF-8, the path would name another file
         if (-not $paths -or @($paths | Where-Object { $_.IndexOf([char]0xFFFD) -ge 0 -or -not [IO.Path]::IsPathRooted($_) }).Count) { $bad.Add($line); continue }
         $under = $true
-        foreach ($p in $paths) {
-            if (-not ($p -ieq $root -or $p.StartsWith($root + '\', [StringComparison]::OrdinalIgnoreCase) -or $p.StartsWith($root + '/', [StringComparison]::OrdinalIgnoreCase))) { $under = $false }
-        }
+        foreach ($p in $paths) { if (-not (Test-Under $p $root)) { $under = $false } }
         if (-not $under) { $outside.Add($paths[-1]); continue }
         $codes = $f[0].Split('+')
-        $items.Add(@{ paths = $paths; path = $paths[-1]; local = [bool]($codes -contains 'LD' -or $codes -contains 'LM') })
+        if ($merge.Trim() -ieq 'NO_MERGES') { $merge = '' }
+        $items.Add(@{ paths = $paths; path = $paths[-1]; codes = $f[0]; merge = $merge.Trim(); local = [bool]($codes -contains 'LD' -or $codes -contains 'LM') })
     }
     if ($bad.Count) { $r.problem = "cm status output not understood ($($bad.Count) line(s)): the pending changes are unknown"; $r.detail = @($bad | Select-Object -First 5); return $r }
     if ($items.Count + $outside.Count -eq 0 -and $s.err.Count) { $r.problem = 'cm status listed nothing but wrote to its error output: the pending changes are unknown'; $r.detail = $s.err; return $r }
@@ -106,7 +132,18 @@ try {
     }
     $st = Get-Pending $Workspace
     if ($st.problem) { Out-Result 6 @{ changeset = $Changeset; error = $st.problem; detail = $st.detail } }
-    $pending = @($st.items | Where-Object { -not $_.local })
+    $allPending = @($st.items | Where-Object { -not $_.local })
+    # A merge is under way when `cm` says so on at least one item, never on the caller's word.
+    $merging = @($allPending | Where-Object { $_.merge }).Count -gt 0
+    $pending = $allPending
+    if ($requested.Count) {
+        $wanted = { param($item) foreach ($r in $requested) { foreach ($p in $item.paths) { if (Test-Under $p $r) { return $true } } }; return $false }
+        $pending = @($allPending | Where-Object { & $wanted $_ })
+        $unknown = @($requested | Where-Object { $r = $_; -not @($st.items | Where-Object { @($_.paths | Where-Object { Test-Under $_ $r }).Count }).Count })
+        if ($unknown.Count) { Out-Result 2 @{ changeset = $Changeset; error = 'No pending change at these paths: nothing checked in'; detail = $unknown } }
+    }
+    $sentPaths = @($pending | ForEach-Object { $_.paths })
+    $notRequested = @($allPending | Where-Object { $sentPaths -inotcontains $_.path } | ForEach-Object { $_.path } | Select-Object -Unique)
     $notSent = @($st.items | Where-Object { $_.local } | ForEach-Object { $_.path } | Select-Object -Unique)
 
     $keep = New-Object System.Collections.Generic.List[string]
@@ -129,8 +166,39 @@ try {
         }
     } finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
 
-    $res = @{ changeset = $Changeset; pending = $pending.Count; identical = @($identical); toCheckin = @($keep); notSent = $notSent; outside = @($st.outside) }
-    if ($DryRun) { $res['dryRun'] = $true; Out-Result 0 $res }
+    # Fingerprint of what would be sent: loaded changeset, then state, paths and content of each item.
+    $lines = New-Object System.Collections.Generic.List[string]
+    foreach ($item in $pending) {
+        if (-not $keep.Contains($item.path)) { continue }
+        $content = if (Test-Path -LiteralPath $item.path -PathType Leaf) { (Get-FileHash -LiteralPath $item.path -Algorithm SHA256).Hash }
+                   elseif (Test-Path -LiteralPath $item.path) { 'folder' } else { 'absent' }
+        $lines.Add((@($item.codes) + $item.paths + @($item.merge, $content)) -join $FieldSep)
+    }
+    $sorted = $lines.ToArray(); [Array]::Sort($sorted, [StringComparer]::Ordinal)
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $print = ([BitConverter]::ToString($sha.ComputeHash($utf8.GetBytes((@("cs:$Changeset") + $sorted) -join "`n"))) -replace '-').ToLowerInvariant().Substring(0, 16)
+
+    $res = @{ changeset = $Changeset; merge = $merging; pending = $pending.Count; identical = @($identical); toCheckin = @($keep); notSent = $notSent; outside = @($st.outside); notRequested = $notRequested }
+    # In a merge: changes `cm` does not tie to it (another session's work?), to read before sending.
+    if ($merging) { $res['outsideMerge'] = @($pending | Where-Object { -not $_.merge -and $keep.Contains($_.path) } | ForEach-Object { $_.path } | Select-Object -Unique) }
+
+    $needPaths = -not $merging -and -not $requested.Count -and $allPending.Count -gt 0
+    if ($needPaths) {
+        $why = 'not a merge: name the files to send, at the end of the command. Only yours: another session may be working in this workspace'
+        if ($DryRun) { $res['dryRun'] = $true; $res['message'] = "No fingerprint, $why."; Out-Result 0 $res }
+        Out-Result 3 ($res + @{ refused = "Nothing checked in, $why." })
+    }
+    # `cm checkin <folder>` also takes what is below: refuse when that is more than the list.
+    $folders = @($keep | Where-Object { Test-Path -LiteralPath $_ -PathType Container })
+    $carried = @($notRequested | Where-Object { $n = $_; @($folders | Where-Object { Test-Under $n $_ }).Count })
+    if ($carried.Count) { Out-Result 3 ($res + @{ refused = 'Nothing checked in: a folder of the list contains pending changes that were not requested, and cm would send them too (detail). Ask the user.'; detail = $carried }) }
+    if ($DryRun) { $res['dryRun'] = $true; if ($keep.Count) { $res['fingerprint'] = $print }; Out-Result 0 $res }
+    if ($Fingerprint -and $Fingerprint -ine $print) {
+        Out-Result 8 ($res + @{ refused = 'Nothing checked in: the list or the content of a file is no longer that of the -DryRun (or the paths differ). Run -DryRun again and read the new list before sending.' })
+    }
+    if (-not $Fingerprint -and ($keep.Count -or ($UndoIdentical -and $identical.Count))) {
+        Out-Result 3 ($res + @{ refused = 'Nothing checked in: run -DryRun with the same paths, read the list, then pass its -Fingerprint.' })
+    }
     if ($UndoIdentical -and $identical.Count -gt 0) {
         $u = Invoke-Cm (@('undo') + @($identical))
         if ($u.code -ne 0) { Out-Result 6 ($res + @{ error = 'cm undo failed'; detail = $u.out }) }
@@ -139,6 +207,7 @@ try {
     if ($keep.Count -eq 0) {
         $why = @()
         if ($notSent.Count) { $why += "$($notSent.Count) item(s) deleted or moved on disk only, not recorded in Plastic (notSent: 'cm remove' / 'cm move' them first)" }
+        if ($notRequested.Count) { $why += "$($notRequested.Count) pending item(s) not requested (notRequested)" }
         if ($st.outside.Count) { $why += "$($st.outside.Count) pending item(s) outside -Workspace (outside)" }
         $res['message'] = if ($why.Count) { 'nothing checked in, but changes remain: ' + ($why -join '; ') } else { 'nothing to check in' }
         Out-Result 0 $res

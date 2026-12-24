@@ -1,5 +1,5 @@
-"""tools/plastic-checkin/plastic-checkin.ps1: check-in of a merge by listed paths, never `--all`; files identical
-to the loaded changeset are left out. Runs the real script (pwsh, or powershell on Windows) against a fake `cm`
+"""tools/plastic-checkin/plastic-checkin.ps1: check-in by listed paths, never `--all`, only with the fingerprint of the
+simulated list, paths required outside a merge; files identical to the loaded changeset are left out. Runs the real script (pwsh, or powershell on Windows) against a fake `cm`
 (PLASTIC_CM); skipped without PowerShell. docs/tasks.md#unity-projects."""
 import json
 import os
@@ -88,8 +88,10 @@ class PlasticCheckin(unittest.TestCase):
         (self.d / "base" / self.acc_same.name).write_bytes(b"acc")
         self.acc_diff.write_bytes(b"new")
         (self.d / "base" / self.acc_diff.name).write_bytes(b"old")
-        self.write_pending(self.rec("CH", self.same), self.rec("CH", self.diff), self.rec("AD", self.new),
-                           self.rec("DE", self.gone), self.rec("CO+CH", self.acc_same), self.rec("CH", self.acc_diff))
+        self.merge_items = [self.rec("CH", self.same), self.rec("CH", self.diff, merge="Merge from 41"), self.rec("AD", self.new),
+                            self.rec("DE", self.gone), self.rec("CO+CH", self.acc_same), self.rec("CH", self.acc_diff)]
+        self.write_pending(*self.merge_items)  # a merge; `plain`: the same changes without one
+        self.plain = [x.replace("Merge from 41", "NO_MERGES") for x in self.merge_items]
 
     @staticmethod
     def rec(codes, path, source=None, merge="NO_MERGES"):
@@ -111,6 +113,15 @@ class PlasticCheckin(unittest.TestCase):
         p = subprocess.run(cmd, env=env, capture_output=True, text=True, encoding="utf-8", timeout=120)
         out = p.stdout.strip()
         return p.returncode, (json.loads(out[out.index("{"):]) if "{" in out else {}), p.stderr
+
+    def send(self, *args, paths=()):
+        """The two steps: simulation, then check-in with its fingerprint."""
+        code, data, err = self.run_ps("-DryRun", *paths)
+        self.assertEqual(code, 0, (data, err))
+        return self.run_ps(*args, "-Fingerprint", data.get("fingerprint") or "none", *paths)
+
+    def checkins(self):
+        return [c for c in self.calls() if c.startswith("checkin")]
 
     def calls(self):
         f = self.d / "calls.log"
@@ -134,7 +145,7 @@ class PlasticCheckin(unittest.TestCase):
         self.assertFalse(any(c.startswith("checkin") for c in self.calls()))
 
     def test_checkin_by_paths_never_all(self):
-        code, data, err = self.run_ps("-Comment", "Merge main")
+        code, data, err = self.send("-Comment", "Merge main")
         self.assertEqual(code, 0, err)
         ci = [c for c in self.calls() if c.startswith("checkin")]
         self.assertEqual(len(ci), 1)  # one changeset
@@ -149,7 +160,7 @@ class PlasticCheckin(unittest.TestCase):
         self.assertFalse(any(c.startswith("undo") for c in self.calls()))
 
     def test_undo_identical_on_request(self):
-        code, data, err = self.run_ps("-Comment", "m", "-UndoIdentical")
+        code, data, err = self.send("-Comment", "m", "-UndoIdentical")
         self.assertEqual(code, 0, err)
         undo = [c for c in self.calls() if c.startswith("undo")]
         self.assertEqual(len(undo), 1)
@@ -217,7 +228,7 @@ class PlasticCheckin(unittest.TestCase):
         self.assertIn("changes remain", data["message"])
         self.assertFalse(any(c.startswith("checkin") for c in self.calls()))
         self.write_pending(self.rec("LD", lost), self.rec("CH", self.diff))
-        code, data, err = self.run_ps("-Comment", "m")
+        code, data, err = self.send("-Comment", "m", paths=["diff.cs"])
         self.assertEqual(code, 0, err)
         self.assertEqual([Path(p).name for p in data["toCheckin"]], ["diff.cs"])
         self.assertEqual([Path(p).name for p in data["notSent"]], ["lost.cs"])
@@ -231,21 +242,109 @@ class PlasticCheckin(unittest.TestCase):
 
     def test_unreadable_status_after_the_checkin(self):
         self.write_raw("Changed", after=True)
-        code, data, err = self.run_ps("-Comment", "m")
+        code, data, err = self.send("-Comment", "m")
         self.assertEqual(code, 6, err)
         self.assertIn("WAS DONE", data["error"])
         self.assertNotIn("stillPending", data)
 
     def test_items_left_after_the_checkin_are_counted(self):
         self.write_raw("*".join(["CH", str(self.diff), "False", "NO_MERGES"]), after=True)
-        code, data, err = self.run_ps("-Comment", "m")
+        code, data, err = self.send("-Comment", "m")
         self.assertEqual(code, 0, err)
         self.assertEqual(data["stillPending"], 1)
 
     def test_too_many_paths(self):
-        code, data, _ = self.run_ps("-Comment", "m", "-MaxCommandChars", "50")
+        code, data, _ = self.send("-Comment", "m", "-MaxCommandChars", "50")
         self.assertEqual(code, 7)
         self.assertFalse(any(c.startswith("checkin") for c in self.calls()))
+
+    # --- fingerprint of the simulated list
+    def test_checkin_without_fingerprint_refused(self):
+        code, data, _ = self.run_ps("-Comment", "m")
+        self.assertEqual((code, self.checkins()), (3, []))
+        self.assertIn("-DryRun", data["refused"])
+        self.assertNotIn("fingerprint", data)  # not handed out without the simulation
+
+    def refused_after(self, change, *paths, exit_code=8):
+        _, data, _ = self.run_ps("-DryRun", *paths)
+        change()
+        code, after, _ = self.run_ps("-Comment", "m", "-UndoIdentical", "-Fingerprint", data["fingerprint"], *paths)
+        self.assertEqual(code, exit_code, after)
+        self.assertFalse([c for c in self.calls() if c.startswith(("checkin", "undo"))])
+
+    def test_item_added_since_the_simulation(self):
+        self.refused_after(lambda: self.write_pending(*self.merge_items, self.rec("AD", self.ws / "other.cs")))
+
+    def test_item_gone_since_the_simulation(self):
+        self.refused_after(lambda: self.write_pending(*self.merge_items[:-1]))
+
+    def test_content_changed_since_the_simulation(self):
+        self.refused_after(lambda: self.diff.write_bytes(b"NEW"))  # same size, same list
+
+    def test_fingerprint_of_other_paths(self):
+        self.write_pending(*self.plain)
+        _, data, _ = self.run_ps("-DryRun", "diff.cs")
+        code, _, _ = self.run_ps("-Comment", "m", "-Fingerprint", data["fingerprint"], "diff.cs", "new.txt")
+        self.assertEqual((code, self.checkins()), (8, []))
+
+    def test_order_and_identical_files_do_not_count(self):
+        first = self.run_ps("-DryRun")[1]["fingerprint"]
+        self.write_pending(*reversed(self.merge_items[1:]))  # other order, without an identical file
+        self.assertEqual(self.run_ps("-DryRun")[1]["fingerprint"], first)
+
+    # --- paths, outside a merge
+    def test_paths_required_outside_a_merge(self):
+        self.write_pending(*self.plain)
+        code, data, _ = self.run_ps("-DryRun")
+        self.assertEqual((code, data["merge"], len(data["toCheckin"])), (0, False, 4))  # the list, but no fingerprint
+        self.assertNotIn("fingerprint", data)
+        self.assertIn("name the files", data["message"])
+        code, data, _ = self.run_ps("-Comment", "m", "-Fingerprint", "0" * 16)
+        self.assertEqual((code, self.checkins()), (3, []))
+        self.assertIn("name the files", data["refused"])
+
+    def test_only_the_named_paths_are_sent(self):
+        self.write_pending(*self.plain)
+        listed = self.d / "paths.txt"
+        listed.write_text("café ü.cs\n\n", encoding="utf-8")
+        code, data, err = self.send("-Comment", "m", "-UndoIdentical", "-PathsFile", str(listed), paths=[str(self.diff)])
+        self.assertEqual(code, 8, err)  # the simulation did not have the file of paths
+        paths = ["-PathsFile", str(listed), str(self.diff)]
+        code, data, err = self.send("-Comment", "m", "-UndoIdentical", paths=paths)
+        self.assertEqual(code, 0, (data, err))
+        self.assertEqual(sorted(Path(p).name for p in data["toCheckin"]), ["café ü.cs", "diff.cs"])
+        self.assertEqual(sorted(Path(p).name for p in data["notRequested"]), ["gone.txt", "new.txt", "same.asset", "élève Ñ.asset"])
+        self.assertEqual(len(self.checkins()), 1)
+        self.assertNotIn("new.txt", self.checkins()[0])
+        self.assertFalse(any(c.startswith("undo") for c in self.calls()))  # identical files of nobody's request
+
+    def test_bad_paths(self):
+        self.write_pending(*self.plain)
+        for bad in ("absent.cs", ".", str(self.d), "..", "*.cs", "-Forse", "diff.cs,new.txt"):
+            with self.subTest(bad):
+                code, data, _ = self.run_ps("-DryRun", bad)
+                self.assertEqual(code, 2, data)
+                self.assertNotIn("fingerprint", data)
+
+    def test_folder_that_would_carry_other_changes(self):
+        sub = self.ws / "sub"
+        sub.mkdir()
+        mine, theirs = sub / "mine.cs", sub / "theirs.cs"
+        mine.write_bytes(b"1")
+        theirs.write_bytes(b"2")
+        moved = self.rec("MV", sub, source=self.ws / "old").replace("|False|", "|True|")
+        self.write_pending(moved, self.rec("AD", mine), self.rec("AD", theirs))
+        code, data, err = self.send("-Comment", "m", paths=["sub"])  # the folder and all that is below: listed, sent
+        self.assertEqual((code, len(self.checkins())), (0, 1), (data, err))
+        (self.d / "done").unlink()
+        (self.d / "calls.log").unlink()
+        code, data, _ = self.run_ps("-DryRun", "old")  # the moved folder alone
+        self.assertEqual((code, sorted(Path(p).name for p in data["detail"])), (3, ["mine.cs", "theirs.cs"]), data)
+
+    def test_merge_shows_what_is_foreign_to_it(self):
+        code, data, _ = self.run_ps("-DryRun")
+        self.assertEqual((code, data["merge"]), (0, True))
+        self.assertEqual(sorted(Path(p).name for p in data["outsideMerge"]), ["café ü.cs", "gone.txt", "new.txt"])
 
 
 class Static(unittest.TestCase):

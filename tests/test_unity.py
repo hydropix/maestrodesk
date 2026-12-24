@@ -70,7 +70,9 @@ class Brief(unittest.TestCase):
             self.assertIn(words, head)
         self.assertNotIn("ne ferme rien", head)  # the worker no longer asks before a blocking window is closed
         self.assertIn(f'plastic-checkin.ps1 -Workspace "{PATH_4090}"', head)  # merge check-in: the script, never --all
-        self.assertIn("jamais `cm checkin --all`", head)
+        for words in ("jamais `cm checkin --all`", "-DryRun", "-Fingerprint <empreinte rendue>", "Hors fusion, nomme chaque fichier, seulement les tiens",
+                      "Code 8 = la liste a changé"):
+            self.assertIn(words, head)
         self.assertLess(head.index("Projet Unity"), head.index("Hygiène des fichiers"))
 
     def test_suite_de_session(self):
@@ -97,7 +99,7 @@ class Brief(unittest.TestCase):
         self.assertNotIn("unity", core.MEETING_BRIEF.lower())
 
     def test_longueur(self):
-        self.assertLess(len(core.unity_rule(PATH_4090, "1210-000000-abcd", False)), 2400)
+        self.assertLess(len(core.unity_rule(PATH_4090, "1210-000000-abcd", False)), 2850)
         self.assertLess(len(core.unity_rule(PATH_4090, "1210-000000-abcd", True)), 700)
 
 

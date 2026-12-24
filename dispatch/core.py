@@ -297,7 +297,7 @@ def unity_rule(path: str, task_id: str, follow: bool) -> str:
     if follow:  # Play mode: full instruction of the 1st launch (length cap of the reminder)
         return "\n\n" + _P("unity_follow", probe=probe)
     ensure = f'{ps}{UNITY_TOOLS}\\unity-ensure.ps1 -Project "{path}" -Json -OutDir "{out}"'
-    checkin = f'{ps}{PLASTIC_TOOLS}\\plastic-checkin.ps1 -Workspace "{path}" -Comment "<message>"'
+    checkin = f'{ps}{PLASTIC_TOOLS}\\plastic-checkin.ps1 -Workspace "{path}"'
     return "\n\n" + _P("unity_first", probe=probe, ensure=ensure, checkin=checkin)
 
 
