@@ -229,6 +229,9 @@ class Install(unittest.TestCase):
         for d in ("voice/.venv/bin",):
             (self.home / d).mkdir(parents=True, exist_ok=True)
             (self.home / d / "python").symlink_to(sys.executable)
+        speak = self.home / ".local/share/maestro-speak"
+        speak.mkdir(parents=True, exist_ok=True)
+        (speak / "pocket-tts").symlink_to(sys.executable)
         units = sorted(str(p) for p in (self.home / ".config/systemd/user").iterdir())
         r = subprocess.run(["systemd-analyze", "--user", "verify", *units], env={**self.env, "PATH": os.environ["PATH"]},
                            capture_output=True, text=True, timeout=120)
