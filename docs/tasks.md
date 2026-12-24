@@ -318,13 +318,14 @@ real Windows PC (PowerShell `Get-Item` loop; shape shared with `files.probe_comm
 
 | What | Rule | By |
 |---|---|---|
-| Scratch files (test scripts, browser profiles, test servers, downloads) | Deleted at the end of the task, always | worker (injected rule) |
+| Scratch files (test scripts, browser profiles, downloads) | In the task's `tmp` folder: left there, the purge takes them. Created elsewhere: deleted at the end of the task (rule 1). Test servers are stopped | worker (injected rule) |
 | Worktrees and branches | Deleted after merge; an unmerged branch is kept and named in the report | worker |
 | Delivered files (`FILE:` / `FICHIER:`) | `~/.dispatch/outputs/<task_id>/` (`%USERPROFILE%\.dispatch\outputs\<task_id>\` on PCs), deleted 14 days after the newest file | worker + weekly purge |
 | Task history | `prompt.txt`, `meta.json`, `exit` kept; 30 days after the end `out.json` shrinks to its `result` line and `err.log` to its last 8 KB | weekly purge |
 | Attachments | `~/.dispatch/uploads/` days older than 30 are deleted | desk + purge |
 | Free chats | A non-archived chat idle for 30 days is deleted; `work/` is capped at 500 MB | desk (hourly) |
-| Temporary files and folders | Only in `<outputs>/<task_id>/tmp/` (rule 7; purged with the task folder after 14 days, nothing to delete); never at the root of a workspace, of a version-control repository or of the system temp folder; a refused deletion is never worked around with another command | worker |
+| Temporary files and folders | Only in `<outputs>/<task_id>/tmp/` (rule 7; purged with the task folder after 14 days, the worker deletes nothing there); never at the root of a workspace, of a version-control repository or of the system temp folder | worker |
+| Deleting | Rule 8: one simple command per file or folder the task created, full literal path (no variable, wildcard, `~` or `..`), never a folder shared by several tasks. This is a form Claude Code's safety check can read; the check stays the judge: refused = the file stays and is named in the report, never another command. A scratch file with a secret is reported (without the secret), and the secret changed. Tried once on 2026-12-24 on a Windows PC in mode `auto`: `rm -r "<full path>"` of a folder inside the task's own folder was accepted; no other case tried | worker |
 | Deletion on a PC whose Claude refuses `rm` | `tools/safe-rm/safe-rm.ps1`, only inside `.dispatch\outputs`, the user temp folder and task worktrees (`.claude\worktrees\<name>`); never in or above a Plastic workspace or Unity project; paths resolved (`..`, junctions) first; the PC's Claude settings allow this script only ([tools/safe-rm/README.md](../tools/safe-rm/README.md)) | worker |
 | Opening an application on the user's screen | `tools/app-launch/app-launch.ps1 <exe or lnk>`, only an `.exe` (or a shortcut without arguments to one) under a folder of the PC's `projects.json`, no arguments; one-time interactive scheduled task, deleted after; the PC's Claude settings allow this script only, never `schtasks`; Windows workers get the command in their preamble (`app_launch_rule`) ([tools/app-launch/README.md](../tools/app-launch/README.md)) | worker |
 | Heavy installs (models, caches) | Reported with size and place, deleted if the lead is dropped | worker |
