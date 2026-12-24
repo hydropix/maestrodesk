@@ -144,6 +144,11 @@ once releases start.
 
 ### Changed
 
+- Failure alerts (`ON_FAILURE`): `maestro-events`, `maestro-hygiene` and `maestro-dictee` have one too, and a service in a crash
+  loop sends a single alert, when systemd gives up (`RestartMode=direct`, systemd 254 or later; ignored before).
+  `maestro-events` now gives up after 10 starts in 15 minutes instead of restarting for ever. **Upgrading**: the alert unit
+  must exist for the system manager and for the user manager; `./install.sh` or `daemon-reload` is enough, no restart. See
+  [docs/install.md](docs/install.md#failure-alerts).
 - `tools/plastic-checkin`: a check-in requires the fingerprint given by `-DryRun` (`-Fingerprint`) and is refused, with nothing
   sent, if the list or the content of a file has changed since (exit 8); outside a merge the files to send must be named
   (exit 3 without), so the work of another session is no longer carried along. The worker instruction describes the two

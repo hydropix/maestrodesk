@@ -32,6 +32,8 @@ ExecStart=@TMUX@ -L maestro new-session -d -s maestro -x 200 -y 50 "@CLAUDE_CMD@
 # Clean stop: Escape (interrupts a running turn), then /exit, as by hand.
 ExecStop=/bin/sh -c 't="@TMUX@ -L maestro"; $$t send-keys -t maestro Escape 2>/dev/null; sleep 1; $$t send-keys -t maestro C-u "/exit" Enter 2>/dev/null; i=0; while $$t has-session -t maestro 2>/dev/null && [ $$i -lt 20 ]; do sleep 1; i=$$((i + 1)); done; $$t kill-server 2>/dev/null; exit 0'
 Restart=always
+# One OnFailure= when systemd gives up, not one per crash (systemd >= 254, ignored before: docs/install.md, Failure alerts).
+RestartMode=direct
 RestartSec=30
 # The Producer builds nothing: keep it small next to the host's other services.
 MemoryHigh=1G

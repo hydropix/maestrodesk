@@ -224,7 +224,7 @@ class Install(unittest.TestCase):
     def test_verify_units(self):
         if not shutil.which("systemd-analyze"):
             self.skipTest("systemd-analyze absent")
-        self.install("--no-start", "--voice")
+        self.install("--no-start", "--voice", "--speak", "--no-venv", "--on-failure", "notify-failure@%n.service")
         # ExecStart targets must exist and be executable for verify
         for d in ("voice/.venv/bin",):
             (self.home / d).mkdir(parents=True, exist_ok=True)
@@ -233,7 +233,9 @@ class Install(unittest.TestCase):
         r = subprocess.run(["systemd-analyze", "--user", "verify", *units], env={**self.env, "PATH": os.environ["PATH"]},
                            capture_output=True, text=True, timeout=120)
         err = "\n".join(line for line in (r.stdout + r.stderr).splitlines()
-                        if "maestro" in line and not re.search(r"Failed to (connect|create)|bus", line))
+                        if "maestro" in line and not re.search(r"Failed to (connect|create)|bus", line)
+                        # systemd < 254: warning only, the unit is loaded (docs/install.md, Failure alerts)
+                        and not re.search(r"Unknown key.*RestartMode", line))
         if r.returncode != 0 and not err:
             self.skipTest(f"systemd-analyze unusable here: {(r.stdout + r.stderr)[-300:]}")
         self.assertEqual(err, "", r.stdout + r.stderr)
@@ -286,6 +288,31 @@ class Render(unittest.TestCase):
         start = re.search(r"^ExecStart=(.*)$", text, re.M)[1]
         self.assertTrue(start.startswith("/home/svc/.local/share/maestro-speak/pocket-tts serve --host 127.0.0.1 --port ${SPEAK_PORT} "), start)
         self.assertNotIn("--language", start)  # would download the model again, unchecked
+
+    def test_failure_alerts(self):
+        """OnFailure= on every service but the frequent probes; one alert per breakdown (RestartMode=direct + start limit)."""
+        everything = {"VOICE": "on", "SPEAK": "on"}
+        _, units = self.render(ON_FAILURE="notify-failure@%n.service", **everything)
+        services = {n: text for n, (_, text) in units.items() if n.endswith(".service")}
+        def section(text, name):
+            return re.search(rf"^\[{name}\]\n(.*?)(?=^\[|\Z)", text, re.M | re.S)[1]
+        alert = {n for n, x in services.items() if "OnFailure=notify-failure@%n.service\n" in section(x, "Unit")}
+        # every minute / every 15 min: an alert at each run would be noise
+        self.assertEqual(set(services) - alert, {"maestro-metrics.service", "maestro-quota.service"})
+        always = {n for n, x in services.items() if "Restart=always\n" in section(x, "Service")}
+        self.assertEqual(always, {"maestro.service", "maestro-web.service", "maestro-events.service",
+                                  "maestro-voice.service", "maestro-speak.service"})
+        self.assertEqual({n for n, x in services.items() if "RestartMode=" in x}, always)
+        for n in always:
+            unit, service = section(services[n], "Unit"), section(services[n], "Service")
+            self.assertIn("RestartMode=direct\n", service, n)
+            window = int(re.search(r"^StartLimitIntervalSec=(\d+)$", unit, re.M)[1])
+            burst = int(re.search(r"^StartLimitBurst=(\d+)$", unit, re.M)[1])
+            pause = int(re.search(r"^RestartSec=(\d+)$", service, re.M)[1])
+            self.assertLess(burst * pause, window, f"{n}: start limit never reached, no alert")
+        self.assertIn("StartLimitBurst=10\n", services["maestro-events.service"])
+        _, units = self.render(**everything)  # ON_FAILURE empty
+        self.assertEqual([n for n, (_, x) in units.items() if re.search(r"^OnFailure=", x, re.M)], [])
 
     def test_templates_neutral(self):
         """No host-specific value in the templates: addresses, users and domains come from the instance."""

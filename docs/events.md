@@ -48,7 +48,7 @@ Three-valued logic: stale (`metrics.json` over 180 s, quota over 45 min) or miss
 
 | Item | Value |
 |---|---|
-| Unit | user service, `Restart=always` 30 s, `Nice=10`, `MemoryMax=128M`; a single instance (`flock` on `events/service.lock`). |
+| Unit | user service, `Restart=always` 30 s, stops for good after 10 starts in 15 min ([failure alerts](install.md#failure-alerts); also when another instance holds the lock), `Nice=10`, `MemoryMax=128M`; a single instance (`flock` on `events/service.lock`). |
 | Command | `events.py`; `events.py --check` prints the state of each subscription, the queue, the quota level of each account and the availability of the Producer, writing and sending nothing. |
 | Settings | `MAESTRO_EVENTS_SEND` (`off`: nothing pasted, events kept queued), `MAESTRO_EVENTS_INTERVAL` (15), `_GATHER` (30), `_MAX_WAKES` (6), `_QUIET` (30). |
 | Files (`~/.dispatch/events/`) | `state.json` (subscriptions, pending, wakes, quota alerts), `events.jsonl` (journal, 2000 lines), `alive`, `send.lock` (shared with the desk). |

@@ -6,6 +6,7 @@
 # (MAESTRO_DICTEE_SESSIONS, MAESTRO_DICTEE_CORRECTIONS...).
 [Unit]
 Description=MaestroDesk dictation learning from the Producer's sessions
+@onfailure@OnFailure=@ON_FAILURE@
 
 [Service]
 Type=oneshot

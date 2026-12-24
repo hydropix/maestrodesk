@@ -21,6 +21,8 @@ Environment=STT_PORT=8741
 EnvironmentFile=-@INSTANCE@/env/voice.env
 ExecStart=@HOME@/voice/.venv/bin/python @HOME@/voice/stt.py
 Restart=always
+# One OnFailure= when systemd gives up, not one per crash (systemd >= 254, ignored before: docs/install.md, Failure alerts).
+RestartMode=direct
 RestartSec=10
 # About 1 GB with the model loaded. onnxruntime threads spin between computations: a CPU quota
 # well below PARAKEET_THREADS x 100 % slows transcription down a lot.

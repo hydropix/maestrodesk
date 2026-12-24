@@ -24,6 +24,8 @@ ExecStart=@HOME@/.local/share/maestro-speak/pocket-tts serve --host 127.0.0.1 --
 StandardOutput=null
 StandardError=null
 Restart=always
+# One OnFailure= when systemd gives up, not one per crash (systemd >= 254, ignored before: docs/install.md, Failure alerts).
+RestartMode=direct
 RestartSec=10
 # About 440 MB at most while it speaks.
 MemoryMax=768M
