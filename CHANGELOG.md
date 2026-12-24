@@ -182,6 +182,11 @@ once releases start.
   of the desk behind the pipes of the SSH server of Windows. It also ends by itself when the desk is gone, instead of
   piling up. Each failure is in the journal of the desk, with the PC and the reason, never the text. **Upgrading**: run
   `desk-clip.ps1` again on each PC displayed; restart `maestro-web`. See [modules/screen/clip.md](modules/screen/clip.md#when-it-fails).
+- A message in which the user types the `external-text` tag is shown as typed (the tag disappeared from the desk). The tags of the
+  engine stay hidden on the desk and present in what the Producer receives; a typed one is always defused there. See
+  [docs/guards.md](docs/guards.md#frames).
+- An answer sent by button that fails no longer says that its text is back in the input box, or kept in the review on a phone:
+  the card is what comes back. Same for "To do" and for the suggested reply on a phone.
 - Phone: an answered decision leaves the "Pending" list at once, as on the PC (it stayed there, greyed, until the Producer
   closed it); it comes back with the typed text and a message if the send fails. The desk also reads its state as soon as
   it returns to the foreground.

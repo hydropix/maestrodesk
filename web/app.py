@@ -1893,6 +1893,7 @@ def seen_since(text, age):
     """Did the message arrive in the transcript within the last `age` s (+ 10 s margin)? For a send whose
     reply got lost (desk restarted during the send, 503 although it arrives late).
     Age given by the page: no comparison between the phone's clock and the host's."""
+    text = guard.mark(text, None)  # as sent: a tag typed by the user is defused (docs/guards.md)
     path = latest_transcript()
     if not path:
         return False

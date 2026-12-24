@@ -30,8 +30,8 @@ const POLL_TIMEOUT = 0, DEC_SENT_TTL = 2 * 3600e3, dec = { sent: {} };
 let D, sendOk = true, onSend = null, posts = [], postOk = true, sent = 0;
 const i18n = { t: (k) => k, many: (n) => n > 1 }, esc = String, qMd = String;
 const post = (path, b) => { posts.push(b); return postOk ? Promise.resolve({}) : Promise.reject(new Error('503')); };
-let external = null;
-const send = async (text, inp, fixes, ext) => { sent++; external = ext; await null; onSend?.(); return sendOk; };
+let external = null, kept = null;
+const send = async (text, inp, fixes, ext, k) => { sent++; external = ext; kept = k; await null; onSend?.(); return sendOk; };
 const nop = () => {}, save = nop, decLeave = (ks) => ks.forEach((k) => decSending.add(k)), decBack = (ks) => ks.forEach((k) => decSending.delete(k));
 const decClosed = nop, qRender = nop, loopAge = () => '', loopAgeHtml = () => '', taskTitle = () => '', decOrigin = () => '', histSteps = () => [];
 const loopOptions = (l) => ({ text: l.question, opts: l.options.map((o, i) => ({ key: 'AB'[i], label: o.label, desc: o.description, rec: i === l.recommended })) });
@@ -60,6 +60,46 @@ class Grisee(unittest.TestCase):
                                    " await qSend(c.secs[0].msg(a), [['x', a]], c); out.push(external);"
                                    " decSending.clear(); qAnswered.clear(); await qSend('t', [['x', 'libre']], c); out.push(external)"),
                          [["B — Deux"], []])
+
+    def test_echec_message(self):
+        """Answer refused: the card comes back, so the message never says that the text is in the input box or the review."""
+        self.assertEqual(self.play("row(); sendOk = false; await answer(); out.push(kept, view())"), [True, "ACTIVE"])
+        self.assertRegex(fn("adSend"), r"await send\(.*, true\)\) \{ decBack\(keys\)")
+        for lg in ("en", "fr"):
+            t = json.loads((ROOT / "i18n" / f"{lg}.json").read_text(encoding="utf-8"))
+            got = self.send_failures(t)
+            back = {False: t["ui.texte_remis_dans_la_zone_de"], True: t["ui.texte_garde_dans_la_relecture"]}
+            for phone in (False, True):
+                card, busy, typed = got[phone]
+                self.assertEqual(card, t["ui.message_non_envoye_raison"].replace("{0}", "refusé"))
+                self.assertEqual(busy, t["ui.envoi_deja_en_cours"])
+                self.assertIn(back[phone], typed)  # typed message: the text does go back
+                for text in (card, busy):
+                    for word in ("input box", "review", "zone de saisie", "relecture"):
+                        self.assertNotIn(word, text)
+
+    def send_failures(self, texts):
+        """Messages of the real send() on a PC, then on a phone: [card refused, card while a send runs, typed refused]."""
+        code = """
+const T = %s, i18n = { t: (k, ...a) => T[k].replace(/\\{(\\d)\\}/g, (_, i) => a[i]) };
+let D = null, phone = false, shown = '', sending = false;
+const pending = [], pieces = [], renderChat = () => {}, renderPieces = renderChat, isPhone = () => phone, toast = (t) => { shown = t; };
+class Element {}
+const post = () => Promise.reject(Object.assign(new Error('refusé'), { status: 503, sent: false }));
+%s
+(async () => { const out = [];
+  for (phone of [false, true]) {
+    const row = [];
+    await send('x', false, null, [], true); row.push(shown);
+    sending = true; await send('x', false, null, [], true); row.push(shown); sending = false;
+    await send('x', true, null, []); row.push(shown);
+    out.push(row);
+  }
+  console.log(JSON.stringify(out)); })();
+""" % (json.dumps(texts), fn("send"))
+        r = subprocess.run([NODE, "-"], input=code, capture_output=True, text=True, encoding="utf-8", timeout=20)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
 
     def test_description_ou_recommandation_seule(self):
         for change in ("options: [{ label: 'Un', description: 'autre' }, { label: 'Deux' }]", "recommended: 1"):

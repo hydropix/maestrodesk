@@ -4788,7 +4788,7 @@ async function adSend(ch, reco) {
   const lines = go.map((c, i) => '· ' + c.secs[0].msg(ans[i]));
   const text = (i18n.many(go.length) ? i18n.t('ui.ad_lot', ch, go.length) : i18n.t('ui.ad_lot_1', ch)) + '\n' + lines.join('\n');
   decLeave(keys); // out of the window at once; the choices (adPick / adOther) are kept until the send succeeds
-  if (!await send(text, false, null, go.flatMap((c, i) => extAns(c.secs, [[c.secs[0].id, ans[i]]])))) { decBack(keys); return; }
+  if (!await send(text, false, null, go.flatMap((c, i) => extAns(c.secs, [[c.secs[0].id, ans[i]]])), true)) { decBack(keys); return; }
   go.forEach((c, i) => {
     const s = c.secs[0];
     qAnswered.set(s.id, { a: ans[i], sig: qSig(s) });
@@ -4977,7 +4977,7 @@ async function todoStep(l, i, on) {
 async function todoMarkDone(l, b) {
   b.disabled = true;
   const proj = l.project ? ' (' + l.project + ')' : '';
-  if (!await send(i18n.t('ui.af_fait_msg', l.id, proj, todoTitle(l)), false, null, [todoTitle(l)])) { b.disabled = false; return; }
+  if (!await send(i18n.t('ui.af_fait_msg', l.id, proj, todoTitle(l)), false, null, [todoTitle(l)], true)) { b.disabled = false; return; }
   const key = 'l:' + l.id;
   dec.sent[key] = Date.now(); save();
   decMark(key, l.dsig);
@@ -4991,7 +4991,7 @@ async function todoDrop(l, form) {
   const proj = l.project ? ' (' + l.project + ')' : '';
   b.disabled = true;
   const msg = i18n.t('ui.af_abandon_msg', l.id, proj, todoTitle(l)) + (v ? i18n.t('ui.af_abandon_pourquoi', v) : '');
-  if (!await send(dp.prefix + msg, inp, dp.prefix ? dp.fixes : [], [todoTitle(l)])) { b.disabled = false; return; }
+  if (!await send(dp.prefix + msg, inp, dp.prefix ? dp.fixes : [], [todoTitle(l)], true)) { b.disabled = false; return; }
   dictClear(inp); inp.blur(); // a focused field freezes the pane (renderTodo): the next item must show
   const key = 'l:' + l.id;
   dec.sent[key] = Date.now(); save();
@@ -5018,7 +5018,7 @@ async function onTodoSubmit(e) {
   const l = todoItems().find((x) => x.id === e.target.closest('[data-af]')?.dataset.af);
   if (l && e.target.matches('.af-drop')) return todoDrop(l, e.target); // the why is optional
   if (!(v || fpList(inp.id).length) || !l) return;
-  if (await send(dp.prefix + i18n.t('ui.af_question_msg', l.id, l.project ? ' (' + l.project + ')' : '', v), inp, dp.prefix ? dp.fixes : [])) { dictClear(inp); inp.blur(); af.ask = false; af.sig = ''; renderTodo(); }
+  if (await send(dp.prefix + i18n.t('ui.af_question_msg', l.id, l.project ? ' (' + l.project + ')' : '', v), inp, dp.prefix ? dp.fixes : [], null, true)) { dictClear(inp); inp.blur(); af.ask = false; af.sig = ''; renderTodo(); }
 }
 world.addEventListener('click', (e) => { if (e.target.closest('.afwin')) onTodoClick(e); });
 world.addEventListener('submit', (e) => { if (e.target.closest('.afwin')) onTodoSubmit(e); });
@@ -5714,12 +5714,14 @@ async function sentAfterAll(p) {
 // withPieces: true = the console's pieces; an input element = the pieces pasted into that dictation field (fieldPieces)
 // external: parts of the text the user did not write (option label, ticket title, quote), in order, exactly as in the
 // text: the desk server frames them for the Producer (dispatch/guard.py mark), the message shown stays the same
-async function send(text, withPieces, fixes, external) {
+// kept: the caller keeps the text where it was typed or chosen (answer card, "To do", suggestion): the failure message
+// does not say that it went back to the input box
+async function send(text, withPieces, fixes, external, kept) {
   text = text.trim();
   const fid = withPieces instanceof Element ? withPieces.id : '', fld = fid ? () => { const i = fpEl(fid); if (i) fpRender(i); } : null;
   const list = fid ? fpList(fid).slice() : withPieces === true ? pieces.slice() : [];
   if (!text && !list.length) return false;
-  if (sending) { toast(i18n.t('ui.envoi_deja_en_cours_texte_remis')); return false; }
+  if (sending) { toast(kept ? i18n.t('ui.envoi_deja_en_cours') : i18n.t('ui.envoi_deja_en_cours_texte_remis')); return false; }
   sending = true;
   try {
     if (list.length) {
@@ -5735,7 +5737,8 @@ async function send(text, withPieces, fixes, external) {
       if (!arrived) {
         if (pending.includes(p)) pending.splice(pending.indexOf(p), 1);
         renderChat(true);
-        toast(i18n.t('ui.message_non_envoye_d', e.status ? e.message : i18n.t('ui.bureau_injoignable_d'), isPhone() ? i18n.t('ui.texte_garde_dans_la_relecture') : i18n.t('ui.texte_remis_dans_la_zone_de')));
+        const why = e.status ? e.message : i18n.t('ui.bureau_injoignable_d');
+        toast(kept ? i18n.t('ui.message_non_envoye_raison', why) : i18n.t('ui.message_non_envoye_d', why, isPhone() ? i18n.t('ui.texte_garde_dans_la_relecture') : i18n.t('ui.texte_remis_dans_la_zone_de')));
         return false;
       }
     }
@@ -6646,7 +6649,7 @@ function renderSugg() {
 }
 function takeSugg() {
   const s = suggNow; if (!s) return false;
-  if (isPhone()) { suggNow = null; suggEl.hidden = true; send(s.text, true).then(renderSugg); return true; } // no field: the chip is sent as is
+  if (isPhone()) { suggNow = null; suggEl.hidden = true; send(s.text, true, null, null, true).then(renderSugg); return true; } // no field: the chip is sent as is
   msgEl.value = s.text; dictPrefix = ''; dictFixes = [];
   autosize(); msgEl.focus({ preventScroll: true });
   msgEl.setSelectionRange(msgEl.value.length, msgEl.value.length);
@@ -7012,7 +7015,7 @@ async function qSend(text, ids, c, fixes, inp = false) { // inp: answer field, i
   // this send answers the whole card: it leaves "To decide" at once (decLeave), back on failure
   const leave = c && c.secs.every((s) => qDone(s) || ids.some(([id]) => id === s.id)) ? [c.key] : [];
   if (leave.length) decLeave(leave);
-  if (!await send(text, inp, fixes, extAns(c?.secs || [], ids))) { if (leave.length) decBack(leave); return false; }
+  if (!await send(text, inp, fixes, extAns(c?.secs || [], ids), true)) { if (leave.length) decBack(leave); return false; }
   for (const [id, a] of ids) { const s = c?.secs.find((x) => x.id === id); qAnswered.set(id, { a, sig: s ? qSig(s) : '' }); qPicks.delete(id); }
   if (c && c.secs.every((s) => qDone(s))) decAnswered(c);
   for (const k of leave) decSending.delete(k);
