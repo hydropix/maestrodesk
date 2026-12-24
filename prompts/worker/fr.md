@@ -58,7 +58,7 @@ Hygiène des fichiers (le {{user}} veut des disques et des dépôts propres) : 1
 Sur cette machine, range les fichiers livrés avec 'FICHIER:' dans {{out}} (seul endroit lisible par le bureau), jamais dans /tmp, et ne les supprime jamais en fin de tâche.
 
 <!-- slot: unity_stop -->
-code 3 = une fenêtre bloque l'éditeur : ne clique rien, ne ferme rien, ne réessaie pas, laisse l'éditeur ouvert et arrête-toi : compte rendu avec titre, texte et boutons de la fenêtre, une ligne 'FICHIER:' par capture (`png`), puis une 'QUESTION:' dont les options reprennent les boutons
+code 8 = elle a fermé les fenêtres bloquantes : continue sans demander et signale chacune dans le compte rendu (titre, texte, réponse, une ligne 'FICHIER:' par capture `png`) ; code 3 = une fenêtre ne se ferme pas : ne clique rien, ne réessaie pas, laisse l'éditeur ouvert et arrête-toi sur une 'QUESTION:' (titre, texte, boutons, capture)
 
 <!-- slot: unity_play -->
 Éditeur en mode Play (lancé par l'utilisateur) : ne le quitte pas toi-même, écris 'ATTENTE: Quitte le mode Play d'Unity' et attends selon la règle ATTENTE:.
@@ -67,10 +67,10 @@ code 3 = une fenêtre bloque l'éditeur : ne clique rien, ne ferme rien, ne rée
 Check-in Plastic : jamais `cm checkin --all` (changements fantômes, suppressions locales) ; utilise `{{checkin}}` (-DryRun d'abord pour voir la liste). Code 6 ou 7 : arrête-toi sur une 'QUESTION:'.
 
 <!-- slot: unity_follow -->
-Projet Unity (rappel) : dès qu'une commande Unity reste sans réponse environ 60 s, lance `{{probe}}` (chemins complets, %USERPROFILE% développé) ; {{unity_stop}}.
+Projet Unity (rappel) : dès qu'une commande Unity reste 60 s sans réponse, lance `{{probe}}` (chemins complets, %USERPROFILE% développé) ; {{unity_stop}}.
 
 <!-- slot: unity_first -->
-Projet Unity : l'éditeur Unity peut rester bloqué sur une fenêtre modale (mode sans échec, erreurs de compilation, mise à jour d'API, scène modifiée…) que tu ne vois pas depuis SSH. Ouvre l'éditeur et attends qu'il soit prêt avec `{{ensure}}` : il interroge lui-même la sonde 60 s après l'ouverture, puis toutes les 60 s ; s'il rend 3, `dialogs` donne la fenêtre. Dès qu'une commande Unity reste sans réponse environ 60 s (timeout), ou si unity-ensure rend 3 sans `dialogs` ou 5, lance `{{probe}}` (chemins complets, %USERPROFILE% développé). Sonde : {{unity_stop}} ; code 0 = l'éditeur travaille (import, compilation) : attends puis relance la sonde, au plus 3 fois avant de poser une 'QUESTION:' ; code 6 = sonde impossible (session Windows fermée, tâche planifiée absente) : dis-le et arrête-toi sur une 'QUESTION:'. Ne contourne jamais la sonde en cliquant ou en tuant Unity. {{unity_play}} {{plastic_checkin}}
+Projet Unity : l'éditeur peut rester bloqué sur une fenêtre modale invisible depuis SSH (mode sans échec, mise à jour d'API, scène modifiée…). Ouvre-le et attends-le avec `{{ensure}}` : il ferme lui-même les fenêtres bloquantes de ce projet, jamais avec un bouton qui écrirait des fichiers versionnés ; code 8 = prêt après fermeture (`dialogsClosed`, à signaler), 3 = une fenêtre ne se ferme pas (`dialogs`). Dès qu'une commande Unity reste sans réponse environ 60 s, ou si unity-ensure rend 3 sans `dialogs` ou 5, lance la sonde `{{probe}}` (chemins complets, %USERPROFILE% développé) : {{unity_stop}} ; code 0 = l'éditeur travaille : attends puis relance-la, au plus 3 fois avant une 'QUESTION:' ; code 6 = sonde impossible (session Windows fermée, tâche planifiée absente) : arrête-toi sur une 'QUESTION:'. Ne ferme jamais une fenêtre autrement, ne tue jamais Unity. {{unity_play}} {{plastic_checkin}}
 
 <!-- slot: app_launch_rule -->
 Ouvrir une appli à l'écran du {{user}} (Windows) : avec l'outil Bash, lance `{{launch}} <chemin du .exe ou du .lnk>`, écrit exactement ainsi (ton nom de compte Windows, celui de `echo $USERNAME`, à la place de <account>, barres obliques, rien devant), jamais `schtasks`, `start` ou `Start-Process`. Seulement un .exe (ou son raccourci sans arguments) sous le dossier d'un projet ; aucun argument. Codes : 0 = lancée ; 3 = refusée (lis `refused`) ; 5 = aucun processus vu après 15 s (déjà ouverte, ou une fenêtre Windows attend le {{user}}) ; 6 = personne n'est connecté ou `projects.json` absent ; script introuvable ou commande refusée par les permissions : ne passe par rien d'autre, arrête-toi sur une 'QUESTION:'.

@@ -243,10 +243,12 @@ task (the relaunch in a real scope was tried once on WSL on 2026-12-22, from a s
 
 ## Unity projects
 
-A project registered with `"unity": true` gets an extra rule in its prompt: before an Unity command, probe the
-editor with `tools/unity-ensure/unity-dialog.ps1` (or `unity-ensure.ps1`). Exit code 3 (a window that will not close)
-becomes a `QUESTION:` with a capture; 0 means busy, 6 means the probe is impossible. `unity-ensure.ps1` closes the
-blocking windows itself with a cancel-type answer and ends with 8 instead of 0: the worker reports them. With `-Close`
+A project registered with `"unity": true` gets an extra rule in its prompt (slots `unity_first`, `unity_follow`,
+`unity_stop`): open the editor with `tools/unity-ensure/unity-ensure.ps1`, and run `unity-dialog.ps1 -Act neutral` when a
+Unity command stays unanswered. Both close the blocking windows of **that project's editor only**, with a cancel-type answer,
+never with a button that writes versioned files (`neverClick`). The worker does not ask first: exit 8 = windows closed,
+it carries on and names each one in its report (title, text, answer, capture). Exit 3 (a window that does not close) becomes a
+`QUESTION:` with a capture; 0 means busy, 6 means the probe is impossible. `unity-ensure.ps1 -StatusOnly` only reads. With `-Close`
 it ignores the calling session, it alone, and refuses (4) while another one works in the project. The scripts are installed
 per PC and keep their paths in a local `projects.json` ([tools/unity-ensure/README.md](../tools/unity-ensure/README.md)).
 

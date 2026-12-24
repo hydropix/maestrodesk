@@ -139,6 +139,9 @@ once releases start.
 
 ### Changed
 
+- Unity projects: the instruction given to the workers follows the tool: the probe is run with `-Act neutral`, the worker lets
+  it close the blocking windows without asking and names each one in its report; a `QUESTION:` only for a window that does not
+  close. Copy `tools/unity-ensure` on the PCs first ([docs/tasks.md](docs/tasks.md#unity-projects)).
 - `tools/unity-ensure`: blocking windows of the Unity editor are closed by default (`-DialogAct neutral`: neutral button,
   else the title-bar X, else Escape; rules in the new `dialog-rules.json`; a button that writes a versioned file is never
   clicked), final exit 8 instead of 0 with `dialogsClosed[]` to report; `unity-dialog.ps1 -Act neutral` does it on
@@ -178,6 +181,10 @@ once releases start.
 
 ### Fixed
 
+- `tools/unity-ensure`: `unity-ensure -StatusOnly` no longer closes windows nor waits: one read-only look (0 ready, 3 blocked by a
+  dialog, 5 open but not ready, 6 not open). The probe only looks at and closes the windows of the editor of `-Project`, never
+  those of another project, and reports everything it closed; `unity-dialog -Act neutral` without `-Project` is refused
+  (exit 2). **Upgrading**: copy the tool again on each worker PC, its files together.
 - Module `screen`, clipboard between two PCs: every try failed (503), because the helper of the PC never received the requests
   of the desk behind the pipes of the SSH server of Windows. It also ends by itself when the desk is gone, instead of
   piling up. Each failure is in the journal of the desk, with the PC and the reason, never the text. **Upgrading**: run

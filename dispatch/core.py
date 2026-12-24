@@ -278,8 +278,9 @@ def hygiene_rule(task_id: str, local: bool) -> str:
 
 
 # Unity projects (registry "unity": true): the editor can stay stuck on a modal window invisible over SSH
-# (safe mode, compile errors, API update…) and the task ran endlessly. Read-only probe,
-# the only one installed per user on the PCs: tools/unity-ensure/ (docs/tasks.md#unity-projects).
+# (safe mode, compile errors, API update…) and the task ran endlessly. The probe closes the blocking windows of
+# the task's own project (`-Act neutral`: cancel-type answers) and the worker reports them.
+# Installed per user on the PCs: tools/unity-ensure/ (docs/tasks.md#unity-projects).
 UNITY_TOOLS = "%USERPROFILE%\\Tools\\unity-ensure"
 PLASTIC_TOOLS = "%USERPROFILE%\\Tools\\plastic-checkin"  # tools/plastic-checkin/: check-in without `--all`
 # Opening an application on the user's screen from SSH (session 0, no desktop): tools/app-launch/, allowed by one
@@ -288,10 +289,11 @@ APP_LAUNCH = "powershell -NoProfile -ExecutionPolicy Bypass -File C:/Users/<acco
 
 
 def unity_rule(path: str, task_id: str, follow: bool) -> str:
-    """Unity projects instruction: modal-window probe, stop on QUESTION: with the screenshot."""
+    """Unity projects instruction: probe that closes the modal windows of this project's editor, closed windows
+    reported, QUESTION: with the screenshot only for one that does not close."""
     out = f"{WIN_OUTPUTS}\\{task_id}"
     ps = "powershell -NoProfile -ExecutionPolicy Bypass -File "
-    probe = f'{ps}{UNITY_TOOLS}\\unity-dialog.ps1 -Project "{path}" -Json -OutDir "{out}"'
+    probe = f'{ps}{UNITY_TOOLS}\\unity-dialog.ps1 -Project "{path}" -Act neutral -Json -OutDir "{out}"'
     if follow:  # Play mode: full instruction of the 1st launch (length cap of the reminder)
         return "\n\n" + _P("unity_follow", probe=probe)
     ensure = f'{ps}{UNITY_TOOLS}\\unity-ensure.ps1 -Project "{path}" -Json -OutDir "{out}"'
