@@ -10,6 +10,7 @@ import tempfile
 import threading
 import time
 import unittest
+import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -78,17 +79,34 @@ class Clip:
         return bool(self.u.IsClipboardFormatAvailable(self.u.RegisterClipboardFormatW(name)))
 
 
+def overlapped_pipe(parent):
+    """(file of the parent, descriptor of the child): pipe whose child end is asynchronous, as the SSH server of Windows makes them."""
+    import _winapi
+    import msvcrt
+    name = rf"\\.\pipe\desk-clip-test-{uuid.uuid4()}"
+    ours = _winapi.CreateNamedPipe(name, 3 | 0x80000, 0, 1, 65536, 65536, 0, 0)  # both directions, first instance
+    child = _winapi.CreateFile(name, 0xC0000000, 0, 0, 3, 0x40000000, 0)  # read and write, existing, FILE_FLAG_OVERLAPPED
+    return os.fdopen(msvcrt.open_osfhandle(ours, 0), parent), msvcrt.open_osfhandle(child, 0)
+
+
 class Relay:
-    def __init__(self, argv):
-        self.p = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, close_fds=False)
+    def __init__(self, argv, overlapped=False):
+        if overlapped:
+            (self.stdin, i), (self.stdout, o) = overlapped_pipe("wb"), overlapped_pipe("rb")
+            self.p = subprocess.Popen(argv, stdin=i, stdout=o, close_fds=False)
+            os.close(i)
+            os.close(o)
+        else:
+            self.p = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, close_fds=False)
+            self.stdin, self.stdout = self.p.stdin, self.p.stdout
         self.q, self.n = queue.Queue(), 0
-        threading.Thread(target=lambda: [self.q.put(x) for x in self.p.stdout] + [self.q.put(None)], daemon=True).start()
+        threading.Thread(target=lambda: [self.q.put(x) for x in self.stdout] + [self.q.put(None)], daemon=True).start()
         self.ready = self.q.get(timeout=20)
 
     def send(self, op, text=None):
         self.n += 1
-        self.p.stdin.write(f"{self.n} {op}{'' if text is None else ' ' + base64.b64encode(text.encode()).decode()}\n".encode())
-        self.p.stdin.flush()
+        self.stdin.write(f"{self.n} {op}{'' if text is None else ' ' + base64.b64encode(text.encode()).decode()}\n".encode())
+        self.stdin.flush()
 
     def answer(self):
         got = self.q.get(timeout=10).decode().split()
@@ -100,9 +118,11 @@ class Relay:
         return self.answer()
 
     def close(self):
-        self.p.stdin.close()
-        self.p.wait(10)
-        self.p.stdout.close()
+        """End of the input: the relay must leave by itself."""
+        self.stdin.close()
+        code = self.p.wait(10)
+        self.stdout.close()
+        return code
 
 
 @unittest.skipUnless(WIN, "Windows only (compiler of the .NET Framework, clipboard)")
@@ -130,7 +150,7 @@ def child(folder):
     relay = [str(Path(folder) / "desk-clip.exe"), "relay", name]
     eq(subprocess.run([*relay], stdin=subprocess.DEVNULL, timeout=30).returncode, 3, "nobody at the other end")
     serve = subprocess.Popen([str(Path(folder) / "desk-clipw.exe"), "serve", name], close_fds=False)
-    r = None
+    r = last = None
     try:
         c.put("old secret")
         r = Relay(relay)
@@ -186,14 +206,32 @@ def child(folder):
             c.put("by " + shell[0])
             eq(r3.ask("copy"), ("text", "by " + shell[0]))
             r3.close()
-        # helper gone: the relay ends, the desk sees it
+        # overlapped pipes, as over SSH: same exchanges, both sizes, both shells, end with the input
+        for argv in (relay, ["cmd", "/c", " ".join(relay)], ["powershell", "-NoProfile", "-c", " ".join(relay)]):
+            r4 = last = Relay(argv, overlapped=True)
+            eq((r4.ready.strip(), r4.ask("ping"), r4.ask("mark"), r4.ask("paste", big)), (b"0 ready 1", "ok", "ok", "set"), argv)
+            eq(c.text() == big, True)
+            r4.ask("arm")
+            c.put(big)
+            eq(r4.ask("copy") == ("text", big), True, argv)
+            eq(r4.close(), 0, argv)
+        # desk gone without closing: the relay leaves by itself, not while it is asked something
+        for overlapped in (False, True):
+            r5 = last = Relay([*relay, "2500"], overlapped)
+            for _ in range(5):
+                time.sleep(0.8)
+                eq(r5.ask("ping"), "ok", "asked: stays")
+            eq(r5.p.wait(10), 5)
+        # helper gone: the relays end, the desk sees it
+        last = Relay(relay, overlapped=True)
         serve.kill()
-        eq(r.p.wait(10), 0)
+        eq((r.p.wait(10), last.p.wait(10)), (0, 0))
     finally:
         serve.kill()
         serve.wait(10)
-        if r:
-            r.p.kill()
+        for x in (r, last):
+            if x:
+                x.p.kill()
     print("DONE")
 
 

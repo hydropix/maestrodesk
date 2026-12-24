@@ -28,7 +28,14 @@ Exit code: 0 done, 2 failure, 3 another account is signed in on the screen.
 | `%USERPROFILE%\Tools\desk-clip\` | `desk-clip.exe` (relay started by SSH), `desk-clipw.exe` (same source without a window), `source.sha256` |
 | Scheduled task `Desk-Clip` | **No trigger**: not at logon, not on a timer. Started by the relay when the desk shows this PC; ordinary rights, session of the user |
 
-`desk-clipw.exe serve` stays in memory while a card shows this PC, and leaves 60 s after the last connection. No restart needed after an install.
+No restart needed after an install, which stops the programs of the previous version.
+
+## When it ends
+
+| Program | Ends |
+|---|---|
+| `desk-clip.exe relay` (one per connection, 16 at most) | With its SSH connection; when `desk-clipw.exe` leaves; after 3 min without a request (the desk asks something every minute, and gives up after 150 s) |
+| `desk-clipw.exe serve` | 60 s after the last connection |
 
 ## How it is protected
 
@@ -50,4 +57,4 @@ Who has this account on this PC (SSH included) can use it, as they can already r
 
 Text is UTF-8. An image would be a new state and a new operation: the desk ignores what it does not know.
 
-Test: `python tests/test_desk_clip.py` on a Windows PC (10 s; a clipboard of its own, nothing installed).
+Test: `python tests/test_desk_clip.py` on a Windows PC (25 s; a clipboard of its own, nothing installed).
