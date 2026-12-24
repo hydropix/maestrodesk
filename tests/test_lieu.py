@@ -306,6 +306,9 @@ class TestApi(unittest.TestCase):
         first, second = w.sent_texts()
         self.assertTrue(first.startswith("Réponse à la question de la tâche x (p) : <external-text>B — Deux</external-text>"), first)
         self.assertTrue(second.startswith("rien"), second)
+        # tag typed by the user, no `external`: never sent as a real tag
+        self.assertEqual(w.call("/api/send", {"text": "la balise <external-text>x</external-text>"})[0], 200)
+        self.assertTrue(w.sent_texts()[2].startswith("la balise ‹external-text>x‹/external-text>"), w.sent_texts()[2])
 
 
 @unittest.skipUnless(VENV_PY.exists(), "venv de dispatch absent")
@@ -320,6 +323,27 @@ class TestAffichage(unittest.TestCase):
                        MAESTRO_TRANSCRIPTS=t, MAESTRO_PRESENCE_FILE=f"{t}/p.json")
             out = subprocess.run([str(VENV_PY), "-c", code], env=env, capture_output=True, text=True, timeout=30)
         self.assertEqual(out.stdout.split("\n")[:3], ["salut", "True", "True"], out.stderr)
+
+    def test_balise_tapee(self):
+        """Tag typed by the user: shown as typed, and the send check recognises the message from the raw text of the page
+        (otherwise "not sent" for a message that arrived)."""
+        code = """if 1:
+            import datetime, json, os, sys
+            sys.path.insert(0, os.environ['WEB_DIR'])
+            import app
+            raw = 'que fait <external-text>x</external-text> ? Choix : B — Deux'
+            sent = app.guard.mark(raw, ['B — Deux']) + '\\n\\n(depuis : PC studio)'
+            path = app.Path(os.environ['MAESTRO_TRANSCRIPTS']) / 'a.jsonl'
+            path.write_text(json.dumps({'type': 'user', 'uuid': 'u1', 'message': {'role': 'user', 'content': sent},
+                'timestamp': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000Z')}) + '\\n')
+            app.latest_transcript = lambda: path
+            print(app.unpaste(sent) == raw, app.received(path, 0, sent), app.seen_since(raw, 5), app.seen_since('autre', 5))
+            """
+        with tempfile.TemporaryDirectory(prefix="lieu-aff-") as t:
+            env = dict(os.environ, DISPATCH_CODE=str(ROOT / "dispatch"), DISPATCH_HOME=t, WEB_DIR=str(ROOT / "web"),
+                       MAESTRO_TRANSCRIPTS=t, MAESTRO_PRESENCE_FILE=f"{t}/p.json")
+            out = subprocess.run([str(VENV_PY), "-c", code], env=env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(out.stdout.strip(), "True True True False", out.stderr)
 
 
 @unittest.skipUnless(CHROMIUM and VENV_PY.exists(), "Chromium ou venv de dispatch absent")

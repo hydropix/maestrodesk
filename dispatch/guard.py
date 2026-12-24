@@ -240,7 +240,7 @@ _LT = "<\uff1c\ufe64"  # `<`, full width and small forms
 _NAME = _GAP + f"(?:[/\uff0f]{_GAP})*" + _GAP.join("[-_\u2010-\u2015\u2212\ufe63\uff0d]" if c == "-" else c for c in TAG)
 _OPEN = re.compile(f"[{_LT}](?={_NAME})", re.I)
 _DEFUSED = re.compile(f"[\u2039{_LT}](?={_NAME})", re.I)
-_TAGS = re.compile(rf"[\u2039{_LT}]/?{TAG}\b[^<>\n]*>", re.I)
+_PAIR = re.compile(f"<{TAG}>(.*?)</{TAG}>", re.S)  # exactly what inline() writes
 MAX_EXTERNAL = 50
 
 
@@ -263,9 +263,9 @@ def inline(text: str) -> str:
 
 def mark(message: str, parts) -> str:
     """Message sent in the user's name, its external parts put in a frame. parts: strings in the order of the message;
-    one that is not found (edited since) is skipped."""
-    if not isinstance(parts, (list, tuple)):
-        return message
+    one that is not found (edited since) is skipped. Without parts: a tag the user typed is defused all the same, so that
+    every tag of the message comes from here (unmark)."""
+    parts = parts if isinstance(parts, (list, tuple)) else ()
     out, pos = "", 0
     message = _defuse(message)
     for part in parts[:MAX_EXTERNAL]:
@@ -279,5 +279,5 @@ def mark(message: str, parts) -> str:
 
 
 def unmark(text: str) -> str:
-    """The message as the user wrote it (desk display, comparison with the text sent)."""
-    return _DEFUSED.sub("<", _TAGS.sub("", text))
+    """The message as the user wrote it, tags typed by hand included (desk display, comparison with the text sent)."""
+    return _DEFUSED.sub("<", _PAIR.sub(r"\1", text))

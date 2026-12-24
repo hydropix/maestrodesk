@@ -342,6 +342,7 @@ class TestFenetresDecisions(unittest.TestCase):
         b.wait(f"document.querySelector(\"{pane} .q-reply input\")?.value === 'Oui, 3 ans'", 3)
         self.assertFalse(b.js(f"document.querySelector(\"{pane} .q-reply\").hidden"))
         self.assertIn("Réponse non envoyée", b.js("document.getElementById('toast').textContent"))
+        self.assertNotRegex(b.js("document.getElementById('toast').textContent"), "zone de saisie|relecture")  # the card is back, not the text
         self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), n0)
         # sent again, accepted: leaves for good, still out after the state reads
         b.js(f"document.querySelector(\"{pane} .q-reply\").requestSubmit()")
@@ -531,6 +532,7 @@ class TestFenetresDecisions(unittest.TestCase):
         b.wait(f"{card}?.querySelector('.q-reply input').value === 'Oui, 3 ans'", 3)
         self.assertFalse(b.js(f"{card}.querySelector('.q-reply').hidden"))
         self.assertIn("Réponse non envoyée", b.js("document.getElementById('toast').textContent"))
+        self.assertNotRegex(b.js("document.getElementById('toast').textContent"), "zone de saisie|relecture")  # the card is back, not the text
         b.js(f"{card}.querySelector('.q-reply').requestSubmit()")
         b.js("window.__go(true)")
         b.wait(f"!{card} && !decSending.size", 3)
