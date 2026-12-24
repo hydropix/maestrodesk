@@ -66,7 +66,7 @@ closed with the stream, or after 150 s without a request; 8 at most. The helper 
 
 ## When it fails
 
-Each failure seen by the server is one line of the journal of the desk (`journalctl --user -u maestro-web`), never with the text:
+Each failure seen by the server is one line of the journal of the desk (`journalctl -u maestro-web`), never with the text:
 `module screen: clipboard of pc-a, open failed: nobody signed in on the PC, or helper task missing (code 3)`.
 
 | Reason | Meaning |
