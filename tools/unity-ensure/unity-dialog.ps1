@@ -173,7 +173,7 @@ $closedText = ($closed | ForEach-Object { "'$($_.title)' -> $($_.answer)" }) -jo
 $result.ok = $true
 
 if (-not $Json) {
-    Write-Host ("Desktop: locked={0} idle={1}s" -f $result.locked, $result.idleSeconds)
+    Write-Host "Desktop: locked=$($result.locked) idle=$($result.idleSeconds)s"
     if ($result.editors.Count -eq 0) { Write-Host 'No Unity editor found in the desktop session.' }
     foreach ($e in $result.editors) {
         Write-Host ("Editor pid {0} ({1}): blocked={2}, main window enabled={3}" -f $e.pid, $e.project, $e.blocked, $e.mainEnabled)

@@ -156,9 +156,11 @@ $start = (Get-Date).AddSeconds(-60)
 $fake = @(
     [pscustomobject]@{ Name = 'Unity.exe'; ProcessId = 999999; ParentProcessId = 1; SessionId = 1; CreationDate = $start
         CommandLine = 'Unity.exe -projectPath "' + (Join-Path $Dir 'proj') + '"' }
+    [pscustomobject]@{ Name = 'Unity.exe'; ProcessId = 999997; ParentProcessId = 999999; SessionId = 1; CreationDate = $start
+        CommandLine = 'Unity.exe -batchMode -name AssetImportWorker0 -projectPath "' + (Join-Path $Dir 'proj') + '"' }   # not an editor
     [pscustomobject]@{ Name = 'claude.exe'; ProcessId = 999998; ParentProcessId = 1; SessionId = 0; CreationDate = $start; CommandLine = 'claude' }
     [pscustomobject]@{ Name = 'powershell.exe'; ProcessId = $PID; ParentProcessId = 999998; SessionId = 0; CreationDate = $start.AddSeconds(1); CommandLine = '' })
-function Get-CimInstance { param($ClassName, $Filter) if ($Filter) { $fake[0] } else { $fake } }
+function Get-CimInstance { param($ClassName, $Filter) if ($Filter) { $fake[0, 1] } else { $fake } }
 function Get-Process { }
 @{ pid = 999998; sessionId = $env:CLAUDE_CODE_SESSION_ID; procStart = [string]$start.ToFileTimeUtc() } | ConvertTo-Json |
     Set-Content -LiteralPath (Join-Path $env:USERPROFILE '.claude\sessions\999998.json') -Encoding ascii

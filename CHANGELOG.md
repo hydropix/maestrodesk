@@ -8,6 +8,11 @@ once releases start.
 
 ### Added
 
+- `tools/unity-ensure`: no editor is opened (exit 7) when Windows can reserve less than 24 GB more (commit; `-MinCommitGB`, `0` =
+  off), however much RAM is free; the report gives the figures (`memory`) and the clean and unused Unity to relaunch
+  (`relaunch`), which the worker proposes to the user. Ordinary tasks and open editors are not blocked. New file
+  `eval-clean.cs` to copy on the PCs. See
+  [tools/unity-ensure/README.md](tools/unity-ensure/README.md#memory-before-opening).
 - Guards against texts that try to give orders to a task or to the Producer, without any new confirmation: tasks do not get the
   tools that launch tasks, their file tools do not read keys and credentials (new setting `secret_paths` completes the
   list), the desk never copies nor serves such files, outside texts reach the Producer between `<external-text>` tags, and a
@@ -181,6 +186,8 @@ once releases start.
 
 ### Fixed
 
+- `tools/unity-ensure`: amounts of memory no longer depend on the language of Windows (`-MinFreeGB 0,58` was read as 58); the
+  import workers of an editor are no longer taken for editors (`-Close` could end with 4 after closing it).
 - `tools/unity-ensure`: `unity-ensure -StatusOnly` no longer closes windows nor waits: one read-only look (0 ready, 3 blocked by a
   dialog, 5 open but not ready, 6 not open). The probe only looks at and closes the windows of the editor of `-Project`, never
   those of another project, and reports everything it closed; `unity-dialog -Act neutral` without `-Project` is refused

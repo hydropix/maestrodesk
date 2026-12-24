@@ -5,11 +5,11 @@ Opens the Unity Editor on a whitelisted project in the interactive user session 
 Reference copy: Maestro repository `tools/unity-ensure/`, installed per user in `%USERPROFILE%\Tools\unity-ensure\`.
 
 ```
-powershell -NoProfile -ExecutionPolicy Bypass -File %USERPROFILE%\Tools\unity-ensure\unity-ensure.ps1 -Project <name>|<project folder> [-CloseOthers] [-Close] [-StatusOnly] [-Json] [-TimeoutSec 600] [-MinFreeGB 12] [-BusyMinutes 10] [-OutDir <folder>] [-DialogAfterSec 60] [-DialogAct neutral|none]
+powershell -NoProfile -ExecutionPolicy Bypass -File %USERPROFILE%\Tools\unity-ensure\unity-ensure.ps1 -Project <name>|<project folder> [-CloseOthers] [-Close] [-StatusOnly] [-Json] [-TimeoutSec 600] [-MinFreeGB 12] [-MinCommitGB 24] [-BusyMinutes 10] [-OutDir <folder>] [-DialogAfterSec 60] [-DialogAct neutral|none]
 ```
 
 ## Install on a PC
-1. Copy `unity-ensure.ps1`, `unity-dialog.ps1`, `dialog-probe.ps1`, `dialog-rules.json`, `open-project.ps1`, `projects.ps1`, `session-guard.ps1`, `eval-close.cs`, `README.md` into `%USERPROFILE%\Tools\unity-ensure\` (keep `requests\`).
+1. Copy `unity-ensure.ps1`, `unity-dialog.ps1`, `dialog-probe.ps1`, `dialog-rules.json`, `open-project.ps1`, `projects.ps1`, `session-guard.ps1`, `eval-close.cs`, `eval-clean.cs`, `README.md` into `%USERPROFILE%\Tools\unity-ensure\` (keep `requests\`).
 2. Write `projects.json` there (see `projects.example.json`): project name -> folder, the folders registered for this PC in Maestro's dispatch registry. This file is per PC and is the only place where paths live; it is never overwritten by an update.
 3. Once per PC, from the user's account: `unity-dialog.ps1 -Install -Json` (scheduled task `Unity-Dialog-Probe`), and the scheduled task `Unity-Ensure-Open` (below) if missing.
 
@@ -21,7 +21,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File %USERPROFILE%\Tools\unity-en
 | 4 | project ready, but another editor was kept (dirty, in Play, busy, another session in the folder, refused to quit); with `-Close`: the editor was not closed. `kept[]` says why, `messages[]` what to do |
 | 5 | timeout waiting for ready (a large reimport can take 15+ min; the editor stays open, call again) |
 | 6 | editor unreachable / not open / no interactive session / launcher failure / `projects.json` missing |
-| 7 | refused: global lock held 120 s, or less than `-MinFreeGB` RAM free to open a second editor |
+| 7 | refused, nothing opened: less than `-MinCommitGB` can still be reserved, less than `-MinFreeGB` RAM free to open a second editor (`memory`, `relaunch[]`: [below](#memory-before-opening)), or global lock held 120 s |
 | 8 | editor ready, after `unity-dialog` closed dialogs (`dialogsClosed[]`: `title`, `message`, `answer`, `rule`, `png`). Report them to the user |
 
 With `-StatusOnly` (read-only: one look, no lock, no wait; nothing is opened, closed or answered, whatever `-DialogAct` says; refused with `-Close` / `-CloseOthers`, exit 2): 0 = ready, 3 = a dialog blocks it (`dialogs[]`, left as is), 5 = open but not ready (busy, or the probe could not tell: `messages[]`), 6 = not open.
@@ -36,6 +36,16 @@ With `-StatusOnly` (read-only: one look, no lock, no wait; nothing is opened, cl
 - A refusal is not to be worked around: wait for the other session, or ask the user. `eval-close.cs` alone does not check the sessions.
 - Global lock `requests\unity-ensure.lock` (two simultaneous calls wait in line).
 - The Hub token in the Unity command line is never printed.
+
+## Memory before opening
+Checked before any editor is opened, even the first one; an editor already open is never refused, nor are the other tasks of the PC ([docs/memory.md](../../docs/memory.md) covers these).
+
+- **Reservable memory** (commit: RAM + page file, minus what the programs have reserved): Windows refuses an allocation, and Unity crashes, when it runs out, even with a lot of free RAM. Under `-MinCommitGB` (24): exit 7. `0` = no check. Read in `Win32_OperatingSystem` (`FreeVirtualMemory`, as dispatch does); unreadable: a note, never a refusal.
+- **Why 24**: measured on 2026-12-24 on an editor open for 2 h on a large project, 11.7 GB reserved, plus 5.9 and 6.0 GB for its two import workers. Under that, an editor cannot reach its ordinary size without hitting the limit. A full reimport can need more (see Known limits): the check does not cover it.
+- `-CloseOthers`: the clean and unused editors are closed first, then both figures are read again.
+- **`relaunch[]`** (`project`, `pid`, `heldGB`): the open editors whose relaunch would give memory back, only if no other session uses the folder and the editor says it is clean (`eval-clean.cs`: same checks as `eval-close.cs`, never quits). For the others, `messages[]` says why not. It is a proposal for the user: nothing is closed.
+- The report always has `memory` (`commitFreeGB`, `commitLimitGB`, `ramFreeGB`, JSON numbers, `null` = unknown), with `-StatusOnly` too: read these instead of a script of your own, where `0,58` on a French Windows is not a number. `-MinFreeGB` and `-MinCommitGB` accept `0.5` and `0,5`.
+- Import workers (`Unity.exe -name AssetImportWorker<n>`, same `-projectPath`) are not counted as editors; their memory is added to their editor's `heldGB`.
 
 ## unity-dialog: is the Editor stuck on a popup?
 On Unity < 6000.7 the pipeline cannot report a modal dialog: every command, `editor_status` included, just times out. When a Unity command has not answered for about 60 s, call:
@@ -88,6 +98,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File %USERPROFILE%\Tools\unity-en
 - Opening a second editor next to a heavily importing one can exhaust RAM (a full ProjectA reimport used about 46 GB).
 
 ## Not verified
+- The refusal for lack of memory and `eval-clean.cs` on a real editor (tested with fake figures and a fake Unity CLI).
 - The targeting by project with two real editors open, and a real `-StatusOnly` (tested whole with fake processes, windows, scheduled task and Unity CLI: `tests/test_unity_dialog.py`).
 - Closing a real editor with `session-guard.ps1` in place (tested whole with a fake Unity CLI and fake processes; the recognition of the caller was also checked, read-only, on a real session over SSH).
 - A session run with `CLAUDE_CONFIG_DIR` set (its records and transcripts are looked for there too).

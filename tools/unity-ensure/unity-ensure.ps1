@@ -30,6 +30,10 @@
   Max wait for the editor to be ready (default 600).
 .PARAMETER MinFreeGB
   Refuse to open a second editor under this much free RAM (default 12, same as unity_gate.py).
+.PARAMETER MinCommitGB
+  Refuse to open any editor when Windows can reserve (commit: RAM + page file) less than this (default 24: what an open
+  editor and its two import workers hold; README.md). 0 = no check. Memory that cannot be read never refuses.
+  Both accept 0.5 and 0,5 whatever the language of Windows.
 .PARAMETER BusyMinutes
   A Claude session with a transcript written in this window counts as "somebody uses the folder" (default 10).
   The calling session itself does not count (session-guard.ps1).
@@ -45,7 +49,7 @@
   With -StatusOnly: 0 ready | 3 a dialog blocks it (dialogs[]) | 5 open, not ready yet | 6 not open.
   Exit codes: 0 ready | 2 bad usage | 3 a dialog will not close (or suspected) | 4 ready, but some
   other editor was kept (dirty/busy/refused to close) | 5 timeout | 6 editor unreachable or failure | 7 refused
-  (lock held, low memory) | 8 ready, after unity-dialog closed dialogs (dialogsClosed[]:
+  (lock held, low memory: memory gives the figures, relaunch the clean and unused editors to propose) | 8 ready, after unity-dialog closed dialogs (dialogsClosed[]:
   report them).
 #>
 param(
@@ -55,7 +59,8 @@ param(
     [switch]$Close,
     [switch]$Json,
     [int]$TimeoutSec = 600,
-    [double]$MinFreeGB = 12,
+    [string]$MinFreeGB = '12',     # text: as [double], Windows PowerShell binds "0,58" to 58
+    [string]$MinCommitGB = '24',
     [int]$BusyMinutes = 10,
     [string]$OutDir,
     [int]$DialogAfterSec = 60,
@@ -75,7 +80,7 @@ $unityCli = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Un
 
 $result = [ordered]@{
     project = $Project; ready = $false; action = 'none'; pid = $null; session = $null
-    state = $null; closed = @(); kept = @(); dialogs = @(); dialogsClosed = @(); messages = @(); exitCode = 0
+    state = $null; memory = $null; relaunch = @(); closed = @(); kept = @(); dialogs = @(); dialogsClosed = @(); messages = @(); exitCode = 0
 }
 $script:lockStream = $null
 $script:caller = $null      # calling Claude session (Get-BusyReason)
@@ -100,23 +105,62 @@ function Exit-Ensure([int]$Code, [string]$Message) {
     exit $Code
 }
 
+# "0.5" or "0,5" -> 0.5, $null when it is not a number. Neither the reading nor Format-GB depends on the language of Windows.
+function ConvertTo-GB([string]$Text) {
+    if ($Text -notmatch '^\d+([.,]\d+)?$') { return $null }
+    return [double]::Parse($Text.Replace(',', '.'), [Globalization.CultureInfo]::InvariantCulture)
+}
+
+function Format-GB([double]$Value) { return $Value.ToString('0.0', [Globalization.CultureInfo]::InvariantCulture) }
+
+# Memory of this PC in GB, also in the report: what can still be reserved (commit), its limit, free RAM. $null = unknown.
+function Read-Memory {
+    $result.memory = [ordered]@{ commitFreeGB = $null; commitLimitGB = $null; ramFreeGB = $null }
+    try {
+        $os = Get-CimInstance Win32_OperatingSystem
+        foreach ($pair in (('commitFreeGB', $os.FreeVirtualMemory), ('commitLimitGB', $os.TotalVirtualMemorySize), ('ramFreeGB', $os.FreePhysicalMemory))) {
+            if ($null -ne $pair[1]) { $result.memory[$pair[0]] = [Math]::Round([double]$pair[1] / 1MB, 1) }   # KB
+        }
+    }
+    catch { }
+}
+
+# Why an editor must not be opened now, or $null. An unknown figure never refuses.
+function Get-Shortage([bool]$OtherEditors) {
+    Read-Memory
+    $commit = $result.memory.commitFreeGB; $ram = $result.memory.ramFreeGB
+    if ($null -ne $commit -and $commit -lt $minCommit) {
+        return "Windows can only reserve $(Format-GB $commit) GB more (commit: RAM + page file, whatever the free RAM says), $(Format-GB $minCommit) GB needed to open an editor. Unity and the programs already open could crash."
+    }
+    if ($null -eq $commit -and $minCommit -gt 0) { Write-Note 'Reservable memory (commit) unknown: not checked.' }
+    if ($OtherEditors -and $null -ne $ram -and $ram -lt $minFree) {
+        return "$(Format-GB $ram) GB RAM free, $(Format-GB $minFree) GB needed to open a second editor (a second Unity can crash the first)."
+    }
+    return $null
+}
+
 function Normalize-Path([string]$Path) {
     return ([IO.Path]::GetFullPath($Path)).TrimEnd('\').ToLowerInvariant()
 }
 
-# Unity.exe editors: pid, session, project, start. Command lines are parsed but never output (Hub token).
+# Unity.exe editors: pid, session, project, start, memory reserved with their import workers. The workers
+# (AssetImportWorker, same -projectPath) are not editors. Command lines are parsed but never output (Hub token).
 function Get-Editors {
-    $editors = @()
+    $editors = @(); $held = @{}
     foreach ($process in (Get-CimInstance Win32_Process -Filter "Name='Unity.exe'")) {
         $match = [regex]::Match([string]$process.CommandLine, '(?i)-projectpath\s+(?:"([^"]+)"|(\S+))')
         $path = $match.Groups[1].Value
         if (-not $path) { $path = $match.Groups[2].Value }
         if (-not $path) { continue }
+        $path = Normalize-Path $path
+        $held[$path] = [double]$held[$path] + [double]$process.PrivatePageCount
+        if ([string]$process.CommandLine -match '(?i)-name\s+"?AssetImportWorker') { continue }
         $editors += [pscustomobject]@{
             Pid = [int]$process.ProcessId; Session = [int]$process.SessionId
-            Path = Normalize-Path $path; Start = $process.CreationDate
+            Path = $path; Start = $process.CreationDate; HeldGB = 0
         }
     }
+    foreach ($editor in $editors) { $editor.HeldGB = [Math]::Round($held[$editor.Path] / 1GB, 1) }
     return $editors
 }
 
@@ -359,18 +403,42 @@ function Close-Others([string]$KeepPath, [switch]$OnlyThis) {
     }
 }
 
+# After a refusal for lack of memory: the open editors that could be relaunched to give memory back, only those that
+# are unused and clean (eval-clean.cs, read-only). Proposed to the user, never done here.
+function Add-RelaunchAdvice {
+    foreach ($other in (Get-Editors)) {
+        $label = Resolve-UnityProject $projects $other.Path
+        if (-not $label) { $label = Split-Path $other.Path -Leaf }
+        $why = Get-BusyReason $other.Path
+        if (-not $why -and (Get-ConnectedState $other.Path) -ne 'ready') { $why = 'not in ready state (starting, busy or dialog)' }
+        if (-not $why) {
+            $probe = Invoke-EditorCommand $other.Path 'eval' @('--code', (Get-Content -LiteralPath (Join-Path $toolDir 'eval-clean.cs') -Raw)) 30
+            $answer = $probe.Result
+            if ($answer -and $answer.PSObject.Properties['result']) { $answer = $answer.result }   # older pipeline wraps the value
+            if (-not $probe.Ok) { $why = "it did not answer ($($probe.Text))" }
+            elseif ([string]$answer -ne 'clean') { $why = "not clean ($answer)" }
+        }
+        if ($why) { Write-Note "Unity on ${label}: relaunch not proposed, $why"; continue }
+        $result.relaunch += [ordered]@{ project = $label; pid = $other.Pid; heldGB = $other.HeldGB }
+        Write-Note "Unity on $label is clean and unused, and holds $(Format-GB $other.HeldGB) GB: propose to the user to relaunch it (-Project `"$label`" -Close, then open it again)."
+    }
+}
+
 # ---- main ----
+$minFree = ConvertTo-GB $MinFreeGB
+$minCommit = ConvertTo-GB $MinCommitGB
+if ($null -eq $minFree -or $null -eq $minCommit) { Exit-Ensure 2 '-MinFreeGB and -MinCommitGB expect a number of GB (24, 0.5 or 0,5).' }
 try { $projects = Read-UnityProjects $toolDir } catch { Exit-Ensure 6 $_.Exception.Message }
 $name = Resolve-UnityProject $projects $Project
 if (-not $name) {
-    Exit-Ensure 2 ('Usage: unity-ensure.ps1 -Project {0}|<folder of one of them> [-CloseOthers] [-StatusOnly] [-Close] [-Json] [-TimeoutSec N] [-MinFreeGB N] [-BusyMinutes N] [-OutDir D] [-DialogAfterSec N] [-DialogAct neutral|none]' -f (($projects.Keys | Sort-Object) -join '|'))
+    Exit-Ensure 2 ('Usage: unity-ensure.ps1 -Project {0}|<folder of one of them> [-CloseOthers] [-StatusOnly] [-Close] [-Json] [-TimeoutSec N] [-MinFreeGB N] [-MinCommitGB N] [-BusyMinutes N] [-OutDir D] [-DialogAfterSec N] [-DialogAct neutral|none]' -f (($projects.Keys | Sort-Object) -join '|'))
 }
 $Project = $name
 $result.project = $Project
 $projectPath = Normalize-Path $projects[$Project]
 if ($StatusOnly -and ($Close -or $CloseOthers)) { Exit-Ensure 2 '-StatusOnly is read-only: not with -Close or -CloseOthers.' }
 if (-not (Test-Path $unityCli)) { Exit-Ensure 6 "Unity CLI not found: $unityCli" }
-if ($StatusOnly) { Show-Status $projectPath }   # exits; before the lock: it changes nothing
+if ($StatusOnly) { Read-Memory; Show-Status $projectPath }   # exits; before the lock: it changes nothing
 
 # Global lock: two simultaneous calls must not both open or close editors.
 New-Item -ItemType Directory -Force (Split-Path $lockFile) | Out-Null
@@ -401,16 +469,15 @@ if (-not $running) {
     $version = $versionLine.Matches[0].Groups[1].Value
     if (-not (Test-Path "C:\Program Files\Unity\Hub\Editor\$version\Editor\Unity.exe")) { Exit-Ensure 6 "Editor $version required by $Project is not installed." }
     $others = @(Get-Editors)
-    if ($others.Count -gt 0) {
-        $freeGB = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB
-        if ($freeGB -lt $MinFreeGB -and -not $CloseOthers) {
-            Exit-Ensure 7 ("Refused: {0:N1} GB RAM free, {1:N0} GB needed to open a second editor (a second Unity can crash the first). Retry with -CloseOthers or free memory." -f $freeGB, $MinFreeGB)
-        }
-        if ($freeGB -lt $MinFreeGB) {
-            Close-Others $projectPath
-            $freeGB = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB
-            if ($freeGB -lt $MinFreeGB) { Exit-Ensure 7 ("Refused: still {0:N1} GB RAM free after closing what could be closed." -f $freeGB) }
-        }
+    $shortage = Get-Shortage ($others.Count -gt 0)
+    if ($shortage -and $CloseOthers -and $others.Count -gt 0) {
+        Close-Others $projectPath
+        $shortage = Get-Shortage (@(Get-Editors).Count -gt 0)
+    }
+    if ($shortage) {
+        foreach ($entry in $result.kept) { Write-Note "Kept: $entry" }
+        if (-not $CloseOthers) { Add-RelaunchAdvice }
+        Exit-Ensure 7 "Refused: $shortage"
     }
     Open-InInteractiveSession $Project
     $result.action = 'opened'
