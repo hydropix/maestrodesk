@@ -1057,6 +1057,8 @@
  "loops.leve_reset_passe": "lifted: reset {0} passed (≈ {1})",
  "loops.prevu": "(expected {0})",
  "loops.leve_passe": "lifted: {0} passed",
+ "loops.etape_trop_longue": "⚠ Step too long ({0} characters, {1} at most): text not shown, so that no incomplete command is copied. Ask the {assistant} for it again.",
+ "loops.etapes_en_trop": "⚠ {0} more step(s) not shown ({1} at most). Ask the {assistant} for them.",
  "health.tout_est_en_ordre": "All good.",
  "health.maestro_homelab_connexion_valable_jusqu_": "Maestro (homelab): sign-in valid until {0} ({1} d)",
  "health.connexion_valable_jusqu_au_j": ", sign-in valid until {0} ({1} d)",

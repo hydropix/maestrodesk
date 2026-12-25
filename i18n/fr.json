@@ -1057,6 +1057,8 @@
  "loops.leve_reset_passe": "levé : reset {0} passé (≈ {1})",
  "loops.prevu": "(prévu {0})",
  "loops.leve_passe": "levé : {0} passé",
+ "loops.etape_trop_longue": "⚠ Étape trop longue ({0} caractères, {1} au plus) : texte non affiché, pour ne pas copier une commande incomplète. À redemander au {assistant}.",
+ "loops.etapes_en_trop": "⚠ {0} étape(s) de plus non affichée(s) ({1} au plus). À redemander au {assistant}.",
  "health.tout_est_en_ordre": "Tout est en ordre.",
  "health.maestro_homelab_connexion_valable_jusqu_": "Maestro (homelab) : connexion valable jusqu'au {0} ({1} j)",
  "health.connexion_valable_jusqu_au_j": ", connexion valable jusqu'au {0} ({1} j)",

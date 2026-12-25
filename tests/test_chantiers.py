@@ -60,6 +60,21 @@ class FieldsTest(unittest.TestCase):
         self.assertEqual((c["kind"], c["steps"]), (None, None))
         self.assertEqual((d["kind"], d["steps"]), ("action", None))
 
+    def test_steps_never_cut_silently(self):
+        limit = "x" * open_loops.MAX_STEP
+        long = "Lancer :\n```\n" + "y" * open_loops.MAX_STEP + "\n```"
+        got = self.rows({"id": "a", "kind": "action", "steps": ["ok", limit, long]},
+                        {"id": "b", "kind": "action", "steps": [f"étape {n}" for n in range(33)]},
+                        {"id": "c", "kind": "action", "steps": ["", *["z"] * open_loops.MAX_STEPS]})
+        self.assertEqual(got["a"]["steps"][:2], ["ok", limit])
+        self.assertIn("Étape trop longue", got["a"]["steps"][2])
+        self.assertNotIn("yyy", got["a"]["steps"][2])  # nothing left to copy
+        self.assertEqual(got["b"]["steps"][:30], [f"étape {n}" for n in range(30)])
+        self.assertEqual(len(got["b"]["steps"]), 31)
+        self.assertIn("3 étape(s) de plus", got["b"]["steps"][30])
+        self.assertEqual(got["c"]["steps"], ["z"] * open_loops.MAX_STEPS)
+        self.assertEqual(open_loops.steps_problems({"steps": ["", "z"]}), [])
+
     def test_raw_options_keep_the_image_at_the_same_index(self):
         it = {"options": ["", {"label": "A", "image": " h:a.png "}, "B", {"label": "C", "image": "D:\\c.jpg"}]}
         self.assertEqual([o.get("image") for o in open_loops.options_of(it, raw=True)], ["h:a.png", None, "D:\\c.jpg"])

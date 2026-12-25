@@ -3,6 +3,7 @@
 # ~/.dispatch/files/dictee-corrections.json), checks that it is still readable. PostToolUse (Bash): same check of the
 # registry when the command names open-loops.json (a python json.dump bypassed Edit/Write: frictions 2026-12-15). Invalid → exit code 2: Claude Code sends
 # the message (stderr) to the Producer, who must fix it right away.
+# Also said (exit code 2, registry valid): steps of an open thing to do that the desk cannot show (too long, too many).
 # An unreadable registry empties "Pending", stops the reminders, blocks maestro-events and the SessionStart hook.
 IN=$(cat)
 HOOK_INPUT="$IN" exec python3 - <<'PY'
@@ -58,4 +59,17 @@ for n, it in enumerate(data["items"]):
     seen.add(iid)
     if it.get("status") not in STATUS:
         fail(f"item \"{iid}\": status \"{it.get('status')}\" (expected: {', '.join(STATUS)})")
+
+actions = [it for it in data["items"] if it["status"] == "open" and it.get("steps")]
+if actions:
+    try:  # limits of the desk: dispatch/open_loops.py
+        sys.path.insert(0, os.environ.get("MAESTRO_DISPATCH_DIR") or os.path.expanduser("~/dispatch"))
+        from open_loops import is_action, steps_problems
+    except Exception:  # noqa: BLE001  (dispatch missing or older: the registry itself is valid)
+        sys.exit(0)
+    bad = [f"item \"{it['id']}\": {p}" for it in actions if is_action(it) for p in steps_problems(it)]
+    if bad:
+        print(f"WARNING: {path} is valid, but the \"To do\" window cannot show everything — {'; '.join(bad)}. Fix it now: "
+              "split the step or the item, or put the long command in a file and give its path.", file=sys.stderr)
+        sys.exit(2)
 PY
