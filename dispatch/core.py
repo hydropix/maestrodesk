@@ -4429,6 +4429,21 @@ def meeting_list(limit: int = 60) -> list[dict]:
     return res
 
 
+# A path with a `.dispatch` folder in a text: /home/x/.dispatch/…, ~/.dispatch/…, C:\Users\x\.dispatch\…
+DISPATCH_PATH = re.compile(r"""[^\s"'`<>()\[\]«»|,;]*\.dispatch[\\/][^\s"'`<>()\[\]«»|,;]*""", re.I)
+
+
+def meeting_unreadable(m: dict) -> list[str]:
+    """`.dispatch` paths (reports, deliverables, attachments) cited in the subject or context of a meeting that its session
+    cannot read: `dontAsk` refuses everything outside the project, its associated projects and `pj_dirs`."""
+    def norm(p):
+        return str(p).replace("\\", "/").rstrip("/").lower() + "/"
+    cfg = load_config()
+    roots = [norm(p) for p in (cfg["projects"][m["project"]]["path"], *(p for _, p in extra_dirs(cfg, m)), *(m.get("pj_dirs") or []))]
+    cited = (x.rstrip(".:!?*") for x in DISPATCH_PATH.findall(f"{m['subject']}\n{m['context']}"))
+    return [p for p in dict.fromkeys(cited) if ".." in p or not any(norm(p).startswith(r) for r in roots)]
+
+
 def open_meeting(project: str, subject: str, context: str = "", extra_projects: list[str] | None = None) -> str:
     """Opens a read-only meeting between the Director and the Claude Code session of a project (on its PC),
     to build a plan. Maestro does not attend: the Director leads it from the desk; at the conclusion,
@@ -4438,7 +4453,11 @@ def open_meeting(project: str, subject: str, context: str = "", extra_projects: 
         extra_projects = [x for x in re.split(r"[,\s]+", extra_projects) if x]
     m = meeting_open(project, subject, context, by="maestro", extra_projects=extra_projects)
     more = f" + {', '.join(m['extra_projects'])}" if m.get("extra_projects") else ""
-    return (i18n.t("core.reunion_ouverte_sur_la_session_lit", m['id'], m['machine'], project, more, m['subject']))
+    res = i18n.t("core.reunion_ouverte_sur_la_session_lit", m['id'], m['machine'], project, more, m['subject'])
+    if bad := meeting_unreadable(m):
+        shown = ", ".join(bad[:5]) + (f" (+{len(bad) - 5})" if len(bad) > 5 else "")
+        res += "\n" + i18n.t("core.reunion_chemins_illisibles", shown)
+    return res
 
 
 def meeting_add(meeting_id: str, project: str) -> str:
