@@ -8,6 +8,12 @@ once releases start.
 
 ### Added
 
+- Module `speak`: spoken announcements. The Producer may end a message with a hidden `<!-- say: … -->` (a short sentence); the
+  desk says it without a click on one screen only, the last one used among those where the voice was switched on (new button
+  of the console, off by default, never on a phone). It waits for a dictation, a reading or an open meeting, is given up after
+  90 s, and keeps 3 min between two sentences and the quiet hours. Module API: `desk.onPoll`. **To use it**: update the
+  desk, then tell the Producer in its prompt when to write the comment. See
+  [modules/speak/README.md](modules/speak/README.md#announcements).
 - `tools/unity-ensure`: no editor is opened (exit 7) when Windows can reserve less than 24 GB more (commit; `-MinCommitGB`, `0` =
   off), however much RAM is free; the report gives the figures (`memory`) and the clean and unused Unity to relaunch
   (`relaunch`), which the worker proposes to the user. Ordinary tasks and open editors are not blocked. New file

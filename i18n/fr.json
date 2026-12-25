@@ -2129,5 +2129,11 @@
  "ui.speak_ecouter": "Écouter",
  "ui.speak_micro": "Micro ouvert : termine la dictée avant d'écouter",
  "ui.speak_rien": "Rien à lire dans ce message",
- "ui.speak_suite": "Lire la suite"
+ "ui.speak_suite": "Lire la suite",
+ "ui.speak_voix": "Annonces vocales",
+ "ui.speak_voix_activer": "Annonces vocales coupées sur cet écran : cliquer pour les activer",
+ "ui.speak_voix_bloquee": "Clique pour réactiver la voix",
+ "ui.speak_voix_couper": "Annonces vocales activées sur cet écran : cliquer pour les couper",
+ "ui.speak_voix_off": "Voix coupée sur cet écran",
+ "ui.speak_voix_on": "Voix activée sur cet écran"
 }

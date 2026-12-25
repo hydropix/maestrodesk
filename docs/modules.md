@@ -105,6 +105,7 @@ global name); `Maestro.modules.get(id)` returns `exports` (tests); also `.active
 | `messagesChanged()` | What these functions return has changed: buttons redrawn now, scroll kept |
 | `onMic(fn)`, `micOpen()` | `fn()` just before the microphone is asked for a dictation (cut any sound there, synchronously); microphone opening or recording |
 | `onState(fn)` | `fn(D)` at each `/api/state` refresh |
+| `onPoll(fn)` | `fn({idle})` before each `/api/state` request (`idle`: seconds since the page was last used); returns an object of headers to add, read by the module's `api.on_poll` |
 | `icon(name, paths)` | Icon (24 × 24 SVG paths) for `winTile(name)` and the phone menu |
 | `dictKind(name, spec)` | Kind of dictable field (`DICT_KINDS`, `data-dict`); `pieces: true`: Ctrl+V of an image in the field, sent by `send(text, input)` or read in `fieldPieces` ([attachments](attachments.md)) |
 | `t(key, ...args)`, `lang`, `locale` | Texts of the desk in the `lang` setting (the core's `i18n.t`, `web/static/i18n.js`: `{0}`, `{1}`… replaced, fr fallback, unknown key = the key itself and a console warning); `locale` = Intl locale for dates and numbers (`fr-FR`, `en-GB`). A module's own texts are its business: it may ship them in its script or reuse core keys (`ui.*`, `html.*` of `i18n/<lang>.json`) — see [i18n](i18n.md#desk) |
@@ -129,7 +130,7 @@ on phones) appears only with `voice`. "Ask…" appears only with `aside`. `prese
 | `aside` | on | Throwaway side question on a selection of the desk; interface in the core | `POST /api/m/aside/ask` (body ≤ 400 kB) |
 | `run` | off | "Run on <machine>" on the `run:<machine>` blocks of the Producer's messages: confirmed command run over SSH, output, exit code, journal — [run](run.md) | `POST /api/m/run/start`, `GET /api/m/run/status`, `GET /api/m/run/list` |
 | `screen` | off | "Screen" on the first line of the card of the PCs that have an address in `screen_urls`: opens it in a card of the desk; the security of the access depends on the tool behind it — [README](../modules/screen/README.md) | `GET /api/m/screen/here` (PC of the browser, with `presence`); `screen_urls` and `screen_refused` keys of the state; `frame-src` of the page |
-| `speak` | off | "Listen" on the Producer's replies, read by a local voice (`maestro-speak`, Kyutai Pocket TTS, French) — [README](../modules/speak/README.md) | `POST /api/m/speak/plan`, `/say`, `/stop` |
+| `speak` | off | "Listen" on the Producer's replies and short announcements (`<!-- say: … -->`), read by a local voice (`maestro-speak`, Kyutai Pocket TTS, French) — [README](../modules/speak/README.md) | `POST /api/m/speak/plan`, `/say`, `/stop`, `/announce`, `/leave`; key `speak` of `/api/state` |
 
 A private module can live in the instance folder (`$MAESTRO_INSTANCE/modules/<id>/`): it is discovered after the
 engine's modules, with the same manifest rules. The instance's `config.json` enables it with `"modules"`.

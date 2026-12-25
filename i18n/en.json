@@ -2129,5 +2129,11 @@
  "ui.speak_ecouter": "Listen",
  "ui.speak_micro": "Microphone open: finish the dictation before listening",
  "ui.speak_rien": "Nothing to read in this message",
- "ui.speak_suite": "Read on"
+ "ui.speak_suite": "Read on",
+ "ui.speak_voix": "Spoken announcements",
+ "ui.speak_voix_activer": "Spoken announcements off on this screen: click to turn them on",
+ "ui.speak_voix_bloquee": "Click to turn the voice back on",
+ "ui.speak_voix_couper": "Spoken announcements on for this screen: click to mute",
+ "ui.speak_voix_off": "Voice muted on this screen",
+ "ui.speak_voix_on": "Voice on for this screen"
 }

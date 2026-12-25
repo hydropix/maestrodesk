@@ -1,10 +1,12 @@
 'use strict';
 // Module speak (modules/speak/README.md): "Listen" on each reply of the Producer. The first paragraph, then "Read on".
 // One sentence is asked at a time, the next one while the last one received waits for its turn. One reading in the page.
+// Announcements: a short sentence chosen by the Producer, said without a click on the one screen the server names
+// (/api/state `speak`). Voice off by default, switched on per browser; never on a phone.
 Maestro.modules.define('speak', (desk) => {
   const GAP = 0.12; // s between two sentences
   const more = new Map(); // message -> first sentence of what is left to read
-  let ctx = null, cur = null; // cur = {item, play, abort, src: [playing or scheduled]}
+  let ctx = null, cur = null; // cur = {item (null: announcement), play, abort, src: [playing or scheduled]}
 
   desk.icon('speak', '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11"/>');
   desk.icon('speak-stop', '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>');
@@ -38,8 +40,7 @@ Maestro.modules.define('speak', (desk) => {
     const r = cur = { item, play: newId(), abort: new AbortController(), src: [] };
     const from = more.get(item) || 0;
     try {
-      ctx ??= new (window.AudioContext || window.webkitAudioContext)(); // in the click: browsers allow the sound
-      if (ctx.state !== 'running') ctx.resume().catch(() => {});
+      wake(); // in the click: browsers allow the sound
       desk.messagesChanged();
       const plan = await (await ask('/plan', { item }, r)).json();
       if (cur !== r) return;
@@ -72,6 +73,84 @@ Maestro.modules.define('speak', (desk) => {
     }
   }
 
+  // ---------- announcements ----------
+  const VOICE = 'speak-voice', screen = newId(); // VOICE: button, icon and localStorage key
+  const can = () => !desk.isPhone() && !MaestroLayout.readonly;
+  let on = false, told = false, asked = null, late = 0; // told: the server knows this screen; late: timer of the hint
+  try { on = localStorage.getItem(VOICE) === '1'; } catch (e) { /* private browsing */ }
+  function wake() {
+    if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); ctx.onstatechange = draw; }
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
+  }
+  const blocked = () => on && can() && ctx?.state !== 'running';
+  const meeting = () => !document.hidden && (desk.D?.meetings || []).some((m) => {
+    const id = 'mt:' + m.id;
+    return (m.state === 'open' || m.state === 'concluding') && desk.objs.has(id) && !desk.wins[id]?.min && desk.isVisible(id);
+  });
+  const media = () => [...document.querySelectorAll('video, audio')].some((m) => !m.paused && !m.muted);
+  const busy = () => desk.micOpen() || !!cur || meeting() || media();
+
+  desk.icon(VOICE, '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="sv-on" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11"/><path class="sv-off" d="M16 9.5l5 5M21 9.5l-5 5"/>');
+  desk.button({ id: VOICE, icon: VOICE, label: desk.t('ui.speak_voix'), visible: can, click: () => set(!on, true) });
+  const btn = document.getElementById(VOICE);
+  const hint = Object.assign(document.createElement('button'), { type: 'button', className: 'speak-hint', hidden: true, textContent: desk.t('ui.speak_voix_bloquee') });
+  hint.addEventListener('click', wake);
+  btn.after(hint);
+  function draw() {
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-pressed', String(on));
+    btn.title = desk.t(on ? 'ui.speak_voix_couper' : 'ui.speak_voix_activer');
+    clearTimeout(late);
+    if (!blocked()) hint.hidden = true;
+    else late = setTimeout(() => { hint.hidden = !blocked(); }, 600); // the sound may take a moment to start
+  }
+  function set(v, click) {
+    on = v;
+    if (on) wake(); else if (cur && cur.item === null) stop();
+    if (click) {
+      try { localStorage.setItem(VOICE, on ? '1' : '0'); } catch (e) { /* this page only */ }
+      desk.toast(desk.t(on ? 'ui.speak_voix_on' : 'ui.speak_voix_off'));
+    }
+    draw();
+  }
+  async function announce(id) {
+    const r = cur = { item: null, play: newId(), abort: new AbortController(), src: [] };
+    try {
+      const a = await fetch(desk.api + '/announce', { method: 'POST', cache: 'no-store', signal: r.abort.signal, headers: { 'Content-Type': 'application/json', 'X-Maestro': '1' }, body: JSON.stringify({ id, screen, play: r.play }) });
+      if (!a.ok) { // 410: said elsewhere or out of date; the text stays in the thread
+        if (a.status !== 410) console.warn('speak: announcement', a.status);
+        return;
+      }
+      const buffer = await ctx.decodeAudioData(await a.arrayBuffer());
+      if (cur !== r) return;
+      const s = ctx.createBufferSource();
+      s.buffer = buffer; s.connect(ctx.destination);
+      r.src = [s];
+      await new Promise((ok) => { s.onended = ok; s.start(); });
+    } catch (e) {
+      if (cur === r) console.warn('speak: announcement', e);
+    } finally {
+      if (cur === r) cur = null;
+    }
+  }
+  // Each poll tells the server that this screen may speak, since when it is unused, and whether it must wait
+  desk.onPoll(({ idle }) => {
+    const ok = on && can() && !blocked();
+    if (!ok && !told) return {};
+    told = ok;
+    return { 'X-Maestro-Speak': `${screen};${Math.max(0, idle).toFixed(1)};${ok ? (busy() ? 1 : 0) : '-'}` };
+  });
+  desk.onState((D) => {
+    const a = D.speak;
+    if (!a || a.screen !== screen || a.id === asked || !on || !can() || blocked() || busy()) return;
+    asked = a.id;
+    announce(a.id);
+  });
+  for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => { if (blocked()) wake(); }, { passive: true, capture: true });
+  addEventListener('storage', (e) => { if (e.key === VOICE) set(e.newValue === '1'); }); // same choice in the other tabs of this browser
+  if (on && can()) wake();
+  draw();
+
   const st = (it) => (cur?.item === it.id ? 'on' : more.has(it.id) ? 'more' : '');
   desk.messageButton({
     id: 'listen',
@@ -83,9 +162,13 @@ Maestro.modules.define('speak', (desk) => {
   desk.onMic(stop);
   desk.onState((D) => { // message gone from the thread: no button left to stop it
     const ids = new Set((D.chat || []).map((x) => x.id));
-    if (cur && !ids.has(cur.item)) stop();
+    if (cur && cur.item !== null && !ids.has(cur.item)) stop();
     for (const id of more.keys()) if (!ids.has(id)) more.delete(id);
   });
-  addEventListener('pagehide', stop);
-  return { stop, get playing() { return cur?.item || null; }, get ctx() { return ctx; } };
+  addEventListener('pagehide', () => {
+    stop();
+    if (told) fetch(desk.api + '/leave', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', 'X-Maestro': '1' }, body: JSON.stringify({ screen }) }).catch(() => {});
+    told = false;
+  });
+  return { stop, screen, get announcing() { return !!cur && cur.item === null; }, get playing() { return cur?.item || null; }, get ctx() { return ctx; } };
 });

@@ -1,2 +1,9 @@
 /* Module speak: its button is drawn by the desk (.msg-act in app.css); only the reading in progress is marked here */
 .msg-act[data-msg-btn="speak:listen"].on{color:var(--o3);opacity:1}
+/* Announcements: button of the console (lit: this screen may speak), hint while the browser holds the sound back */
+#speak-voice.on{color:var(--o3);opacity:1}
+#speak-voice:not(.on) .sv-on,#speak-voice.on .sv-off{display:none}
+.con-tools:has(.speak-hint){position:relative}
+.speak-hint{position:absolute;left:0;top:100%;height:20px;padding:0 2px;border:0;background:none;color:var(--lbl);font:inherit;font-size:12px;line-height:20px;cursor:pointer;text-decoration:underline;white-space:nowrap} /* out of the flow: nothing moves when it shows */
+.speak-hint:hover{color:var(--key-txt)}
+.speak-hint[hidden]{display:none}
