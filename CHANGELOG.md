@@ -11,7 +11,7 @@ once releases start.
 - Module `speak`: spoken announcements. The Producer may end a message with a hidden `<!-- say: … -->` (a short sentence); the
   desk says it without a click on one screen only, the last one used among those where the voice was switched on (new button
   of the console, off by default, never on a phone). It waits for a dictation, a reading or an open meeting, is given up after
-  90 s, and keeps 3 min between two sentences and the quiet hours. Module API: `desk.onPoll`. **To use it**: update the
+  90 s, and keeps 3 min between two sentences and the quiet hours; silent after 2 h without use of the desk. Module API: `desk.onPoll`. **To use it**: update the
   desk, then tell the Producer in its prompt when to write the comment. See
   [modules/speak/README.md](modules/speak/README.md#announcements).
 - `tools/unity-ensure`: no editor is opened (exit 7) when Windows can reserve less than 24 GB more (commit; `-MinCommitGB`, `0` =

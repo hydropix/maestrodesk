@@ -396,6 +396,14 @@ class Rules(unittest.TestCase):
         self.poll("screen-new", 0)  # page loaded after the announcement
         self.assertIsNone(self.turn())
 
+    def test_away_after_two_hours(self):
+        self.poll(self.one)
+        self.new("a")
+        self.poll(self.one, 7200)
+        self.assertEqual(self.turn(), ("a", self.one))
+        self.poll(self.one, 7201)
+        self.assertIsNone(self.turn())
+
     def test_before_the_start_and_bad_header(self):
         self.list.append({"id": "old", "at": self.t.t - 1, "text": "x"})
         for bad in (None, "", "x", "screen-one;0;2", "screen-one;-1;0", "screen-one;nan;0", "a b c d e f;0;0", "screen-one;0;0\n"):

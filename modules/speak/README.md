@@ -37,7 +37,7 @@ announcement on a phone nor in read-only mode.
 | Never caught up | Written before the page was loaded, the voice switched on, the user came back, or the desk started |
 | Gap | 3 min between two announcements |
 | Quiet hours | `MAESTRO_QUIET_HOURS` (`22-8`), same variable as the notifications, read by `maestro-web`: a value of your own also goes in `env/web.env` |
-| Nobody there | Silent when no switched-on screen was used for 30 min. Work in another program counts as an absence: the desk does not see it |
+| Nobody there | Silent when no switched-on screen was used for 2 h. Work in another program counts as an absence: the desk does not see it |
 
 The browser holds the sound back until a click on the page (after a reload, for example): "Click to turn the voice back on"
 shows next to the button, and any click or key on the desk is enough. Meanwhile that screen is not chosen.

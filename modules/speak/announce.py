@@ -10,7 +10,7 @@ import time
 
 TTL = 90          # s: later, the sentence is out of date and never said
 GAP = 180         # s between two announcements
-AWAY = 1800       # s without using the desk: nobody to talk to
+AWAY = 7200       # s without using the desk: nobody to talk to
 LIVE = 75         # s without a poll: screen gone (a hidden page is slowed down to one poll a minute)
 MAX_SCREENS = 32
 HEADER = "X-Maestro-Speak"
