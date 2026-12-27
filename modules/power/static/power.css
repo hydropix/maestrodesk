@@ -1,0 +1,10 @@
+/* Module power (README.md): confirmation, countdown and result of a shutdown */
+.pw-pop{width:min(480px,100%);overflow:auto}
+.pw-pop p{margin:0;font-size:15px;line-height:1.45;color:var(--txt2);overflow-wrap:anywhere}
+.pw-pop p b{color:var(--txt)}
+.pw-pop p.pw-big{font-size:18px;font-weight:600;color:var(--txt)}
+.pw-pop p.pw-warn{color:var(--r3);font-weight:600}
+.pw-busy{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;max-height:30vh;overflow:auto;font-size:14px;line-height:1.35;color:var(--txt)}
+.pw-busy small{color:var(--txt2);font-size:12.5px}
+.pw-go:disabled{opacity:.55;cursor:default}
+.pw-pop .dp-head h2{font:600 19px/1.3 Inter,sans-serif;letter-spacing:0;text-transform:none;color:var(--txt-h);overflow-wrap:anywhere}

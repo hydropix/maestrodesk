@@ -8,6 +8,10 @@ once releases start.
 
 ### Added
 
+- Module `power` (off by default): "Shut down" on the cards of the Windows PCs, on a PC and on a phone, never on the host.
+  Confirmation with the running tasks and open meetings, 15 s to cancel, full shutdown that never forces applications to close, then
+  "off", or "still on" with the applications that hold it back. Desk opened through Cloudflare Access only. A machine is left out with
+  `"power_off": false` in the registry. Module API: `desk.cardNote`. See [modules/power/README.md](modules/power/README.md).
 - `tools/unity-ensure`: no editor is opened (exit 7) when Windows can reserve less than 24 GB more (commit; `-MinCommitGB`, `0` =
   off), however much RAM is free; the report gives the figures (`memory`) and the clean and unused Unity to relaunch
   (`relaunch`), which the worker proposes to the user. Ordinary tasks and open editors are not blocked. New file

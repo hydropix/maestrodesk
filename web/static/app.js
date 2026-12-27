@@ -149,6 +149,7 @@ const MOD = {
   defs: new Map(), // id -> what define() returned (Maestro.modules.get)
   types: {}, tools: new Set(), // window type -> {restore, close, title, prefix, module}; tool windows (id = type)
   buttons: [], menu: [], state: [], // console buttons, phone menu entries, state handlers (run at each poll)
+  notes: [], // lines of the modules on the PC cards (desk.cardNote)
   cards: [], // links and buttons on the PC cards (desk.cardLink, desk.cardButton)
   msgs: [], msgN: 0, // buttons of the Producer's messages (desk.messageButton), number of desk.messagesChanged()
   mic: [], // called before the microphone opens (desk.onMic)
@@ -5689,7 +5690,7 @@ const norm = (t) => t.replace(/\s+/g, ' ').trim();
 async function post(path, body) {
   const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Maestro': '1' }, body: JSON.stringify(body || {}) });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) { const e = new Error(d.error || i18n.t('ui.erreur_http_d', r.status)); e.status = r.status; e.sent = d.sent; throw e; }
+  if (!r.ok) { const e = new Error(d.error || i18n.t('ui.erreur_http_d', r.status)); e.status = r.status; e.sent = d.sent; e.data = d; throw e; }
   return d;
 }
 // Send without a clear response (desk restarted during sending, proxy error, 503 "not taken"
@@ -7371,6 +7372,13 @@ const stateActsHtml = (m) => cardLinks(m).filter((c) => c.state).map((c) => {
   if (c.btn || c.off || c.no) return `<button type="button" ${at} data-card-${c.btn ? 'btn' : 'link'}="${esc(c.key)}" data-machine="${esc(m.name)}"${c.off || c.no ? ' disabled' : ''}>${kids}</button>`;
   return `<a ${at} data-card-link="${esc(c.key)}" href="${esc(c.href)}" target="_blank" rel="noopener noreferrer">${kids}</a>`;
 }).join('');
+// Lines of the modules under the state of the PC (desk.cardNote): text(m, D) empty = no line; click = the line is a button
+const cardNotes = (m) => MOD.notes.flatMap((c) => {
+  try { const text = String(c.text(m, D) || ''); return text ? [{ key: c.module + ':' + c.id, text, tone: String(c.tone?.(m, D) || ''), btn: !!c.click && (!c.clickable || !!c.clickable(m, D)) }] : []; } catch (e) { return []; }
+});
+const cardNotesHtml = (m) => cardNotes(m).map((c) => c.btn
+  ? `<button type="button" class="m-note ${esc(c.tone)}" data-card-note="${esc(c.key)}" data-machine="${esc(m.name)}">${esc(c.text)}</button>`
+  : `<div class="m-note ${esc(c.tone)}">${esc(c.text)}</div>`).join('');
 // What a module says of its links and buttons changed (desk.cardsChanged): cards redrawn once, after the current code
 let cardsDue = false;
 function cardsChanged() {
@@ -7399,7 +7407,7 @@ function machineHtml(m) {
     <div class="m-head">
       ${dialHtml(Q, m.running, Q.aria + Q.seen + (conn ? ' · ' + conn : ''))}
       <div class="m-id">
-        ${heroHtml(m, P.act, off, offTxt, lastTxt, ok)}${badges}
+        ${heroHtml(m, P.act, off, offTxt, lastTxt, ok)}${cardNotesHtml(m)}${badges}
         <div class="m-q" data-tm title="${esc((i18n.t('ui.compte') + ' ') + (m.account || m.name) + Q.seen)}">${chipsHtml(Q, i18n.t('ui.quota_releve_a_la_prochaine_tache'))}</div>${cardLinksHtml(m)}
       </div>
     </div>
@@ -7434,7 +7442,7 @@ world.addEventListener('click', (e) => {
 // time strings (tm / data-tm, patched in place by tmPatch): the key that says whether a PC card must be rewritten
 const machKey = (html) => tmKey(html).replace(/--p[hc]:-\d+ms/g, '');
 function renderMachines() {
-  if (!changed('machines', [D.machines, D.machines.map((m) => cardLinks(m)), D.machines.map((m) => machineTasks(m.name).map((t) => [t.id, t.state, t.answered, tasksRead.has(t.id), t.title, t.blocked])), D.meetings, mhShown, Math.floor(Date.now() / 6e4)])) return;
+  if (!changed('machines', [D.machines, D.machines.map((m) => [cardLinks(m), cardNotes(m)]), D.machines.map((m) => machineTasks(m.name).map((t) => [t.id, t.state, t.answered, tasksRead.has(t.id), t.title, t.blocked])), D.meetings, mhShown, Math.floor(Date.now() / 6e4)])) return;
   const fresh = [];
   let dirty = false;
   for (const m of D.machines) {
@@ -7480,6 +7488,12 @@ world.addEventListener('click', (e) => {
   if (cb) { // button of a module (desk.cardButton)
     const c = MOD.cards.find((x) => x.click && x.module + ':' + x.id === cb.dataset.cardBtn), m = D.machines.find((x) => x.name === cb.dataset.machine);
     if (c && m) c.click(m, D);
+    return;
+  }
+  const cn = e.target.closest('.machine [data-card-note]');
+  if (cn) { // line of a module (desk.cardNote)
+    const c = MOD.notes.find((x) => x.module + ':' + x.id === cn.dataset.cardNote), m = D.machines.find((x) => x.name === cn.dataset.machine);
+    if (c?.click && m) c.click(m, D);
     return;
   }
   if (e.target.closest('.drawer > summary')) return;
@@ -8077,7 +8091,7 @@ window.__stab = { report: () => stabReport(), reset: () => { stab.t0 = Date.now(
 // box: {icon, head(id), open(id)}}), desk.button({id, icon, title,
 // label, visible(D), click}), desk.menu({id, icon, label, sub, visible(D), click}), desk.cardLink({id, label, title(m),
 // href(m, D)}), desk.cardButton({id, label, title(m), visible(m, D), click(m, D)}) (both: place: 'state' = first line of the
-// card, with icon and active(m, D)), desk.cardsChanged(), desk.messageButton({id, label(it), icon(it), title(it), visible(it),
+// card, with icon and active(m, D)), desk.cardNote({id, text(m, D), tone(m, D), click(m, D), clickable(m, D)}), desk.cardsChanged(), desk.messageButton({id, label(it), icon(it), title(it), visible(it),
 // active(it), click(it)}), desk.messagesChanged(), desk.onMic(fn), desk.onState(fn(D)),
 // desk.icon(name, svgPaths), desk.dictKind(name, spec). Exports: Maestro.modules.get(id).
 const MOD_RESERVED = ['t:', 'r:', 'mt:', 'd:', 'a:', 'f:', 'u:', 'm:', 'q:', 'g:', TALK_PFX, MB_PFX]; // window keys of the core
@@ -8129,6 +8143,7 @@ function deskFor(mid) {
     menu: (m) => { MOD.menu.push({ ...m, id: mid + ':' + m.id, module: mid }); },
     cardLink: ({ click, ...c }) => modCard(mid, c),
     cardButton: ({ href, ...c }) => { if (typeof c.click !== 'function') throw new Error('cardButton: click'); modCard(mid, c); },
+    cardNote: (c) => { if (!c.id || typeof c.text !== 'function' || MOD.notes.some((x) => x.module === mid && x.id === c.id)) throw new Error('cardNote: id, text'); MOD.notes.push({ ...c, module: mid }); },
     cardsChanged,
     messageButton: (b) => modMessage(mid, b),
     messagesChanged: () => { MOD.msgN++; renderChat(); },

@@ -1,0 +1,14 @@
+{
+  "id": "power",
+  "version": "1.0.0",
+  "name": "Shut down a PC",
+  "description": "Shut down button on the cards of the Windows PCs: confirmation, delay with cancel, then a full shutdown over SSH that never forces applications to close; the desk follows it until the PC no longer answers. Never the host. Off by default.",
+  "requires_engine": ">=0.1",
+  "default_enabled": false,
+  "web": "web.py",
+  "docs": "README.md",
+  "static": [
+    "power.css",
+    "power.js"
+  ]
+}
