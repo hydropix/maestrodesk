@@ -1,6 +1,6 @@
 """What the desk announces by itself (README.md#automatic-announcements): changes of the tasks, of the registry and of the PCs.
 
-Pure logic, in memory: web.py gives a snapshot every few seconds (`scan`), announce.py takes what is due (`due_events`) and
+Pure logic, in memory: web.py gives a snapshot every few seconds (`scan`), announce.py takes what is due (`pending`) and
 the sentence that groups it (`compose`). A task title or a registry label is only ever read aloud, after `spoken`.
 
 Snapshot: {"tasks": [{id, state, title, project, ended, duration, parent, session, order, blocked (since), dismissed, resumed,
@@ -172,11 +172,8 @@ class Watch:
         return False
 
     # ---------- for announce.py ----------
-    def due_events(self, now):
-        with self.lock:
-            return [e for e in self.events.values() if e["at"] <= now]
-
     def pending(self):
+        """Events not said yet; `at`: when they are due."""
         with self.lock:
             return list(self.events.values())
 

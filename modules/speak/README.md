@@ -71,7 +71,7 @@ The desk looks at the tasks, the registry and the PCs every 5 s (`watch.py`, no 
 |---|---|
 | Hold | 45 s before any of these (except a start): what is lifted, answered or relaunched, or told by the Producer meanwhile, is not said |
 | Once | One announcement per task and per state. What is already true when the desk starts is never said |
-| Grouped | What is due together makes one sentence, 140 characters at most: name when there is one, count otherwise ("3 tasks finished"). Order: blocks, failures, questions, PCs, conditions, starts, ends. What does not fit waits for the next one |
+| Grouped | What is due together makes one sentence, 140 characters at most: name when there is one, count otherwise ("3 tasks finished"). Order: blocks, failures, questions, PCs, conditions, starts, ends. What does not fit waits for the next one. An announcement waits up to 20 s when another change is about to be due |
 | Order with the Producer | Blocks, failures and questions, then the sentence of the Producer, then the rest |
 | No repeat | A sentence of the Producer written after the change hides it: by its ids, otherwise by the title of the task in the sentence, or the name of the project (except for a block, a failure or a question). The other way round, a sentence without a question mark is dropped when the desk said the same thing less than 5 min before |
 | Given up | 90 s, or 10 min for a block, a failure or a question while it still holds; the 3 min gap does not count |

@@ -204,6 +204,23 @@ class Together(Scene):
         self.go(600)
         self.assertIsNone(self.heard())
 
+    def test_burst_spread_over_some_seconds(self):
+        self.task("t1", "done", title="Rendu", duration=3000)
+        self.go(5)
+        self.task("t2", "done", title="Son", duration=3000)
+        self.go(10)
+        self.task("t3", "failed", title="Export")
+        self.go(30)
+        self.assertIsNone(self.heard())  # the first is due, the others in a moment
+        self.go(20)
+        self.assertEqual(self.heard(), "Une tâche a échoué : Export. 2 tâches terminées.")
+
+    def test_burst_without_end_is_said(self):
+        for i in range(15):
+            self.task(f"t{i:02}", "done", title=f"Lot {i}", duration=3000)
+            self.go(5)
+        self.assertRegex(self.heard() or "", r"^\d+ tâches terminées\.$")
+
     def test_gap_then_grouped(self):
         self.task("t1", "done", title="Rendu", duration=3000)
         self.go(50)

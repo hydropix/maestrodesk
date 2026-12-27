@@ -18,6 +18,7 @@ URGENT_TTL = 600  # s: same for a block, a failure or a question, dropped anyway
 ECHO = 1800       # s during which the desk does not repeat a sentence of the Producer
 REPEAT = 300      # s during which a sentence of the Producer that repeats the desk is dropped
 GAP = 180         # s between two announcements
+JOIN = 20         # s an announcement of the desk waits when another change is about to be due: one sentence for a burst
 AWAY = 7200       # s without using the desk: nobody to talk to
 LIVE = 75         # s without a poll: screen gone (a hidden page is slowed down to one poll a minute)
 MAX_SCREENS = 32
@@ -83,11 +84,11 @@ class Announcer:
         a = max(fresh, key=lambda x: x["at"], default=None)
         a = a if a and a["at"] >= s["since"] else None
         told = [x for x in self.heard if now - x["at"] <= ECHO] + ([a] if a else [])
-        events = [e for e in (self.desk.due_events(now) if self.desk else []) if e["at"] >= s["since"] and (s["all"] or not e["minor"])
-                  and now - max(e["at"], free) <= (URGENT_TTL if e["kind"] in watch.URGENT else TTL) and not any(watch.covers(x, e) for x in told)]
+        seen = [e for e in (self.desk.pending() if self.desk else []) if e["at"] >= s["since"] and (s["all"] or not e["minor"])]
+        events = [e for e in seen if e["at"] <= now and now - max(e["at"], free) <= (URGENT_TTL if e["kind"] in watch.URGENT else TTL) and not any(watch.covers(x, e) for x in told)]
         if a and not any(e["kind"] in watch.URGENT for e in events):
             return {"id": a["id"], "screen": sid, "text": a["text"], "a": a}
-        if not events:
+        if not events or now - min(e["at"] for e in events) < JOIN and any(now < e["at"] <= now + JOIN for e in seen):
             return None
         text, events = self.compose(events)
         return {"id": f"{DESK}{abs(hash(tuple(e['key'] for e in events))):x}", "screen": sid, "text": text, "events": events}
