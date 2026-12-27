@@ -228,6 +228,21 @@ class ProjetsAssocies(unittest.TestCase):
         with self.assertRaises(ValueError):
             core.meeting_add_project(mid, "lib")
 
+    def test_chemin_dispatch_illisible(self):
+        """Context citing a file of a .dispatch folder: the session cannot read it, the Producer is told."""
+        win = r"C:\Users\Alice\.dispatch\outputs\1224-1\rapport.md"
+        out = core.open_meeting("proj", "Bilan", f"Lis `{win}`, puis ~/.dispatch/files/plan.md. Encore : {win}")
+        self.assertIn(f"ne peut pas lire : {win}, ~/.dispatch/files/plan.md. Elle", out)
+        for context in ("", "Le dossier .dispatch est ignoré", "Lis docs/plan.md"):
+            self.assertNotIn("ne peut pas lire", core.open_meeting("proj", "Bilan", context))
+        m = {"project": "proj", "machine": "labo", "subject": "x", "extra_projects": ["lib"], "pj_dirs": [r"C:\u\.dispatch\outputs\pj-1"]}
+        cited = {r"c:/U/.dispatch/outputs/pj-1/a.png": [], r"C:\u\.dispatch\outputs\pj-12\a.png": None, r"C:\u\.dispatch\outputs\pj-1\..\b": None,
+                 f"{self.lib}/.dispatch/a.md": [], f"{PROJ}/.dispatch/a.md": []}
+        for path, want in cited.items():
+            self.assertEqual(core.meeting_unreadable({**m, "context": f"voir {path}"}), [path] if want is None else want)
+        for s in core.meeting_list():
+            wait_for(lambda: core.turn_state(core.MEETINGS / s["id"] / "t01") == "done")
+
     def test_refus_ouverture_et_outil(self):
         for bad in (["loin"], ["absent"], ["inconnu"]):
             with self.assertRaises(ValueError, msg=bad):

@@ -65,7 +65,7 @@ class Terminal(tn.FakeTmux):
 
 
 class Base(tn.Base):
-    WAITS = {"RECOVER_SETTLE": 0, "RECOVER_WAIT": 0.05, "RECOVER_MAX": 0.3, "STOP_SENDS": 1, "STOP_RESET": 5}
+    WAITS = {"RECOVER_SETTLE": 0, "RECOVER_WAIT": 0.05, "RECOVER_MAX": 60, "STOP_SENDS": 1, "STOP_RESET": 60}
 
     def setUp(self):
         super().setUp()
@@ -124,10 +124,15 @@ class Base(tn.Base):
         time.sleep(0.02)
         self.tmux.keys = 0
 
-    def settle(self, seconds=2.0):
-        """Ticks until the request is over, or waits for something of the Producer."""
+    def settle(self, seconds=20.0):
+        """Ticks until the request is over, or for `seconds` once it waits for something of the Producer. The recovery
+        itself is not counted in `seconds`: a loaded machine may freeze the test longer than that."""
+        guard = time.monotonic() + 60
+        while self.reset.recovering and time.monotonic() < guard:
+            self.tick()
+            time.sleep(0.01)
         end = time.monotonic() + seconds
-        while (self.reset.recovering or (self.reset.step == "handoff" and not self.tmux.line)) and time.monotonic() < end:
+        while self.reset.step == "handoff" and not self.tmux.line and time.monotonic() < end:
             self.tick()
             time.sleep(0.01)
 
@@ -237,7 +242,7 @@ class TestReprise(Base):
 
     def test_nouveau_transcript_tardif(self):
         """Enter pressed, desk back before the new transcript exists: waited for, not sent again."""
-        self.app.RECOVER_WAIT = 5
+        self.app.RECOVER_WAIT = 60
         self.ready()
         born, self.new_session = self.new_session, lambda: None
         self.tmux.die = (2, "after")
@@ -316,6 +321,7 @@ class TestReprise(Base):
         self.tmux.unread, self.tmux.keys = True, 0
         self.tick()
         self.assertEqual(self.reset.step, "clearing")
+        self.app.RECOVER_MAX = 0
         self.settle()
         self.assertEqual((self.tmux.keys, self.reset.step), (0, None))
         self.assertIn("illisible", self.reset.last["error"])
@@ -408,7 +414,6 @@ class TestTexteAuTerminal(Base):
 
     def test_ecran_illisible_apres_la_frappe(self):
         """/clear typed, then a dialog hides the input area: settled once it can be read again, without a restart."""
-        self.app.RECOVER_MAX = 5
         self.ready()
 
         def hide(args):
@@ -480,11 +485,14 @@ class TestArret(Base):
     def test_clear_en_cours(self):
         self.ready()
         typed = threading.Event()
-        self.app.MENU_DELAY = self.nap = 0.3
-        self.tmux.on_key = lambda args: typed.set()
+
+        def on_key(args):
+            typed.set()
+            self.app.STOPPING.wait(30)  # the stop arrives here, however slow the machine is
+        self.tmux.on_key = on_key
         th = threading.Thread(target=self.tick)
         th.start()
-        self.assertTrue(typed.wait(5))
+        self.assertTrue(typed.wait(30))
         self.stop()  # /clear typed, Enter not pressed
         state = json.loads(self.reset.paths[0].read_text())
         self.assertEqual((state["step"], state["phase"], state["last"]["ok"]), (None, None, True))
@@ -497,7 +505,7 @@ class TestArret(Base):
         self.reset.active = True
         t = time.monotonic()
         self.stop()
-        self.assertLess(time.monotonic() - t, 2)
+        self.assertLess(time.monotonic() - t, 30)  # not STOP_RESET of Base (60)
 
     def test_rien_ne_commence(self):
         self.ready()

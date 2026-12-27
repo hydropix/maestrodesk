@@ -206,6 +206,12 @@ once releases start.
 
 ### Fixed
 
+- `open_meeting` tells the Producer when the context cites a file of a `.dispatch` folder (report, deliverable): the session of the
+  meeting cannot read it, and nobody was told. See [docs/tasks.md](docs/tasks.md).
+- "To do" window: a step was cut at 600 characters without a word, sometimes in the middle of a command to copy. The limit is
+  now 4000; beyond it, or past 30 steps, a notice says what is not shown, and the Producer is told as soon as it writes the item.
+  **Upgrading**: restart `maestro-web` and `maestro-events`; steps already ticked are kept, except on an item whose step was cut.
+  See [docs/registry-desk.md](docs/registry-desk.md).
 - Tasks: the instruction about scratch files no longer contradicts itself: those of the task's `tmp` folder are left to the purge,
   only those created elsewhere are deleted, one by one, by their full literal path; a refused deletion is left as is and
   reported ([docs/tasks.md](docs/tasks.md#hygiene)).

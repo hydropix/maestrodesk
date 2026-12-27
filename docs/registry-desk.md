@@ -15,14 +15,15 @@ read-only for the desk. All optional; an item without them shows as before.
 | `label` | text, 120 characters | title of a thing to do (otherwise the first line of `question`) |
 | `chantier` + `chantier_titre` | text, 80 / 120 characters | groups decisions and things to do (label = `chantier_titre`, otherwise the key) |
 | `kind: "action"` (case ignored) | `kind` = `"action"`, otherwise `null` | an `open` item that is a thing TO DO by the Director, not a decision: out of "To decide", "Pending (n)", Web Push reminders (`loops_reminder.py`); window "To do" |
-| `steps` (with `kind: "action"`) | list of non-empty strings (30 max, 600 characters each; one line: spaces folded; several lines: lines and indentation kept, line ends trimmed); ignored without `kind` | checklist "Steps" of the "To do" window, Markdown like the conversation (`code`, ``` block with copy button) |
+| `steps` (with `kind: "action"`) | list of non-empty strings (30 max, 4000 characters each, `MAX_STEPS` / `MAX_STEP`; beyond, a notice replaces the step, or follows the 30th: never a cut command; one line: spaces folded; several lines: lines and indentation kept, line ends trimmed); ignored without `kind` | checklist "Steps" of the "To do" window, Markdown like the conversation (`code`, ``` block with copy button) |
 | `due` | text, 40 characters | shown in the meta line of a thing to do |
 | `options[i].image` | string ≤ 1000 characters → `has_image: true`; **the path never reaches the browser** | picture of the option ([image choice](#picture-of-an-option)) |
 
 Fingerprint `dsig` (`answered.loop_sig`): unchanged by these fields (question, recommendation, option labels and
 descriptions, `recommended`), so the marks of `answered.json` stay valid when they appear.
 
-Hooks: `check-loops.sh` only checks the object, `id` and `status`: the new fields pass. The `SessionStart` hook
+Hooks: `check-loops.sh` checks the object, `id` and `status`, then warns the Producer (exit 2, registry valid) of the steps
+of an open thing to do that the desk cannot show (`open_loops.steps_problems`: too long, too many). The `SessionStart` hook
 (`open-loops.sh`) lists an open thing to do with the decisions (`open`).
 
 ## Answered marks (`web/answered.py`)
