@@ -93,7 +93,7 @@ These are read directly, not through the table. Most are set by the unit files; 
 | `MAESTRO_MODULES_PATH` | — | Extra module folders, separated by `os.pathsep` (tests, development) |
 | `MAESTRO_SESSION_RESET` | `off` | Session reset of the desk: `off` (button greyed out), `manual` (button), `auto` (button and automatic rule) |
 | `MAESTRO_STT_URL` | — | Address of the speech service for the `voice` module; the desk unit sets it to `http://127.0.0.1:8741` when dictation is installed |
-| `MAESTRO_QUIET_HOURS` | `22-8` | Hours without notifications (`events.env`, `loops.env`) nor spoken announcements of the module `speak` (`web.env`): each unit reads its own `env/<unit>.env` |
+| `MAESTRO_QUIET_HOURS` | `22-8` | Hours without notifications (`events.env`, `loops.env`) nor spoken announcements of the module `speak` (`web.env`): each unit reads its own `env/<unit>.env`. Same hour twice (`0-0`): no quiet hours |
 | `MAESTRO_SPEAK_URL` | `http://127.0.0.1:8742` | Address of the voice of the module `speak`; loopback only |
 | `MAESTRO_FFMPEG` | `ffmpeg` in `PATH` | Path of `ffmpeg`, for video thumbnails |
 | `MAESTRO_TMUX_SOCKET` | `maestro` | tmux socket name of the Producer session |

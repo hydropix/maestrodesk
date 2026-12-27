@@ -396,6 +396,13 @@ class Rules(unittest.TestCase):
         self.poll("screen-new", 0)  # page loaded after the announcement
         self.assertIsNone(self.turn())
 
+    def test_quiet_hours_none_with_0_0(self):
+        """`MAESTRO_QUIET_HOURS=0-0` in env/web.env: announcements at any hour (README.md#announcements)."""
+        sys.path.insert(0, str(ROOT / "dispatch"))
+        import loops_reminder
+        self.assertEqual([h for h in range(24) if loops_reminder.quiet(h, "0-0")], [])
+        self.assertEqual([h for h in range(24) if loops_reminder.quiet(h, "22-8")], [*range(8), 22, 23])
+
     def test_away_after_two_hours(self):
         self.poll(self.one)
         self.new("a")

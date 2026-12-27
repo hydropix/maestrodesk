@@ -36,7 +36,7 @@ announcement on a phone nor in read-only mode.
 | Given up | 90 s after the message was written; also when a newer sentence is waiting |
 | Never caught up | Written before the page was loaded, the voice switched on, the user came back, or the desk started |
 | Gap | 3 min between two announcements |
-| Quiet hours | `MAESTRO_QUIET_HOURS` (`22-8`), same variable as the notifications, read by `maestro-web`: a value of your own also goes in `env/web.env` |
+| Quiet hours | `MAESTRO_QUIET_HOURS` (`22-8`), same variable as the notifications, read by `maestro-web`: a value of your own also goes in `env/web.env`. `0-0` there: announcements at any hour, the notifications keep their own quiet hours (`env/events.env`, `env/loops.env`). Restart `maestro-web` |
 | Nobody there | Silent when no switched-on screen was used for 2 h. Work in another program counts as an absence: the desk does not see it |
 
 The browser holds the sound back until a click on the page (after a reload, for example): "Click to turn the voice back on"
