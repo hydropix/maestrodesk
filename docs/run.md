@@ -58,6 +58,8 @@ equal to the Host on POST).
 | `GET status?id=` | `{id, item, n, machine, command, who, start, state, code, dur, truncated, stop, out}`. `state`: `running`, `done` (`code` = exit code; 255 = SSH error), `timeout`, `error` (ssh not started) |
 | `GET list` | Runs kept in memory (last 50), without `out`; `timeout` in seconds |
 
+Who may call (the first three checks) is `web/person.py`, shared with the module [`power`](../modules/power/README.md).
+
 Checks of `start`, in order (refusal = nothing reaches SSH):
 
 | Check | Refusal |

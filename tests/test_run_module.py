@@ -65,17 +65,17 @@ class Pure(unittest.TestCase):
         self.assertEqual(run.remote_line({}, "i", "uname"), "MAESTRO_EXEC=i; export MAESTRO_EXEC; uname")
 
     def test_identity(self):
-        self.assertTrue(run.identity_ok("cloudflare:someone@example.com"))
+        self.assertTrue(run.person.identity_ok("cloudflare:someone@example.com"))
         for who in ("tailscale:someone@example.com", "token", "none", "", None, "cloudflare"):
-            self.assertFalse(run.identity_ok(who), who)
-        self.assertTrue(run.identity_ok("none", test_local=True))
-        self.assertFalse(run.identity_ok("tailscale:x", test_local=True))
+            self.assertFalse(run.person.identity_ok(who), who)
+        self.assertTrue(run.person.identity_ok("none", test_local=True))
+        self.assertFalse(run.person.identity_ok("tailscale:x", test_local=True))
 
     def test_is_local(self):
         for ip in ("127.0.0.1", "127.0.0.2", "::1", "::ffff:127.0.0.1", "100.64.0.5", "garbage"):
-            self.assertTrue(run.is_local(ip, ["100.64.0.5"]), ip)
+            self.assertTrue(run.person.is_local(ip, ["100.64.0.5"]), ip)
         for ip in ("100.64.0.6", "172.24.0.3", "::ffff:172.24.0.3"):
-            self.assertFalse(run.is_local(ip, ["100.64.0.5"]), ip)
+            self.assertFalse(run.person.is_local(ip, ["100.64.0.5"]), ip)
 
 
 FAKE_SSH = """#!/bin/sh
