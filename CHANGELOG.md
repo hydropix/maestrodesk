@@ -12,6 +12,11 @@ once releases start.
   Confirmation with the running tasks and open meetings, 15 s to cancel, full shutdown that never forces applications to close, then
   "off", or "still on" with the applications that hold it back. Desk opened through Cloudflare Access only. A machine is left out with
   `"power_off": false` in the registry. Module API: `desk.cardNote`. See [modules/power/README.md](modules/power/README.md).
+- Module `speak`: the desk announces by itself, where the voice is on, blocked and failed tasks, questions and decisions, ends of
+  tasks of 20 min or more, deferred starts and the return of an awaited PC: once each, grouped, after 45 s, without repeating the
+  Producer (`<!-- say <task id>: … -->` names the task a sentence is about). The button of the console now opens a choice: mute,
+  important (default where the voice was on), everything. See
+  [modules/speak/README.md](modules/speak/README.md#automatic-announcements).
 - Module `speak`: spoken announcements. The Producer may end a message with a hidden `<!-- say: … -->` (a short sentence); the
   desk says it without a click on one screen only, the last one used among those where the voice was switched on (new button
   of the console, off by default, never on a phone). It waits for a dictation, a reading or an open meeting, is given up after

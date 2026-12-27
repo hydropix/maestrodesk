@@ -351,17 +351,18 @@ def split_suggestion(text):
 
 
 # Sentence to say aloud (module speak): hidden `<!-- say: <sentence> -->`, removed from the displayed text; the last one
-# becomes the item's `say` {text, at}.
-SAY = re.compile(r"<!--\s*say\s*:(.*?)-->", re.S | re.I)
+# becomes the item's `say` {text, at, about}. `<!-- say <id> <id>: ... -->`: tasks or registry items it is about.
+SAY = re.compile(r"<!--\s*say((?:[\s,]+[\w-]{1,64}){0,10})\s*:(.*?)-->", re.S | re.I)
 SAY_MAX = 300
 
 
 def split_say(text):
-    """(text without the "say" comments, last sentence or "")."""
+    """(text without the "say" comments, last sentence or "", ids it is about)."""
     found = SAY.findall(text)
     if not found:
-        return text, ""
-    return SAY.sub("", text).strip(), " ".join(found[-1].split())[:SAY_MAX]
+        return text, "", []
+    ids, said = found[-1]
+    return SAY.sub("", text).strip(), " ".join(said.split())[:SAY_MAX], re.findall(r"[\w-]+", ids)
 
 
 def unpaste(text):
@@ -611,9 +612,9 @@ class Transcript:
                 if b.get("type") == "text" and b.get("text", "").strip() and self.handoff_turn:
                     continue
                 if b.get("type") == "text" and b.get("text", "").strip():
-                    text, say = split_say(b["text"].strip())
+                    text, say, about = split_say(b["text"].strip())
                     text, sugg = split_suggestion(text)
-                    extra = {**({"suggest": sugg} if sugg else {}), **({"say": {"text": say, "at": ts}} if say else {})}
+                    extra = {**({"suggest": sugg} if sugg else {}), **({"say": {"text": say, "at": ts, "about": about}} if say else {})}
                     if text:
                         item = {"id": f"{d.get('uuid')}-{i}", "k": "maestro", "text": text, "ts": ts, **extra}
                         self.items.append(item)

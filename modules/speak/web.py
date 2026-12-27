@@ -29,6 +29,7 @@ import wave
 
 import announce
 import speak_text
+import watch
 _DISPATCH = os.environ.get("DISPATCH_CODE") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "dispatch")
 if _DISPATCH not in sys.path:
     sys.path.insert(0, _DISPATCH)
@@ -44,6 +45,10 @@ SLOTS = threading.BoundedSemaphore(2)  # sentences asked at the same time, all b
 SLOT_WAIT = 2          # s: a reading just stopped frees its place
 QUIET_HOURS = os.environ.get("MAESTRO_QUIET_HOURS", "22-8")  # same variable as the notifications
 SAID = 160             # characters said for one announcement
+EVERY = float(os.environ.get("MAESTRO_SPEAK_EVERY", "5"))            # s between two looks at the tasks, the registry and the PCs
+HOLD = float(os.environ.get("MAESTRO_SPEAK_HOLD", str(watch.HOLD)))  # tests
+TASKS = 80             # most recent tasks looked at, plus the older ones still under way
+METRICS_FRESH = 180    # s: older readings of the PCs say nothing
 RECENT = 30            # messages of the thread looked at for an announcement
 PLAY = re.compile(r"[\w-]{8,40}", re.ASCII)
 
@@ -218,7 +223,7 @@ def chosen():
     for x in app.TRANSCRIPT.snapshot()["items"][-RECENT:]:
         said = x.get("say") if x.get("k") == "maestro" else None
         try:
-            out.append({"id": x["id"], "at": dt.datetime.fromisoformat(said["at"].replace("Z", "+00:00")).timestamp(), "text": said["text"]})
+            out.append({"id": x["id"], "at": dt.datetime.fromisoformat(said["at"].replace("Z", "+00:00")).timestamp(), "text": said["text"], "about": said.get("about") or []})
         except (TypeError, KeyError, AttributeError, ValueError):  # no sentence, or no date
             continue
     return out
@@ -231,7 +236,138 @@ def quiet(now):
         return False
 
 
-ANNOUNCER = announce.Announcer([chosen], quiet)  # other sources of announcements: added to this list
+def text_of(key, *args):
+    """Text said by the desk: in the language of the voice, not of the page."""
+    return i18n.t_in(str(app.dispatch.settings.get("speak_lang")).lower(), key, *args)
+
+
+WATCH = watch.Watch(HOLD)
+ANNOUNCER = announce.Announcer([chosen], quiet, desk=WATCH, compose=lambda events: watch.compose(events, text_of))
+
+
+# ---------- what the desk sees by itself (watch.py) ----------
+class Reader:
+    """Snapshot for watch.Watch. Reads only; what cannot be read keeps its previous value (a file being written must not look like
+    a change). A finished task is read again only when its files change."""
+    CHAIN = re.compile(r"\s*(?:task|loop|all\s+idle|hours|days|session)\b", re.I)
+    ONLINE = re.compile(r"\s*online\s+(\S+)\s*", re.I)
+
+    def __init__(self):
+        self.rows, self.items, self.subs, self.online = {}, [], {}, {}
+
+    def row(self, d):
+        core = app.dispatch
+        sig = app._sig(d)
+        old = self.rows.get(d.name)
+        if old and old[0] == sig and old[1]["state"] not in ("running", "queued"):
+            return old[1]
+        meta, st = core.read_meta(d), core.state_of(d)
+        began = time.mktime(time.strptime(meta["started"], "%Y-%m-%d %H:%M:%S"))
+        try:
+            ended = (d / "exit").stat().st_mtime
+        except OSError:
+            ended = None
+        q, gone = meta.get("from_queue"), meta.get("unreachable")
+        gone = gone if isinstance(gone, dict) else {}
+        row = {"id": meta["task_id"], "state": st, "title": app.task_title(d, meta), "project": meta["project"], "machine": meta["machine"],
+               "ended": ended, "started": began, "duration": (ended or time.time()) - began, "parent": meta.get("parent"),
+               "session": meta.get("session_id"), "order": d.name, "dismissed": bool(meta.get("dismissed")), "resumed": gone.get("resumed"),
+               "lost": st in ("failed", "interrupted") and bool(gone) and not gone.get("back") and not gone.get("resumed"),
+               "blocked": ((core.blocked_of(d, st) or {}).get("since") if st == "running" else None),
+               "queue": {"wait": q.get("wait"), "waited": q.get("waited_s")} if isinstance(q, dict) else None,
+               "question": core.question_of((core.read_output(d) or {}).get("result")) if st == "needs_input" else ""}
+        self.rows[d.name] = (sig, row)
+        return row
+
+    def tasks(self):
+        dirs = app.task_dirs()
+        active = {n for n, (_, r) in self.rows.items() if r["state"] in ("running", "queued")}
+        kept, rows = {}, []
+        for i, d in enumerate(dirs):
+            if i >= TASKS and d.name not in active:
+                continue
+            try:
+                rows.append(self.row(d))
+            except (OSError, ValueError, KeyError, TypeError):  # being written
+                if d.name in self.rows:
+                    rows.append(self.rows[d.name][1])
+            if d.name in self.rows:
+                kept[d.name] = self.rows[d.name]
+        self.rows = kept
+        return rows
+
+    def atoms(self, cond):
+        """Texts of the atoms of a `when`, those under `not` left out."""
+        if isinstance(cond, str):
+            return [cond]
+        if isinstance(cond, list):
+            return [a for c in cond for a in self.atoms(c)]
+        return [a for k in ("all", "any") for a in self.atoms(cond.get(k) or [])] if isinstance(cond, dict) else []
+
+    def registry(self):
+        items = app.open_loops.load_items()
+        if items is not None:
+            self.items = items
+        subs = app.read_json(app.dispatch.HOME / "events" / "state.json").get("subs")
+        if isinstance(subs, dict):
+            self.subs = subs
+        ready, wanted = [], set()
+        for it in self.items:
+            if it.get("status") not in app.open_loops.LIVE or not it.get("when") or not it.get("id"):
+                continue
+            atoms = self.atoms(it["when"])
+            machines = [m[1] for m in map(self.ONLINE.fullmatch, atoms) if m]
+            fired = (self.subs.get(it["id"]) or {}).get("fired_at")
+            if fired:
+                ready.append({"id": it["id"], "label": it.get("label"), "project": it.get("project"), "at": fired, "routine": bool(it.get("repeat")),
+                              "chain": all(map(self.CHAIN.match, atoms)), "machines": machines})
+            else:
+                wanted.update(machines)
+        return ready, wanted
+
+    def machines(self):
+        path = app.dispatch.HOME / "metrics.json"
+        try:
+            fresh = time.time() - path.stat().st_mtime <= METRICS_FRESH
+        except OSError:
+            fresh = False
+        rows = app.read_json(path).get("machines") if fresh else None
+        for name, m in (rows or {}).items():
+            if isinstance(m, dict):
+                self.online[name] = not m.get("offline")
+        return dict(self.online)
+
+    def snapshot(self):
+        tasks = self.tasks()
+        ready, wanted = self.registry()
+        asks = [{"id": x["id"], "label": x.get("label"), "project": x.get("project"), "task": x.get("task_id"), "sig": x} for x in self.decisions()]
+        for a in asks:
+            a["answered"] = bool(app.ANSWERED.status("l:" + str(a["id"]), app.answered.loop_sig(a.pop("sig")))[0])
+        rows = [{**t, "answered": t["state"] == "needs_input" and bool(app.ANSWERED.status("t:" + t["id"], app.answered.task_sig(t))[0])} for t in tasks]
+        machines = app.dispatch.load_config().get("machines") or {}
+        return {"tasks": rows, "asks": asks, "ready": ready, "online": self.machines(), "expected": wanted | {t["machine"] for t in tasks if t["lost"]},
+                "places": {n: m.get("place") or n for n, m in machines.items() if isinstance(m, dict)}}
+
+    def decisions(self):
+        """Open decisions of the registry (not the things to do), as the desk lists them; the last good list while it is unreadable."""
+        if app.open_loops.load_items() is not None:
+            self.open = [x for x in app.open_loops.open_items() if x.get("id") and not x.get("kind")]
+        return self.open
+
+    open = ()
+
+
+def look():
+    reader, bad = Reader(), None
+    while not app.STOPPING.is_set():
+        try:
+            WATCH.scan(reader.snapshot(), time.time())
+            bad = None
+        except Exception as e:  # noqa: BLE001  (the loop must never die; no text of a task in the journal)
+            if bad != type(e).__name__:
+                bad = type(e).__name__
+                print(f"module speak: tasks not read ({bad})", file=sys.stderr, flush=True)
+        app.STOPPING.wait(EVERY)
 
 
 def short(text):
@@ -302,4 +438,5 @@ def register(api):
     api.route("POST", "/api/m/speak/leave", leave, max_body=1000)
     api.on_poll(lambda handler: ANNOUNCER.report(handler.headers.get(announce.HEADER)))
     api.state("speak", ANNOUNCER.offer)
+    api.thread(look)
     api.route("POST", "/api/m/speak/stop", stop, max_body=1000)

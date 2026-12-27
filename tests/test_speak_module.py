@@ -126,7 +126,7 @@ def line(kind, uuid, text, when):
 class Desk:
     """app.py with the module, a transcript and an instance folder; its output is kept."""
 
-    def __init__(self, url, modules="speak", settings=None, messages=(), quiet="0-0"):
+    def __init__(self, url, modules="speak", settings=None, messages=(), quiet="0-0", env=None):
         self.tmp = tempfile.TemporaryDirectory(prefix="speak-inst-")
         (Path(self.tmp.name) / "config.json").write_text(json.dumps(settings or {}), encoding="utf-8")
         self.log = open(Path(self.tmp.name) / "desk.log", "w+", encoding="utf-8")
@@ -136,7 +136,7 @@ class Desk:
             return popen(cmd, **{**kw, "stdout": log, "stderr": log})
         tl.subprocess.Popen = kept
         try:
-            self.w = tl.WebServer(extra_env={"MAESTRO_MODULES": modules, "MAESTRO_SPEAK_URL": url, "MAESTRO_INSTANCE": self.tmp.name, "MAESTRO_QUIET_HOURS": quiet})
+            self.w = tl.WebServer(extra_env={"MAESTRO_MODULES": modules, "MAESTRO_SPEAK_URL": url, "MAESTRO_INSTANCE": self.tmp.name, "MAESTRO_QUIET_HOURS": quiet, **(env or {})})
         finally:
             tl.subprocess.Popen = popen
         self.base, self.call = self.w.base, self.w.call
@@ -697,17 +697,22 @@ class Browser(unittest.TestCase):
             time.sleep(0.4)
             Path(os.environ["MAESTRO_SHOTS"], name).write_bytes(base64.b64decode(self.b.page("Page.captureScreenshot", format="png")["data"]))
 
-    def voice_on(self, **kw):
+    def choose(self, level):
+        """Button of the console, then the level in its menu: "0" mute, "1" important, "all"."""
+        self.click("#speak-voice")
+        self.click(f'.speak-menu [data-v="{level}"]')
+
+    def voice_on(self, level="1", **kw):
         b = self.open(**kw)
         self.addCleanup(lambda: b.js("localStorage.removeItem('speak-voice')"))
-        self.click("#speak-voice")
-        b.wait(f"{self.SP}.ctx?.state === 'running' && {self.SB}.getAttribute('aria-pressed') === 'true'", 10)
+        self.choose(level)
+        b.wait(f"{self.SP}.ctx?.state === 'running' && {self.SB}.dataset.level === '{level}'", 10)
         b.js("poll()")
         return b
 
     def test_voice_off_by_default(self):
         b = self.open()
-        self.assertEqual(b.js(f"[{self.SB}.hidden, {self.SB}.getAttribute('aria-pressed'), document.querySelector('.speak-hint').hidden]"), [False, "false", True])
+        self.assertEqual(b.js(f"[{self.SB}.hidden, {self.SB}.dataset.level, document.querySelector('.speak-hint').hidden, document.querySelector('.speak-menu').hidden]"), [False, "0", True, True])
         self.shot("voix-coupee.png")
         self.d.add("n1", "Texte. <!-- say: Phrase dite. -->")
         b.wait("!!document.querySelector('#chat [data-item=\"n1-0\"]')", 10)
@@ -729,8 +734,34 @@ class Browser(unittest.TestCase):
         b = self.voice_on(voice=Voice(seconds=20))
         self.d.add("n1", "Texte. <!-- say: Phrase dite. -->")
         b.wait("__on === 1", 15)
+        self.click("#speak-voice")  # cut at once, before any choice
+        self.assertEqual(b.js(f"[__on, {self.SP}.announcing, localStorage.getItem('speak-voice')]"), [0, False, "1"])
+        self.click('.speak-menu [data-v="0"]')
+        self.assertEqual(b.js("[localStorage.getItem('speak-voice'), document.querySelector('.speak-menu').hidden]"), ["0", True])
+
+    def test_menu_of_levels(self):
+        b = self.open()
+        self.addCleanup(lambda: b.js("localStorage.removeItem('speak-voice')"))
+        MENU = "document.querySelector('.speak-menu')"
         self.click("#speak-voice")
-        self.assertEqual(b.js(f"[__on, {self.SP}.announcing, localStorage.getItem('speak-voice')]"), [0, False, "0"])
+        self.shot("voix-choix.png")
+        self.assertEqual(b.js(f"[...{MENU}.children].map((x) => [x.dataset.v, x.getAttribute('aria-checked'), x === document.activeElement])"),
+                         [["0", "true", True], ["1", "false", False], ["all", "false", False]])
+        r = b.js(f"(() => {{ const m = {MENU}, a = m.getBoundingClientRect(); return [...m.children].every((x) => {{ const c = x.getBoundingClientRect(); return m.contains(document.elementFromPoint(c.x + c.width / 2, c.y + c.height / 2)); }}) && a.right < innerWidth; }})()")
+        self.assertTrue(r, "every choice in sight, above the thread")
+        key = lambda k: [b.page("Input.dispatchKeyEvent", type=t, key=k, code=k) for t in ("keyDown", "keyUp")]  # noqa: E731
+        key("ArrowDown")
+        key("ArrowDown")
+        self.assertEqual(b.js("document.activeElement.dataset.v"), "all")
+        key("Escape")
+        self.assertEqual(b.js(f"[{MENU}.hidden, document.activeElement.id, localStorage.getItem('speak-voice')]"), [True, "speak-voice", None])
+        self.choose("all")
+        b.wait(f"{self.SP}.ctx?.state === 'running'", 10)
+        b.goto(self.d.base + "/")
+        b.wait(f"Maestro.modules.ready && {self.SB}?.dataset.level === 'all'", 20)  # kept after a reload
+        self.click("#speak-voice")
+        self.click("#con-sub")
+        self.assertTrue(b.js(f"{MENU}.hidden"))
 
     def test_waits_for_the_microphone(self):
         b = self.voice_on(modules="speak,voice")
@@ -797,7 +828,7 @@ class Browser(unittest.TestCase):
         c.wait("typeof MaestroLayout === 'object' && Maestro.modules.ready && !!document.querySelector('#chat .b-mae')", 20)
         c.js(SPY)
         self.b = c
-        self.click("#speak-voice")
+        self.choose("1")
         self.b = b
         c.wait(f"{self.SP}.ctx?.state === 'running'", 10)
         c.js("lastUse = Date.now() - 60000; poll()")
