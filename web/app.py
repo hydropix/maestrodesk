@@ -350,6 +350,20 @@ def split_suggestion(text):
     return SUGGEST.sub("", text).strip(), " ".join(found[-1].split())[:SUGGEST_MAX]
 
 
+# Sentence to say aloud (module speak): hidden `<!-- say: <sentence> -->`, removed from the displayed text; the last one
+# becomes the item's `say` {text, at}.
+SAY = re.compile(r"<!--\s*say\s*:(.*?)-->", re.S | re.I)
+SAY_MAX = 300
+
+
+def split_say(text):
+    """(text without the "say" comments, last sentence or "")."""
+    found = SAY.findall(text)
+    if not found:
+        return text, ""
+    return SAY.sub("", text).strip(), " ".join(found[-1].split())[:SAY_MAX]
+
+
 def unpaste(text):
     """Director's text as displayed: without paste tags, location mention or dictation corrections
     note (added by the desk for Maestro, in this order at the end of the message), nor frames of external texts."""
@@ -597,16 +611,16 @@ class Transcript:
                 if b.get("type") == "text" and b.get("text", "").strip() and self.handoff_turn:
                     continue
                 if b.get("type") == "text" and b.get("text", "").strip():
-                    text, sugg = split_suggestion(b["text"].strip())
+                    text, say = split_say(b["text"].strip())
+                    text, sugg = split_suggestion(text)
+                    extra = {**({"suggest": sugg} if sugg else {}), **({"say": {"text": say, "at": ts}} if say else {})}
                     if text:
-                        item = {"id": f"{d.get('uuid')}-{i}", "k": "maestro", "text": text, "ts": ts}
-                        if sugg:
-                            item["suggest"] = sugg
+                        item = {"id": f"{d.get('uuid')}-{i}", "k": "maestro", "text": text, "ts": ts, **extra}
                         self.items.append(item)
-                    elif sugg:  # block reduced to the suggestion: it goes to the preceding Maestro message
+                    elif extra:  # block reduced to hidden comments: they go to the preceding Maestro message
                         prev = next((x for x in reversed(self.items) if x["k"] == "maestro"), None)
                         if prev is not None:
-                            prev["suggest"] = sugg
+                            prev.update(extra)
                 elif b.get("type") == "tool_use" and b.get("name", "").endswith(("__run_task", "__follow_up")):
                     inp = b.get("input") or {}
                     item = {"id": b.get("id"), "k": "task", "ts": ts, "task_id": None,

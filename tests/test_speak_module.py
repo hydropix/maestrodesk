@@ -2,6 +2,7 @@
 (streamed WAV of unknown length, stops when its client leaves): routes, stop, limits, errors, nothing of the text in the
 desk's output; install script (checksums); button and sound in Chromium. No real voice, no model.
 Run: ~/dispatch/.venv/bin/python -m unittest tests.test_speak_module"""
+import base64
 import http.server
 import io
 import json
@@ -108,8 +109,14 @@ def wait(cond, secs=10, what="condition"):
     raise AssertionError("not reached: " + what)
 
 
-def line(kind, uuid, text, minute):
-    ts = f"2026-12-20T10:{minute:02d}:00.000Z"
+def stamp(ago):
+    t = time.time() - ago
+    return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(t)) + f".{int(t % 1 * 1000):03d}Z"
+
+
+def line(kind, uuid, text, when):
+    """when: minute of a past day, or a timestamp."""
+    ts = when if isinstance(when, str) else f"2026-12-20T10:{when:02d}:00.000Z"
     if kind == "user":
         return json.dumps({"type": "user", "uuid": uuid, "timestamp": ts, "message": {"role": "user", "content": text}})
     return json.dumps({"type": "assistant", "uuid": uuid, "timestamp": ts,
@@ -119,7 +126,7 @@ def line(kind, uuid, text, minute):
 class Desk:
     """app.py with the module, a transcript and an instance folder; its output is kept."""
 
-    def __init__(self, url, modules="speak", settings=None, messages=()):
+    def __init__(self, url, modules="speak", settings=None, messages=(), quiet="0-0"):
         self.tmp = tempfile.TemporaryDirectory(prefix="speak-inst-")
         (Path(self.tmp.name) / "config.json").write_text(json.dumps(settings or {}), encoding="utf-8")
         self.log = open(Path(self.tmp.name) / "desk.log", "w+", encoding="utf-8")
@@ -129,7 +136,7 @@ class Desk:
             return popen(cmd, **{**kw, "stdout": log, "stderr": log})
         tl.subprocess.Popen = kept
         try:
-            self.w = tl.WebServer(extra_env={"MAESTRO_MODULES": modules, "MAESTRO_SPEAK_URL": url, "MAESTRO_INSTANCE": self.tmp.name})
+            self.w = tl.WebServer(extra_env={"MAESTRO_MODULES": modules, "MAESTRO_SPEAK_URL": url, "MAESTRO_INSTANCE": self.tmp.name, "MAESTRO_QUIET_HOURS": quiet})
         finally:
             tl.subprocess.Popen = popen
         self.base, self.call = self.w.base, self.w.call
@@ -139,6 +146,11 @@ class Desk:
 
     def write(self, messages):
         self.transcript.write_text("\n".join(line(k, i, t, n) for n, (k, i, t) in enumerate(messages)) + "\n", encoding="utf-8")
+
+    def add(self, uuid, text, ago=0):
+        """The Producer writes a message now (or `ago` s ago)."""
+        with self.transcript.open("a", encoding="utf-8") as f:
+            f.write(line("maestro", uuid, text, stamp(ago)) + "\n")
 
     def say(self, item, n, play="lecture-0001", timeout=30):
         """(status, body) of say: bytes of the WAV, or the error."""
@@ -277,6 +289,222 @@ class Server(unittest.TestCase):
         d = self.serve(modules="none")
         self.assertEqual(d.call("/api/m/speak/plan", {"item": "m1-0"})[0], 404)
         self.assertFalse(json.loads((ROOT / "modules/speak/module.json").read_text(encoding="utf-8"))["default_enabled"])
+
+
+class Clock:
+    def __init__(self):
+        self.t = 1_000_000.0
+
+    def __call__(self):
+        return self.t
+
+
+class Rules(unittest.TestCase):
+    """announce.py alone: who may say what, and when."""
+
+    def setUp(self):
+        sys.path.insert(0, str(ROOT / "modules" / "speak"))
+        import announce
+        self.m, self.t, self.list, self.night = announce, Clock(), [], False
+        self.a = announce.Announcer([lambda: self.list], lambda now: self.night, self.t)
+        self.t.t += 1
+        self.one, self.two = "screen-one", "screen-two"
+
+    def poll(self, sid, idle=0, flag="0"):
+        self.a.report(f"{sid};{idle:.1f};{flag}")
+
+    def new(self, aid):
+        self.list.append({"id": aid, "at": self.t.t, "text": "text " + aid})
+
+    def turn(self):
+        o = self.a.offer()
+        return o and (o["id"], o["screen"])
+
+    def test_last_used_screen_once(self):
+        self.poll(self.one, 5)
+        self.poll(self.two, 60)
+        self.t.t += 1
+        self.new("a")
+        self.assertEqual(self.turn(), ("a", self.one))
+        self.assertIsNone(self.a.take("a", self.two))
+        self.assertEqual(self.a.take("a", self.one), "text a")
+        self.assertIsNone(self.a.take("a", self.one))
+        self.t.t += self.m.GAP + 1
+        self.poll(self.one)
+        self.assertIsNone(self.turn())
+
+    def test_other_screen_when_the_first_leaves(self):
+        self.poll(self.two, 60)
+        self.poll(self.one, 5)
+        self.t.t += 1
+        self.new("a")
+        self.a.leave(self.one)
+        self.assertEqual(self.turn(), ("a", self.two))
+        self.poll(self.one, 0)  # back: nothing older than its return, and it is the last one used
+        self.t.t += 1
+        self.assertEqual(self.a.screens[self.one]["since"], self.t.t - 1)
+        self.poll(self.one, 0, "-")  # muted
+        self.assertEqual(self.turn(), ("a", self.two))
+
+    def test_busy_waits_then_drops(self):
+        self.poll(self.two, 60)
+        self.poll(self.one, 0, "1")
+        self.new("a")
+        self.assertIsNone(self.turn())  # the other screen does not speak meanwhile
+        self.t.t += 60
+        self.poll(self.one, 60, "0")
+        self.assertEqual(self.turn(), ("a", self.one))
+        self.t.t += 31
+        self.poll(self.one, 0)
+        self.assertIsNone(self.turn())
+
+    def test_gap_and_newest(self):
+        self.poll(self.one)
+        self.new("a")
+        self.assertEqual(self.a.take("a", self.one), "text a")
+        for _ in range(3):
+            self.t.t += 40
+            self.poll(self.one)
+        self.new("b")
+        self.t.t += 10
+        self.new("c")
+        self.t.t += 49
+        self.poll(self.one)
+        self.assertIsNone(self.turn())  # 179 s
+        self.t.t += 1
+        self.assertEqual(self.turn(), ("c", self.one))
+        self.assertEqual(self.a.take("c", self.one), "text c")
+        self.t.t += 1
+        self.a.last = None
+        self.assertIsNone(self.turn())  # b, older, is given up
+
+    def test_quiet_away_gone_reload(self):
+        self.poll(self.one)
+        self.new("a")
+        self.night = True
+        self.assertIsNone(self.turn())
+        self.night = False
+        self.poll(self.one, self.m.AWAY + 1)
+        self.assertIsNone(self.turn())
+        self.t.t += 5
+        self.poll(self.one, 0)  # back at the desk: nothing older is said
+        self.assertIsNone(self.turn())
+        self.new("b")
+        self.assertEqual(self.turn(), ("b", self.one))
+        self.t.t += self.m.LIVE + 1
+        self.assertIsNone(self.turn())  # no poll any more
+        self.poll("screen-new", 0)  # page loaded after the announcement
+        self.assertIsNone(self.turn())
+
+    def test_away_after_two_hours(self):
+        self.poll(self.one)
+        self.new("a")
+        self.poll(self.one, 7200)
+        self.assertEqual(self.turn(), ("a", self.one))
+        self.poll(self.one, 7201)
+        self.assertIsNone(self.turn())
+
+    def test_before_the_start_and_bad_header(self):
+        self.list.append({"id": "old", "at": self.t.t - 1, "text": "x"})
+        for bad in (None, "", "x", "screen-one;0;2", "screen-one;-1;0", "screen-one;nan;0", "a b c d e f;0;0", "screen-one;0;0\n"):
+            self.a.report(bad)
+        self.assertEqual(self.a.screens, {})
+        self.poll(self.one)
+        self.a.screens[self.one]["since"] = 0
+        self.assertIsNone(self.turn())
+        for i in range(100):
+            self.poll(f"screen-{i:04d}")
+        self.assertLessEqual(len(self.a.screens), self.m.MAX_SCREENS)
+
+
+@unittest.skipUnless(tl and tl.VENV_PY.exists(), "venv de dispatch absent")
+class Announce(unittest.TestCase):
+    """Hidden sentence of a message, up to the sound given to one screen."""
+    S1, S2 = "screen-one", "screen-two"
+
+    def serve(self, voice=None, **kw):
+        self.v = voice or Voice()
+        self.addCleanup(self.v.close)
+        self.d = Desk(self.v.url, **kw)
+        self.addCleanup(self.d.close)
+        return self.d
+
+    def state(self, *polls):
+        for sid, idle, flag in polls:
+            req = urllib.request.Request(self.d.base + "/api/state", headers={"X-Maestro-Speak": f"{sid};{idle};{flag}"})
+            with urllib.request.urlopen(req, timeout=10) as r:
+                st = json.loads(r.read())
+        return st
+
+    def take(self, aid, screen, play="annonce-0001"):
+        req = urllib.request.Request(self.d.base + "/api/m/speak/announce", data=json.dumps({"id": aid, "screen": screen, "play": play}).encode(),
+                                     headers={"Content-Type": "application/json", "X-Maestro": "1"})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return r.status, r.read()[:4]
+        except urllib.error.HTTPError as e:
+            return e.code, None
+
+    def test_given_once(self):
+        d = self.serve()
+        self.assertIsNone(self.state((self.S1, 0, 0), (self.S2, 9, 0))["speak"])
+        d.add("n1", "Le détail reste écrit.\n\n<!-- say: Le module 12 est prêt. -->\n<!-- suggestion: ok go -->")
+        st = self.state((self.S1, 0, 0), (self.S2, 9, 0))
+        self.assertEqual(st["speak"], {"id": "n1-0", "screen": self.S1})
+        it = st["chat"][-1]
+        self.assertEqual((it["text"], it["suggest"], it["say"]["text"]), ("Le détail reste écrit.", "ok go", "Le module 12 est prêt."))
+        self.assertEqual(self.take("n1-0", self.S2)[0], 410)
+        got = []
+        ts = [threading.Thread(target=lambda i=i: got.append(self.take("n1-0", self.S1, f"annonce-000{i}")[0])) for i in range(5)]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join(30)
+        self.assertEqual(sorted(got), [200, 410, 410, 410, 410])
+        self.assertEqual(self.v.texts, ["Le module douze est prêt."])
+        self.assertIsNone(self.state((self.S1, 0, 0))["speak"])
+
+    def test_comment_alone_and_long(self):
+        d = self.serve()
+        self.state((self.S1, 0, 0))
+        d.add("n1", "<!-- say: " + "Cette phrase est vraiment beaucoup trop longue pour une annonce et elle continue encore un bon moment, " * 6 + "-->")
+        st = self.state((self.S1, 0, 0))
+        self.assertEqual(st["speak"], {"id": "m3-0", "screen": self.S1})  # carried by the message before, dated now
+        self.assertEqual(st["chat"][-1]["text"], "Autre réponse du Producer.")
+        self.assertEqual(self.take("m3-0", self.S1)[0], 200)
+        self.assertLessEqual(len(self.v.texts[0]), 160)
+
+    def test_old_quiet_and_nothing_to_say(self):
+        d = self.serve()
+        self.state((self.S1, 0, 0))
+        d.add("n1", "Ancien. <!-- say: Trop tard. -->", ago=95)
+        self.assertIsNone(self.state((self.S1, 0, 0))["speak"])
+        d.add("n2", "Rien. <!-- say: `--x` -->")
+        self.assertEqual(self.take("n2-0", self.S1)[0], 410)
+        h = time.localtime().tm_hour
+        d2 = self.serve(quiet=f"{h}-{(h + 2) % 24}")
+        self.state((self.S1, 0, 0))
+        d2.add("n1", "Nuit. <!-- say: Chut. -->")
+        self.assertIsNone(self.state((self.S1, 0, 0))["speak"])
+        self.assertEqual(self.take("n1-0", self.S1)[0], 410)
+        self.assertEqual(self.v.texts, [])
+
+    def test_refusals_and_silence_of_the_log(self):
+        d = self.serve()
+        for body in ({}, {"id": 1, "screen": self.S1, "play": "annonce-0001"}, {"id": "n1-0", "screen": self.S1, "play": "x"}):
+            self.assertEqual(d.call("/api/m/speak/announce", body)[0], 400, body)
+        self.assertEqual(d.call("/api/m/speak/announce", {"id": "n1-0"}, {"X-Maestro": "0"})[0], 403)
+        self.state((self.S1, 0, 0))
+        d.add("n1", f"Texte. <!-- say: {SECRET} dite. -->")
+        self.assertEqual(self.take("n1-0", self.S1)[0], 200)
+        self.assertEqual(d.call("/api/m/speak/leave", {"screen": self.S1})[0], 200)
+        self.assertNotIn(SECRET, d.output())
+
+    def test_comment_removed_with_the_module_off(self):
+        d = self.serve(modules="none")
+        d.add("n1", "Texte. <!-- say: Phrase. -->")
+        st = self.state((self.S1, 0, 0))
+        self.assertEqual((st["chat"][-1]["text"], st.get("speak")), ("Texte.", None))
 
 
 @unittest.skipUnless(tl, "Linux only")
@@ -446,6 +674,150 @@ class Browser(unittest.TestCase):
         b.goto(self.d.base + "/")
         b.wait(f"Maestro.modules.ready && !!{BTN}", 20)
         self.assertGreaterEqual(b.js(f"{BTN}.getBoundingClientRect().height"), 40)
+
+    # ---------- announcements ----------
+    SB = "document.getElementById('speak-voice')"
+    SP = "Maestro.modules.get('speak')"
+
+    def click(self, sel):
+        """Real click of the mouse (a user gesture for the browser)."""
+        x, y = self.b.js(f"(() => {{ const r = document.querySelector({json.dumps(sel)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }})()")
+        for kind in ("mousePressed", "mouseReleased"):
+            self.b.page("Input.dispatchMouseEvent", type=kind, x=x, y=y, button="left", clickCount=1)
+
+    def shot(self, name):
+        if os.environ.get("MAESTRO_SHOTS"):
+            time.sleep(0.4)
+            Path(os.environ["MAESTRO_SHOTS"], name).write_bytes(base64.b64decode(self.b.page("Page.captureScreenshot", format="png")["data"]))
+
+    def voice_on(self, **kw):
+        b = self.open(**kw)
+        self.addCleanup(lambda: b.js("localStorage.removeItem('speak-voice')"))
+        self.click("#speak-voice")
+        b.wait(f"{self.SP}.ctx?.state === 'running' && {self.SB}.getAttribute('aria-pressed') === 'true'", 10)
+        b.js("poll()")
+        return b
+
+    def test_voice_off_by_default(self):
+        b = self.open()
+        self.assertEqual(b.js(f"[{self.SB}.hidden, {self.SB}.getAttribute('aria-pressed'), document.querySelector('.speak-hint').hidden]"), [False, "false", True])
+        self.shot("voix-coupee.png")
+        self.d.add("n1", "Texte. <!-- say: Phrase dite. -->")
+        b.wait("!!document.querySelector('#chat [data-item=\"n1-0\"]')", 10)
+        time.sleep(3)
+        self.assertEqual((self.v.texts, b.js("__n")), ([], 0))
+        self.assertNotIn("say", b.js("document.querySelector('#chat [data-item=\"n1-0\"]').textContent"))
+
+    def test_announcement_said_alone(self):
+        b = self.voice_on()
+        self.shot("voix-active.png")
+        self.d.add("n1", "Le détail. <!-- say: Le module est prêt. -->")
+        b.wait("__n === 1 && __on === 0", 15)
+        self.assertEqual(self.v.texts, ["Le module est prêt."])
+        self.d.add("n2", "Autre. <!-- say: Encore une. -->")  # less than 3 min later
+        time.sleep(5)
+        self.assertEqual((len(self.v.texts), b.js("[__n, __errs.length]")), (1, [1, 0]))
+
+    def test_mute_cuts(self):
+        b = self.voice_on(voice=Voice(seconds=20))
+        self.d.add("n1", "Texte. <!-- say: Phrase dite. -->")
+        b.wait("__on === 1", 15)
+        self.click("#speak-voice")
+        self.assertEqual(b.js(f"[__on, {self.SP}.announcing, localStorage.getItem('speak-voice')]"), [0, False, "0"])
+
+    def test_waits_for_the_microphone(self):
+        b = self.voice_on(modules="speak,voice")
+        b.js("CX.mic.dataset.state = 'opening'")
+        self.d.add("n1", "Texte. <!-- say: Phrase dite. -->")
+        time.sleep(5)
+        self.assertEqual(self.v.texts, [])
+        b.js("CX.mic.dataset.state = ''")
+        b.wait("__n === 1", 15)
+
+    def test_waits_for_a_reading(self):
+        b = self.voice_on(voice=Voice(seconds=6))
+        self.enter()
+        b.wait("__on === 1", 15)
+        self.d.add("n1", "Texte. <!-- say: Phrase dite. -->")
+        b.wait("__n === 2", 25)
+        self.assertEqual((b.js("__max"), self.v.texts[-1]), (1, "Phrase dite."))
+
+    def test_waits_for_an_open_meeting(self):
+        b = self.voice_on()
+        b.js("""(() => { const f = window.fetch; window.__meet = 'open';
+          window.fetch = async (u, o) => { const r = await f(u, o); if (u !== '/api/state') return r; const d = await r.json();
+            d.meetings = [{ id: 'mt-test', subject: 'S', project: 'p', machine: 'm', state: __meet, turn: 'idle', started: Date.now() / 1000 }]; return new Response(JSON.stringify(d)); }; })()""")
+        b.js("poll()")
+        b.wait("D.meetings.length === 1", 10)
+        b.js("openMeetWin('mt-test')")
+        b.wait("isVisible('mt:mt-test')", 10)
+        self.d.add("n1", "Texte. <!-- say: Phrase dite. -->")
+        time.sleep(6)
+        self.assertEqual(self.v.texts, [])
+        b.js("closeWin('mt:mt-test')")
+        b.wait("__n === 1", 15)
+
+    def test_reload(self):
+        """Choice kept; sound held back until a click; the sentence written before is not said."""
+        prof = tempfile.TemporaryDirectory(prefix="speak-cdp2-")
+        self.addCleanup(prof.cleanup)
+        old, self.b = self.b, tl.Cdp(prof.name)
+        self.addCleanup(lambda: (self.b.close(), setattr(self, "b", old)))
+        b = self.open()
+        b.js("localStorage.setItem('speak-voice', '1')")
+        self.d.add("n1", "Texte. <!-- say: Avant le rechargement. -->")
+        b.goto(self.d.base + "/")
+        b.wait("Maestro.modules.ready && !document.querySelector('.speak-hint').hidden", 20)
+        b.js(SPY)
+        self.shot("voix-bloquee.png")
+        self.assertIsNone(b.js("D.speak"))
+        self.click(".speak-hint")
+        b.wait(f"{self.SP}.ctx.state === 'running' && document.querySelector('.speak-hint').hidden", 10)
+        time.sleep(4)
+        self.assertEqual(self.v.texts, [])
+        self.d.add("n2", "Texte. <!-- say: Après le clic. -->")
+        b.wait("__n === 1", 15)
+        self.assertEqual(self.v.texts, ["Après le clic."])
+
+    def test_two_screens_one_speaks(self):
+        b = self.voice_on()
+        prof = tempfile.TemporaryDirectory(prefix="speak-cdp3-")
+        self.addCleanup(prof.cleanup)
+        c = tl.Cdp(prof.name)
+        self.addCleanup(c.close)
+        c.screen(1500, 950)
+        c.goto(self.d.base + "/")
+        c.wait("typeof MaestroLayout === 'object' && Maestro.modules.ready && !!document.querySelector('#chat .b-mae')", 20)
+        c.js(SPY)
+        self.b = c
+        self.click("#speak-voice")
+        self.b = b
+        c.wait(f"{self.SP}.ctx?.state === 'running'", 10)
+        c.js("lastUse = Date.now() - 60000; poll()")
+        b.js("lastUse = Date.now(); poll()")
+        time.sleep(2.5)
+        self.d.add("n1", "Texte. <!-- say: Une seule fois. -->")
+        b.wait("__n === 1 && __on === 0", 15)
+        time.sleep(3)
+        self.assertEqual((c.js("__n"), b.js("__n"), self.v.texts), (0, 1, ["Une seule fois."]))
+
+    def test_voice_service_down(self):
+        b = self.voice_on(voice=f"http://127.0.0.1:{tl.free_port()}")
+        self.d.add("n1", "Texte. <!-- say: Phrase. -->")
+        time.sleep(5)
+        self.assertEqual(b.js(f"[__errs.length, {self.SP}.announcing, __n]"), [0, False, 0])
+
+    def test_no_voice_on_phone_or_read_only(self):
+        b = self.open()
+        self.addCleanup(lambda: b.js("localStorage.removeItem('speak-voice')"))
+        b.js("localStorage.setItem('speak-voice', '1')")
+        for path, w, h, mobile in (("/", 390, 844, True), ("/?readonly=1", 1500, 950, False)):
+            b.screen(w, h, mobile=mobile)
+            b.goto(self.d.base + path)
+            b.wait(f"Maestro.modules.ready && !!{BTN}", 20)
+            self.d.add("p" + str(w), "Texte. <!-- say: Phrase. -->")
+            time.sleep(4)
+            self.assertEqual((self.v.texts, b.js(f"[{self.SB}.hidden, document.querySelector('.speak-hint').hidden, {self.SP}.ctx]")), ([], [True, True, None]), path)
 
     def test_module_off(self):
         b = self.open(modules="none")

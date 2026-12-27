@@ -153,6 +153,7 @@ const MOD = {
   cards: [], // links and buttons on the PC cards (desk.cardLink, desk.cardButton)
   msgs: [], msgN: 0, // buttons of the Producer's messages (desk.messageButton), number of desk.messagesChanged()
   mic: [], // called before the microphone opens (desk.onMic)
+  poll: [], // called before each /api/state: headers to add (desk.onPoll)
   parked: [], failed: false, ready: false, // module windows of the saved layout, restored once the scripts ran
 };
 function modSetList(list) {
@@ -7596,6 +7597,7 @@ async function poll() {
     const headers = typing !== null && typing < 600 ? { 'X-Maestro-Typing': typing.toFixed(1) } : {};
     const use = (Date.now() - lastUse) / 1000;
     if (!document.hidden && use < 120) headers['X-Maestro-Active'] = use.toFixed(1);
+    for (const fn of MOD.poll) pollStep(() => Object.assign(headers, fn({ idle: use })));
     // Maximum delay: a pending request (tunnel, half-cut Tailscale) no longer freezes the loop
     const r = await fetch('/api/state', { cache: 'no-store', headers, signal: AbortSignal.timeout(POLL_TIMEOUT) });
     if (!r.ok) throw new Error(r.status);
@@ -8092,7 +8094,7 @@ window.__stab = { report: () => stabReport(), reset: () => { stab.t0 = Date.now(
 // label, visible(D), click}), desk.menu({id, icon, label, sub, visible(D), click}), desk.cardLink({id, label, title(m),
 // href(m, D)}), desk.cardButton({id, label, title(m), visible(m, D), click(m, D)}) (both: place: 'state' = first line of the
 // card, with icon and active(m, D)), desk.cardNote({id, text(m, D), tone(m, D), click(m, D), clickable(m, D)}), desk.cardsChanged(), desk.messageButton({id, label(it), icon(it), title(it), visible(it),
-// active(it), click(it)}), desk.messagesChanged(), desk.onMic(fn), desk.onState(fn(D)),
+// active(it), click(it)}), desk.messagesChanged(), desk.onMic(fn), desk.onState(fn(D)), desk.onPoll(fn({idle})),
 // desk.icon(name, svgPaths), desk.dictKind(name, spec). Exports: Maestro.modules.get(id).
 const MOD_RESERVED = ['t:', 'r:', 'mt:', 'd:', 'a:', 'f:', 'u:', 'm:', 'q:', 'g:', TALK_PFX, MB_PFX]; // window keys of the core
 const modShown = (x, d) => { try { return x.visible ? !!x.visible(d) : true; } catch (e) { return false; } };
@@ -8149,6 +8151,7 @@ function deskFor(mid) {
     messagesChanged: () => { MOD.msgN++; renderChat(); },
     onMic: (fn) => { MOD.mic.push(fn); },
     onState: (fn) => { MOD.state.push((d2) => fn(d2)); },
+    onPoll: (fn) => { MOD.poll.push(fn); },
     icon: (name, paths) => { WIN_ICO[name] ??= paths; PH_ICON[name] ??= paths; },
     dictKind: (name, spec) => { if (DICT_KINDS[name]) throw new Error(i18n.t('ui.sorte_de_champ_deja_prise', name)); DICT_KINDS[name] = { ...spec, micTitle: spec.micTitle || (i18n.t('ui.dicter') + ' ') + (spec.to || '') }; },
   });

@@ -15,6 +15,36 @@ One reading at a time in the page. The sound is cut before the microphone opens 
 it is open. A reading stops when its message leaves the thread. Voice stopped or in error: a short message, the rest of the
 desk is not affected.
 
+## Announcements
+
+A spoken notification: one short sentence, chosen by the Producer, said without a click. The Producer writes it in a hidden
+comment of its message; the desk removes it from the text (also with the module off):
+
+```
+<!-- say: The build of the demo is ready. -->
+```
+
+Voice **off by default**. Button of the console (speaker, struck through while off): one click turns it on for this browser
+(`localStorage` `speak-voice`, shared by its tabs), one click mutes it and cuts the sentence being said. No button and no
+announcement on a phone nor in read-only mode.
+
+| Rule | Value |
+|---|---|
+| Length | About 15 words asked of the Producer; 160 characters said at most, whole sentences first (300 read in the comment). Several comments in one block: the last one |
+| One screen speaks | Among those switched on, the last one used; a muted, closed or blocked one no longer counts, one that stops polling counts for up to 75 s. The server gives each sentence once |
+| Waits | Dictation, reading or video in progress, meeting still open whose window is in sight on that screen. The other screens stay silent meanwhile |
+| Given up | 90 s after the message was written; also when a newer sentence is waiting |
+| Never caught up | Written before the page was loaded, the voice switched on, the user came back, or the desk started |
+| Gap | 3 min between two announcements |
+| Quiet hours | `MAESTRO_QUIET_HOURS` (`22-8`), same variable as the notifications, read by `maestro-web`: a value of your own also goes in `env/web.env` |
+| Nobody there | Silent when no switched-on screen was used for 2 h. Work in another program counts as an absence: the desk does not see it |
+
+The browser holds the sound back until a click on the page (after a reload, for example): "Click to turn the voice back on"
+shows next to the button, and any click or key on the desk is enough. Meanwhile that screen is not chosen.
+
+The Producer has to be told: add to its prompt (instance `producer.md`) when to write the comment. Without it nothing is said.
+Update the desk before the prompt, otherwise the comment shows in the thread.
+
 ## Install
 
 About 250 MB in `~/.local/share/maestro-speak/` (program, French model, one voice); no system package, no Python
@@ -81,6 +111,8 @@ sentence, 2 sentences computed at the same time for all browsers (then 429 after
 |---|---|
 | `static/speak.js` | Button (`desk.messageButton`), reading sentence by sentence: the next one is asked while the last one received waits |
 | `web.py` | `POST /api/m/speak/plan`, `/say`, `/stop`. The page sends the id of a message and a sentence number, never a text: the server reads the message in the transcript. Same access as the rest of the desk |
+| `announce.py` | Which announcement may be said now, by which screen: pure logic, in memory. `Announcer(sources, quiet)`: a source is a function returning `[{id, at, text}]`; the only one today is `chosen` in `web.py` (comments of the Producer) |
+| Announcement | Each poll of a switched-on screen carries `X-Maestro-Speak` (`<screen>;<seconds since last use>;<0, 1 busy, - off>`); `/api/state` `speak` names the sentence and the screen; that screen gets the sound with `POST /api/m/speak/announce` (410 for anybody else); `/leave` when the page closes |
 | `maestro-speak.service` | User service, `pocket-tts serve` on 127.0.0.1:8742: int8 weights, one thread, `Nice=10`, 768 MB at most. No access control of its own: any process of the host can ask it to speak |
 
 Privacy: no text is written on disk. The requests logged by `maestro-web` carry no text; the output of `maestro-speak` is
@@ -119,4 +151,6 @@ The tests use a fake voice service. With the real one, on a real host:
 - complete run of `install.sh`, start of the service with the local configuration, memory, time to the first sound;
 - how it sounds: pauses between sentences, short sentences, long ones cut at a comma, acronyms, names;
 - "Stop" through a reverse proxy, real computing stopped;
+- announcements: hidden or minimised window (polls slowed down, tab put to sleep), installed app, Firefox and Safari, two real
+  PCs; the tests cover headless Chromium with a fake sound;
 - microphone opened during a reading with real devices; phone (sound unlocked by the tap, silent switch, screen locked).

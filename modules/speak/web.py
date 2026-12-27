@@ -1,12 +1,17 @@
-"""Module speak, desk side: "Listen" on the Producer's replies, read by the local voice service (maestro-speak).
+"""Module speak, desk side: "Listen" on the Producer's replies and short announcements (announce.py), read by the local
+voice service (maestro-speak).
 
 The page only names a message and a sentence number: the text is read from the Producer's transcript, prepared here
 (speak_text.py) and sent to a loopback address, nowhere else. It is never written nor logged: errors carry no text.
   POST /api/m/speak/plan {item}          -> {n, first, cut}: number of sentences, those of the first paragraph
   POST /api/m/speak/say {item, n, play}  -> WAV of sentence n; play = id of the reading, chosen by the page
   POST /api/m/speak/stop {play}          -> ends the reading: the voice service stops computing at once
+  POST /api/m/speak/announce {id, screen, play} -> WAV of an announcement, given once; 410: not (or no longer) for this screen
+  POST /api/m/speak/leave {screen}       -> page closed: the next announcement does not wait for it
+  /api/state `speak`: {id, screen} of the announcement to say now and the only screen that may ask for it, else null
 """
 import collections
+import datetime as dt
 import functools
 import http.client
 import io
@@ -18,14 +23,17 @@ import socket
 import struct
 import sys
 import threading
+import time
 import urllib.parse
 import wave
 
+import announce
 import speak_text
 _DISPATCH = os.environ.get("DISPATCH_CODE") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "dispatch")
 if _DISPATCH not in sys.path:
     sys.path.insert(0, _DISPATCH)
 import i18n  # noqa: E402
+import loops_reminder  # noqa: E402  (quiet hours of the notifications)
 
 app = None  # web/app.py (live view of its globals), set by register()
 URL = os.environ.get("MAESTRO_SPEAK_URL") or "http://127.0.0.1:8742"
@@ -34,6 +42,9 @@ TIMEOUT = 20           # s without a byte from the voice service
 MAX_SECONDS = 60       # sound kept for one sentence (160 characters: about 12 s)
 SLOTS = threading.BoundedSemaphore(2)  # sentences asked at the same time, all browsers together (the service does one at a time)
 SLOT_WAIT = 2          # s: a reading just stopped frees its place
+QUIET_HOURS = os.environ.get("MAESTRO_QUIET_HOURS", "22-8")  # same variable as the notifications
+SAID = 160             # characters said for one announcement
+RECENT = 30            # messages of the thread looked at for an announcement
 PLAY = re.compile(r"[\w-]{8,40}", re.ASCII)
 
 LOCK = threading.Lock()
@@ -78,13 +89,17 @@ def plan_of(item):
     row = next((x for x in app.TRANSCRIPT.snapshot()["items"] if x.get("id") == item and x.get("k") == "maestro"), None)
     if row is None:
         raise SpeakError(404, i18n.t("m_speak.message_introuvable"))
+    return prepare(row.get("text") or "")
+
+
+def prepare(text):
     get = app.dispatch.settings.get
     try:
         words = speak_text.words_of(get("speak_words"))
     except ValueError:  # not a JSON object: read without it
         words = {}
     try:
-        return _plan(row.get("text") or "", str(get("speak_lang")).lower(), tuple(words.items()))
+        return _plan(text, str(get("speak_lang")).lower(), tuple(words.items()))
     except ValueError:
         raise SpeakError(503, i18n.t("m_speak.langue")) from None
 
@@ -169,10 +184,14 @@ def synthesise(text, play, client):
     return out.getvalue()
 
 
+def body_of(handler):
+    length = int(handler.headers.get("Content-Length", "0"))
+    return json.loads(handler.rfile.read(length)) if 0 < length <= 1000 else None
+
+
 def _say(handler):
     try:
-        length = int(handler.headers.get("Content-Length", "0"))
-        data = json.loads(handler.rfile.read(length)) if 0 < length <= 1000 else None
+        data = body_of(handler)
         item, n, play = data["item"], data["n"], data["play"]
         if not (isinstance(item, str) and type(n) is int and n >= 0 and isinstance(play, str) and PLAY.fullmatch(play)):
             raise ValueError
@@ -181,18 +200,74 @@ def _say(handler):
     said = plan_of(item)["sentences"]
     if n >= len(said):
         raise SpeakError(404, i18n.t("m_speak.message_introuvable"))
+    return in_turn(said[n], play, handler)
+
+
+def in_turn(text, play, handler):
     if not SLOTS.acquire(timeout=SLOT_WAIT):
         raise SpeakError(429, i18n.t("m_speak.occupe"))
     try:
-        return synthesise(said[n], play, handler.connection)
+        return synthesise(text, play, handler.connection)
     finally:
         SLOTS.release()
 
 
-def say(handler):
+def chosen():
+    """Announcements written by the Producer: `<!-- say: … -->` in its last messages (web/app.py `split_say`)."""
+    out = []
+    for x in app.TRANSCRIPT.snapshot()["items"][-RECENT:]:
+        said = x.get("say") if x.get("k") == "maestro" else None
+        try:
+            out.append({"id": x["id"], "at": dt.datetime.fromisoformat(said["at"].replace("Z", "+00:00")).timestamp(), "text": said["text"]})
+        except (TypeError, KeyError, AttributeError, ValueError):  # no sentence, or no date
+            continue
+    return out
+
+
+def quiet(now):
+    try:
+        return loops_reminder.quiet(time.localtime(now).tm_hour, QUIET_HOURS)
+    except ValueError:  # unreadable setting: as for the notifications, no quiet hours
+        return False
+
+
+ANNOUNCER = announce.Announcer([chosen], quiet)  # other sources of announcements: added to this list
+
+
+def short(text):
+    """Whole sentences up to SAID characters; a first sentence that is too long is cut (speak_text.cut_long)."""
+    out = ""
+    for s in prepare(text)["sentences"]:
+        if out and len(out) + 1 + len(s) > SAID:
+            break
+        out = f"{out} {s}".strip()
+    return out
+
+
+def _announce(handler):
+    try:
+        data = body_of(handler)
+        aid, screen, play = data["id"], data["screen"], data["play"]
+        if not (isinstance(aid, str) and isinstance(screen, str) and isinstance(play, str) and PLAY.fullmatch(play)):
+            raise ValueError
+    except (ValueError, KeyError, TypeError):
+        raise SpeakError(400, i18n.t("m_speak.demande")) from None
+    text = ANNOUNCER.take(aid, screen)
+    text = text and short(text)
+    if not text:
+        raise Stopped
+    return in_turn(text, play, handler)
+
+
+def leave(data, handler):
+    ANNOUNCER.leave(str(data.get("screen") or ""))
+    return {"ok": True}
+
+
+def sound(make, handler):
     try:
         try:
-            body = _say(handler)
+            body = make(handler)
         except SpeakError as e:
             return handler._json(e.code, {"error": str(e)})
         except Stopped:
@@ -222,5 +297,9 @@ def register(api):
     global app
     app = api.app
     api.route("POST", "/api/m/speak/plan", plan, max_body=1000)
-    api.route("POST", "/api/m/speak/say", say, raw=True)
+    api.route("POST", "/api/m/speak/say", functools.partial(sound, _say), raw=True)
+    api.route("POST", "/api/m/speak/announce", functools.partial(sound, _announce), raw=True)
+    api.route("POST", "/api/m/speak/leave", leave, max_body=1000)
+    api.on_poll(lambda handler: ANNOUNCER.report(handler.headers.get(announce.HEADER)))
+    api.state("speak", ANNOUNCER.offer)
     api.route("POST", "/api/m/speak/stop", stop, max_body=1000)
