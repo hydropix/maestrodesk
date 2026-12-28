@@ -79,13 +79,14 @@ const MaestroSaid = (desk, allowed) => {
       if (f !== null) (el.querySelector(f ? '.' + f.split(' ')[0] : 'button') || el.querySelector('button'))?.focus({ preventScroll: true });
     }
     el.hidden = !rows.length;
-    // Outline: same width on the screen at any zoom of the desk; items inside a window are drawn inside their edge (scroll boxes cut)
+    // Outline: same width on the screen at any zoom of the desk; items inside a window (scroll boxes cut) and buttons of the header
+    // (close to their neighbours and, on a phone, to the banner) are drawn inside their edge
     const now = Date.now(), k = desk.isPhone() ? 1 : Math.min(4, 1 / Math.max(desk.zoom, 0.1)), win = { on: [], new: [] }, item = { on: [], new: [] };
     let next = 0;
     for (const r of rows) {
       const left = since.get(r.id) + PULSE - now;
       if (left > 0) next = next ? Math.min(next, left) : left;
-      for (const s of r.spots) s.marks.forEach((m) => (/^\[data-(ad-sel|af-sel|blk|ph)=|^#chat /.test(m) ? item : win)[left > 0 ? 'new' : 'on'].push(m));
+      for (const s of r.spots) s.marks.forEach((m) => (/^\[data-(ad-sel|af-sel|blk|ph)=|^#chat |^#(c-pend|c-todo|ph-q|ph-menu-btn)$/.test(m) ? item : win)[left > 0 ? 'new' : 'on'].push(m));
     }
     const rule = (sel, css) => (sel.length ? `${sel.join(',')}{${css}}` : '');
     const line = (off) => `outline-style:solid!important;outline-width:${(3 * k).toFixed(1)}px!important;outline-offset:${off}px!important;outline-color:var(--sig-t);`; // colour not important: the pulse animates it

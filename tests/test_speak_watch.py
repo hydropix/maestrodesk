@@ -517,8 +517,15 @@ class InTheBrowser(unittest.TestCase):
 
     REG = {"id": "couleur", "status": "open", "label": "Couleur du menu", "question": "Bleu ou vert ?", "date": "2026-12-20"}
 
+    # Outer edges of the outline of an element, on the screen: [left, top, right, bottom]
+    RIM = """((s) => { const e = document.querySelector(s), r = e.getBoundingClientRect(), c = getComputedStyle(e), k = r.width / e.offsetWidth,
+        o = (parseFloat(c.outlineOffset) + parseFloat(c.outlineWidth)) * k; return [r.left - o, r.top - o, r.right + o, r.bottom + o]; })"""
+
     def test_window_marked_then_looked_at(self):
         b = self.voice_on(env=Fakes.ENV)
+        b.screen(2400, 1300)  # the window opens in sight; open() sets 1500 x 950 again
+        b.wait("innerWidth === 2400 && innerHeight === 1300 && vp.clientWidth > 1500", 10)
+        b.settle()
         f = Fakes(self.d)
         view, focus = b.js("JSON.stringify(V)"), b.js("document.activeElement.id")
         f.loops.write_text(json.dumps({"items": [self.REG]}), encoding="utf-8")
@@ -530,6 +537,19 @@ class InTheBrowser(unittest.TestCase):
         time.sleep(5.5)
         b.js("document.querySelector('.adwin .ad-pane').dispatchEvent(new PointerEvent('pointermove', { bubbles: true }))")
         b.wait("document.querySelector('.said').hidden && ![...document.querySelectorAll('style')].some((s) => s.textContent.includes('ad-sel'))", 5)
+        self.assertEqual(b.js("__errs"), [])
+
+    def test_window_out_of_sight_marks_its_button(self):
+        b = self.voice_on(env=Fakes.ENV)
+        f = Fakes(self.d)
+        view, focus = b.js("JSON.stringify(V)"), b.js("document.activeElement.id")
+        f.loops.write_text(json.dumps({"items": [self.REG]}), encoding="utf-8")
+        # the button is also marked before the window opens: both together
+        b.wait("objs.has('ad') && !isVisible('ad') && !document.querySelector('.said').hidden && getComputedStyle(document.querySelector('#c-pend')).outlineStyle === 'solid'", 25)
+        self.assertNotEqual(b.js("getComputedStyle(document.querySelector('.adwin .ad-rim')).outlineStyle"), "solid")
+        self.shot("annonce-hors-vue.png")
+        self.assertGreater(b.js(self.RIM + "('#c-pend')[0]"), b.js("document.querySelector('#c-run').getBoundingClientRect().right"))
+        self.assertEqual((b.js("JSON.stringify(V)"), b.js("document.activeElement.id")), (view, focus))
         self.assertEqual(b.js("__errs"), [])
 
     def test_thing_to_do_marks_its_button_and_the_banner_opens_it(self):
@@ -563,6 +583,16 @@ class InTheBrowser(unittest.TestCase):
         self.shot("annonce-telephone.png")
         r = b.js("(() => { const r = document.querySelector('.said').getBoundingClientRect(); return [r.left, r.right, r.bottom]; })()")
         self.assertTrue(r[0] >= 0 and r[1] <= 390 and r[2] < 300, r)
+        under = f"document.querySelector('.said').getBoundingClientRect().top >= {self.RIM}('#ph-q')[3]"
+        self.assertTrue(b.js(under))  # the banner leaves the whole outline in sight
+        b.screen(740, 360, mobile=True)  # within 760 px: a phone whatever the pointer
+        b.wait("innerWidth === 740 && isPhone() && getComputedStyle(document.querySelector('#ph-q')).outlineStyle === 'solid'", 10)
+        b.settle()
+        self.shot("annonce-telephone-paysage.png")
+        self.assertTrue(b.js(under))
+        b.screen(390, 844, mobile=True)
+        b.wait("innerWidth === 390", 10)
+        b.settle()
         self.click(".said .said-t")
         b.wait("['questions', 'decision'].includes(phStack.at(-1)) && document.querySelector('.said').hidden", 5)
 

@@ -100,6 +100,18 @@ over('pointermove', '[data-obj="ad"]'); poll(); out.push([el.hidden, posts, shee
 console.log(JSON.stringify(out));""")
         self.assertEqual(got, [[True, False], [False, True, True, 0], False, [False, True, True], 0, [False, True], 0, [True, [["/x/seen", "a1"]], False]])
 
+    def test_header_buttons_outlined_inside(self):
+        got = self.js("""
+const rule = (sel) => sheet.textContent.split('}').find((r) => r.split('{')[0].split(',').includes(sel)) || '';
+const off = (sel) => /outline-offset:([^!]*)!/.exec(rule(sel))?.[1], out = [];
+D.dec = [{ key: 'l:c', title: 'Couleur' }]; D.todo = [{ id: 'm', label: 'Brancher' }];
+D.speak_said = [{ id: 'a1', text: 'x', refs: [{ kind: 'decision', id: 'c' }, { kind: 'todo', id: 'm' }] }];
+poll(); out.push(off('#c-pend'), off('#c-todo'));
+show('ad'); poll(); out.push(off('.adwin.ad-tray>.ad-rim'));
+phone = true; poll(); out.push(off('#ph-q'), off('#ph-menu-btn'));
+console.log(JSON.stringify(out));""")
+        self.assertEqual(got, ["-6.0px", "-6.0px", "3px", "-3.0px", "-3.0px"])
+
     def test_click_on_the_button_keeps_the_outline_until_the_item_is_seen(self):
         got = self.js("""
 D.dec = [{ key: 'l:c', title: 'Couleur' }]; D.tasks = [{ id: 't1', title: 'Rendu', state: 'done' }];

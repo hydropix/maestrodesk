@@ -237,6 +237,8 @@ once releases start.
 
 ### Fixed
 
+- Module `speak`: the outline of the header buttons ("Pending", "To do", "n to decide", menu) stays inside their edge: it no longer
+  touches "n running", and the phone banner no longer covers it, upright or on its side. **Upgrading**: deploy `modules`.
 - A question whose options are written "B : …" then "A : …" shows its real buttons, with their letters, instead of Yes / No.
 - Desk, "To decide": the list shows the title of the item (`label`) even when its task is old (it showed the project); a
   letter repeated at the start of an option's label is removed (the button already carries it); pictures of the options and of the
