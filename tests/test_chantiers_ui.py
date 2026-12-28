@@ -184,6 +184,7 @@ class TestChantiers(unittest.TestCase):
         b.js("document.querySelector(\".ad-pane [data-bv-pick='C — Vert']\").click()")
         self.assertEqual(b.js("document.querySelector('.ad-pane .bv-empty').innerText.split('\\n').filter(Boolean)"), ["C · Vert", "Pas d'image fournie"])
         self.assertNotIn("rouge.png", b.js("document.querySelector('.ad-pane').innerHTML"), "chemin jamais envoyé au navigateur")
+        self.assertLessEqual(b.js("document.querySelector('.ad-pane .bv-stage').offsetHeight"), 460, "square picture: kept inside the window")
         b.js("document.querySelector(\".ad-pane [data-bv-pick='A — Rouge']\").click()")
         b.wait("document.querySelector('.ad-pane .bv-choice').textContent === 'Ton choix : A · Rouge'", 5)
         self.assertEqual(b.js("window.__sent.length"), 0, "choisir n'envoie rien")

@@ -29,7 +29,7 @@ Same HTML in the "To decide" window (PC, `ad`, 1240 × 780, list 270 px) and in 
 | Subject | Rule |
 |---|---|
 | Choice | a click on an option selects it and shows its picture; only "Validate this choice" sends, with the same text as before. The recommended option is selected at the start; without a recommendation the first one is shown and a click is needed. Yes / No and "Follow the recommendation" (question without options) still answer in one click |
-| Same place, same size | one cell per option and view, all in one stage whose proportions come from all the pictures (from 1 : 1 to 2.6 : 1); a picture is always whole (`object-fit: contain`) |
+| Same place, same size | one cell per option and view, all in one stage whose proportions come from all the pictures (from 1 : 1 to 2.6 : 1); a picture is always whole (`object-fit: contain`). PC: height limited to 460 px or 38 % of the width of the pane, so that "Enlarge" and the views stay in sight |
 | View | matched by caption between options, by position when the captions differ; kept when the option changes. Videos: the moment is kept if the durations differ by less than 0.3 s |
 | Enlarge | viewer of the desk (`lbOpen`): ‹ › goes through the same view of every option |
 | Picture that does not come | 202 (copy from the PC in progress): asked again every 3 s; otherwise the reason and "Retry" |
