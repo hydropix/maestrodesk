@@ -336,7 +336,7 @@ class Upkeep(unittest.TestCase):
 
     def test_history_archive_failure(self):
         """Archive not written, or read back different: registry identical, exit code 1."""
-        reg(it("long", asked=RECENT, historique=" | ".join(self.steps(0, 50))))
+        reg(it("long", keep=True, historique=" | ".join(self.steps(0, 50))))
         before, real = LOOPS.read_bytes(), R.write_atomic
 
         def full_disk(path, *a, **kw):
