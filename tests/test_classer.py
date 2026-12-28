@@ -228,8 +228,9 @@ class Navigateur(unittest.TestCase):
     def test_telephone(self):
         b = self.b
         self.load(390, 844, mobile=True)
-        b.wait("document.querySelectorAll('#questions [data-dismiss]').length === 2")
+        b.wait("document.querySelectorAll('#questions .ad-row').length === 2")
         b.js("phOpen('questions')")
+        b.js(f"document.querySelector(\"#questions [data-ad-sel='t:{self.q2}']\").click()")
         sel = f"#questions [data-dismiss='{self.q2}']"
         self.click(sel)
         self.click(sel)

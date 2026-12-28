@@ -33,9 +33,9 @@ const post = (path, b) => { posts.push(b); return postOk ? Promise.resolve({}) :
 let external = null, kept = null;
 const send = async (text, inp, fixes, ext, k) => { sent++; external = ext; kept = k; await null; onSend?.(); return sendOk; };
 const nop = () => {}, save = nop, decLeave = (ks) => ks.forEach((k) => decSending.add(k)), decBack = (ks) => ks.forEach((k) => decSending.delete(k));
-const decClosed = nop, qRender = nop, loopAge = () => '', loopAgeHtml = () => '', taskTitle = () => '', decOrigin = () => '', histSteps = () => [];
+const decClosed = nop, qRender = nop, loopAge = () => '', loopTip = loopAge, dur = loopAge, taskTitle = () => '', decOrigin = () => '', histSteps = () => [];
 const loopOptions = (l) => ({ text: l.question, opts: l.options.map((o, i) => ({ key: 'AB'[i], label: o.label, desc: o.description, rec: i === l.recommended })) });
-const secHtml = (s) => (qDone(s) ? 'GREY' : 'ACTIVE');
+const grey = (s) => (qDone(s) ? 'GREY' : 'ACTIVE'), secHtml = grey, directBtns = grey, BV = { html: (c, s) => grey(s), drop: nop };
 %s
 // Reading of the registry: row as /api/state gives it
 const row = (o) => { D = { open_loops: [{ id: 'x', question: 'Q', dsig: 'aa', options: [{ label: 'Un', description: 'd' }, { label: 'Deux' }], recommended: 0, answered_at: null, reasked: false, ...o }], tasks: [] }; };
@@ -128,16 +128,17 @@ const post = () => Promise.reject(Object.assign(new Error('refusé'), { status: 
 # Phone list: the real renderQuestions and its grouping, the cards replaced by their key
 PHONE = """
 let D, phone = true, now = 1000, timers = [];
-const els = {}, $ = (s) => (els[s] ||= { innerHTML: '', get firstChild() { return this.innerHTML; } });
-const i18n = { t: (k, ...a) => [k, ...a].join(' ') }, esc = String, isPhone = () => phone, dictBusyIn = () => false;
-const sigs = {}, changed = (k, v) => { const s = JSON.stringify(v); if (sigs[k] === s) return false; sigs[k] = s; return true; };
+const els = {}, $ = (s) => (els[s] ||= { innerHTML: '', dataset: {}, replaceChildren() { this.innerHTML = ''; }, get firstChild() { return this.innerHTML; } });
+const phStack = [], BV = { pull() {}, after() {} }, adTyping = () => false, adPatch = (el, html) => { el.innerHTML = html; return true; };
+const i18n = { t: (k, ...a) => [k, ...a].join(' ') }, esc = String, isPhone = () => phone, sigs = {};
 const decSending = new Set(), decSent = (k) => decSending.has(k) || !!D.items.find((c) => c.key === k)?.answered;
 const decItems = () => D.items, todoItems = () => [], chTitle = (c) => c.ch;
 const qAnswered = new Map(), qPicks = new Map(), adPick = new Map(), adSkip = new Set();
-const cardHtml = (c) => `[${c.key}]`, adChHtml = (x) => `[${x.ch}:${x.items.map((c) => c.key)}]`;
+const cardHtml = (c) => `[${c.key}]`, adChHtml = (x) => `[${x.ch}:${x.items.map((c) => c.key)}]`, adHeir = () => null;
+const adListHtml = (g) => g.chantiers.map(adChHtml).join('') + g.singles.map(cardHtml).join('');
 const performance = { now: () => now }, document = { hidden: false };
 const setTimeout = (f, ms) => { timers.push(ms); return timers.length; }, clearTimeout = (t) => { if (t) timers[t - 1] = null; }, poll = () => {};
-let decLeftAt = -1e9, pollT = 0;
+let decLeftAt = -1e9, pollT = 0, phDec = null;
 %s
 const it = (key, o) => ({ key, title: key, meta: '', secs: [], ...o });
 const list = (...items) => { D = { items }; renderQuestions(); return [els['#questions'].innerHTML, els['#q-title'].innerHTML.replace(/<.*?>/g, '')]; };
@@ -147,7 +148,7 @@ const out = []; %s; console.log(JSON.stringify(out));
 
 @unittest.skipUnless(NODE, "node missing")
 class PhoneList(unittest.TestCase):
-    def play(self, body, names=("renderQuestions", "adGroups", "adAllHtml"), consts=()):
+    def play(self, body, names=("renderQuestions", "adGroups", "adAllHtml"), consts=("adIds",)):
         code = "\n".join([const(n) for n in consts] + [fn(n) for n in names])
         r = subprocess.run([NODE, "-"], input=PHONE % (code, body), capture_output=True, text=True, encoding="utf-8", timeout=20)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -165,7 +166,12 @@ class PhoneList(unittest.TestCase):
         self.assertIn("[b]", rows[1][0])
         self.assertNotIn("[a]", rows[1][0])
         self.assertEqual(rows[1][1], "ui.a_decider_3 2")
-        self.assertEqual(rows[2:], [["[a]", "ui.a_decider_3 1"], ["[a][b]", "ui.a_decider_3 2"]])  # leaves, back after a failure
+        self.assertEqual(rows[2:], [['<nav class="ph-decs">[a]</nav>', "ui.a_decider_3 1"], ['<nav class="ph-decs">[a][b]</nav>', "ui.a_decider_3 2"]])  # leaves, back after a failure
+
+    def test_one_at_a_time(self):
+        """Panel "decision": the card chosen in the list; when it is answered elsewhere, another one takes its place."""
+        self.assertEqual(self.play("phStack.push('questions', 'decision'); phDec = 'b'; out.push(list(it('a'), it('b'))[0], list(it('a'), it('b', { answered: 1 }))[0], phDec);"
+                                   "phDec = 'c:z'; out.push(list(it('a'), it('c', { ch: 'z' }))[0].includes('[z:c]'))"), ["[b]", "[a]", "a", True])
 
     def test_last_card(self):
         rows = self.play("out.push(list(it('a', { answered: 1 }))); out.push(list())")

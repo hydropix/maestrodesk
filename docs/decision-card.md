@@ -4,8 +4,8 @@ Parent: [registry on the desk](registry-desk.md). Code: `dispatch/filepaths.py` 
 `dispatch/decision_card.py` (pure: no disk, no network), `web/cards.py` (files known on the host), `web/app.py` `state`,
 `app.js` `cardOpts`. Tests: `tests/test_decision_card.py`, `tests/test_decision_page.py`.
 
-The card is computed and given to the page (`card` in `/api/state`). As of 2026-12-28 the page only uses its options (letter, label,
-recommendation); the workers are not told about the format and nothing is sent back to them.
+The card is computed, given to the page (`card` in `/api/state`) and shown as described in [its display](decision-view.md). As of
+2026-12-28 the workers are not told about the format and nothing is sent back to them.
 
 ## Lines of a report
 
@@ -95,6 +95,5 @@ the browser.
 
 ## Not verified
 
-- In a browser: corrected letters on a real card, whole pictures (`object-fit: contain`), pill under the picture, mention
-  "(not tried)" after the description, tagged lines hidden in the report window.
+- In a browser: corrected letters on a real card, tagged lines hidden in the report window.
 - Copy from a real PC of a file cited by a tagged line; proportions of a video from its thumbnail.

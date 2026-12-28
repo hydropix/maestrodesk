@@ -188,18 +188,20 @@ class TestFenetresDecisions(unittest.TestCase):
         # Registry: its rewording and options, only once; the existing card in the right pane
         self.pick("l:base-site")
         pane = "[data-obj='ad'] .ad-pane"
-        self.assertEqual(b.js(f"[...document.querySelectorAll(\"{pane} .q-opt:not(.q-other) .q-opt-l\")].map((e) => e.textContent)"), ["SQLite", "Postgres"])
-        self.assertTrue(b.js(f"document.querySelector(\"{pane} .q-opt.rec\").textContent.includes('SQLite')"))
-        self.assertTrue(b.js(f"!!document.querySelector(\"{pane} .q-other\")"))
+        self.assertEqual(b.js(f"[...document.querySelectorAll(\"{pane} .bv-opt .bv-l\")].map((e) => e.textContent)"), ["SQLite", "Postgres"])
+        self.assertTrue(b.js(f"document.querySelector(\"{pane} .bv-opt:has(.bv-rec)\").textContent.includes('SQLite')"))
+        self.assertTrue(b.js(f"!!document.querySelector(\"{pane} [data-other]\")"))
+        self.assertEqual(b.js(f"document.querySelector(\"{pane} .bv-choice\").textContent"), "Ton choix : A · SQLite", "recommandé proposé, rien d'envoyé")
         self.assertTrue(b.js(f"!!document.querySelector(\"{pane} [data-open-task='{self.q1}']\")"), "lien vers la tâche")
-        self.assertEqual(b.js(f"document.querySelector(\"{pane} .ad-ch-m\").textContent"), f"Producer · site-web · tâche {self.q1}")
+        self.assertEqual(b.js(f"document.querySelector(\"{pane} .bv-meta\").textContent"), "site-web · demandé aujourd’hui·compte rendu")
         self.pick("l:sauvegarde")
-        self.assertTrue(b.js(f"document.querySelector(\"{pane} .q-opt.rec\").textContent.includes('90 jours')"))
+        self.assertTrue(b.js(f"document.querySelector(\"{pane} .bv-opt:has(.bv-rec)\").textContent.includes('90 jours')"))
         # Lone task question: options A / B extracted; without options: "Suivre la recommandation"
         self.pick(f"t:{self.q3}")
-        self.assertEqual(b.js(f"[...document.querySelectorAll(\"{pane} .q-opt:not(.q-other) .q-opt-l\")].map((e) => e.textContent)"), ["8080", "9000"])
-        self.assertTrue(b.js(f"document.querySelector(\"{pane} .q-opt.rec\").textContent.includes('8080')"))
-        self.assertEqual(b.js(f"document.querySelector(\"{pane} .ad-ch-m\").textContent"), f"tâche {self.q3} · lead appli · pc2")
+        self.assertEqual(b.js(f"[...document.querySelectorAll(\"{pane} .bv-opt .bv-l\")].map((e) => e.textContent)"), ["8080", "9000"])
+        self.assertTrue(b.js(f"document.querySelector(\"{pane} .bv-opt:has(.bv-rec)\").textContent.includes('8080')"))
+        self.assertRegex(b.js(f"document.querySelector(\"{pane} .bv-meta\").textContent"), "^appli · demandé il y a ")
+        self.assertIn(f"tâche {self.q3} · lead appli · pc2", b.js(f"document.querySelector(\"{pane} .bv-meta\").title"))
         self.pick(f"t:{self.q2}")
         self.assertEqual(b.js(f"[...document.querySelectorAll(\"{pane} .q-btns .key\")].map((e) => e.textContent.trim())"), ["Suivre la recommandation", "Répondre…"])
         self.shot("decisions-pc.png", fit=True)
@@ -247,16 +249,16 @@ class TestFenetresDecisions(unittest.TestCase):
         # Answer: message to the Producer (registry prefix); at once the row leaves and the pane shows the next
         # decision (no confirmation step), counter 4
         self.pick("l:base-site")
-        b.js(f"document.querySelector(\"{pane} .q-opt.rec\").click()")
+        b.js(f"document.querySelector(\"{pane} [data-send-pick]\").click()")
         b.wait("!document.querySelector(\"[data-ad-sel='l:base-site']\")", 2)
         self.assertNotEqual(b.js("wins.ad.sel"), "l:base-site")
-        self.assertTrue(b.js(f"!!document.querySelector(\"{pane} .q\") && !document.querySelector(\"{pane} .dwin-ok\")"))
+        self.assertTrue(b.js(f"!!document.querySelector(\"{pane} .bv\") && !document.querySelector(\"{pane} .dwin-ok\")"))
         self.shot("decisions-pc-reponse.png", fit=True)
         self.assertEqual(b.js("window.__sent"), ["Décision en attente base-site (site-web) : A — SQLite"])
         self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), "En attente (4)")
         # Lone task question: recommended option -> "Réponse à la question de la tâche …"
         self.pick(f"t:{self.q3}")
-        b.js(f"document.querySelector(\"{pane} .q-opt.rec\").click()")
+        b.js(f"document.querySelector(\"{pane} [data-send-pick]\").click()")
         b.wait("window.__sent.length === 2", 5)
         self.assertEqual(b.js("window.__sent[1]"), f"Réponse à la question de la tâche {self.q3} (appli) : A — 8080")
         b.wait(f"!document.querySelector(\"[data-ad-sel='t:{self.q3}']\")", 8)
@@ -404,11 +406,10 @@ class TestFenetresDecisions(unittest.TestCase):
         b.js("document.getElementById('c-pend').click()")
         b.wait("objs.has('ad')", 5)
         self.pick("l:nom-domaine")
-        b.wait("wins.ad?.sel === 'l:nom-domaine' && !!document.querySelector('.ad-pane .q-opt')", 5)
-        self.assertEqual(b.js("[...document.querySelectorAll('.ad-pane .q-opt')].filter((e) => e.disabled).length"), 0, "boutons grisés")
+        b.wait("wins.ad?.sel === 'l:nom-domaine' && !!document.querySelector('.ad-pane .bv-opt')", 5)
+        self.assertEqual(b.js("[...document.querySelectorAll('.ad-pane .bv-opt, .ad-pane .bv-foot button')].filter((e) => e.disabled).length"), 0, "boutons grisés")
         self.assertFalse(b.js("!!document.querySelector('.ad-pane .q-sent')"), "« Envoyé au Producer » d'une ancienne réponse")
-        self.assertFalse(b.js("[...document.querySelectorAll('#questions .q-opt')].some((e) => e.disabled)"), "liste (téléphone) grisée")
-        b.js("document.querySelector('.ad-pane .q-opt.rec').click()")
+        b.js("document.querySelector('.ad-pane [data-send-pick]').click()")
         b.wait("window.__sent.length === 2", 5)
         self.assertEqual(b.js("window.__sent[1]"), "Décision en attente nom-domaine (maestro) : A — Oui, maintenant")
         self.assertEqual(b.js("window.__errs"), [])
@@ -432,12 +433,12 @@ class TestFenetresDecisions(unittest.TestCase):
         self.load()
         b.wait("!!document.querySelector(\"[data-ad-sel='l:base-site']\")", 15)
         self.pick("l:base-site")
-        b.js("document.querySelector('.ad-pane .q-opt.rec').click()")
+        b.js("document.querySelector('.ad-pane [data-send-pick]').click()")
         b.wait("window.__sent.length === 1 && !document.querySelector(\"[data-ad-sel='l:base-site']\")", 8)
         self.rewrite("base-site", "Base du site : SQLite ou Postgres ?", task_id=self.q1, project="site-web",
                      options=[{"label": "SQLite", "description": "un fichier"}, {"label": "Postgres", "description": "déjà installé"}], recommended=1)
         self.usable("l:base-site")
-        b.js("document.querySelector('.ad-pane .q-opt.rec').click()")
+        b.js("document.querySelector('.ad-pane [data-send-pick]').click()")
         b.wait("window.__sent.length === 2", 5)
         self.assertTrue(b.js("window.__sent[1]").endswith("B — Postgres"))
         self.assertEqual(b.js("window.__errs"), [])
@@ -457,7 +458,7 @@ class TestFenetresDecisions(unittest.TestCase):
         b.js("""(() => { const f = window.fetch; window.__marks = 0; window.fetch = (u, o) => {
           if (u !== '/api/decision/answered') return f(u, o);
           window.__marks++; return Promise.resolve(new Response('{"error":"disque plein"}', {status: 503})); }; })()""")
-        b.js("document.querySelector('.ad-pane .q-opt.rec').click()")
+        b.js("document.querySelector('.ad-pane [data-send-pick]').click()")
         b.wait("window.__sent.length === 2 && window.__marks > 0", 5)
         b.js("window.__d = D")
         b.wait("D !== window.__d", 10)
@@ -476,7 +477,7 @@ class TestFenetresDecisions(unittest.TestCase):
         b.wait("document.querySelectorAll(\"[data-obj='ad'] .ad-row\").length === 5", 20)
         b.js(HOLD_SEND)
         self.pick("l:sauvegarde")
-        b.js("document.querySelector('.ad-pane .q-opt.rec').click()")
+        b.js("document.querySelector('.ad-pane [data-send-pick]').click()")
         self.pick("l:nom-domaine")
         b.js("document.querySelector('.ad-pane .q-btns .key.hot').click()")  # refused: a send is running
         self.usable("l:nom-domaine")
@@ -490,11 +491,22 @@ class TestFenetresDecisions(unittest.TestCase):
         self.pick("l:nom-domaine")
         b.js("document.querySelector('.ad-pane .q-btns .key.hot').dispatchEvent(new MouseEvent('click', {bubbles: true, detail: 1}))")
         b.js("window.__go(true)")
-        b.wait("!sending && !decSending.size && !!document.querySelector('.ad-pane [data-ans]')", 5)
+        b.wait("!sending && !decSending.size && !!document.querySelector('.ad-pane [data-ans], .ad-pane [data-send-pick]')", 5)
         n = b.js("window.__sent.length")
-        b.js("document.querySelector('.ad-pane [data-ans]').dispatchEvent(new MouseEvent('click', {bubbles: true, detail: 2}))")
+        b.js("document.querySelector('.ad-pane [data-ans], .ad-pane [data-send-pick]').dispatchEvent(new MouseEvent('click', {bubbles: true, detail: 2}))")
         self.assertEqual((n, b.js("window.__sent.length"), b.js("decSending.size")), (2, 2, 0))
         self.assertEqual(b.js("window.__errs"), [])
+
+    def phone_open(self, key):
+        """Phone: panel "To decide", then the card of this decision."""
+        b = self.b
+        if b.js("document.getElementById('ph-sheet').hidden"):
+            b.js("document.getElementById('ph-q').click()")
+        elif b.js("phStack.at(-1) === 'decision'"):
+            b.js("document.getElementById('ph-back').click()")
+        b.wait(f"!!document.querySelector(\"#ph-body [data-ad-sel='{key}']\")", 10)
+        b.js(f"document.querySelector(\"#ph-body [data-ad-sel='{key}']\").click()")
+        b.wait(f"!!document.querySelector(\"#ph-body [data-card='{key}']\")", 5)
 
     def test_telephone_double_appui(self):
         """Phone: the card leaves as soon as it is answered; a second tap lands on the next card, sends nothing and
@@ -503,10 +515,9 @@ class TestFenetresDecisions(unittest.TestCase):
         self.load(390, 844, mobile=True)
         b.wait("document.getElementById('ph-q').hidden === false")
         b.js(HOLD_SEND)
-        b.js("document.getElementById('ph-q').click()")
-        opt = "document.querySelector(\"#ph-body [data-card='l:sauvegarde'] .q-opt.rec\")"
-        b.wait(f"!!{opt}", 10)
-        b.js(f"{opt}.click(); document.querySelector('#ph-body [data-ans]').click()")
+        self.phone_open("l:sauvegarde")
+        opt = "document.querySelector(\"#ph-body [data-card='l:sauvegarde'] [data-send-pick]\")"
+        b.js(f"{opt}.click(); document.querySelector('#ph-body [data-ans], #ph-body [data-send-pick]').click()")
         self.assertEqual(b.js("[...decSending]"), ["l:sauvegarde"])
         self.assertFalse(b.js(f"!!{opt}"), "carte encore affichée pendant l'envoi")
         self.assertNotIn("non envoyée", b.js("document.getElementById('toast').textContent"))
@@ -523,9 +534,10 @@ class TestFenetresDecisions(unittest.TestCase):
         self.load(390, 844, mobile=True)
         b.wait("document.getElementById('ph-q').hidden === false")
         b.js(HOLD_SEND)
-        b.js("document.getElementById('ph-q').click()")
         card = "document.querySelector(\"#ph-body [data-card='l:nom-domaine']\")"
-        b.wait(f"!!{card}", 10)
+        self.phone_open("l:nom-domaine")
+        self.assertRegex(b.js("document.getElementById('ph-title').textContent"), r"^\d sur 5$")
+        self.assertEqual(b.js("document.getElementById('ph-back-t').textContent"), "À décider")
         b.js(f"{card}.querySelector('[data-other]').click(); {card}.querySelector('.q-reply input').value = 'Oui, 3 ans'; {card}.querySelector('.q-reply').requestSubmit()")
         b.wait(f"!{card} && window.__held.length === 1", 2)
         b.js("window.__go(false)")
@@ -537,12 +549,15 @@ class TestFenetresDecisions(unittest.TestCase):
         b.js("window.__go(true)")
         b.wait(f"!{card} && !decSending.size", 3)
         self.assertEqual(b.js("document.getElementById('q-title').textContent.trim()"), "4 à décider")
+        self.assertTrue(b.js("!!document.querySelector('#ph-body [data-card]')"), "la suivante prend la place")
+        self.assertRegex(b.js("document.getElementById('ph-title').textContent"), r"^\d sur 4$")
+        self.phone_open("l:sauvegarde")
         self.post_answered("l:sauvegarde")
         b.wait("!document.querySelector(\"#ph-body [data-card='l:sauvegarde']\")", 10)
         self.assertFalse(b.js(f"!!{card}"), "revenue après une lecture")
         b.js("for (const c of decItems()) decSending.add(c.key); qRender()")  # all the others leave
         self.assertIn("Plus rien à décider", b.js("document.getElementById('questions').textContent"))
-        self.assertEqual(b.js("document.querySelectorAll('#ph-body .q').length"), 0)
+        self.assertEqual(b.js("document.querySelectorAll('#ph-body .bv').length"), 0)
         self.assertEqual(b.js("window.__errs"), [])
 
     def test_retour_au_premier_plan(self):
@@ -581,18 +596,23 @@ class TestFenetresDecisions(unittest.TestCase):
         self.assertTrue(r[2])
         b.js("document.getElementById('ph-q').click()")
         b.wait("!document.getElementById('ph-sheet').hidden")
-        self.assertEqual(b.js("document.getElementById('ph-title').textContent"), "En attente")
-        self.assertEqual(b.js("document.querySelectorAll('#ph-body .q').length"), 5)
+        self.assertEqual(b.js("document.getElementById('ph-title').textContent"), "À décider")
+        self.assertEqual(b.js("document.querySelectorAll('#ph-body .ad-row').length"), 5)
         self.assertEqual(b.js("document.getElementById('q-title').textContent.trim()"), "5 à décider")
-        self.assertEqual(b.js("document.querySelectorAll(\"#ph-body [data-card='t:%s']\").length" % self.q1), 0, "pas de doublon")
+        self.assertEqual(b.js("document.querySelectorAll(\"#ph-body [data-ad-sel='t:%s']\").length" % self.q1), 0, "pas de doublon")
         self.assertEqual(b.js("document.documentElement.scrollWidth <= 390"), True)
         b.settle()  # end of the panel animation
         self.shot("decisions-telephone.png")
-        b.js("document.querySelector(\"#ph-body [data-card='l:sauvegarde'] .q-opt.rec\").click()")
+        self.phone_open("l:sauvegarde")
+        b.settle()
+        self.shot("decisions-telephone-fiche.png")
+        b.js("document.querySelector('#ph-body [data-send-pick]').click()")
         b.wait("window.__sent.length === 1", 5)
         self.assertEqual(b.js("window.__sent[0]"), "Décision en attente sauvegarde (maestro) : B — 90 jours")
         b.wait("document.querySelector('#ph-q b').textContent === '4'", 5)
-        self.assertEqual(b.js("document.querySelectorAll('#ph-body .q').length"), 4, "fiche répondue encore dans la liste")
+        self.assertEqual(b.js("adGroups().singles.length"), 4)
+        b.js("document.getElementById('ph-back').click()")
+        b.wait("document.querySelectorAll('#ph-body .ad-row').length === 4", 5)  # fiche répondue hors de la liste
         self.assertEqual(b.js("document.getElementById('q-title').textContent.trim()"), "4 à décider")
         self.assertIsNone(self.s.layout_of("desktop"), "le téléphone ne touche pas la disposition des PC")
         if SHOTS:

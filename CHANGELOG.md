@@ -8,6 +8,11 @@ once releases start.
 
 ### Added
 
+- "To decide", big view: pictures or videos of the options large, at one place and one size, with a view selector shared by all the
+  options; board, before / after, "See also", "Enlarge" inside the desk. A click on an option now only selects it: "Validate this
+  choice" sends. Choice, view and text of "Other…" survive a refresh and a reload. What a report lacks is said in one sentence and
+  never blocks the answer. Phone: a list, then one decision at a time. **Upgrading**: deploy `dispatch` and `web` together, restart
+  `maestro-web` and `maestro-events`. See [docs/decision-view.md](docs/decision-view.md).
 - Decision cards, reading of a new format: `FILE A: <path> | <view>` (picture or video of an option), `FILE board ABC:`,
   `FILE before:` / `FILE after:`, `FILE: <path> | <caption>` and their French forms. The kind of card is deduced, letters written in
   the labels are given to the buttons, and what is wrong (missing picture, other letters, other proportions…) is listed for the page
@@ -221,6 +226,7 @@ once releases start.
 
 ### Fixed
 
+- A question whose options are written "B : …" then "A : …" shows its real buttons, with their letters, instead of Yes / No.
 - Desk, "To decide": the list shows the title of the item (`label`) even when its task is old (it showed the project); a
   letter repeated at the start of an option's label is removed (the button already carries it); pictures of the options and of the
   visuals are shown whole, never cropped; "recommended" no longer covers the picture; `(recommended)` in English is read.

@@ -795,8 +795,8 @@ vp.addEventListener('dblclick', (e) => {
 vp.addEventListener('wheel', (e) => {
   if (isPhone()) return;
   if (fullId) { if (e.ctrlKey) e.preventDefault(); return; }
-  const sc = e.target.closest('[data-scroll],.task-detail,.q-text,.twin-body');
-  if (sc && !e.ctrlKey && sc.scrollHeight > sc.clientHeight) return; // native scrolling
+  const ZONE = '[data-scroll],.task-detail,.q-text,.twin-body';
+  if (!e.ctrlKey) for (let sc = e.target.closest(ZONE); sc; sc = sc.parentElement?.closest(ZONE)) if (sc.scrollHeight > sc.clientHeight) return; // native scrolling (a short text inside a zone that scrolls too)
   e.preventDefault();
   zoomWheel(e);
 }, { passive: false });
@@ -889,9 +889,9 @@ function md(src) {
 // Questions and decisions: same rendering as Maestro's messages. Options written on a
 // single line ("A: … / B: …", "A) … B) …", "1) … 2) …") each go on its own line.
 function splitOptions(line) {
-  if (/(^|\s)A ?: \S/.test(line) && /\sB ?: \S/.test(line)) line = line.replace(/\s*[/·;,|]?\s+(?=[A-F] ?: \S)/g, '\n');
-  if (/(^|\s)A\) \S/.test(line) && /\sB\) \S/.test(line)) line = line.replace(/\s*[/·;,|]?\s+(?=[A-H]\) \S)/g, '\n');
-  if (/(^|\s)1\) \S/.test(line) && /\s2\) \S/.test(line)) line = line.replace(/\s*[/·;,|]?\s+(?=[1-9]\) \S)/g, '\n');
+  if (/(^|\s)A ?: \S/.test(line) && /(^|\s)B ?: \S/.test(line)) line = line.replace(/\s*[/·;,|]?\s+(?=[A-F] ?: \S)/g, '\n');
+  if (/(^|\s)A\) \S/.test(line) && /(^|\s)B\) \S/.test(line)) line = line.replace(/\s*[/·;,|]?\s+(?=[A-H]\) \S)/g, '\n');
+  if (/(^|\s)1\) \S/.test(line) && /(^|\s)2\) \S/.test(line)) line = line.replace(/\s*[/·;,|]?\s+(?=[1-9]\) \S)/g, '\n');
   return line;
 }
 const qMd = (s) => md(String(s).trim().split('\n').map(splitOptions).join('\n'));
@@ -1237,7 +1237,7 @@ function dvTask(id) {
   fetch('/api/task/' + encodeURIComponent(id), { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((d) => {
     if (!d?.files?.length) return;
     dvFetched.set(id, { files: d.files, machine: d.machine });
-    ad.sig = ''; renderAd(); sigs.questions = null; renderQuestions(); // phone list: its signature does not see files
+    qRender();
   }).catch(() => {});
   return null;
 }
@@ -1247,8 +1247,9 @@ function dvList(task, text) {
   for (const id of ids) for (const f of dvTask(id)?.files || []) out.push({ ...f, task: id, machine: dvTask(id).machine });
   return out.map((f, i) => [f, i]).sort((a, b) => dvRank(a[0]) - dvRank(b[0]) || a[1] - b[1]).map((x) => x[0]);
 }
-function dvHtml(task, text) {
-  const all = dvList(task, text);
+// skip: "task:n" of the files already shown on the card (decision-view.js)
+function dvHtml(task, text, skip) {
+  const all = dvList(task, text).filter((f) => !skip?.has(`${f.task}:${f.n}`));
   if (!all.length) return '';
   let frames = 0;
   const shown = all.slice(0, DV_MAX).map((f) => (HTML_EXT.has(f.ext) ? { ...f, dvFrame: frames++ < DV_FRAMES } : f)), more = all.length - shown.length;
@@ -4581,14 +4582,14 @@ for (const ev of ['pointerdown', 'wheel']) {
 // ---------- TO DECIDE: one window in two panes (docs/registry-desk.md) ----------
 // Singleton AD_ID (wins type 'decide'): on the left the chantiers (registry items sharing `chantier`) then the decisions
 // alone (worker questions included); on the right the selected chantier (one block per decision, sent in one message)
-// or the decision alone (cardHtml, unchanged). Opened by itself when a decision is ready (dec.seen, shared between PCs),
+// or the decision alone (cardHtml → decision-view.js). Opened by itself when a decision is ready (dec.seen, shared between PCs),
 // without taking the view nor the focus; closing or folding is not answering ("Pending (n)" list in the header).
 // Box cards keep the key d:<key> (absent Director, Director boxes); taken out, they open this window at that key.
 // Slate tray around the "To decide" window (.ad-tray, docs/registry-desk.md#slate-tray): AD_RIM = its width on the sides
 // and bottom, then on top (engraved name); counted in the automatic placement (adPlace) so it stays off fields and screen edges
 const AD_RIM = [14, 42];
 const adPlace = (w, h) => { const [x, y] = winPlace(w + 2 * AD_RIM[0], h + AD_RIM[0] + AD_RIM[1]); return [x + AD_RIM[0], y + AD_RIM[1]]; };
-const AD_W = 1060, AD_H = 700, DEC_DONE_MS = 1600, DEC_EMPTY_MS = 8000, DEC_SENT_TTL = 2 * 3600e3;
+const AD_W = 1240, AD_H = 780, DEC_DONE_MS = 1600, DEC_EMPTY_MS = 8000, DEC_SENT_TTL = 2 * 3600e3;
 const decId = (key) => 'd:' + key; // key of a decision's box card (no window of its own any more)
 const adPick = new Map();  // decision key → answer chosen in a chantier block (default: the recommendation)
 const adSkip = new Set();  // decision keys unticked in a chantier block (left pending)
@@ -4620,12 +4621,12 @@ function adSel(g = adGroups()) {
   const sel = wins[AD_ID]?.sel, ids = [...g.chantiers.map((x) => x.id), ...g.singles.map((c) => c.key)];
   if (ids.includes(sel)) return sel;
   // worker question taken over in the registry (same task): the selection follows it (renderAd runs before autoDecs)
-  const to = typeof sel === 'string' && sel.startsWith('t:') && decItems().find((c) => c.task && 't:' + c.task === sel);
-  return (to && adTarget(to.key)) || ids[0] || null;
+  return adHeir(sel) || ids[0] || null;
 }
+function adHeir(sel) { const to = typeof sel === 'string' && sel.startsWith('t:') && decItems().find((c) => c.task && 't:' + c.task === sel); return to && !decSent(to.key) ? adTarget(to.key) : null; }
 function openDecWin(key, restore, auto) {
   if (key) decStray(key);
-  if (isPhone()) { if (!auto) phOpen('questions'); return; }
+  if (isPhone()) { if (!auto) { phOpen('questions'); if (key) phDecide(adTarget(key)); } return; }
   const to = key ? adTarget(key) : null;
   if (objs.has(AD_ID)) {
     const w = wins[AD_ID], g = adGroups(), valid = [...g.chantiers.map((x) => x.id), ...g.singles.map((c) => c.key)].includes(w.sel);
@@ -4684,54 +4685,34 @@ function adListHtml(g, sel) {
 }
 // Answer of a chantier block: ticked and an answer chosen (option, recommendation or free text)
 function adRecAns(c) { const s = c.secs[0], o = s.opts.find((x) => x.rec); return o ? ansOf(o) : !s.opts.length && s.reco ? i18n.t('ui.je_suis_ta_recommandation_ze') : ''; }
+// Choice of a block; one that is no longer among the answers (question rewritten since, choice of a former load) is not one
+function adPicked(c) {
+  const p = adPick.get(c.key), s = c.secs[0];
+  return p === AD_OTHER || p === '' || s.opts.some((o) => ansOf(o) === p) || (p && !s.opts.length && s.reco) ? p : adRecAns(c);
+}
 function adAns(c) {
-  const p = adPick.has(c.key) ? adPick.get(c.key) : adRecAns(c);
+  const p = adPicked(c);
   return p === AD_OTHER ? (adOther.get(c.key) || '').trim() : p;
 }
 const adOn = (c) => !adSkip.has(c.key) && !!adAns(c);
-// Picture row of a decision whose options carry pictures (card alone and chantier block): click = choose, "enlarge" =
-// viewer with ‹ › between the options; a picture that does not load leaves the label alone (qiBroken)
-const loopImg = (id, i) => `/api/loop/image?id=${encodeURIComponent(id)}&i=${i}`;
-const qiBroken = new Set(); // src of the pictures that failed: their card keeps qi-broken across in-place renders (domPatch)
-// Options with pictures. An option without a picture (others have one) is a text card in the same grid: no empty
-// frame, label + description + "recommended" inside the card, stretched to the height of the picture cards
-function qiRowHtml(s, pick, attr) {
-  const rec = (o) => (o.rec ? '<span class="q-opt-rec">' + i18n.t('ui.recommande') + '</span>' : ''); // never over the picture
-  const desc = (o) => (o.desc ? `<span class="qi-d">${inline(o.desc)}</span>` : '');
-  return `<div class="qi-row">${s.opts.map((o) => {
-    const a = ansOf(o), on = a === pick, head = `<span class="q-opt-k">${esc(o.key)}</span><span class="qi-l">${inline(o.label)}</span>`;
-    const cls = `qi-card${on ? ' on' : ''}${o.rec ? ' rec' : ''}${o.img ? (qiBroken.has(`${loopImg(s.loop, o.i)}&thumb=1`) ? ' qi-broken' : '') : ' qi-txt'}`;
-    if (!o.img) {
-      return `<div class="${cls}"><button type="button" class="qi-fig qi-tcard" ${attr}="${esc(a)}" aria-pressed="${on}" title="${esc(a)}">` +
-        `<span class="qi-cap">${head}</span>${desc(o)}${rec(o)}<span class="qi-tick" aria-hidden="true">✓</span></button></div>`;
-    }
-    return `<div class="${cls}">` +
-      `<button type="button" class="qi-fig" ${attr}="${esc(a)}" aria-pressed="${on}" title="${esc(a)}"><img class="qi-img" src="${loopImg(s.loop, o.i)}&thumb=1" alt="" loading="lazy" draggable="false"><span class="qi-tick" aria-hidden="true">✓</span></button>` +
-      `<span class="qi-cap">${head}</span>${rec(o)}${desc(o)}` +
-      `<button type="button" class="q-more qi-zoom" data-zoom="${o.i}">${i18n.t('ui.agrandir')}</button></div>`;
-  }).join('')}</div>`;
-}
-const qiHas = (s) => !!s.loop && s.opts.some((o) => o.img);
-function qiZoom(s, i, proj) {
-  const list = s.opts.filter((o) => o.img).map((o) => ({ url: loopImg(s.loop, o.i), name: ansOf(o), sub: proj || '', ext: 'png', kind: 'image', i: o.i }));
-  lbOpen(list, Math.max(0, list.findIndex((x) => x.i === +i)));
-}
-document.addEventListener('error', (e) => { if (e.target.classList?.contains('qi-img')) { qiBroken.add(e.target.getAttribute('src')); e.target.closest('.qi-card')?.classList.add('qi-broken'); } }, true);
+const loopImg = (id, i) => `/api/loop/image?id=${encodeURIComponent(id)}&i=${i}`; // picture of an option of the registry
 // Block of a decision in the chantier pane: tick, question, options as radios (recommended preselected) or pictures,
 // "Other…" with a free answer, details (task window)
 // scope: 'w' window, 'p' phone list — radio names unique per container (one document = one radio group per name:
 // the hidden #questions list would otherwise uncheck the window's preselected option)
 function adBlockHtml(c, scope = 'w') {
-  const s = c.secs[0], pick = adPick.has(c.key) ? adPick.get(c.key) : adRecAns(c), on = adOn(c), k = esc(c.key);
+  const s = c.secs[0], pick = adPicked(c), on = adOn(c), k = esc(c.key), m = BV.model(s), pics = !BV.isPlain(m); // pictures: same stage as a decision alone
   const radio = (a, label, extra = '') => `<label class="ad-opt${pick === a ? ' on' : ''}"><input type="radio" name="adp-${scope}-${k}" data-adpick="${esc(a)}" ${pick === a ? 'checked' : ''}>${label}${extra}</label>`;
-  const opts = qiHas(s) ? qiRowHtml(s, pick, 'data-adpick')
-    : s.opts.length ? s.opts.map((o) => radio(ansOf(o), `<span class="q-opt-k">${esc(o.key)}</span><span class="ad-opt-l">${inline(o.label)}${o.desc ? `<small>${inline(o.desc)}</small>` : ''}</span>`, o.rec ? '<span class="q-opt-rec">' + i18n.t('ui.recommande') + '</span>' : '')).join('')
+  const mark = (o) => (o.mark ? ` <span class="bv-tag">${BV.markText(o.mark)}</span>` : '');
+  const opts = pics && s.opts.length ? ''
+    : s.opts.length ? s.opts.map((o) => radio(ansOf(o), `<span class="q-opt-k">${esc(o.key)}</span><span class="ad-opt-l">${inline(o.label)}${mark(o)}${o.desc ? `<small>${inline(o.desc)}</small>` : ''}</span>`, o.rec ? '<span class="q-opt-rec">' + i18n.t('ui.recommande') + '</span>' : '')).join('')
       : s.reco ? radio(i18n.t('ui.je_suis_ta_recommandation_ze'), `<span class="ad-opt-l">${i18n.t('ui.suivre_la_recommandation')}</span>`) : '';
   const other = pick === AD_OTHER;
   return `<div class="ad-blk${on ? '' : ' off'}" data-blk="${k}">
     <div class="ad-blk-h"><input type="checkbox" class="ad-inc" data-inc aria-label="${i18n.t('ui.ad_inclure')}" ${on ? 'checked' : ''}><div class="ad-blk-q">
-      <div class="q-text b-mae">${qMd(s.text)}</div>${s.recoLine ? `<div class="l-reco">${i18n.t('ui.recommandation_2', inline(s.recoLine))}</div>` : ''}${s.dv ? dvHtml(...s.dv) : ''}
+      <div class="q-text b-mae">${qMd(s.text)}</div>${s.recoLine ? `<div class="l-reco">${i18n.t('ui.recommandation_2', inline(s.recoLine))}</div>` : ''}${s.dv && !pics ? dvHtml(...s.dv) : ''}
       <div class="lbl ad-blk-m">${adMeta(c.meta, { age: c.age })}${c.task ? ' · ' + taskLink(c.task) : ''}</div></div></div>
+    ${pics ? `<div class="bv-slot">${BV.banner(m)}</div><div class="bv-media">${BV.media(s, pick, 'data-adpick')}</div><div class="bv-slot">${BV.more(s)}</div>` : ''}
     <div class="ad-opts">${opts}${radio(AD_OTHER, `<span class="ad-opt-l">${i18n.t('ui.autre')}</span>`)}
       <input class="ad-other" data-adother autocomplete="off" placeholder="${i18n.t('ui.ta_reponse')}" value="${esc(adOther.get(c.key) || '')}"${other ? '' : ' hidden'}></div>
   </div>`;
@@ -4753,7 +4734,7 @@ function adPaneHtml(g, sel) {
   const x = g.chantiers.find((y) => y.id === sel);
   if (x) return adChHtml(x);
   const c = g.singles.find((y) => y.key === sel);
-  if (c) return `<div class="ad-one"><div class="ad-ch-t">${esc(c.title)}</div><div class="lbl ad-ch-m">${esc(c.meta)}</div>${cardHtml(c, true)}</div>`;
+  if (c) return `<div class="ad-one">${cardHtml(c)}</div>`;
   return adAllHtml(); // until the window goes (renderAd)
 }
 // Nothing left to decide (window and phone list): "answers sent" while the Producer has not closed them yet, and a way
@@ -4776,12 +4757,18 @@ function renderAd() {
   setText(ad.el.querySelector('.ad-kind'), `${i18n.t('html.a_decider')} · ${n}`);
   const list = ad.el.querySelector('.ad-list'), pane = ad.el.querySelector('.ad-pane');
   adPatch(list, adListHtml(g, sel), ad, 'lsig');
-  const a = document.activeElement;
-  if (dictBusyIn(pane) || (pane.contains(a) && a.matches('input:not([type=radio]):not([type=checkbox]),textarea'))) return; // typing: left in place
+  BV.pull(pane);
+  if (adTyping(pane)) return; // left in place
+  if (pane.dataset.sel !== (sel || '')) { pane.replaceChildren(); ad.sig = ''; } // another decision: no field, picture nor video of the one before
   const top = ad.sig && pane.dataset.sel === sel ? pane.scrollTop : 0;
   if (!adPatch(pane, adPaneHtml(g, sel), ad, 'sig')) return;
   pane.dataset.sel = sel || ''; pane.scrollTop = top;
+  BV.after(pane);
 }
+// Text being typed or dictated in the pane (or the phone list): not rewritten meanwhile
+function adTyping(el) { const a = document.activeElement; return dictBusyIn(el) || (el.contains(a) && a.matches('input:not([type=radio]):not([type=checkbox]),textarea')); }
+// Next row when the one shown leaves: the one below, else above
+const adNext = (before, now, sel) => { const i = before.indexOf(sel); return before.slice(i + 1).find((id) => now.includes(id)) || before.slice(0, Math.max(i, 0)).reverse().find((id) => now.includes(id)); };
 // Chantier pane: one message, one line per decision ticked; each one marked answered (dsig) and confirmed
 async function adSend(ch, reco) {
   const x = adGroups().chantiers.find((y) => y.ch === ch); if (!x) return;
@@ -4799,31 +4786,33 @@ async function adSend(ch, reco) {
     adPick.delete(c.key); adOther.delete(c.key); adSkip.delete(c.key);
   });
   for (const k of keys) decSending.delete(k);
+  BV.save();
   qRender(); renderPend(); // counter at once (decAnswered quiet: no decClosed)
 }
 // Answer leaving (Enter, option, "Other…", chantier batch): the decision leaves "To decide" before the send ends;
 // the pane goes to the next row (the one below, else above), or to "all answered". The field typed in belongs to the
 // decision that leaves: blurred, otherwise renderAd keeps the pane in place (typing guard)
 function decLeave(keys) {
-  const before = ad.el ? adIds(adGroups()) : [], sel = wins[AD_ID]?.sel;
+  const before = adIds(adGroups()), sel = wins[AD_ID]?.sel;
   for (const k of keys) decSending.add(k);
   decLeftAt = performance.now();
   if (ad.el) {
     const a = document.activeElement; if (ad.el.contains(a)) a.blur();
     clearTimeout(ad.done?.timer); ad.done = null;
-    const now = adIds(adGroups()), i = before.indexOf(sel);
-    if (wins[AD_ID] && !now.includes(sel)) {
-      wins[AD_ID].sel = before.slice(i + 1).find((id) => now.includes(id)) || before.slice(0, Math.max(i, 0)).reverse().find((id) => now.includes(id)) || undefined;
-      save();
-    }
+    const now = adIds(adGroups());
+    if (wins[AD_ID] && !now.includes(sel)) { wins[AD_ID].sel = adNext(before, now, sel) || undefined; save(); }
   }
+  if (isPhone()) { const a = document.activeElement; if ($('#questions').contains(a)) a.blur(); phDec = adNext(before, adIds(adGroups()), phDec) || phDec; }
   qRender(); renderPend();
+  if (isPhone()) phRender(); // rank in the title of the panel
 }
 // Send failed: the decisions come back (selected in the window, choices kept) with a message
 function decBack(keys) {
   for (const k of keys) decSending.delete(k);
   if (wins[AD_ID] && keys.length) { wins[AD_ID].sel = adTarget(keys[0]); save(); }
+  if (keys.length) phDec = adTarget(keys[0]);
   qRender(); renderPend();
+  if (isPhone()) phRender();
   const t = $('#toast'), why = t.hidden ? '' : t.textContent; // reason given by send() (refused, session expired…) kept after ours
   toast(why ? `${i18n.t('ui.ad_non_envoyee')} ${why}` : i18n.t('ui.ad_non_envoyee'));
 }
@@ -4837,7 +4826,8 @@ function adDone(title, small) {
 function onAdClick(e) {
   if (dblSend(e)) return;
   const row = e.target.closest('[data-ad-sel]');
-  if (row && wins[AD_ID]) { wins[AD_ID].sel = row.dataset.adSel; clearTimeout(ad.done?.timer); ad.done = null; ad.sig = ''; save(); renderAd(); return; }
+  if (row && isPhone()) { phDecide(row.dataset.adSel); return; }
+  if (row && wins[AD_ID]) { const a = document.activeElement; if (ad.el.contains(a) && a !== row) a.blur(); wins[AD_ID].sel = row.dataset.adSel; clearTimeout(ad.done?.timer); ad.done = null; ad.sig = ''; save(); renderAd(); return; }
   const af = e.target.closest('[data-af-ch]'); if (af) { openTodoWin(false, null, af.dataset.afCh); return; }
   const chEl = e.target.closest('[data-ch]'); if (!chEl) return;
   const ch = chEl.dataset.ch;
@@ -4845,22 +4835,23 @@ function onAdClick(e) {
   if (e.target.closest('[data-ad-reco]')) return adSend(ch, true);
   const blk = e.target.closest('[data-blk]'); if (!blk) return;
   const key = blk.dataset.blk, c = decItems().find((y) => y.key === key); if (!c) return;
-  const z = e.target.closest('[data-zoom]'); if (z) return qiZoom(c.secs[0], z.dataset.zoom, c.proj);
+  if (BV.click(e, c, c.secs[0], blk, adPicked(c))) return;
   const inc = e.target.closest('[data-inc]');
   if (inc) { if (inc.checked) { adSkip.delete(key); if (!adAns(c)) adPick.set(key, AD_OTHER); } else adSkip.add(key); adRefresh(blk); return; }
   const p = e.target.closest('[data-adpick]');
   if (p) {
+    BV.hold(blk, c.secs[0]);
     adPick.set(key, p.dataset.adpick); adSkip.delete(key);
     adRefresh(blk);
     if (p.dataset.adpick === AD_OTHER) blk.querySelector('[data-adother]')?.focus({ preventScroll: true });
   }
 }
 // Rewrites the pane (or the phone list) after a choice; the typed "Other…" text is kept (adOther)
-function adRefresh(blk) { if (blk?.closest('#questions')) { sigs.questions = null; renderQuestions(); } else { ad.sig = ''; const a = document.activeElement; if (ad.el?.contains(a)) a.blur(); renderAd(); } }
+function adRefresh(blk) { BV.save(); const a = document.activeElement, box = blk?.closest('#questions') || ad.el; if (box?.contains(a) && a.matches('[data-adother]')) a.blur(); qRender(); }
 function onAdInput(e) {
   const inp = e.target.closest('[data-adother]'); if (!inp) return;
   const key = inp.closest('[data-blk]')?.dataset.blk; if (!key) return;
-  adOther.set(key, inp.value); adPick.set(key, AD_OTHER); adSkip.delete(key);
+  adOther.set(key, inp.value); adPick.set(key, AD_OTHER); adSkip.delete(key); BV.save();
   const chEl = inp.closest('[data-ch]'), x = chEl && adGroups().chantiers.find((y) => y.ch === chEl.dataset.ch); if (!x) return;
   const on = x.items.filter(adOn).length; // counts and button updated without rewriting the field being typed
   chEl.querySelector('.ad-count').textContent = i18n.t('ui.ad_cochees', on, x.items.length - on);
@@ -5590,6 +5581,7 @@ function restoreWin(id, w) {
   else if (w.type === 'mindmap') { if (w.map) MMUI.openCard(w.map, true); else { delete wins[id]; delete pos[id]; } } // map gone: closed at the 1st read (MMUI sync)
   else openWin(w, true);
 }
+BV.init(); // decision cards (decision-view.js): drafts of the last load, loading of the pictures and videos
 MMUI.init(); // mind maps (mindmap-ui.js): keyboard / mouse wiring of the card and of the unfolded map
 for (const [id, w] of Object.entries(wins)) {
   try { restoreWin(id, w); } catch (e) { console.error(i18n.t('ui.bureau_fenetre_non_restauree_d', id), e); delete wins[id]; delete pos[id]; }
@@ -6719,8 +6711,8 @@ function noKey(key, s) {
 function cardOpts(card, opts) {
   if (!opts.length || card?.options?.length !== opts.length) return opts;
   return opts.map((o, i) => {
-    const c = card.options[i], mark = c.mark ? `(${c.mark === 'untried' ? i18n.t('ui.card_untried') : i18n.t('ui.card_no_picture')})` : '';
-    return { ...o, key: c.key, label: c.label, desc: [c.description, mark].filter(Boolean).join(' '), rec: c.key === card.recommended };
+    const c = card.options[i];
+    return { ...o, key: c.key, label: c.label, desc: c.description, mark: c.mark || '', rec: c.key === card.recommended };
   });
 }
 function optOf(key, s) {
@@ -6729,16 +6721,28 @@ function optOf(key, s) {
   const m = optSplit(s);
   return { key, label: m ? m[1].trim() : s, desc: m ? m[2].trim() : '', rec };
 }
+// Letters of the option lines that follow one another from line i (blank and recommendation lines skipped), in the order written
+// ("B : …" then "A : …"), when they are exactly A, B, C… or 1, 2, 3…; otherwise null: options read in order only
+function optRun(lines, i) {
+  const keys = [];
+  for (; i < lines.length; i++) {
+    const m = lines[i].match(OPT_LINE);
+    if (m) keys.push(m[1]); else if (lines[i].trim() && !REC_LINE.test(lines[i])) break;
+  }
+  const base = /\d/.test(keys[0]) ? 49 : 65;
+  return keys.length > 1 && [...keys].sort().every((k, j) => k.charCodeAt(0) === base + j) ? keys : null;
+}
 // Text → { text (without the option lines), opts[], subs[] }; a sequence "1) … ? 2) … ?" is a
 // list of sub-questions (each Yes / No), not options. Fewer than 2 options: none.
 function parseQuestion(src) {
   const lines = String(src || '').trim().split('\n').map(splitOptions).join('\n').split('\n');
   const opts = [], rest = [];
-  let first = null, closed = false, reco = '';
-  for (const l of lines) {
+  let first = null, closed = false, reco = '', run = null;
+  for (const [i, l] of lines.entries()) {
     const m = !closed && l.match(OPT_LINE);
-    const want = first && String.fromCharCode(first.charCodeAt(0) + opts.length);
-    if (m && (first ? m[1] === want : m[1] === 'A' || m[1] === '1')) {
+    if (m && !first) run = optRun(lines, i);
+    const want = run ? run[opts.length] : first && String.fromCharCode(first.charCodeAt(0) + opts.length);
+    if (m && (first || run ? m[1] === want : m[1] === 'A' || m[1] === '1')) {
       // "B) Postgres. Ma recommandation : B": the recommendation sentence goes back to the text
       const tail = m[2].match(REC_TAIL);
       first = first || m[1]; opts.push(optOf(m[1], tail ? m[2].slice(0, tail.index) : m[2]));
@@ -6756,7 +6760,7 @@ function parseQuestion(src) {
     return { text: text.join('\n').trim(), opts: [], subs: [], reco };
   }
   const text = rest.join('\n').trim();
-  if (first === '1' && opts.every((o) => /\?\s*$/.test([o.label, o.desc].filter(Boolean).join(' — ')))) {
+  if (/\d/.test(first) && opts.every((o) => /\?\s*$/.test([o.label, o.desc].filter(Boolean).join(' — ')))) {
     return { text, opts: [], subs: opts.map((o) => ({ key: o.key, text: [o.label, o.desc].filter(Boolean).join(' — ') })), reco };
   }
   const ref = text.match(REC_REF)?.[1] || recKey(reco);
@@ -6813,11 +6817,12 @@ function taskCard(t) {
     ? p.subs.map((s) => ({ id: `${t.id}#${s.key}`, label: i18n.t('ui.question', s.key), text: s.text, opts: [], yesNo: true,
       part: (a) => `${s.key}) ${a}`, msg: (a) => `${head} : ${s.key}) ${a}` }))
     : [{ id: t.id, text: p.text, opts: p.opts, yesNo: !p.opts.length && !hasReco, reco: hasReco ? p.reco : '', recoLine: p.reco, part: (a) => a, msg: (a) => `${head} : ${a}` }];
+  secs[0].card = t.card || null;
   secs[0].dv = [t.id, '']; // visuals of the task, once (first section)
   for (const s of secs) s.dsig = t.dsig || '';
   return { key: 't:' + t.id, dsig: t.dsig || '', proj: t.project || '', title: taskTitle(t) || t.project || t.id, meta: decOrigin(t.id, t.project, t.machine),
-    age: t.ended_ago != null ? i18n.t('ui.il_y_a_ze', dur(t.ended_ago)) : '',
-    aside: taskLink(t.id) + dismissBtn(t.id), dismiss: t.id, intro: p.subs.length ? p.text : '', secs, all: (parts) => `${head} :\n${parts.join('\n')}` };
+    age: t.ended_ago != null ? i18n.t('ui.il_y_a_ze', dur(t.ended_ago)) : '', asked: t.ended_ago != null ? i18n.t('ui.bv_demande', dur(t.ended_ago)) : '',
+    rep: t.id, dismiss: t.id, intro: p.subs.length ? p.text : '', secs, all: (parts) => `${head} :\n${parts.join('\n')}` };
 }
 // Origin in small text: "task <id> · <project> · <machine>" or "Maestro · <project>" (+ linked task)
 function decOrigin(task, proj, machine, loop) {
@@ -6826,9 +6831,10 @@ function decOrigin(task, proj, machine, loop) {
 // "File without action": outdated question (settled elsewhere) removed without follow_up — first click = "Confirm?"
 const dismissBtn = (id) => `<button type="button" class="q-more q-dismiss" data-dismiss="${esc(id)}" title="${i18n.t('ui.question_depassee_la_retirer_sans_relanc')}">${i18n.t('ui.classer_sans_suite')}</button>`;
 const taskLink = (id) => `<button type="button" class="q-more" data-open-task="${esc(id)}" title="${i18n.t('ui.ouvrir_la_tache_demande_compte_rendu')}">${i18n.t('ui.details')}</button>`;
-function loopAgeHtml(l) {
+// Dates of a registry item, on hover
+function loopTip(l) {
   const tip = l.pushed ? i18n.t('ui.rappel_envoye_ze', new Date(l.pushed).toLocaleString(i18n.locale, { dateStyle: 'short', timeStyle: 'short' })) : '';
-  return `<span class="lbl l-age${l.age_days >= 1 ? ' old' : ''}" title="${esc([i18n.t('ui.demande_le_ze', l.asked_at || l.date || '?'), l.last_reminded ? i18n.t('ui.relance_producer_ze', l.last_reminded) : '', tip].filter(Boolean).join(' · '))}">${esc(loopAge(l))}</span>`;
+  return [i18n.t('ui.demande_le_ze', l.asked_at || l.date || '?'), l.last_reminded ? i18n.t('ui.relance_producer_ze', l.last_reminded) : '', tip].filter(Boolean).join(' · ');
 }
 // A registry decision = one card (one window on PC)
 // History of a registry item (`historique`, steps separated by " | ", oldest first): collapsed
@@ -6840,8 +6846,8 @@ function loopCard(l, tasks) {
   const t = tasks[l.task_id], title = l.label || taskTitle(t) || proj || i18n.t('html.producer');
   return { key: 'l:' + l.id, dsig: l.dsig || '', task: l.task_id || '', title, meta: decOrigin(l.task_id, proj, l.machine, true),
     proj, ch: l.chantier || '', chT: l.chantier_titre || '', days: l.age_days,
-    age: loopAge(l), aside: loopAgeHtml(l) + (t ? taskLink(t.id) : ''), intro: '',
-    secs: [{ id: l.id, dsig: l.dsig || '', loop: l.id, label: '', age: '', text: o.text || i18n.t('ui.sans_texte'), opts, reco, recoLine: reco, hist: histSteps(l.historique), part: m, msg: m, dv: [l.task_id || '', `${l.question || ''} ${reco}`] }], all: (parts) => parts.join('\n') };
+    age: loopAge(l), asked: l.age_days == null ? '' : l.age_days < 1 ? i18n.t('ui.bv_demande_auj') : i18n.t('ui.bv_demande', dur(l.age_days * 86400)), tip: loopTip(l), rep: t ? t.id : '', intro: '',
+    secs: [{ id: l.id, card: l.card || null, dsig: l.dsig || '', loop: l.id, label: '', age: '', text: o.text || i18n.t('ui.sans_texte'), opts, reco, recoLine: reco, hist: histSteps(l.historique), part: m, msg: m, dv: [l.task_id || '', `${l.question || ''} ${reco}`] }], all: (parts) => parts.join('\n') };
 }
 // Everything waiting for an answer from the Director ("TO DECIDE"): worker questions not taken over by
 // Maestro, then open registry items (one card each)
@@ -6876,64 +6882,69 @@ function decMark(key, sig) {
   post('/api/decision/answered', { key, sig }).then(() => setTimeout(() => { m.ok = true; }, POLL_TIMEOUT)).catch(() => {});
 }
 
-function secHtml(s, multi) {
-  const done = qDone(s), pick = qPicks.get(s.id), dis = done ? 'disabled' : '';
-  let btns;
-  if (qiHas(s)) { // options with pictures: click = choose, then "Validate this choice" (same text as the option button)
-    const sel = done || pick || (s.opts.find((o) => o.rec) ? ansOf(s.opts.find((o) => o.rec)) : '');
-    btns = qiRowHtml(s, sel, done ? 'disabled data-x' : 'data-pick') +
-      `<div class="qi-pick lbl">${sel ? i18n.t('ui.qi_choix', esc(sel)) : i18n.t('ui.qi_choisis')}</div>` +
-      `<div class="q-btns"><button type="button" class="key" data-other ${dis}>${i18n.t('ui.autre')}</button><button type="button" class="key hot" data-send-pick="${esc(sel)}" ${sel && !done ? '' : 'disabled'}>${i18n.t('ui.qi_valider')}</button></div>`;
-  } else if (s.opts.length) {
-    btns = `<div class="q-opts">${s.opts.map((o) => {
-      const a = ansOf(o), on = a === (done || pick);
-      return `<button type="button" class="key q-opt${o.rec ? ' rec' : ''}${on ? ' on' : ''}" data-ans="${esc(a)}" aria-pressed="${on}" ${dis}>
-        <span class="q-opt-k">${esc(o.key)}</span><span class="q-opt-b"><span class="q-opt-l">${inline(o.label)}</span>${o.desc ? `<span class="q-opt-d">${inline(o.desc)}</span>` : ''}</span>${o.rec ? ('<span class="q-opt-rec">' + i18n.t('ui.recommande') + '</span>') : ''}</button>`;
-    }).join('')}<button type="button" class="key q-opt q-other" data-other ${dis}><span class="q-opt-k">…</span><span class="q-opt-b"><span class="q-opt-l">${i18n.t('ui.autre')}</span></span></button></div>`;
-  } else if (s.yesNo) {
-    btns = `<div class="q-btns">${[i18n.t('ui.oui'), i18n.t('ui.non')].map((a, i) => `<button type="button" class="key${i ? '' : ' hot'}${(done || pick) === a ? ' on' : ''}" data-ans="${a}" ${dis}>${a}</button>`).join('')}
-      <button type="button" class="key" data-other ${dis}>${i18n.t('ui.repondre')}</button></div>`;
-  } else {
-    btns = `<div class="q-btns">${s.reco ? `<button type="button" class="key hot${pick === i18n.t('ui.je_suis_ta_recommandation_ze') ? ' on' : ''}" data-ans="${i18n.t('ui.je_suis_ta_recommandation_ze')}" ${dis}>${i18n.t('ui.suivre_la_recommandation')}</button>` : ''}
-      <button type="button" class="key" data-other ${dis}>${i18n.t('ui.repondre')}</button></div>`;
-  }
-  const head = multi && (s.label || s.age) ? `<div class="q-sec-head"><span class="lbl">${esc(s.label)}</span>${s.age || ''}</div>` : '';
-  return `<div class="q-sec" data-sec="${esc(s.id)}">${head}
-    <div class="q-text b-mae${s.text.length > 240 ? ' q-long' : ''}">${qMd(s.text)}</div>
-    ${s.recoLine ? `<div class="l-reco">${i18n.t('ui.recommandation_2', inline(s.recoLine))}</div>` : ''}${s.dv ? dvHtml(...s.dv) : ''}
-    ${btns}${done ? ('<div class="q-sent">' + i18n.t('ui.envoye_au_producer_2') + '</div>') : ''}
-    ${s.hist?.length ? `<details class="q-hist"><summary>${i18n.t('ui.historique_n_ze', s.hist.length)}</summary><ol>${s.hist.map((x) => `<li>${inline(x)}</li>`).join('')}</ol></details>` : ''}
-    <form class="q-reply" hidden><label class="sr" for="r-${esc(s.id)}">${i18n.t('ui.ta_reponse_2')}</label>${dictField('reply', `<input id="r-${esc(s.id)}" autocomplete="off" placeholder="${i18n.t('ui.ta_reponse')}">`)}<button class="key hot">${i18n.t('ui.envoyer_ze')}</button></form>
+// Buttons of a question without options: Yes / No, or "Follow the recommendation"; one click answers (picks, when the card
+// has several questions)
+function directBtns(s) {
+  const done = qDone(s), pick = qPicks.get(s.id), dis = done ? 'disabled' : '', other = `<button type="button" class="key" data-other ${dis}>${i18n.t('ui.repondre')}</button>`;
+  if (s.yesNo) return `<div class="q-btns">${[i18n.t('ui.oui'), i18n.t('ui.non')].map((a, i) => `<button type="button" class="key${i ? '' : ' hot'}${(done || pick) === a ? ' on' : ''}" data-ans="${a}" ${dis}>${a}</button>`).join('')}
+      ${other}</div>`;
+  return `<div class="q-btns">${s.reco ? `<button type="button" class="key hot${pick === i18n.t('ui.je_suis_ta_recommandation_ze') ? ' on' : ''}" data-ans="${i18n.t('ui.je_suis_ta_recommandation_ze')}" ${dis}>${i18n.t('ui.suivre_la_recommandation')}</button>` : ''}
+      ${other}</div>`;
+}
+// One question of a card that has several (sub-questions "1) … ? 2) … ?")
+function secHtml(s) {
+  const done = qDone(s);
+  return `<div class="q-sec" data-sec="${esc(s.id)}">${s.label ? `<div class="q-sec-head"><span class="lbl">${esc(s.label)}</span></div>` : ''}
+    <div class="q-text b-mae">${qMd(s.text)}</div>${s.dv ? dvHtml(...s.dv) : ''}
+    ${directBtns(s)}${done ? ('<div class="q-sent">' + i18n.t('ui.envoye_au_producer_2') + '</div>') : ''}
+    ${BV.reply(s, true)}
   </div>`;
 }
-// inWin: inside its window, title and project · PC are in the bar
-function cardHtml(c, inWin) {
+// Card of a decision, alone in the pane of "To decide" or in the phone panel: decision-view.js; several questions: one
+// section each, sent together
+function cardHtml(c) {
   qCards[c.key] = c;
   // Fully answered yet still to decide (local mark expired, asked again): usable again, never greyed until a reload
   if (!decSent(c.key) && c.secs.every((s) => qDone(s))) for (const s of c.secs) qAnswered.delete(s.id);
-  const multi = c.secs.length > 1, n = c.secs.filter((s) => qPicks.has(s.id) && !qDone(s)).length;
-  return `<div class="q${multi ? ' q-multi' : ''}" data-card="${esc(c.key)}">
-    ${inWin ? (c.aside ? `<div class="q-head q-head-win">${c.aside}</div>` : '') : `<div class="q-head"><div class="q-title">${esc(c.title)}</div>${c.aside}</div>
-    ${c.meta ? `<div class="lbl violet">${esc(c.meta)}</div>` : ''}`}
-    ${c.intro ? `<div class="q-text b-mae">${qMd(c.intro)}</div>` : ''}
-    ${c.secs.map((s) => secHtml(s, multi)).join('')}
-    ${multi ? `<div class="q-btns q-send"><button type="button" class="key hot" data-send-all ${n ? '' : 'disabled'}>${i18n.many(n) ? i18n.t('ui.envoyer_les_reponses', n) : i18n.t('ui.envoyer_la_reponse')}</button></div>` : ''}
+  if (c.secs.length === 1) return BV.html(c, c.secs[0], c.secs[0].opts.length ? '' : directBtns(c.secs[0]));
+  const n = c.secs.filter((s) => qPicks.has(s.id) && !qDone(s)).length;
+  return `<div class="bv bv-multi" data-card="${esc(c.key)}"><div class="bv-scroll" data-scroll>${BV.head(c)}
+    ${c.intro ? `<div class="q-text b-mae">${qMd(c.intro)}</div>` : ''}${c.secs.map(secHtml).join('')}</div>
+    <div class="bv-foot"><div class="q-btns"><button type="button" class="key hot" data-send-all ${n ? '' : 'disabled'}>${i18n.many(n) ? i18n.t('ui.envoyer_les_reponses', n) : i18n.t('ui.envoyer_la_reponse')}</button></div></div>
   </div>`;
 }
 
-// Phone: list of the cards to decide (#o-questions, "Pending" panel); on PC, hidden
+// Phone: list of what is to decide (#o-questions, panel "questions"), then one at a time (panel "decision": « ‹ To decide »,
+// « 1 of 4 »), as in the two panes of the PC. phDec: row shown (c:<chantier> or the decision key)
+let phDec = null;
+function phDecide(sel) { phDec = sel; phOpen('decision'); }
+function phPending() { phOpen('questions'); const ids = D ? adIds(adGroups()) : []; if (ids.length === 1) phDecide(ids[0]); } // one only: shown at once
+// « 1 of 4 »: rank of the decision shown among all of them, « 1–3 of 4 » for a chantier
+function phDecPos() {
+  if (!D) return i18n.t('html.a_decider');
+  const g = adGroups(), x = g.chantiers.find((y) => y.id === phDec), all = [...g.chantiers.flatMap((y) => y.items), ...g.singles];
+  const i = all.findIndex((c) => (x ? x.items[0].key : phDec) === c.key), n = x ? x.items.length : 1;
+  return i < 0 ? i18n.t('html.a_decider') : i18n.t('ui.bv_pos', n > 1 ? `${i + 1}–${i + n}` : i + 1, all.length);
+}
 function renderQuestions() {
+  const box = $('#questions');
   // PC: the list is not shown ("To decide" window); not rendered either — otherwise every block exists twice in the page
-  // (image rows loaded twice, same radio groups, selectors matching both). Rendered again on a switch to the phone layout.
-  if (!isPhone()) { if ($('#questions').firstChild) { $('#questions').innerHTML = ''; sigs.questions = null; } return; }
-  if (dictBusyIn($('#questions'))) return; // dictation in an answer: the card stays in place
-  const items = decItems(), live = items.filter((c) => !decSent(c.key)); // answered = out, as in the "To decide" window (adItems)
-  if (!changed('questions', [items.map((c) => [c.key, c.title, c.meta, c.ch, decSent(c.key), c.secs.map((x) => [x.text, x.opts, x.recoLine])]), [...qAnswered], [...qPicks], [...adPick], [...adSkip], todoItems().length])) return;
+  // (pictures loaded twice, same radio groups, selectors matching both). Rendered again on a switch to the phone layout.
+  if (!isPhone()) { if (box.firstChild) { box.innerHTML = ''; sigs.questions = null; } return; }
+  BV.pull(box);
+  if (adTyping(box)) return; // typing or dictation in an answer: the card stays in place
+  const items = decItems(), live = items.filter((c) => !decSent(c.key)), g = adGroups(live); // answered = out, as in the "To decide" window (adItems)
   $('#q-title').innerHTML = `<span class="led ${live.length ? 'led-s' : ''}"></span>${live.length ? i18n.t('ui.a_decider_3', live.length) : i18n.t('ui.rien_a_decider')}`;
-  const g = adGroups(live);
-  $('#questions').innerHTML = g.chantiers.map((x) => `<div class="lbl ad-sec">${esc(x.title)}</div>` + adChHtml(x, 'p')).join('') +
-    (g.chantiers.length && g.singles.length ? `<div class="lbl ad-sec">${i18n.t('ui.ad_seules')}</div>` : '') +
-    (g.singles.map((c) => cardHtml(c)).join('') || (g.chantiers.length ? '' : items.length ? adAllHtml() : '<div class="none">' + i18n.t('ui.quand_une_decision_tattend_question_dun') + '</div>'));
+  let html, at = 'list';
+  if (!live.length) html = items.length ? adAllHtml() : '<div class="none">' + i18n.t('ui.quand_une_decision_tattend_question_dun') + '</div>';
+  else if (phStack.at(-1) === 'decision') {
+    const ids = adIds(g);
+    if (!ids.includes(phDec)) phDec = adHeir(phDec) || ids[0];
+    const x = g.chantiers.find((y) => y.id === phDec);
+    at = phDec; html = x ? `<div class="bv"><div class="bv-scroll" data-scroll>${adChHtml(x, 'p')}</div></div>` : cardHtml(g.singles.find((c) => c.key === phDec));
+  } else html = `<nav class="ph-decs">${adListHtml(g, null)}</nav>`;
+  if (box.dataset.at !== at) { box.replaceChildren(); sigs.questions = null; box.dataset.at = at; } // another decision: nothing kept of the one before
+  if (adPatch(box, html, sigs, 'questions')) BV.after(box);
 }
 // Pending: decisions noted by Maestro in its registry (read-only; the answer goes into the conversation)
 function loopAge(l) {
@@ -7035,7 +7046,7 @@ async function qSend(text, ids, c, fixes, inp = false) { // inp: answer field, i
   const leave = c && c.secs.every((s) => qDone(s) || ids.some(([id]) => id === s.id)) ? [c.key] : [];
   if (leave.length) decLeave(leave);
   if (!await send(text, inp, fixes, extAns(c?.secs || [], ids), true)) { if (leave.length) decBack(leave); return false; }
-  for (const [id, a] of ids) { const s = c?.secs.find((x) => x.id === id); qAnswered.set(id, { a, sig: s ? qSig(s) : '' }); qPicks.delete(id); }
+  for (const [id, a] of ids) { const s = c?.secs.find((x) => x.id === id); qAnswered.set(id, { a, sig: s ? qSig(s) : '' }); qPicks.delete(id); BV.drop(id); }
   if (c && c.secs.every((s) => qDone(s))) decAnswered(c);
   for (const k of leave) decSending.delete(k);
   qRender();
@@ -7058,7 +7069,7 @@ function renderPend() {
   renderTodoBtn();
 }
 function pendGo() {
-  if (isPhone()) { phOpen('questions'); return; }
+  if (isPhone()) { phPending(); return; }
   const keys = new Set(adItems().map((c) => c.key));
   if (!keys.size) { toast(i18n.t('ui.rien_en_attente')); return; } // only answered ones left: no empty window
   boxPrune((it) => it.k === 'dec' && keys.has(it.id)); // shown in the window: no longer in a box
@@ -7089,7 +7100,7 @@ async function qDismiss(b, c) {
 // Second click of a double click: the first one sent, the next decision is already under the pointer
 // (phone: some browsers count every tap as a first one, so a tap right after a departure is refused too)
 const DBL_TAP_MS = 400;
-const dblSend = (e) => (e.detail > 1 || (isPhone() && performance.now() - decLeftAt < DBL_TAP_MS)) && !!e.target.closest('[data-ans],[data-send-pick],[data-send-all],[data-ad-send],[data-ad-reco]');
+const dblSend = (e) => (e.detail > 1 || (isPhone() && performance.now() - decLeftAt < DBL_TAP_MS)) && !!e.target.closest('[data-ans],[data-send-pick],[data-bv-other],[data-send-all],[data-ad-send],[data-ad-reco]');
 function onQClick(e) {
   if (dblSend(e)) return;
   const cardEl = e.target.closest('[data-card]'); if (!cardEl) return;
@@ -7101,21 +7112,11 @@ function onQClick(e) {
     const ids = ss.map((s) => [s.id, qPicks.get(s.id)]);
     return qSend(ss.length === 1 ? ss[0].msg(ids[0][1]) : c.all(ss.map((s, i) => s.part(ids[i][1]))), ids, c);
   }
-  const qi = e.target.closest('[data-pick],[data-send-pick],[data-zoom]');
-  if (qi) {
-    const sq = c.secs.find((x) => x.id === qi.closest('[data-sec]')?.dataset.sec); if (!sq) return;
-    if (qi.dataset.zoom != null) return qiZoom(sq, qi.dataset.zoom, c.proj);
-    if (qi.dataset.pick != null) { qPicks.set(sq.id, qi.dataset.pick); qRender(); return; }
-    const a = qi.dataset.sendPick; if (a) return qSend(sq.msg(a), [[sq.id, a]], c);
-    return;
-  }
-  const b = e.target.closest('[data-ans],[data-other]'); if (!b) return;
-  const secEl = b.closest('[data-sec]'), s = c.secs.find((x) => x.id === secEl.dataset.sec);
-  if (!s) return;
-  if (b.hasAttribute('data-other')) {
-    const f = secEl.querySelector('.q-reply'); f.hidden = !f.hidden; if (!f.hidden) f.querySelector('input').focus({ preventScroll: true });
-    return;
-  }
+  const secEl = e.target.closest('[data-sec]'), s = c.secs.find((x) => x.id === secEl?.dataset.sec); if (!s) return;
+  const v = e.target.closest('[data-send-pick]');
+  if (v) { const a = v.dataset.sendPick; return a ? qSend(s.msg(a), [[s.id, a]], c) : undefined; }
+  if (BV.click(e, c, s, secEl, BV.chosen(s))) return;
+  const b = e.target.closest('[data-ans]'); if (!b) return;
   const a = b.dataset.ans;
   if (c.secs.length === 1) return qSend(s.msg(a), [[s.id, a]], c);
   if (qPicks.get(s.id) === a) qPicks.delete(s.id); else qPicks.set(s.id, a);
@@ -7126,6 +7127,7 @@ async function onQSubmit(e) {
   const inp = e.target.querySelector('input'), v = inp.value.trim(), d = dictPrefixOf(inp); // dictated answer: "[voice]" at the start
   const c = qCards[e.target.closest('[data-card]')?.dataset.card], s = c?.secs.find((x) => x.id === e.target.closest('[data-sec]').dataset.sec);
   if (!(v || fpList(inp.id).length) || !s) return;
+  Object.assign(BV.S(s), { open: true }); BV.typed(s, inp.value); // kept if the send fails
   if (await qSend(d.prefix + s.msg(v), [[s.id, v]], c, d.prefix ? d.fixes : [], inp)) { dictClear(inp); return; }
   // not sent: the card was rewritten when it came back; the typed answer returns to its field
   const back = [...document.querySelectorAll(`[data-card="${CSS.escape(c.key)}"] [data-sec="${CSS.escape(s.id)}"] .q-reply`)].find((f) => f.isConnected);
@@ -7664,10 +7666,11 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { si
 // the history: the phone's back returns to the previous panel, then to the conversation.
 const phSheet = $('#ph-sheet'), phBody = $('#ph-body'), phMenu = $('#ph-menu'), phMenuIn = $('#ph-menu-in'), phNote = $('#ph-note'), phQ = $('#ph-q');
 const phStack = []; // 'questions', 'pc', MEM_ID, HIST_ID, or a window id (f:…, u:…, t:…)
-const PH_TITLES = { questions: i18n.t('ui.en_attente_4'), pc: 'PC', [MEM_ID]: i18n.t('ui.memoire_2'), [HIST_ID]: i18n.t('ui.historique'), [JR_ID]: i18n.t('html.journal'), [TALKS_ID]: i18n.t('ui.discussions'), [AF_ID]: i18n.t('ui.af_a_faire'), [UPD_ID]: i18n.t('ui.maj_titre'), [PIS_ID]: i18n.t('ui.pi_liste') }; // + tool windows of modules
+const PH_TITLES = { questions: i18n.t('html.a_decider'), pc: 'PC', [MEM_ID]: i18n.t('ui.memoire_2'), [HIST_ID]: i18n.t('ui.historique'), [JR_ID]: i18n.t('html.journal'), [TALKS_ID]: i18n.t('ui.discussions'), [AF_ID]: i18n.t('ui.af_a_faire'), [UPD_ID]: i18n.t('ui.maj_titre'), [PIS_ID]: i18n.t('ui.pi_liste') }; // + tool windows of modules
 let phMenuSig = '';
 // Short title for the panel bar (the window already shows its name); long: full name
 function phTitle(id, long) {
+  if (id === 'decision') return phDecPos();
   if (PH_TITLES[id]) return PH_TITLES[id];
   const w = wins[id];
   if (!long) return { task: i18n.t('ui.tache_2'), report: i18n.t('ui.rapport'), box: i18n.t('ui.boite_2'), mbox: i18n.t('ui.boite_2'), aside: i18n.t('ui.aparte_2'), meeting: i18n.t('ui.reunion_2'), talk: i18n.t('ui.discussion'), gal: i18n.t('ui.gal_images'), note: i18n.t('ui.pi_kicker_court'), mindmap: i18n.t('ui.mm_kicker') }[w?.type] || MOD.types[w?.type]?.title || (MD_EXT.has(w?.ext) ? i18n.t('ui.document') : i18n.t('ui.fichier'));
@@ -7679,8 +7682,8 @@ function phTitle(id, long) {
   if (w?.type === 'task') { const t = taskById()[w.task]; return t ? taskTitle(t) : i18n.t('ui.tache_2'); }
   return w?.name || '';
 }
-const phEls = (id) => (id === 'pc' ? [...objs.keys()].filter((k) => isMach(k)).map((k) => objs.get(k)) : id === 'questions' ? [$('#o-questions')] : objs.has(id) ? [objs.get(id)] : []);
-const PH_FIXED = new Set(['pc', 'questions']); // panels that are not windows
+const phEls = (id) => (id === 'pc' ? [...objs.keys()].filter((k) => isMach(k)).map((k) => objs.get(k)) : id === 'questions' || id === 'decision' ? [$('#o-questions')] : objs.has(id) ? [objs.get(id)] : []);
+const PH_FIXED = new Set(['pc', 'questions', 'decision']); // panels that are not windows
 function phOpen(id) {
   if (!isPhone()) return;
   phMenuClose(); phNote.hidden = true;
@@ -7718,7 +7721,8 @@ function phRender(move) {
       const els = phEls(id), isWin = !PH_FIXED.has(id) && objs.get(id).classList.contains('win');
       phBody.append(...els);
       if (!els.length) phBody.innerHTML = ('<div class="none">' + i18n.t('ui.aucun_pc_enregistre') + '</div>');
-      phBody.classList.toggle('fill', isWin);
+      phBody.classList.toggle('fill', isWin || id === 'decision'); phBody.classList.toggle('ph-dec', id === 'decision');
+      if (id === 'questions' || id === 'decision') { const a = document.activeElement; if (phBody.contains(a)) a.blur(); if (D) renderQuestions(); }
       $('#ph-close').hidden = !isWin || id === MEM_ID || id === HIST_ID || id === AF_ID || MOD.tools.has(id) || id === JR_ID || id === TALKS_ID || id === PIS_ID || id.startsWith(MB_PFX);
       $('#ph-file').hidden = !boxStorable(id) || id === peekId;
       $('#ph-pin').hidden = id !== peekId;
@@ -7743,7 +7747,7 @@ function phRender(move) {
 }
 $('#ph-back').onclick = phBack;
 $('#ph-close').onclick = () => { const id = phStack.at(-1); if (id && wins[id]) { closeWin(id); phBack(); } };
-phQ.onclick = () => phOpen('questions');
+phQ.onclick = phPending;
 
 // Menu: bottom sheet, secondary access to everything else
 const PH_ICON = {
@@ -7956,7 +7960,7 @@ function cfRestoreFields() {
   cfFields = cfFields.filter(({ obj, i, v }) => {
     const f = objs.get(obj)?.querySelectorAll(CF_FIELDS)[i];
     if (!f) return true;
-    if (!f.value.trim()) { f.value = v; const form = f.closest('form[hidden]'); if (form) form.hidden = false; }
+    if (!f.value.trim()) { f.value = v; const form = f.closest('form[hidden]'); if (form) form.hidden = false; if (f.closest('[data-sec]')) f.dispatchEvent(new Event('input', { bubbles: true })); } // BV: its draft
     return false;
   });
   if (++cfTries > 15) cfFields = [];

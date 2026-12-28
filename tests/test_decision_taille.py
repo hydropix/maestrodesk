@@ -43,12 +43,12 @@ class TestTailleDecision(unittest.TestCase):
         b.screen(1600, 1000)
         b.goto(self.s.base + "/")
         b.wait("typeof MaestroLayout === 'object' && !!MaestroLayout.boot && document.getElementById('o-console').style.left !== ''")
-        b.wait("!!document.querySelector(\"[data-obj='ad'] .q-opt\")", 20)
+        b.wait("!!document.querySelector(\"[data-obj='ad'] .bv-opt\")", 20)
 
     def show(self, key):
         """The "To decide" window open at this decision (right pane)."""
         self.b.js(f"openDecWin('{key}')")
-        self.b.wait(f"document.querySelector(\"[data-ad-sel='{key}']\")?.classList.contains('on') && document.querySelectorAll(\".ad-pane .q-opt\").length >= 4")
+        self.b.wait(f"document.querySelector(\"[data-ad-sel='{key}']\")?.classList.contains('on') && document.querySelectorAll(\".ad-pane .bv-opt\").length >= 3")
         time.sleep(0.5)
 
     def shot(self, id_, name):
@@ -62,9 +62,9 @@ class TestTailleDecision(unittest.TestCase):
         Path(SHOTS, name).write_bytes(base64.b64decode(data))
 
     def boutons_visibles(self, id_):
-        """Each option (and "Autre…") entirely in the visible part of the window body, without scrolling."""
-        return self.b.js(f"""(() => {{ const w = document.querySelector("[data-obj='{id_}']"), body = w.querySelector('.dwin-body').getBoundingClientRect();
-          return [...w.querySelectorAll('.q-opt')].map((o) => {{ const r = o.getBoundingClientRect(); return r.top >= body.top - 1 && r.bottom <= body.bottom + 1; }}); }})()""")
+        """Each option entirely in the visible part of the card, without scrolling (the foot is always there)."""
+        return self.b.js(f"""(() => {{ const w = document.querySelector("[data-obj='{id_}']"), body = w.querySelector('.bv-scroll').getBoundingClientRect();
+          return [...w.querySelectorAll('.bv-opt')].map((o) => {{ const r = o.getBoundingClientRect(); return r.top >= body.top - 1 && r.bottom <= body.bottom + 1; }}); }})()""")
 
     def test_texte_long(self):
         b = self.b
@@ -72,10 +72,10 @@ class TestTailleDecision(unittest.TestCase):
         self.show("l:longue")
         self.shot("ad", "decision-longue.png")
         vis = self.boutons_visibles("ad")
-        self.assertEqual(len(vis), 4)
+        self.assertEqual(len(vis), 3)
         self.assertTrue(all(vis), f"boutons cachés sous le texte : {vis}")
         h = b.js("document.querySelector(\"[data-obj='ad']\").offsetHeight")
-        self.assertLessEqual(h, 760, "fenêtre trop haute pour un texte long")
+        self.assertLessEqual(h, 780, "fenêtre trop haute pour un texte long")
         # The text scrolls in its own zone, to the end
         t = b.js("(() => { const q = document.querySelector(\"[data-obj='ad'] .q-text\"); q.scrollTop = 1e6; return [q.scrollHeight > q.clientHeight, q.scrollTop > 0]; })()")
         self.assertEqual(t, [True, True])
