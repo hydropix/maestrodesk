@@ -45,6 +45,7 @@ import uploads  # noqa: E402  (attachments pasted into the input area)
 import layout  # noqa: E402  (desk layout, shared between browsers)
 import boxes  # noqa: E402  (the Director's card boxes, shared across PCs, merged operation by operation)
 import postits  # noqa: E402  (post-its of the desk, written by the Director or the Producer: docs/postits.md)
+import cards  # noqa: E402  (decision cards: options, pictures and defects, docs/decision-card.md)
 import mindmaps  # noqa: E402  (mind maps of the desk, the Producer only proposes changes: docs/mindmap.md)
 import desk  # noqa: E402  (queue of the Producer's commands: show / close a window)
 import answered  # noqa: E402  (decisions answered, shared by every browser: answered.json)
@@ -71,6 +72,7 @@ except ImportError:  # dispatch not deployed yet: empty tab, desk intact
 import prompts  # noqa: E402  (prompts/desk/<lang>.md)
 
 FILE_CACHE = files.Cache(dispatch.HOME / "files")
+CARDS = cards.Cards(dispatch, FILE_CACHE)
 # Card identity: canonical key of a document = its first delivery
 DOCS = fiches.Docs(dispatch.TASKS, dispatch.read_meta, dispatch.read_output)
 UPLOADS = uploads.Store(dispatch.HOME / "uploads")
@@ -1760,6 +1762,7 @@ def state():
     loops = pending_decisions()
     ANSWERED.annotate(loops, tasks)
     TODO.annotate(loops)
+    CARDS.annotate(loops, tasks)
     mach, checked, maestro_quota = machines(tasks)
     chat = TRANSCRIPT.snapshot()
     thr = auto_thresholds(chat.get("base"), chat["context"], chat.get("calls") or 0)

@@ -390,6 +390,7 @@ class Desk(unittest.TestCase):
 const res = {
   pieces: ['[pièce jointe : /u/a.png]', '[attachment: /u/b.png]', 'hello'].map((t) => [...t.matchAll(PIECE_LINE)].map((m) => m[1])),
   report: "Done.\n**FICHIER:** /a.png\nFILE: /b.png\n- fichier : /c.png\nFile: kept\nend".replace(FILE_LINE, '').trim(),
+  tagged: "FILE A: /a.png | day\n**FICHIER planche ABC:** /b.png\nFILE before: /c\nFICHIER après : /d\nFichier a : kept\nFILE Z: kept".replace(FILE_LINE, '').trim(),
   done: i18n.marker('done'), att: i18n.marker('attachment', '/x'),
 };
 console.log(JSON.stringify(res));
@@ -404,6 +405,7 @@ console.log(JSON.stringify(res));
             res = json.loads(r.stdout)
             self.assertEqual(res["pieces"], [["/u/a.png"], ["/u/b.png"], []], lang)
             self.assertEqual(res["report"], "Done.\n\n\n\nFile: kept\nend", lang)
+            self.assertEqual(res["tagged"], "Fichier a : kept\nFILE Z: kept", lang)
             self.assertEqual(res["done"], "[c'est fait]" if lang == "fr" else "[done]")
             self.assertEqual(res["att"], "[pièce jointe : /x]" if lang == "fr" else "[attachment: /x]")
 

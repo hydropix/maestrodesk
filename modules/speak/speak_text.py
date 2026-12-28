@@ -157,7 +157,7 @@ def paragraphs(source, words=None):
     text = "\n".join(x[:MAX_LINE] for x in re.sub(r"[\u00a0\u202f\u2009]", " ", text).split("\n"))
     text = "\n\n".join(FENCE.split(text)[0::2])  # what is outside the fences
     text = COMMENT.sub(" ", text)
-    text = filepaths.DECLARED.sub("", text)
+    text = filepaths.TAGGED.sub("", filepaths.DECLARED.sub("", text))
     opened = re.compile(r"^[ \t>*•-]*\**" + i18n.alt("open", word=True) + r"\**[ \t]*:.*$", re.M)  # files.OPENED
     text = opened.sub("", text)
     text = re.sub(r"^[ \t]*\[(?:pièce jointe|attachment)[^\n]*\][ \t]*$", "", text, flags=re.M)

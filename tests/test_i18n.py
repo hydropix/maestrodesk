@@ -185,6 +185,7 @@ class Cablage(unittest.TestCase):
         used = {k for _, _, k, _ in t_calls()}
         # keys kept whole in a table of a module (modules/speak/watch.py TEXTS)
         used |= {k for f in (ROOT / "modules").glob("*/*.py") for k in re.findall(r'"(m_\w+\.\w+)"', f.read_text(encoding="utf-8"))}
+        used |= set(re.findall(r'"(card\.\w+)"', (ROOT / "dispatch" / "decision_card.py").read_text(encoding="utf-8")))  # its table TEXTS
         # ui.* and html.*: browser texts (batch 10b); the other namespaces are read by Python only
         dead = [k for k in FR if k.split(".")[0] not in ("ui", "html") and k not in used]
         self.assertEqual(dead, [])

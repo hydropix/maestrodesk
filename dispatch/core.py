@@ -936,7 +936,7 @@ CONTINUES = re.compile(
 
 
 # Lines the worker brief puts at the end of every report (prompts/worker/*.md): not the end of the text itself
-TRAILER = re.compile(r"\s*(Subagents|Sous-agents|FILE|FICHIER|RESUME|REPRISE)\s*:", re.I)
+TRAILER = re.compile(r"\s*(Subagents|Sous-agents|(FILE|FICHIER)(\s+([A-H]|(board|planche)[\sA-H,/+-]*|before|after|avant|apr[eè]s))?|RESUME|REPRISE)\s*:", re.I)
 
 
 def last_paragraph(text: str) -> str:
@@ -1185,12 +1185,13 @@ def state_of(d: Path) -> str:
 
 QUESTION_LINE = re.compile(r"^[ \t>*•-]*\**" + i18n.alt("question", word=True) + r"\**[ \t]*:\**[ \t]*(.*)$")
 FILE_START = re.compile(r"^[ \t>*•-]*\**" + i18n.alt("file", word=True))  # FICHIER (any case) / FILE line: ends a question
+OPTION_LINE = re.compile(r"^\s*(?:[-*•]\s+)?\**([A-H]|[1-9])\**\s?[):]\**\s+\S")  # same as OPT_LINE of app.js
 FENCE = re.compile(r"^[ \t]*(```|~~~)")
 
 
 def question_of(text) -> str:
     """Text of the last line starting with QUESTION: (outside a code block), followed by the
-    lines of its paragraph (options A / B…). A mention "`QUESTION:`" in a sentence does not
+    lines of its paragraph (options A / B…; "FILE A:" lines written between the options are skipped). A mention "`QUESTION:`" in a sentence does not
     count. Empty if there is no question."""
     found, fence = None, False
     lines = (text or "").splitlines()
@@ -1202,9 +1203,12 @@ def question_of(text) -> str:
     if not found:
         return ""
     i, first = found
-    parts = [first.strip()]
+    parts, tagged = [first.strip()], False
     for line in lines[i + 1:]:
-        if not line.strip() or FENCE.match(line) or FILE_START.match(line):
+        if filepaths.TAGGED.match(line):
+            tagged = True
+            continue
+        if not line.strip() or FENCE.match(line) or FILE_START.match(line) or (tagged and not OPTION_LINE.match(line)):
             break
         parts.append(line.rstrip())
     return "\n".join(p for p in parts if p).strip() or i18n.t("ui.question_sans_texte_voir_le_compte")
@@ -3422,7 +3426,7 @@ def file_check(d: Path, meta: dict, text: str, cfg: dict | None = None) -> dict:
         shell = "posix" if machine.get("transport") == "local" else machine.get("shell", "posix")
         name = meta.get("machine") or "?"
         todo, seen = [], set()
-        for _m, raw in lines:
+        for raw in (x.raw for x in lines):
             path, why, joined = filepaths.check(raw, base, shell)
             if path and path.lower() in seen:
                 continue

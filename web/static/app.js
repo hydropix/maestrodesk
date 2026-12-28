@@ -3814,7 +3814,8 @@ function openReportWin(id, restore, auto) {
   });
 }
 // FICHIER: / FILE: lines of a report (either language, i18n.markerRe): shown as attachments, not in the text
-const FILE_LINE = new RegExp('^[ \\t>*•-]*\\**' + i18n.markerRe('file', true) + '\\**[ \\t]*:.*$', 'gm');
+// "FILE A:", "FILE board ABC:", "FILE before:" (dispatch/filepaths.py TAGGED): capitals only
+const FILE_LINE = new RegExp('^[ \\t>*•-]*\\**(?:' + i18n.markerRe('file', true) + '|(?=[A-Z]+[ \\t])' + i18n.markerRe('file', true) + '[ \\t]+(?:[A-H]|' + i18n.markerRe('board', true) + '(?:[ \\t]+[A-H][A-H \\t,/+-]*)?|' + i18n.markerRe('before', true) + '|' + i18n.markerRe('after', true) + '))\\**[ \\t]*:.*$', 'gm');
 function renderReportWin(id) {
   const rw = repWins.get(id); if (!rw) return;
   const t = taskById()[id], d = rw.data, hd = repHead(t, d);
@@ -4695,7 +4696,7 @@ const qiBroken = new Set(); // src of the pictures that failed: their card keeps
 // Options with pictures. An option without a picture (others have one) is a text card in the same grid: no empty
 // frame, label + description + "recommended" inside the card, stretched to the height of the picture cards
 function qiRowHtml(s, pick, attr) {
-  const rec = (o) => (o.rec ? '<span class="q-opt-rec">' + i18n.t('ui.recommande') + '</span>' : '');
+  const rec = (o) => (o.rec ? '<span class="q-opt-rec">' + i18n.t('ui.recommande') + '</span>' : ''); // never over the picture
   const desc = (o) => (o.desc ? `<span class="qi-d">${inline(o.desc)}</span>` : '');
   return `<div class="qi-row">${s.opts.map((o) => {
     const a = ansOf(o), on = a === pick, head = `<span class="q-opt-k">${esc(o.key)}</span><span class="qi-l">${inline(o.label)}</span>`;
@@ -4705,8 +4706,8 @@ function qiRowHtml(s, pick, attr) {
         `<span class="qi-cap">${head}</span>${desc(o)}${rec(o)}<span class="qi-tick" aria-hidden="true">✓</span></button></div>`;
     }
     return `<div class="${cls}">` +
-      `<button type="button" class="qi-fig" ${attr}="${esc(a)}" aria-pressed="${on}" title="${esc(a)}"><img class="qi-img" src="${loopImg(s.loop, o.i)}&thumb=1" alt="" loading="lazy" draggable="false">${rec(o)}<span class="qi-tick" aria-hidden="true">✓</span></button>` +
-      `<span class="qi-cap">${head}</span>${desc(o)}` +
+      `<button type="button" class="qi-fig" ${attr}="${esc(a)}" aria-pressed="${on}" title="${esc(a)}"><img class="qi-img" src="${loopImg(s.loop, o.i)}&thumb=1" alt="" loading="lazy" draggable="false"><span class="qi-tick" aria-hidden="true">✓</span></button>` +
+      `<span class="qi-cap">${head}</span>${rec(o)}${desc(o)}` +
       `<button type="button" class="q-more qi-zoom" data-zoom="${o.i}">${i18n.t('ui.agrandir')}</button></div>`;
   }).join('')}</div>`;
 }
@@ -6699,7 +6700,7 @@ chatEl.addEventListener('click', async (e) => {
 // Option written on its own line (after splitOptions): "A : …", "A) …", "1) …", "- B : …",
 // short label before "—", detail after; "(recommended)" marks the suggested option.
 const OPT_LINE = /^\s*(?:[-*•]\s+)?\**([A-H]|[1-9])\**\s?[):]\**\s+(\S.*)$/;
-const REC_MARK = /\s*[([]\s*(?:option\s+)?(?:[Rr]ecommand[ée]e?|[Mm]a recommandation|[Cc]onseill[ée]e?)\s*[)\]]|\s+[—–-]\s+(?:[Rr]ecommand[ée]e?|[Mm]a recommandation)\s*$/;
+const REC_MARK = /\s*[([]\s*(?:option\s+)?(?:[Rr]ecommand[ée]e?|[Mm]a recommandation|[Rr]ecommended|[Cc]onseill[ée]e?)\s*[)\]]|\s+[—–-]\s+(?:[Rr]ecommand[ée]e?|[Rr]ecommended|[Mm]a recommandation)\s*$/;
 const REC_REF = /(?:[Rr]ecommandation|[Rr]ecommand[ée]e?|[Mm]a recommandation|[Jj]e recommande|[Jj]e conseille)\s*(?:est\s*)?:?\s*(?:l[’']option\s*)?\(?\**([A-H1-9])\b/;
 const REC_TAIL = /[.;,]?\s+((?:[Mm]a recommandation|[Jj]e recommande|[Jj]e conseille|[Rr]ecommandation|[Rr]ecommand[ée]e?)\s*:?\s*\(?\**[A-H1-9]\b.*)$/;
 // Recommendation sentence in a question's text: line "Recommandation : …" or end of sentence
@@ -6707,9 +6708,24 @@ const REC_TAIL = /[.;,]?\s+((?:[Mm]a recommandation|[Jj]e recommande|[Jj]e conse
 const REC_LINE = /^\s*[-*•>]?\s*\**(?:[Mm]a )?[Rr]ecommandation\**\s*:\s*\**\s*(\S.*)$/;
 const REC_SENT = /([.!?])\s+(?:[Mm]a )?[Rr]ecommandation\s*:\s*(\S.*)$/;
 const optSplit = (s) => s.match(/^(.+?)\s+[—–]\s+(.+)$/) || s.match(/^(.+?)\s+-\s+(.+)$/);
+// The button already shows the letter: "A — Red", "A · Red", "A : Red" under button A → "Red". Only the button's own letter,
+// followed by one of these signs and a space ("A new look", "A/B test", "C:\\dir", "B — …" under A: untouched)
+function noKey(key, s) {
+  const m = String(s).match(/^\s*\**([A-H])\**\s*[—–·:]\**\s+(\S.*)$/s);
+  return m && m[1] === key ? m[2] : s;
+}
+// Options as the server read them (`card`, dispatch/decision_card.py): letter written in the label given to the button,
+// label cleaned, one recommendation. Another number of options (older server, texts read otherwise): the page's own
+function cardOpts(card, opts) {
+  if (!opts.length || card?.options?.length !== opts.length) return opts;
+  return opts.map((o, i) => {
+    const c = card.options[i], mark = c.mark ? `(${c.mark === 'untried' ? i18n.t('ui.card_untried') : i18n.t('ui.card_no_picture')})` : '';
+    return { ...o, key: c.key, label: c.label, desc: [c.description, mark].filter(Boolean).join(' '), rec: c.key === card.recommended };
+  });
+}
 function optOf(key, s) {
   const rec = REC_MARK.test(s);
-  s = s.replace(REC_MARK, '').trim();
+  s = noKey(key, s.replace(REC_MARK, '').trim()); // before the split: "A — Red — warmer" is not the label "A"
   const m = optSplit(s);
   return { key, label: m ? m[1].trim() : s, desc: m ? m[2].trim() : '', rec };
 }
@@ -6761,11 +6777,11 @@ function loopOptions(l) {
   }
   const opts = l.options.slice(0, 8).map((o, i) => {
     const key = String.fromCharCode(65 + i);
-    return { ...(typeof o === 'string' ? optOf(key, o) : { key, label: String(o?.label || ''), desc: String(o?.description || ''), rec: false }), i, img: !!o?.has_image };
+    return { ...(typeof o === 'string' ? optOf(key, o) : { key, label: noKey(key, String(o?.label || '')), desc: String(o?.description || ''), rec: false }), i, img: !!o?.has_image };
   }).filter((o) => o.label); // i: index of the option on the server (GET /api/loop/image), img: it has a picture
   const r = l.recommended;
   const hit = typeof r === 'number' ? opts[r]
-    : typeof r === 'string' && r.trim() ? opts.find((o) => o.key === r.trim().toUpperCase() || o.label.toLowerCase() === r.trim().toLowerCase())
+    : typeof r === 'string' && r.trim() ? opts.find((o) => o.key === r.trim().toUpperCase() || [o.label, String(l.options[o.i]?.label ?? l.options[o.i])].some((x) => x.trim().toLowerCase() === r.trim().toLowerCase()))
       : opts.find((o) => o.key === recKey(l.recommendation));
   if (hit) hit.rec = true;
   return { text: String(l.question || ''), opts };
@@ -6790,6 +6806,7 @@ const extAns = (secs, ids) => ids.filter(([id, a]) => secs.find((s) => s.id === 
 // de la tâche …" (Maestro relays it via follow_up).
 function taskCard(t) {
   const p = parseQuestion(t.question || i18n.t('ui.question_sans_texte_voir_le_compte'));
+  p.opts = cardOpts(t.card, p.opts);
   const hasReco = !p.opts.length && !p.subs.length && !!p.reco;
   const head = i18n.t('ui.reponse_a_la_question_de_la', t.id, t.project);
   const secs = p.subs.length
@@ -6818,13 +6835,13 @@ function loopAgeHtml(l) {
 const histSteps = (h) => String(h || '').split(/\s+\|\s+/).map((x) => x.trim()).filter(Boolean);
 function loopCard(l, tasks) {
   const proj = l.project || '', o = loopOptions(l), m = (a) => i18n.t('ui.decision_en_attente', l.id, proj ? ' (' + proj + ')' : '', a);
-  const reco = l.recommendation || o.reco || '';
-  // Title: the linked task, otherwise the project — then removed from the subtitle (never twice)
-  const t = tasks[l.task_id], title = taskTitle(t) || proj || i18n.t('html.producer');
+  const reco = l.recommendation || o.reco || '', opts = cardOpts(l.card, o.opts);
+  // Title: the item's own `label`, otherwise the linked task (absent once old), otherwise the project
+  const t = tasks[l.task_id], title = l.label || taskTitle(t) || proj || i18n.t('html.producer');
   return { key: 'l:' + l.id, dsig: l.dsig || '', task: l.task_id || '', title, meta: decOrigin(l.task_id, proj, l.machine, true),
     proj, ch: l.chantier || '', chT: l.chantier_titre || '', days: l.age_days,
     age: loopAge(l), aside: loopAgeHtml(l) + (t ? taskLink(t.id) : ''), intro: '',
-    secs: [{ id: l.id, dsig: l.dsig || '', loop: l.id, label: '', age: '', text: o.text || i18n.t('ui.sans_texte'), opts: o.opts, reco, recoLine: reco, hist: histSteps(l.historique), part: m, msg: m, dv: [l.task_id || '', `${l.question || ''} ${reco}`] }], all: (parts) => parts.join('\n') };
+    secs: [{ id: l.id, dsig: l.dsig || '', loop: l.id, label: '', age: '', text: o.text || i18n.t('ui.sans_texte'), opts, reco, recoLine: reco, hist: histSteps(l.historique), part: m, msg: m, dv: [l.task_id || '', `${l.question || ''} ${reco}`] }], all: (parts) => parts.join('\n') };
 }
 // Everything waiting for an answer from the Director ("TO DECIDE"): worker questions not taken over by
 // Maestro, then open registry items (one card each)

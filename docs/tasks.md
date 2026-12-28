@@ -310,6 +310,8 @@ machine read in place), result kept in `meta.json` `file_check` (key: size and m
 | Path in a secret place | Listed the same way (`core.fichier_sensible`); the desk also resolves the links, then neither copies nor serves it ([guards](guards.md#delivered-files)) |
 | Machine unreachable | `core.fichiers_non_verifies` ("FILE: lines not verified: <machine> unreachable"); relative paths listed as not completed, absolute ones not reported; `task_result` never fails on it |
 
+Lines `FILE A:`, `FILE board ABC:`, `FILE before:` / `after:` and `FILE: <path> | <caption>` follow the same table ([decision card](decision-card.md)).
+
 The desk alone never completes a relative path: a task whose report the Producer never reads (`task_result`) keeps its
 relative lines unserved. A check left unverified is done again at the next `task_result`. Paths are probed by
 chunks of `FILE_PROBE_CHARS` = 2000 characters (an encoded PowerShell command stays under the 8191 characters of `cmd.exe`). Tests: `tests/test_fichier_chemins.py`. Not verified: the probe on a
