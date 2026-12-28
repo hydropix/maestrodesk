@@ -52,9 +52,9 @@ MARKS = {"untried": re.compile(r"\s*\(\s*(?:non essay[ée]e?|not tried|untried)\
 
 
 def _split_options(line):
-    for first, second, cut in ((r"(^|\s)A ?: \S", r"\sB ?: \S", r"\s*[/·;,|]?\s+(?=[A-F] ?: \S)"),
-                               (r"(^|\s)A\) \S", r"\sB\) \S", r"\s*[/·;,|]?\s+(?=[A-H]\) \S)"),
-                               (r"(^|\s)1\) \S", r"\s2\) \S", r"\s*[/·;,|]?\s+(?=[1-9]\) \S)")):
+    for first, second, cut in ((r"(^|\s)A ?: \S", r"(^|\s)B ?: \S", r"\s*[/·;,|]?\s+(?=[A-F] ?: \S)"),
+                               (r"(^|\s)A\) \S", r"(^|\s)B\) \S", r"\s*[/·;,|]?\s+(?=[A-H]\) \S)"),
+                               (r"(^|\s)1\) \S", r"(^|\s)2\) \S", r"\s*[/·;,|]?\s+(?=[1-9]\) \S)")):
         if re.search(first, line) and re.search(second, line):
             line = re.sub(cut, "\n", line)
     return line
@@ -65,13 +65,30 @@ def rec_key(text):
     return m.group(1) if m else None
 
 
+def _run(lines, i):
+    """Letters of the option lines that follow one another from line i (blank and recommendation lines skipped), in the order
+    written ("B : ..." then "A : ..."), when they are exactly A, B, C... or 1, 2, 3...; otherwise None (optRun of app.js)."""
+    keys = []
+    for line in lines[i:]:
+        m = OPT_LINE.match(line)
+        if m:
+            keys.append(m[1])
+        elif line.strip() and not REC_LINE.match(line):
+            break
+    base = "1" if keys[0].isdigit() else "A"
+    return keys if len(keys) > 1 and sorted(keys) == [chr(ord(base) + j) for j in range(len(keys))] else None
+
+
 def parse_question(src):
     """Question text -> ([(key, option as written)], key of the recommendation written in a sentence or None). Fewer than two
     options, or a list of sub-questions ("1) … ? 2) … ?"): no option."""
-    opts, rest, closed, reco = [], [], False, ""
-    for line in "\n".join(map(_split_options, str(src or "").strip().split("\n"))).split("\n"):
+    opts, rest, closed, reco, run = [], [], False, "", None
+    lines = "\n".join(map(_split_options, str(src or "").strip().split("\n"))).split("\n")
+    for i, line in enumerate(lines):
         m = None if closed else OPT_LINE.match(line)
-        if m and (m[1] == chr(ord(opts[0][0]) + len(opts)) if opts else m[1] in "A1"):
+        if m and not opts:
+            run = _run(lines, i)
+        if m and (run[len(opts):len(opts) + 1] == [m[1]] if run else m[1] == chr(ord(opts[0][0]) + len(opts)) if opts else m[1] in "A1"):
             tail = REC_TAIL.search(m[2])
             opts.append((m[1], m[2][:tail.start()] if tail else m[2]))
             if tail:
@@ -93,7 +110,7 @@ def parse_question(src):
         if opts and line.strip():
             closed = True
         rest.append(line)
-    if len(opts) < 2 or (opts[0][0] == "1" and all(s.rstrip().endswith("?") for _, s in opts)):
+    if len(opts) < 2 or (opts[0][0].isdigit() and all(s.rstrip().endswith("?") for _, s in opts)):
         return [], None
     ref = REC_REF.search("\n".join(rest).strip())
     return opts, ref[1] if ref else rec_key(reco)

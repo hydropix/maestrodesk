@@ -79,8 +79,8 @@ per decision. Opens by itself with the same rules as before (`decReady`: stable 
 |---|---|
 | Band | kicker `À DÉCIDER · n`, title « Décisions en attente », fold, × (closing is not answering) |
 | Left list | « CHANTIERS »: one row per `chantier` (title, "n decisions · age", count), then « SEULES »: decisions without chantier and worker questions (title, origin · age). Selection kept in `wins.ad.sel` (`c:<chantier>` or the decision key); `decRekey` follows a question taken up in the registry |
-| Pane, decision alone | the existing card (`cardHtml(c, true)`: options, Other…, Reply…, Dismiss); long text scrolls in its zone, buttons always visible |
-| Pane, chantier | one block per decision: checkbox "include", radios with the recommendation preselected + « recommandé » pill, Other… field, « détails » (task); a decision with neither option nor recommendation starts unchecked. Footer: « n cochées · m laissées en attente », « Suivre les recommandations », « ✓ Valider la sélection (n) ». Link « À FAIRE LIÉES : n › » when things to do share the chantier |
+| Pane, decision alone | the card (`cardHtml(c)`): [display](decision-view.md) |
+| Pane, chantier | one block per decision: checkbox "include", radios (or [pictures](decision-view.md)) with the recommendation preselected + « recommandé » pill, Other… field, « détails » (task); a decision with neither option nor recommendation starts unchecked. Footer: « n cochées · m laissées en attente », « Suivre les recommandations », « ✓ Valider la sélection (n) ». Link « À FAIRE LIÉES : n › » when things to do share the chantier |
 | Batch answer | ONE message: `Chantier <key>, n décisions :` then one line per included decision `· Décision en attente <id> (<projet>) : A — <label>` (or the free text); each included decision gets its answered mark (`decAnswered` → `decMark`, its `dsig`); unchecked ones stay pending |
 | Answered | at once, before `/api/send` answers (`decLeave`: keys in `decSending`, `decSent` true, focused field blurred so the typing guard of `renderAd` does not hold the pane): the row leaves, the pane shows the next row (below, else above), or « ✓ Plus rien à décider » (`.ad-all`; + « Réponses envoyées au Producer » while answers wait for it, + « À faire : n › » opening "To do" when there are things to do); send OK = `dec.sent` + server mark take over (no flicker); failed = `decBack`: back, selected, typed « Autre… » text in its field, toast « Réponse non envoyée… »; empty window closed after `DEC_GONE` reads and at least `DEC_EMPTY_MS` (8 s, time to read the message) |
 
@@ -88,7 +88,7 @@ Entry points: the « En attente (n) » button opens the window directly (`pendGo
 selection kept if already open, unfolded and brought forward; closed = first chantier / decision; the decisions it
 shows leave the boxes; nothing left to answer = toast « Rien en attente. », no window; an answer already sent can no
 longer be reopened), a decision card taken out of a box (window at that key),
-phone: `#questions` grouped by chantier with the same batch buttons and the same rule as the window (answered = out at once,
+phone: `#questions`, the same list, then one decision or chantier at a time (panel `decision`), with the same batch buttons and the same rule as the window (answered = out at once,
 back with its typed text and the toast on a failed send, « ✓ Plus rien à décider » after the last one: `adAllHtml`) (rendered on the phone layout only, again on a
 switch to it; empty on PC).
 
@@ -112,18 +112,12 @@ name or the rim moves the window like its band (`tests/test_a_decider_plateau.py
 
 ## Picture choice (`options[].image`)
 
-Card alone and chantier block: as soon as one option has a picture, an image row instead of the option buttons /
-radios. Each picture: letter, label, « recommandé » pill, description, all under the picture (shown whole, never cropped), « agrandir »
-(viewer with ‹ › over the options' pictures). An option without `image` is a text card in the same row (`qi-txt`):
-letter, label, description and pill inside the card, no empty frame, as high as the picture cards. No option with
-a picture: the usual buttons / radios. Click = selection (--sig rim + tick),
-line « Choix : B — label », « Autre… » and « ✓ Valider ce choix » (sends the same text as the option button). In a
-chantier block the click selects the radio. A missing picture (404 / not reachable) leaves the label alone
-(`qi-broken`). Pictures load from `/api/loop/image` only.
+As soon as one option has a picture: stage and rows of the [big view](decision-view.md), card alone and chantier block. Pictures load
+from `/api/loop/image` only.
 
 ## Visuals of a decision
 
-In the description of every decision (card alone, chantier block, phone list), under the question and the
+For every decision whose report has no tagged picture (otherwise: folded, [display](decision-view.md#card)), under the question and the
 recommendation, above the options: one row of small tiles (`dvHtml`, `.dv` / `.atts.dv-strip`, about 58 px high,
 scrolls sideways, never wraps), so the Director chooses without looking elsewhere.
 
@@ -165,8 +159,6 @@ picture). The full-screen viewer already had its bar at the top.
 - Answered cards leaving the phone list, second tap ignored, reading on return to the foreground (2026-12-23): node tests
   (`test_decision_grisee.PhoneList`) and browser tests (`test_decisions.test_telephone*`, `test_retour_au_premier_plan`);
   not tried on a real phone (touch double tap, installed app woken up, dictated « Autre… »).
-- Mixed picture / text option cards (`qi-txt`, 2026-12-16): browser test `test_chantiers_ui.test_choix_mixtes` written on
-  a PC without Chromium, runs only in the GitHub CI; not yet looked at on the real desk.
 - Immediate answer (`decLeave` / `decBack`, 2026-12-14): browser tests `test_decisions.test_reponse_immediate` and the adapted
   `test_pc` / `test_a_decider_chantier` run only in the GitHub CI; never tried against a real slow `/api/send` (Producer busy).
 - Slate tray `ad-tray` (2026-12-14): until 2026-12-15 the tray could not be grabbed (window "stuck" when pressed on

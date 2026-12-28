@@ -192,6 +192,7 @@ STATIC_FILES = {
     "/lod.js": ("lod.js", "text/javascript; charset=utf-8"),
     "/mindmap.js": ("mindmap.js", "text/javascript; charset=utf-8"),
     "/mindmap-ui.js": ("mindmap-ui.js", "text/javascript; charset=utf-8"),
+    "/decision-view.js": ("decision-view.js", "text/javascript; charset=utf-8"),
     "/morph.js": ("morph.js", "text/javascript; charset=utf-8"),
     "/layout.js": ("layout.js", "text/javascript; charset=utf-8"),
     "/theme.js": ("theme.js", "text/javascript; charset=utf-8"),

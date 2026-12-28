@@ -227,7 +227,11 @@ class Sizes(unittest.TestCase):
 QUESTIONS = ["Which?\nA : Red — warm (recommandé)\nB : Blue — cold", "Which? A : Red / B : Blue", "Which? 1) Red 2) Blue", "1) Is it red? 2) Is it blue?",
              "Which?\n- **A** : Red\n- B) Blue - cold\nRecommandation : B, cheaper", "Which?\nA) Red\nB) Blue. Ma recommandation : B", "Which?\nB : Red\nA : Blue",
              "Go on ? Recommandation : oui", "Which?\nA : Red\ntext\nB : Blue", "Which? Je recommande B.\nA : Red\nB : Blue", "A : only one", "",
-             "Which?\nA : A — Red — warm\nB : B · Blue\nC : À part"]
+             "Which?\nA : A — Red — warm\nB : B · Blue\nC : À part",
+             # written in another order: only when the letters are exactly A, B, C…
+             "Which?\nB : Blue — cold (recommandé)\nA : Red — warm", "Which? B : Blue / A : Red", "B : Blue / A : Red", "Which?\nC : c\nA : a\n\nB : b", "Which?\nA : a\nC : c\nB : b",
+             "Which?\nB : b\nC : c", "Which?\nB : b\nRecommandation : A\nA : a", "Which?\n2) two\n1) one", "2) Is it blue? 1) Is it red?", "Which?\nB : b\ntext\nA : a",
+             "Which?\nA : a\nB : b\nA : again", "Which?\nB : b\nB : c\nA : a"]
 
 
 class SameAsThePage(unittest.TestCase):
@@ -239,6 +243,15 @@ class SameAsThePage(unittest.TestCase):
             c = dc.build(opts, [], ref=ref)
             self.assertEqual([[o["key"], o["label"], o["description"], o["key"] == c["recommended"]] for o in c["options"]], js, q)
 
+    def test_written_in_another_order(self):
+        keys = lambda q: [k for k, _ in dc.parse_question(q)[0]]
+        self.assertEqual(keys("Which?\nB : Blue\nA : Red"), ["B", "A"])  # the letters and the order of the text
+        self.assertEqual(keys("B : Blue / A : Red"), ["B", "A"])
+        self.assertEqual(keys("Which?\nC : c\nA : a\nB : b"), ["C", "A", "B"])
+        for q in ("Which?\nB : b\nC : c", "Which?\nB : b\ntext\nA : a"):
+            self.assertEqual(keys(q), [], q)
+        self.assertEqual(dc.parse_question("Which?\nB : b\nB : c\nA : a")[0][0][0], "B")  # repeated letter: the first one stays in the text
+
     @unittest.skipUnless(page.NODE, "node missing")
     def test_page_follows_the_card(self):
         """The answer carries the letter written by the author, and the picture keeps its place (i)."""
@@ -246,8 +259,8 @@ class SameAsThePage(unittest.TestCase):
         c = dc.build(opts, [], recommended=0)
         item = {"question": "Which?", "options": [{"label": "B — Blue", "has_image": True}, {"label": "A — Red (not tried)"}], "recommended": 0}
         code = "const i18n = { t: (k) => k };\n" + page.PARSE + "\n" + page.fn("cardOpts")
-        got = page.node(f"const o = loopOptions({json.dumps(item)}).opts; out.push(cardOpts({json.dumps(c)}, o).map((x) => [ansOf(x), x.i, x.img, x.rec, x.desc]), cardOpts(null, o).length, cardOpts({{ options: [] }}, o).length)", code)
-        self.assertEqual(got, [[["B — Blue", 0, True, True, ""], ["A — Red", 1, False, False, "(ui.card_untried)"]], 2, 2])
+        got = page.node(f"const o = loopOptions({json.dumps(item)}).opts; out.push(cardOpts({json.dumps(c)}, o).map((x) => [ansOf(x), x.i, x.img, x.rec, x.mark]), cardOpts(null, o).length, cardOpts({{ options: [] }}, o).length)", code)
+        self.assertEqual(got, [[["B — Blue", 0, True, True, ""], ["A — Red", 1, False, False, "untried"]], 2, 2])
 
 
 class Texts(unittest.TestCase):

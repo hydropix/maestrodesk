@@ -349,15 +349,10 @@ html:not(.phone) #o-questions{display:none}
 /* Size : the question text scrolls in its area (8 lines at most as long as the window
    has not been enlarged by hand: .dwin-h), options and buttons never shrunk; the whole body scrolls only as a
    last resort (open answer, tiny window). */
-.dwin .q,.dwin .q-sec{display:flex;flex-direction:column;flex:0 1 auto;min-height:0}
-.dwin .q>:not(.q-sec),.dwin .q-sec>:not(.q-text){flex:none}
+.dwin .q-sec{display:flex;flex-direction:column;flex:0 1 auto;min-height:0}
+.dwin .q-sec>:not(.q-text){flex:none}
 .dwin .q-sec>.q-text{flex:0 1 auto;min-height:0;max-height:212px;overflow:auto;padding-right:6px}
-.dwin .q-sec>.q-text.q-long{min-height:72px}
 .dwin.dwin-h .q-sec>.q-text,.dwin.sizing .q-sec>.q-text{max-height:none}
-.dwin .q-multi .q-sec>.q-text{max-height:170px}
-.dwin.dwin-h .q-multi .q-sec>.q-text{max-height:none}
-.dwin .q{margin-top:10px}
-.dwin .q-head-win{justify-content:flex-end;margin:6px 0 -4px}
 .dwin.min{height:auto!important;max-height:none}
 .dwin.min .win-body,.dwin.min .win-rs,.dwin.min .dwin-perf{display:none}
 .dwin.min .dwin-card{-webkit-mask:none;mask:none}
@@ -396,10 +391,6 @@ html:not(.phone) .win.min:not(.dwin) .win-bar.mt-bar{margin-bottom:-12px;padding
 .c-pend.none{opacity:.55}
 .c-pend[hidden]{display:none}
 #q-title{display:flex;align-items:center;gap:12px}
-.q{margin-top:16px}
-.q+.q{padding-top:16px;border-top:1px solid var(--divider)}
-.q-head{display:flex;align-items:baseline;gap:14px;margin-bottom:4px}
-.q-title{flex:1;min-width:0;font:600 14px/1.35 Inter,sans-serif;color:var(--txt2)}
 .q-more{flex:none;border:0;background:none;padding:4px 2px;font:500 15px Inter,sans-serif;color:var(--link);text-decoration:underline;cursor:pointer}
 .q-more:hover{color:var(--link-h)}
 .q-dismiss{color:var(--txt3);font-size:13px}
@@ -422,22 +413,14 @@ html:not(.phone) .win.min:not(.dwin) .win-bar.mt-bar{margin-bottom:-12px;padding
 .q-reply input{flex:1;padding:14px 16px;border:0;border-radius:14px;font:16px Inter,sans-serif;color:var(--txt);background:var(--in-bg);box-shadow:var(--in-sh)}
 .q-reply .key{padding:0 20px}
 /* Pending: decision registry kept by Maestro (~/maestro/open-loops.json) */
-.l-age{flex:none;white-space:nowrap}
-.l-age.old{color:var(--o3)}
 .l-reco{margin-top:8px;font-size:15px;line-height:1.5;color:var(--txt2);overflow-wrap:anywhere}
 /* Choice cards: one section per question, one option = one button (like the Claude Code dialog) */
 .q-sec+.q-sec{margin-top:18px;padding-top:14px;border-top:1px dashed var(--divider)}
 .q-sec-head{display:flex;align-items:baseline;gap:14px}
 .q-sec-head>.lbl:first-child{flex:1}
-.q-opts{display:flex;flex-direction:column;gap:8px;margin-top:14px}
-.q-opt{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:10px 14px;text-align:left;font:400 16px/1.4 Inter,sans-serif}
 .q-opt-k{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--ring-in);font:600 13px 'JetBrains Mono',monospace;color:var(--txt2)}
-.q-opt-b{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}
-.q-opt-d{font-size:14px;color:var(--txt2)}
 .q-opt-rec{flex:none;font:600 11px/1 'JetBrains Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--o3)}
-.q-opt.rec{box-shadow:var(--key-sh),inset 0 0 0 2px var(--o3)}
-.q-opt.on,.q-btns .key.on{box-shadow:inset 0 0 0 2px var(--sig)}
-.q-opt.on .q-opt-k{background:var(--sig);color:var(--bg)}
+.q-btns .key.on{box-shadow:inset 0 0 0 2px var(--sig)}
 .q-sent{margin-top:8px;font-size:14px;color:var(--txt2)}
 .q-send{margin-top:18px}
 /* History of a registry item (`historique` field, steps separated by "|"): collapsed under the buttons */
@@ -1175,13 +1158,11 @@ html.phone .tip{z-index:45}
 /* Objects moved into the panel: flat, full width */
 .ph-body>.obj{display:block;position:relative;left:auto!important;top:auto!important;z-index:auto!important;width:auto!important;height:auto!important;
   min-width:0;min-height:0;padding:0;border-radius:0;background:none!important;box-shadow:none!important}
-.ph-body .q-head{flex-wrap:wrap}
 .ph-body .q-text{font-size:16px;line-height:1.5}
 .ph-body .q-text code{font-size:14px}
 .ph-body .l-reco{font-size:14px}
 .ph-body .q-btns{flex-wrap:wrap}
 .ph-body .q-btns .key{flex:1 1 100%}
-.ph-body .q-opt{font-size:15px;padding:10px 12px}
 .ph-body .q-reply input{min-width:0;font-size:16px}
 /* PC: one card under the other */
 .ph-body>.mat{padding:46px 0 0;margin-bottom:22px}
@@ -1871,7 +1852,7 @@ html.phone .adwin.ad-tray>.ad-rim{display:none}
 .adwin.ad-tray .ad-band{border-radius:22px 22px 0 0}
 .adwin.ad-tray.min .ad-band{border-radius:22px}
 .adwin.ad-tray .ad-body{overflow:hidden;border-radius:0 0 22px 22px}
-.ad-body{flex:1;min-height:0;display:grid;grid-template-columns:300px 1fr}
+.ad-body{flex:1;min-height:0;display:grid;grid-template-columns:270px minmax(0,1fr)}
 .ad-list{overflow-y:auto;padding:10px 8px;background:var(--scr-bg);box-shadow:var(--scr-sh)}
 .ad-sec{margin:12px 8px 6px;font-size:10.5px}
 .ad-sec:first-child{margin-top:4px}
@@ -1909,34 +1890,109 @@ html.phone .adwin.ad-tray>.ad-rim{display:none}
 .ad-todo-link,.af-link{display:flex;align-items:center;gap:10px;width:100%;margin:4px 0 10px;padding:10px 12px;border:0;border-radius:12px;background:var(--sig-tint);box-shadow:inset 0 0 0 1px var(--sig-rim);color:var(--sig-t);font:600 12px 'JetBrains Mono',monospace;letter-spacing:.08em;text-transform:uppercase;text-align:left;cursor:pointer}
 .af-link span:nth-child(2){flex:1;font:500 13px Inter,sans-serif;letter-spacing:0;text-transform:none;color:var(--txt-soft)}
 .af-link .lbl{color:var(--sig-t)}
-.ad-one .q{margin-top:4px}
-/* decision alone: same rule as the former ticket — long text scrolls in its own zone, options and buttons always visible */
-.ad-pane:has(>.ad-one){display:flex;flex-direction:column;overflow:hidden}
-.ad-one{flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
-.ad-one>:not(.q),.ad-one .q>:not(.q-sec),.ad-one .q-sec>:not(.q-text){flex:none}
-.ad-one .q,.ad-one .q-sec{display:flex;flex-direction:column;flex:0 1 auto;min-height:0}
-.ad-one .q-sec>.q-text{flex:0 1 auto;min-height:0;overflow:auto;padding-right:6px}
-.ad-one .q-sec>.q-text.q-long{min-height:72px}
-/* Picture of an option (card alone and chantier block): click = choose (--sig rim + tick), "Enlarge" = viewer */
-.qi-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;margin-top:14px}
-.qi-card{display:flex;flex-direction:column;gap:6px;min-width:0}
-.qi-fig{position:relative;display:block;width:100%;aspect-ratio:4/3;padding:0;border:0;border-radius:12px;overflow:hidden;background:var(--scr-bg);box-shadow:var(--scr-sh);cursor:pointer}
-.qi-img{display:block;width:100%;height:100%;object-fit:contain}
-.qi-tick{position:absolute;top:8px;right:8px;display:none;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--sig);color:var(--bg);font:700 14px/1 Inter,sans-serif}
-.qi-card.on .qi-fig{box-shadow:0 0 0 2.5px var(--sig),0 0 16px var(--sig-halo)}
-.qi-card.on .qi-tick{display:grid}
-.qi-card.qi-broken .qi-fig{aspect-ratio:auto;height:44px}
-.qi-card>.q-opt-rec{align-self:flex-start}
-.qi-d{font-size:13px;line-height:1.35;color:var(--txt2);overflow-wrap:anywhere}
-.qi-tcard{flex:1;display:flex;flex-direction:column;align-items:stretch;gap:6px;min-height:96px;aspect-ratio:auto;padding:12px 40px 12px 12px;text-align:left;font:400 14px/1.4 Inter,sans-serif}
-.qi-tcard .q-opt-rec{align-self:flex-start;margin-top:auto;padding-top:4px}
-.qi-card.qi-broken .qi-img{display:none}
-.qi-cap{display:flex;align-items:center;gap:8px;min-width:0;font-size:14px;color:var(--txt-soft)}
-.qi-cap .q-opt-k{width:24px;height:24px}
-.qi-l{flex:1;min-width:0;overflow-wrap:anywhere}
-.qi-zoom{align-self:flex-start;margin-top:auto}
-.qi-pick{margin-top:12px;text-transform:none;letter-spacing:.04em;color:var(--sig-t)}
-.ad-blk .qi-row{margin-top:0}
+/* Card of a decision, big view (decision-view.js, docs/decision-view.md): what scrolls (title, question, pictures, options), then a
+   foot that never covers it. Pictures always whole (contain); chosen option = --sig. A long question scrolls in its own zone
+   while there is room for the options below it */
+.ad-pane:has(>.ad-one){display:flex;flex-direction:column;overflow:hidden;padding:0}
+.ad-one,.bv,.bv-sec{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column}
+.bv-scroll{flex:1;min-height:0;display:flex;flex-direction:column;overflow-y:auto;padding:16px 22px 18px;container-type:inline-size;touch-action:pan-y}
+.bv-scroll>*{flex:none}
+.bv-t{font:600 20px/1.3 'Space Grotesk',sans-serif;color:var(--txt-h);overflow-wrap:anywhere}
+.bv-meta{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 7px;margin-top:3px;font:400 13px/1.4 Inter,sans-serif;color:var(--txt2)}
+.bv-meta .q-more{padding:2px 0;font-size:13px}
+.bv-meta .q-dismiss{margin-left:auto}
+.bv .q-text{margin-top:10px;max-width:78ch;font-size:16px;line-height:1.5}
+.bv-scroll>.q-text.q-long{flex:0 1 auto;min-height:96px;overflow:auto;padding-right:6px}
+.bv .l-reco{max-width:78ch}
+.bv-slot:empty,.bv-media:empty,.bv-proofs:empty{display:none}
+.bv-warn{margin-top:12px;padding:8px 12px;border-radius:10px;background:var(--grip-h);box-shadow:inset 0 0 0 1px var(--divider);font:400 14px/1.45 Inter,sans-serif;color:var(--txt2)}
+.bv-media{margin-top:14px}
+.bv-cols{display:grid;grid-template-columns:minmax(0,1.42fr) minmax(290px,1fr);gap:16px;align-items:start}
+.bv-cols.bv-solo{grid-template-columns:minmax(0,1fr)}
+.bv-left{display:flex;flex-direction:column;gap:10px;min-width:0}
+.bv-stage{position:relative;width:100%;border-radius:12px;overflow:hidden;background:var(--scr-bg);box-shadow:var(--scr-sh)}
+.ad-pane .bv-stage{max-height:max(460px,38cqw)} /* square or tall picture: "Enlarge" and the views stay in the window */
+.ad-pane .bv-proofs .bv-stage{max-height:300px}
+.bv-stage:has(>.bv-zoom){cursor:zoom-in}
+.bv-cell{position:absolute;inset:0;visibility:hidden}
+.bv-cell.on{visibility:visible}
+.bv-cell[hidden]{display:none}
+.bv-stage .bv-m,.bv-vid,.bv-frame{position:absolute;inset:0;display:block;width:100%;height:100%;border:0;object-fit:contain}
+.bv-dark{background:#111}
+.bv-frame{background:#fff}
+.bv-wait{position:absolute;inset:0;display:grid;place-items:center;font:400 14px Inter,sans-serif;color:var(--txt2)}
+.bv-wait[hidden]{display:none}
+.bv-empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:16px;border-radius:12px;box-shadow:inset 0 0 0 1.5px var(--divider);text-align:center;font:400 14px/1.4 Inter,sans-serif;color:var(--txt2);overflow-wrap:anywhere}
+.bv-empty b{font-weight:600;font-size:16px;color:var(--txt-h)}
+.bv-cap,.bv-zoom{position:absolute;bottom:10px;z-index:1;padding:6px 10px;border:0;border-radius:8px;background:rgba(0,0,0,.62);color:#fff;font:600 13px/1.3 Inter,sans-serif}
+.bv-cap{left:10px;max-width:calc(100% - 130px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none}
+.bv-board .bv-cap{max-width:calc(100% - 190px)}
+.bv-zoom{right:10px;cursor:pointer}
+.bv-zoom:hover{background:rgba(0,0,0,.8)}
+.playing>.bv-cap,.playing>.bv-zoom,.bv-html>.bv-cap,.bv-html>.bv-zoom{bottom:auto;top:10px} /* the controls of the player, the end of a page: left free */
+.bv-play{position:absolute;left:50%;top:50%;z-index:1;display:grid;place-items:center;width:60px;height:60px;margin:-30px 0 0 -30px;padding:0 0 0 4px;border:0;border-radius:50%;background:rgba(0,0,0,.62);color:#fff;cursor:pointer}
+.bv-play:hover{background:var(--o3)}
+.bv-tabs{display:flex;flex-wrap:wrap;gap:4px;align-self:flex-start;max-width:100%;padding:4px;border-radius:12px;background:var(--scr-bg);box-shadow:var(--scr-sh)}
+.bv-tab{min-height:34px;padding:0 14px;border:0;border-radius:9px;background:none;font:600 14px Inter,sans-serif;color:var(--txt2);cursor:pointer}
+.bv-tab:hover{background:var(--grip-h)}
+.bv-tab.on{background:var(--key-bg);box-shadow:var(--key-sh);color:var(--txt-h)}
+.bv-opts{display:flex;flex-direction:column;gap:8px;min-width:0}
+.bv-opt{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:10px 14px;border:0;border-radius:14px;background:var(--row-bg);box-shadow:inset 0 0 0 1px var(--row-rim);text-align:left;font:400 15px/1.4 Inter,sans-serif;color:var(--txt-soft);cursor:pointer}
+.bv-opt:hover{background:var(--grip-h)}
+.bv-opt.on{background:var(--sig-tint);box-shadow:inset 0 0 0 2px var(--sig)}
+.bv-k{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--ring-in);font:600 13px 'JetBrains Mono',monospace;color:var(--txt2)}
+.bv-opt.on .bv-k{background:var(--sig);color:var(--bg)}
+.bv-b{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px;overflow-wrap:anywhere}
+.bv-l{font-weight:600;color:var(--txt-h)}
+.bv-d{font-size:14px;color:var(--txt2)}
+.bv-tag{display:inline-block;padding:1px 8px;border-radius:7px;background:var(--grip-h);box-shadow:inset 0 0 0 1px var(--divider);font:500 12px/1.5 Inter,sans-serif;color:var(--txt2)}
+.bv-rec{flex:none;font:600 12px/1.3 Inter,sans-serif;color:var(--o3)}
+.bv-rec::first-letter{text-transform:uppercase}
+.bv-sub{margin-top:8px;font:600 13px/1.4 Inter,sans-serif;color:var(--txt2)}
+.bv-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-bottom:14px}
+.bv-pair.bv-one{grid-template-columns:minmax(0,460px)}
+.bv-th{position:relative;flex:none;display:grid;place-items:center;width:92px;aspect-ratio:16/9;border-radius:7px;overflow:hidden;background:var(--scr-bg)}
+.bv-th .bv-m{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain}
+.bv-also{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
+.bv-ann{display:flex;flex-direction:column;gap:5px;width:132px;padding:5px;border:0;border-radius:10px;background:var(--row-bg);box-shadow:inset 0 0 0 1px var(--row-rim);text-align:left;font:400 13px/1.35 Inter,sans-serif;color:var(--txt-soft);cursor:pointer}
+.bv-ann:hover{background:var(--grip-h)}
+.bv-ann:disabled{opacity:.6;cursor:default}
+.bv-ann .bv-th{width:100%}
+.bv-al{overflow-wrap:anywhere}
+.bv-files{margin-top:10px;font:400 14px Inter,sans-serif;color:var(--txt2)}
+.bv-files .q-more{font-size:14px}
+.bv-foot{flex:none;padding:12px 22px;background:var(--card-bg);box-shadow:0 -1px 0 var(--divider);border-radius:0 0 22px 0}
+.bv-act{display:flex;align-items:center;gap:10px}
+.bv-choice{flex:1;min-width:0;font:600 15px/1.35 Inter,sans-serif;color:var(--txt-h);overflow-wrap:anywhere}
+.bv-act .key{flex:none;height:44px;padding:0 18px}
+.bv-act .key.on{box-shadow:inset 0 0 0 2px var(--sig)}
+.bv-foot .q-btns{margin-top:0}
+.bv-foot .q-reply{margin:0 0 12px}
+@container (max-width:640px){
+  .bv-cols{grid-template-columns:minmax(0,1fr)}
+}
+.ad-blk .bv-media{container-type:inline-size}
+/* Phone: list, then one decision at a time (panel "decision"), foot at the bottom, its buttons over the whole width */
+.ph-decs .ad-row{min-height:60px;padding:10px 12px;margin-bottom:6px;background:var(--row-bg);box-shadow:inset 0 0 0 1px var(--row-rim)}
+.ph-decs .ad-row-t b{font-size:16px;white-space:normal}
+.ph-body.ph-dec{padding-left:0;padding-right:0;padding-top:0}
+.ph-body.ph-dec>#o-questions{flex:1;display:flex;flex-direction:column}
+.ph-dec #q-title{display:none}
+.ph-dec #questions{flex:1;min-height:0;display:flex;flex-direction:column}
+.ph-dec .bv-scroll{padding:14px 14px 18px;overscroll-behavior:contain}
+.ph-dec .bv-scroll>.q-text.q-long{flex:none;overflow:visible;padding-right:0}
+.ph-dec .bv-meta .q-more{padding:8px 0;font-size:14px}
+.ph-dec .bv-foot{padding:10px 14px 12px;border-radius:0}
+.ph-dec .bv-act{flex-wrap:wrap;gap:8px 10px}
+.ph-dec .bv-choice{flex:1 1 100%}
+.ph-dec .bv-act .key{flex:1 1 0;height:48px;padding:0 10px}
+.ph-dec .bv-act .key.hot{flex-grow:2}
+.ph-dec .bv-tabs{align-self:stretch}
+.ph-dec .bv-tab{flex:1;min-height:42px;padding:0 8px}
+.ph-dec .bv-opt{min-height:56px;padding:10px 12px;flex-wrap:wrap}
+.ph-dec .bv-b{flex-basis:0}
+.ph-dec .bv-opt:has(.bv-th) .bv-rec{order:4;flex-basis:100%;padding-left:40px}
+.ph-dec .bv-pair{grid-template-columns:minmax(0,1fr)}
 /* To do: grouped by chantier, steps checklist */
 .af-ch{margin:12px 8px 6px;font:600 11px 'JetBrains Mono',monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--sig-t)}
 .af-ch:first-child{margin-top:4px}

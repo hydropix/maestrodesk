@@ -12,6 +12,7 @@ const domPatch = (() => {
     let ch = false;
     for (let i = a.attributes.length - 1; i >= 0; i--) {
       const n = a.attributes[i].name;
+      if (n === 'open' && b.hasAttribute('data-keep')) continue; // <details data-keep>: opened by the user, stays open
       if (!b.hasAttribute(n)) { a.removeAttribute(n); ch = true; }
     }
     for (const at of b.attributes) if (a.getAttribute(at.name) !== at.value) { a.setAttribute(at.name, at.value); ch = true; }

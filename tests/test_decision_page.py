@@ -1,5 +1,5 @@
-"""Decision cards on the page, without a browser: title of a registry item, letter repeated in a label, whole pictures,
-"recommended" out of the picture (docs/registry-desk.md). The functions of app.js run in node, when present.
+"""Decision cards on the page, without a browser: title of a registry item, letter repeated in a label, whole pictures
+(docs/registry-desk.md). The functions of app.js run in node, when present.
 Run: python3 -m unittest tests.test_decision_page"""
 import json
 import re
@@ -23,7 +23,7 @@ def const(name):
 
 
 PARSE = "\n".join([const(n) for n in ("OPT_LINE", "REC_MARK", "REC_REF", "REC_TAIL", "REC_LINE", "REC_SENT", "optSplit", "recKey", "ansOf")]
-                  + [fn(n) for n in ("splitOptions", "noKey", "optOf", "parseQuestion", "loopOptions")])
+                  + [fn(n) for n in ("optRun", "splitOptions", "noKey", "optOf", "parseQuestion", "loopOptions")])
 
 
 def node(body, code=PARSE):
@@ -57,25 +57,18 @@ class Labels(unittest.TestCase):
         self.assertEqual(got, [{"key": "A", "label": "Red", "desc": "warm", "rec": False}, {"key": "B", "label": "Blue", "desc": "cold", "rec": True}])
 
     def test_title_is_the_label(self):
-        code = "const i18n = { t: (k) => k }, taskTitle = (t) => t?.title || t?.project || '', loopAge = () => '', loopAgeHtml = loopAge, decOrigin = loopAge, histSteps = () => [], taskLink = loopAge, loopOptions = () => ({ opts: [] });\n"
+        code = "const i18n = { t: (k) => k }, taskTitle = (t) => t?.title || t?.project || '', loopAge = () => '', loopTip = loopAge, dur = loopAge, decOrigin = loopAge, histSteps = () => [], taskLink = loopAge, loopOptions = () => ({ opts: [] });\n"
         got = node("""const l = { id: 'x', project: 'site', task_id: 't' }, t = { t: { id: 't', title: 'Task' } };
 out.push(loopCard({ ...l, label: 'Colour' }, {}).title, loopCard({ ...l, label: 'Colour' }, t).title, loopCard(l, t).title, loopCard(l, {}).title);""",
                    code + fn("cardOpts") + "\n" + fn("loopCard"))
         self.assertEqual(got, ["Colour", "Colour", "Task", "site"])
 
-    def test_recommended_outside_the_picture(self):
-        code = "const i18n = { t: (k) => k }, inline = String, esc = String, qiBroken = new Set();\n" + "\n".join((const("ansOf"), const("loopImg"), fn("qiRowHtml")))
-        html = node("out.push(qiRowHtml({ loop: 'x', opts: [{ key: 'A', label: 'Red', i: 0, img: true, rec: true }] }, '', 'data-pick'))", code)[0]
-        self.assertNotIn("q-opt-rec", re.search(r'<button type="button" class="qi-fig".*?</button>', html).group(0))
-        self.assertEqual(html.count("q-opt-rec"), 1)
-
 
 class Pictures(unittest.TestCase):
     def test_never_cropped(self):
-        for sel in (".qi-img", ".dv-strip .att-img img", ".dv-strip .vt-img"):
+        for sel in (".bv-stage .bv-m,.bv-vid,.bv-frame", ".bv-th .bv-m", ".dv-strip .att-img img", ".dv-strip .vt-img"):
             rule = re.search(rf"^{re.escape(sel)}\{{(.*?)\}}", CSS, re.M).group(1)
             self.assertIn("object-fit:contain", rule, sel)
-        self.assertNotIn(".qi-fig .q-opt-rec", CSS)
 
 
 if __name__ == "__main__":

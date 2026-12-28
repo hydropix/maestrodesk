@@ -364,7 +364,7 @@ class DeskWiringTest(unittest.TestCase):
 
     def test_selection_suit_la_reprise(self):
         """Worker question taken over in the registry: the selection follows it even when renderAd runs first."""
-        self.assertIn("'t:' + c.task === sel", self.body("function adSel("))
+        self.assertIn("'t:' + c.task === sel", self.body("function adSel(") + self.APP[self.APP.index("function adHeir("):][:300])
 
     def test_ancienne_fenetre_retiree(self):
         """Migration: an old per-decision window ('decision' type) of a saved layout is dropped on restore."""

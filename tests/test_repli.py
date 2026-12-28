@@ -222,6 +222,7 @@ class TestRepli(unittest.TestCase):
         b.page("Emulation.setDeviceMetricsOverride", width=1400, height=900, deviceScaleFactor=8, mobile=False)
         b.js(f"openTaskWin('1207-120000-aaaa'); openWin({json.dumps(md)}); openDecWin('l:sauvegarde')")
         b.wait("document.querySelectorAll('section.win').length === 3")
+        b.wait("(dec.seen || []).includes('l:sauvegarde')", 30)  # "To decide" comes forward by itself once: not in the middle of a measure
         ids = self.ids()
         shots = []
         for theme in ("dark", "light"):

@@ -218,11 +218,12 @@ class Champs(Base):
         b = self.b
         self.load(390, 844, True)
         # Phone "To decide" list: Répondre… has its mic, in the field
-        b.wait("!!document.querySelector('#questions [data-other]')", 20)
+        b.wait("!!document.querySelector('#questions .ad-row')", 20)
+        b.js("document.getElementById('ph-q').click()")  # one decision only: shown at once
+        b.wait("!!document.querySelector('#questions [data-other]')", 5)
         b.js("document.querySelector('#questions .q-reply').hidden = false")
         f = "#questions [data-dict=reply]"
         self.assertEqual(b.js(f"getComputedStyle(document.querySelector('{f} .mic')).width"), "36px")
-        b.js("phOpen('questions')")
         self.shot("dictee-champs-telephone.png")
         # Dictated answer, Validate: prefixed
         b.js(f"CX = dictTarget(document.querySelector('{f}')); dpOpen(); dpFill('oui vas-y', '[voice] ', [])")

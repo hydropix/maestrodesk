@@ -107,7 +107,7 @@ class WiringTest(unittest.TestCase):
 
     def test_wired(self):
         app = self.APP
-        self.assertEqual(app.count("${s.dv ? dvHtml(...s.dv) : ''}"), 2)  # secHtml (card alone, phone) + adBlockHtml (chantier)
+        self.assertEqual(app.count("dvHtml(...s.dv)"), 2)  # secHtml (several questions) + adBlockHtml (chantier); card alone: decision-view.js
         self.assertIn("dv: [l.task_id || ''", app)
         self.assertIn("secs[0].dv = [t.id, '']", app)
         self.assertIn("DV_MAX = 8", app)
@@ -164,7 +164,7 @@ class TestVisuels(unittest.TestCase):
         self.assertEqual(tiles, ["a.png", "b.png", "c.png", "planche.html", "notes.txt"])  # pictures first, task cited in the text too
         # inside the description, under the question, above the options; one row, compact
         self.assertTrue(b.js("(() => { const q = document.querySelector('.ad-pane .q-text'), d = document.querySelector('.ad-pane .dv'),"
-                             " o = document.querySelector('.ad-pane .q-opts'); return !!(q.compareDocumentPosition(d) & 4) && !!(d.compareDocumentPosition(o) & 4); })()"))
+                             " o = document.querySelector('.ad-pane .bv-opts'); return !!(q.compareDocumentPosition(d) & 4) && !!(d.compareDocumentPosition(o) & 4); })()"))
         self.assertLessEqual(b.js("document.querySelector('.ad-pane .dv').getBoundingClientRect().height"), 72)
         fr = b.js("(() => { const f = document.querySelector('.ad-pane .dv-frame'); return [f.getAttribute('sandbox'), f.getAttribute('src').includes('&view=1')]; })()")
         self.assertEqual(fr, ["", True])
