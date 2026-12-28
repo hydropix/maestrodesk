@@ -30,9 +30,9 @@ body.mmap-on .said{visibility:hidden}
 .said-l{padding-left:12px}
 .said i{flex:none;font:600 10px 'JetBrains Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--sig-t)}
 .said .said-b{flex:none;min-width:34px;height:34px;padding:0 6px;text-align:center;color:var(--sig-t);font-weight:600}
-/* Phone: under the header, over the conversation; away while the keyboard is open */
+/* Phone: under the header, over the conversation; away while the keyboard, a panel or the menu is open */
 html.phone .said{top:calc(var(--vvt,0px) + var(--sat) + 62px);bottom:auto;z-index:24;width:max-content;max-width:calc(100% - 24px)}
-html.phone.kb .said{display:none}
+html.phone.kb .said,html.phone body:has(#ph-sheet:not([hidden]),#ph-menu:not([hidden])) .said{display:none}
 html.phone .said button{min-height:44px}
 html.phone .said .said-b{min-width:40px;height:44px}
 html.phone .said>svg{margin-top:13px}

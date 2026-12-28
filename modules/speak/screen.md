@@ -17,12 +17,14 @@ the view, taking the focus, changing the selection of a window.
 | Rule | Value |
 |---|---|
 | Pulse | Soft, 5 s, then the outline stays still. No pulse with reduced motion |
-| Banner | One, at the bottom (at the top when it would cover the field in use); under the header on a phone, away while the keyboard is open. Last sentence, `+n` for the others; a sentence about several items lists them. A click opens the item |
+| Banner | One, at the bottom (at the top when it would cover the field in use); under the header on a phone, away while the keyboard, a panel or the menu is open. Last sentence, `+n` for the others; a sentence about several items lists them. A click opens the item |
 | Word before the sentence | What the item is now: a question filed since as a thing to do reads "To do" and leads there |
 | Ends | Pointer, wheel or key in the window that shows the item (after the pulse), click on it, on what leads there or on the banner, `×`; item answered, filed or lifted; else 30 min. Looked at on one screen: gone from all |
 | Shown on | Screens whose voice is on, and phones (which never speak); not in read-only mode |
 | Voice that fails | The banner shows all the same |
 | Sentence of the Producer | `<!-- say <ids>: … -->`: ids of tasks, open registry items or meetings, whatever they became. No id, or none found: its message |
+
+Limit: a window in the view but behind another one counts as in sight; the banner still leads to it.
 
 ## How it works
 

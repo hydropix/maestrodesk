@@ -12,7 +12,7 @@ once releases start.
   item, or on the button that leads there, and one banner that opens it; also on the phone, also for the ids of
   `<!-- say <ids>: … -->`. Nothing opens nor moves by itself. A question filed in the registry is announced under its new name
   ("decision", "to do"), a question or a decision waits until the desk may show it, and everything is checked again when the voice
-  speaks. **Upgrading**: deploy `web` and `modules` together, restart `maestro-web`, reload the pages. See
+  speaks. **Upgrading**: deploy `dispatch` (texts), `web` and `modules` together, restart `maestro-web`, reload the pages. See
   [modules/speak/screen.md](modules/speak/screen.md).
 - Registry upkeep: the Producer's promises without a trigger (`todo` without `when`, quiet for more than 7 days,
   `MAESTRO_STALE_DAYS`) are reported in one bounded line at session start, in the log and in `--week`; never closed nor put to

@@ -88,7 +88,7 @@ const MaestroSaid = (desk, allowed) => {
       for (const s of r.spots) s.marks.forEach((m) => (/^\[data-(ad-sel|af-sel|blk|ph)=|^#chat /.test(m) ? item : win)[left > 0 ? 'new' : 'on'].push(m));
     }
     const rule = (sel, css) => (sel.length ? `${sel.join(',')}{${css}}` : '');
-    const line = (off) => `outline:${(3 * k).toFixed(1)}px solid var(--sig-t)!important;outline-offset:${off}px!important;`;
+    const line = (off) => `outline-style:solid!important;outline-width:${(3 * k).toFixed(1)}px!important;outline-offset:${off}px!important;outline-color:var(--sig-t);`; // colour not important: the pulse animates it
     const css = rule([...win.on, ...win.new], line(3)) + rule([...item.on, ...item.new], line((-3 * k).toFixed(1))) +
       `@media (prefers-reduced-motion:no-preference){${rule([...win.new, ...item.new], 'animation:said-pulse 1.6s ease-in-out infinite')}}`;
     if (sheet.textContent !== css) sheet.textContent = css;
@@ -107,8 +107,8 @@ const MaestroSaid = (desk, allowed) => {
       for (const s of r.spots) {
         const inside = s.shown && (s.win === 'console' ? e.target.closest(s.marks[0]) : desk.isPhone() ? !e.target.closest('.con-head,.ph-bar') : e.target.closest(`[data-obj="${CSS.escape(s.win)}"]`));
         if (inside) { looked(r, s); hit = true; }
-        // Click on what leads there: looked at, unless the item is now in sight (the outline goes to it) or the way goes on (phone menu)
-        else if (click && !s.shown && s.marks.some((m) => m !== '#ph-menu-btn' && e.target.closest(m))) setTimeout(() => { if (!read().some((x) => x.id === r.id && x.spots.some((y) => y.key === s.key && y.shown))) looked(r, s); soon(); }, 400);
+        // Click on what leads there: looked at, unless its window is now open, even if the view is still on its way (the outline goes to it) or the way goes on (phone menu)
+        else if (click && !s.shown && s.marks.some((m) => m !== '#ph-menu-btn' && e.target.closest(m))) setTimeout(() => { if (!read().some((x) => x.id === r.id && x.spots.some((y) => y.key === s.key && y.up))) looked(r, s); soon(); }, 400);
       }
     }
     if (hit || click) setTimeout(soon, 50); // a click may have opened what the marked button leads to: the outline follows

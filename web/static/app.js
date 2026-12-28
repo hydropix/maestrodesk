@@ -8142,7 +8142,7 @@ function modButtons() { for (const b of MOD.buttons) b.el.hidden = !modShown(b, 
 // ref {kind, id}: kind '' = id of a task, of an open registry item or of a meeting, whatever it is by now; 'question', 'decision',
 // 'todo' = waits for the user (null once answered, filed or closed); 'blocked', 'failed', 'done', 'start' = task; 'back' = PC;
 // 'ready' = item of the registry; 'message' = reply of the Producer. -> null or {kind (as it is now), key, title, win: window it is
-// shown in, shown: that window is open, unfolded and in sight, marks: selectors to point at (the window and the item inside, else
+// shown in, shown: that window is open, unfolded and in sight, up: open and unfolded, marks: selectors to point at (the window and the item inside, else
 // what leads there), open(): for a click only (may move the view)}.
 function deskFind(ref) {
   if (!D) return null;
@@ -8156,7 +8156,8 @@ function deskFind(ref) {
     const rim = at === AD_ID ? '.adwin.ad-tray>.ad-rim' : q('data-obj', at || ''); // "To decide": around its tray
     const marks = shown ? [...(ph || at === 'console' ? [] : [rim]), ...inside]
       : ph ? phWays : [...[win, ...also].filter((w) => wins[w]?.min && objs.has(w)).map((w) => q('data-obj', w)), ...box.map((w) => '.fcard' + q('data-box', w)), ...ways];
-    return { kind: k, key: win + ' ' + (inside[0] || ''), title: title || '', win: at || win, shown, marks, open };
+    const up = ph ? shown : [win, ...also].some((w) => objs.has(w) && !wins[w]?.min);
+    return { kind: k, key: win + ' ' + (inside[0] || ''), title: title || '', win: at || win, shown, up, marks, open };
   };
   if (ask) {
     const c = adItems().find((x) => x.key === 'l:' + id || x.key === 't:' + id || x.task === id);

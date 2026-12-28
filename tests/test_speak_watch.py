@@ -543,6 +543,11 @@ class InTheBrowser(unittest.TestCase):
         b.wait("getComputedStyle(document.querySelector('#c-todo')).outlineStyle === 'solid'", 5)
         self.assertFalse(b.js("objs.has('af')"))  # nothing opens by itself
         self.shot("annonce-a-faire.png")
+        seen = set()
+        for _ in range(8):  # the pulse really changes the colour
+            seen.add(b.js("getComputedStyle(document.querySelector('#c-todo')).outlineColor"))
+            time.sleep(0.2)
+        self.assertGreater(len(seen), 1)
         self.click(".said .said-t")
         b.wait("objs.has('af') && wins.af.sel === 'manette' && document.querySelector('.said').hidden", 5)
 

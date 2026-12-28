@@ -91,14 +91,24 @@ console.log(JSON.stringify([out, calls]));""", dom=False)
 const out = [];
 poll(); out.push([el.hidden, sheet.textContent.includes('outline:')]);
 D.dec = [{ key: 'l:c', title: 'Couleur' }]; D.speak_said = [{ id: 'a1', text: 'Une décision', refs: [{ kind: 'decision', id: 'c' }] }];
-poll(); out.push([el.hidden, sheet.textContent.includes('#c-pend'), sheet.textContent.includes('animation'), calls.length]);
+poll(); out.push([el.hidden, sheet.textContent.includes('#c-pend'), sheet.textContent.includes('animation'), calls.length]); out.push(/outline(-color)?:[^;]*sig-t\)!important/.test(sheet.textContent));
 show('ad'); poll(); out.push([sheet.textContent.includes('#c-pend'), sheet.textContent.includes('.ad-rim'), sheet.textContent.includes('data-ad-sel')]);
 over('pointermove', '[data-obj="ad"]'); out.push(posts.length); // still pulsing
 go(5100); poll(); out.push([sheet.textContent.includes('animation'), sheet.textContent.includes('.ad-rim')]);
 over('pointermove', '[data-obj="autre"]'); out.push(posts.length);
 over('pointermove', '[data-obj="ad"]'); poll(); out.push([el.hidden, posts, sheet.textContent.includes('outline:')]);
 console.log(JSON.stringify(out));""")
-        self.assertEqual(got, [[True, False], [False, True, True, 0], [False, True, True], 0, [False, True], 0, [True, [["/x/seen", "a1"]], False]])
+        self.assertEqual(got, [[True, False], [False, True, True, 0], False, [False, True, True], 0, [False, True], 0, [True, [["/x/seen", "a1"]], False]])
+
+    def test_click_on_the_button_keeps_the_outline_until_the_item_is_seen(self):
+        got = self.js("""
+D.dec = [{ key: 'l:c', title: 'Couleur' }]; D.tasks = [{ id: 't1', title: 'Rendu', state: 'done' }];
+D.speak_said = [{ id: 'a1', text: 'x', refs: [{ kind: 'decision', id: 'c' }] }, { id: 'a2', text: 'y', refs: [{ kind: 'done', id: 't1' }] }];
+poll(); show('ad'); view.delete('ad'); // opened by the click, the view still on its way
+over('pointerdown', '#c-pend'); go(500); const out = [posts.length];
+over('pointerdown', '#hist-btn'); go(500); out.push(posts.map((p) => p[1]));
+console.log(JSON.stringify(out));""")
+        self.assertEqual(got, [0, ["a2"]])
 
     def test_several_kept_together(self):
         got = self.js("""
