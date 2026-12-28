@@ -1,6 +1,6 @@
 {
   "id": "speak",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "name": "Listen",
   "description": "\"Listen\" button on the Producer's replies, and short spoken announcements (chosen by the Producer, or blocks, failures, questions and long tasks seen by the desk), read aloud by a voice that runs on the host (Kyutai Pocket TTS, maestro-speak). The text never leaves the machine.",
   "requires_engine": ">=0.1",
@@ -8,6 +8,7 @@
   "web": "web.py",
   "docs": "README.md",
   "static": [
+    "said.js",
     "speak.js",
     "speak.css"
   ]

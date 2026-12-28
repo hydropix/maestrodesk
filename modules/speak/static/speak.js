@@ -3,7 +3,7 @@
 // One sentence is asked at a time, the next one while the last one received waits for its turn. One reading in the page.
 // Announcements: a short sentence chosen by the Producer, or what the desk sees by itself (blocks, failures, questions, long
 // tasks…), said without a click on the one screen the server names (/api/state `speak`). Muted by default; the level is
-// chosen per browser (mute, important, everything); never on a phone.
+// chosen per browser (mute, important, everything); never on a phone. What they are about is shown by said.js.
 Maestro.modules.define('speak', (desk) => {
   const GAP = 0.12; // s between two sentences
   const more = new Map(); // message -> first sentence of what is left to read
@@ -94,6 +94,7 @@ Maestro.modules.define('speak', (desk) => {
   const media = () => [...document.querySelectorAll('video, audio')].some((m) => !m.paused && !m.muted);
   const busy = () => desk.micOpen() || !!cur || meeting() || media();
 
+  if (typeof MaestroSaid === 'function') MaestroSaid(desk, () => !MaestroLayout.readonly && (desk.isPhone() || on)); // a phone never speaks: it shows
   desk.icon(VOICE, '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="sv-on" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11"/><path class="sv-off" d="M16 9.5l5 5M21 9.5l-5 5"/>');
   desk.button({ id: VOICE, icon: VOICE, label: desk.t('ui.speak_voix'), visible: can, click: () => menu(box.hidden) });
   const btn = document.getElementById(VOICE);
@@ -148,8 +149,10 @@ Maestro.modules.define('speak', (desk) => {
     const r = cur = { item: null, play: newId(), abort: new AbortController(), src: [] };
     try {
       const a = await fetch(desk.api + '/announce', { method: 'POST', cache: 'no-store', signal: r.abort.signal, headers: { 'Content-Type': 'application/json', 'X-Maestro': '1' }, body: JSON.stringify({ id, screen, play: r.play }) });
+      if (a.status !== 410) desk.poll(); // the banner comes with the voice, also when the voice fails
       if (!a.ok) { // 410: said elsewhere or out of date; the text stays in the thread
         if (a.status !== 410) console.warn('speak: announcement', a.status);
+        else if (asked === id) asked = null; // put off meanwhile: may be offered again
         return;
       }
       const buffer = await ctx.decodeAudioData(await a.arrayBuffer());

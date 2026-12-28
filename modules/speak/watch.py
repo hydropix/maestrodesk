@@ -4,13 +4,17 @@ Pure logic, in memory: web.py gives a snapshot every few seconds (`scan`), annou
 the sentence that groups it (`compose`). A task title or a registry label is only ever read aloud, after `spoken`.
 
 Snapshot: {"tasks": [{id, state, title, project, ended, duration, parent, session, order, blocked (since), dismissed, resumed,
-answered, started, queue: {wait, waited}}], "asks": [{id, label, project, task, answered}],
+answered (when), unread, started, queue: {wait, waited}}], "asks": [{id, label, project, task, answered (when)}]
+(open decisions of the registry), "todos": the same for its things to do, "busy": the Producer is in its turn,
 "ready": [{id, label, project, at, chain, routine, machines}], "online": {machine: bool}, "expected": {machine}, "places": {machine: name}}.
 """
 import re
 import threading
 import unicodedata
 
+SETTLE = 8         # s, and
+SETTLE_MAX = 180   # s: as the desk does before it shows a question or a decision (web/static/app.js `decReady`): Producer out of its turn,
+                   # question read by it, which may still answer it or file it elsewhere; at the latest SETTLE_MAX after it was first seen
 HOLD = 45          # s before an event may be said: lifted, relaunched or told by the Producer meanwhile, it is not
 LONG = 1200        # s: end of a task worth saying at the level "important"
 DEFERRED = 120     # s waited in the queue: below, the task was just asked for
@@ -23,13 +27,16 @@ TEXTS = {  # in the order they are said: (no name, one name, several)
     "blocked": ("m_speak.dit_blocked_0", "m_speak.dit_blocked_1", "m_speak.dit_blocked_n"),
     "failed": ("m_speak.dit_failed_0", "m_speak.dit_failed_1", "m_speak.dit_failed_n"),
     "question": ("m_speak.dit_question_0", "m_speak.dit_question_1", "m_speak.dit_question_n"),
+    "decision": ("m_speak.dit_decision_0", "m_speak.dit_decision_1", "m_speak.dit_decision_n"),
+    "todo": ("m_speak.dit_todo_0", "m_speak.dit_todo_1", "m_speak.dit_todo_n"),
     "back": ("m_speak.dit_back_0", "m_speak.dit_back_1", "m_speak.dit_back_n"),
     "ready": ("m_speak.dit_ready_0", "m_speak.dit_ready_1", "m_speak.dit_ready_n"),
     "start": ("m_speak.dit_start_0", "m_speak.dit_start_1", "m_speak.dit_start_n"),
     "done": ("m_speak.dit_done_0", "m_speak.dit_done_1", "m_speak.dit_done_n"),
 }
 ORDER = tuple(TEXTS)
-URGENT = ORDER[:3]
+ASKS = ("question", "decision", "todo")  # what waits for the user: the question of a task, or what the registry made of it
+URGENT = ("blocked", "failed", *ASKS)
 
 SAFE = re.compile(r"[^\W_]+(?:[ ,'&%+:()«»\"-]+[^\W_]+)*[)»\"%]?")
 IDS = re.compile(r"\d{5,}|\d{3,}-\d{3,}|\b[A-Za-z]{2,}-\d+\b|\b(?=[a-z]*\d)(?=\d*[a-z])[a-z\d]{6,}\b", re.I)
@@ -78,17 +85,20 @@ class Watch:
         self.asked = {}     # task -> (key, time) of its question or decision
         self.online = {}    # machine -> (online, since)
         self.back = {}      # machine -> (time, expected)
+        self.answers = {}   # id of an item or of a task -> when the user answered it
 
     # ---------- what is true now ----------
     def _now_true(self, snap, now):
         """{key: event} of everything that could be said in this snapshot."""
         out = {}
 
-        def add(key, kind, happened, title=None, project=None, ids=(), minor=False, hold=True, name=None):
-            out[key] = {"key": key, "kind": kind, "happened": happened, "title": title or "", "project": re.sub(r"[-_.]+", " ", project or ""),
+        def add(key, kind, happened, title=None, project=None, ids=(), minor=False, hold=True, name=None, wait=False):
+            out[key] = {"key": key, "kind": kind, "ref": key[1], "happened": happened, "wait": wait, "title": title or "", "project": re.sub(r"[-_.]+", " ", project or ""),
                         "name": spoken(title, project) if name is None else name, "ids": {str(i) for i in ids if i}, "minor": minor, "hold": hold}
 
-        tasks = snap["tasks"]
+        tasks, todos, busy = snap["tasks"], snap.get("todos") or [], bool(snap.get("busy"))
+        covered = {a.get("task") for a in [*snap["asks"], *todos]}  # as on the desk: the registry item stands for the question of its task
+        asking = set()
         after = {t["parent"] for t in tasks if t.get("parent")}
         latest, again = {}, {}
         for t in tasks:
@@ -110,12 +120,18 @@ class Watch:
                     add(("failed", tid), "failed", end, **who)
             elif st == "needs_input":
                 if not taken and not t.get("dismissed") and not t.get("answered"):
-                    add(("question", tid), "question", end, **who)
+                    asking.add(tid)
+                    if tid not in covered:
+                        add(("question", tid), "question", end, wait=busy or bool(t.get("unread")), **who)
             elif st == "done" and not taken:  # already followed up: an intermediate step
                 add(("done", tid), "done", end, minor=(t.get("duration") or 0) < LONG, **who)
         for a in snap["asks"]:
             if not a.get("answered"):
-                add(("ask", a["id"]), "question", now, title=a.get("label"), project=a.get("project"), ids=(a["id"], a.get("task")))
+                add(("ask", a["id"]), "decision", now, title=a.get("label"), project=a.get("project"), ids=(a["id"], a.get("task")), wait=busy)
+        for a in todos:  # only the one that takes over a question still open: the others are not announced
+            if a.get("task") in asking and not a.get("answered"):
+                add(("todo", a["id"]), "todo", now, title=a.get("label"), project=a.get("project"), ids=(a["id"], a.get("task")), wait=busy)
+        self.covered = {("question", tid) for tid in asking & covered}
         for r in snap["ready"]:
             back = any(now - self.back[m][0] < KEEP and self.back[m][1] for m in r["machines"] if m in self.back)
             if not r["chain"] and not back:  # the return of its PC says it already
@@ -135,30 +151,41 @@ class Watch:
                     self.back[m] = (now, m in snap["expected"] or m in self.expected)
         self.expected = set(snap["expected"])  # as it was before the return: the item may be consumed by the next snapshot
 
-    expected = frozenset()
+    expected = covered = frozenset()
 
     def scan(self, snap, now):
         with self.lock:
             self._machines(snap, now)
+            self.answers = {i: r["answered"] for rows in (snap["asks"], snap.get("todos") or [], snap["tasks"]) for r in rows
+                            if r.get("answered") for i in (r["id"], r.get("task")) if i}
             true = self._now_true(snap, now)
             if self.seen is None:
-                self.seen = set(true)
+                self.seen = set(true) | self.covered
                 return
+            moved = {}  # id -> when the question taken over by the registry was due: what replaces it waits no longer
             for key in [k for k in self.events if k not in true]:  # lifted, answered, relaunched before being said
-                del self.events[key]
+                old = self.events.pop(key)
                 self.seen.discard(key)
+                if old["kind"] in ASKS:
+                    moved.update(dict.fromkeys(old["ids"], old["at"]))
+            self.seen |= self.covered  # the item closed later does not make it a new question
             for key, e in true.items():
                 if key in self.seen:
                     old = self.events.get(key)
                     if old:
-                        old["minor"] = e["minor"]
+                        old["minor"], old["wait"] = e["minor"], e["wait"]
                     continue
                 self.seen.add(key)
-                if e["kind"] == "question" and self._already_asked(e, now):
+                if e["kind"] in ASKS and self._already_asked(e, now):
                     continue
-                if key[0] == "ask":
+                written = key[0] in ("ask", "todo")
+                if written:
                     e["happened"] = now - 30  # written a little before this reading
-                self.events[key] = {**e, "at": max(now, now + self.hold if key[0] == "ask" else e["happened"] + self.hold) if e["hold"] else now}
+                due = min([now + self.hold if written else e["happened"] + self.hold] + [moved[i] for i in e["ids"] if i in moved])
+                self.events[key] = {**e, "first": now, "at": max(now, due) if e["hold"] else now}
+            for e in self.events.values():  # not on the screen yet: not said yet
+                if e["wait"] and now < e["first"] + SETTLE_MAX:
+                    e["at"] = max(e["at"], now + min(SETTLE, self.hold))
             for key in [k for k, e in self.events.items() if now - e["at"] > KEEP]:
                 del self.events[key]
 
@@ -172,6 +199,11 @@ class Watch:
         return False
 
     # ---------- for announce.py ----------
+    def answered_since(self, said):
+        """True when everything a sentence of the Producer {at, about} names was answered after it was written."""
+        with self.lock:
+            return bool(said.get("about")) and all(self.answers.get(i, 0) > said["at"] for i in said["about"])
+
     def pending(self):
         """Events not said yet; `at`: when they are due."""
         with self.lock:

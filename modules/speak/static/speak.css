@@ -14,3 +14,27 @@
 .speak-menu small{display:block;margin-top:2px;font-size:12px;line-height:1.35;color:var(--txt2)}
 .speak-menu button:hover,.speak-menu button:focus-visible{background:color-mix(in srgb,var(--o3) 12%,transparent)}
 .speak-menu [aria-checked="true"]::before{content:"";position:absolute;left:11px;top:13px;width:8px;height:8px;border-radius:50%;background:var(--o3)}
+/* What the announcements are about (said.js): banner, and pulse of the outline it puts on the desk. Slate (--sig: waits for the user) */
+@keyframes said-pulse{0%,100%{outline-color:var(--sig-t)}50%{outline-color:color-mix(in srgb,var(--sig-t) 30%,transparent)}}
+.said{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:30;display:flex;align-items:flex-start;gap:8px;box-sizing:border-box;max-width:min(620px,calc(100% - 320px));padding:6px 8px 6px 14px;border-radius:16px;background:var(--panel-bg);box-shadow:var(--panel-sh),0 0 0 1.5px var(--sig-rim);color:var(--txt-h);font:500 14px/1.35 Inter,sans-serif}
+.said[hidden]{display:none}
+.said.top{bottom:auto;top:72px}
+body.mmap-on .said{visibility:hidden}
+.said>svg{flex:none;width:18px;height:18px;margin-top:8px;fill:none;stroke:var(--sig-t);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.said ul{flex:1;min-width:0;max-height:40vh;margin:0;padding:0;overflow-y:auto;list-style:none}
+.said li+li{margin-top:2px;border-top:1px solid var(--divider)}
+.said button{border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;border-radius:9px}
+.said button:hover{background:var(--sig-tint)}
+.said-t,.said-l button{display:flex;align-items:baseline;gap:8px;width:100%;min-height:34px;padding:7px 6px}
+.said-t span,.said-l span{min-width:0;overflow-wrap:anywhere}
+.said-l{padding-left:12px}
+.said i{flex:none;font:600 10px 'JetBrains Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--sig-t)}
+.said .said-b{flex:none;min-width:34px;height:34px;padding:0 6px;text-align:center;color:var(--sig-t);font-weight:600}
+/* Phone: under the header, over the conversation; away while the keyboard is open */
+html.phone .said{top:calc(var(--vvt,0px) + var(--sat) + 62px);bottom:auto;z-index:24;width:max-content;max-width:calc(100% - 24px)}
+html.phone.kb .said{display:none}
+html.phone .said button{min-height:44px}
+html.phone .said .said-b{min-width:40px;height:44px}
+html.phone .said>svg{margin-top:13px}
+html.phone body:has(.ph-note:not([hidden])) .said{top:calc(var(--vvt,0px) + var(--sat) + 112px)}
+@media (max-height:520px){html.phone .said{top:calc(var(--vvt,0px) + var(--sat) + 50px)}}
