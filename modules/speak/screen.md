@@ -16,6 +16,7 @@ the view, taking the focus, changing the selection of a window.
 
 | Rule | Value |
 |---|---|
+| Header buttons | Outlined inside their edge: clear of the text beside them and of the phone banner |
 | Pulse | Soft, 5 s, then the outline stays still. No pulse with reduced motion |
 | Banner | One, at the bottom (at the top when it would cover the field in use); under the header on a phone, away while the keyboard, a panel or the menu is open. Last sentence, `+n` for the others; a sentence about several items lists them. A click opens the item |
 | Word before the sentence | What the item is now: a question filed since as a thing to do reads "To do" and leads there |
@@ -37,9 +38,9 @@ Limit: a window in the view but behind another one counts as in sight; the banne
 
 ## Not verified
 
-In a real browser (the tests of `InTheBrowser` in `tests/test_speak_watch.py` cover the first three, `tests/test_speak_said.py` runs the
-logic in node on a fake page):
+In a real browser (`InTheBrowser` in `tests/test_speak_watch.py` covers the outline on "To decide" and its row, on "Pending (n)" when
+that window is out of sight, on "To do (n)", the banner that opens the item, and on a phone the banner and "n to decide", upright and
+on its side; `tests/test_speak_said.py` runs the logic in node on a fake page):
 
-- outline on "To decide" and its row, on "To do (n)", banner that opens the item;
-- phone: place of the banner, outline of "n to decide" and of the menu;
+- phone: outline of the menu button and of its entries;
 - look in both themes and at several zooms, card in a box, folded window, full screen, field under the banner, reduced motion.

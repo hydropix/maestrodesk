@@ -37,4 +37,4 @@ html.phone .said button{min-height:44px}
 html.phone .said .said-b{min-width:40px;height:44px}
 html.phone .said>svg{margin-top:13px}
 html.phone body:has(.ph-note:not([hidden])) .said{top:calc(var(--vvt,0px) + var(--sat) + 112px)}
-@media (max-height:520px){html.phone .said{top:calc(var(--vvt,0px) + var(--sat) + 50px)}}
+@media (max-height:520px){html.phone .said{top:calc(var(--vvt,0px) + var(--sat) + 56px)}} /* under the 44 px buttons */
