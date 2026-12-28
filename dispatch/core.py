@@ -2472,7 +2472,7 @@ def start_queued(task_id: str) -> str:
         return i18n.t("core.tache_plus_en_file", task_id)
     spec = json.loads((d / "queue.json").read_text(encoding="utf-8"))
     extra = {"from_queue": {**q, "started_at": time.time(), "waited_s": round(time.time() - q.get("at", time.time()))},
-             **{k: meta[k] for k in ("survival_resume", "slip_followup") if k in meta}}
+             **{k: meta[k] for k in ("survival_resume", "slip_followup", "card_return") if k in meta}}
     target = spec.get("target") or spec["project"]
     try:
         if spec["kind"] == "follow":
