@@ -6714,6 +6714,15 @@ function noKey(key, s) {
   const m = String(s).match(/^\s*\**([A-H])\**\s*[—–·:]\**\s+(\S.*)$/s);
   return m && m[1] === key ? m[2] : s;
 }
+// Options as the server read them (`card`, dispatch/decision_card.py): letter written in the label given to the button,
+// label cleaned, one recommendation. Another number of options (older server, texts read otherwise): the page's own
+function cardOpts(card, opts) {
+  if (!opts.length || card?.options?.length !== opts.length) return opts;
+  return opts.map((o, i) => {
+    const c = card.options[i], mark = c.mark ? `(${c.mark === 'untried' ? i18n.t('ui.card_untried') : i18n.t('ui.card_no_picture')})` : '';
+    return { ...o, key: c.key, label: c.label, desc: [c.description, mark].filter(Boolean).join(' '), rec: c.key === card.recommended };
+  });
+}
 function optOf(key, s) {
   const rec = REC_MARK.test(s);
   s = noKey(key, s.replace(REC_MARK, '').trim()); // before the split: "A — Red — warmer" is not the label "A"
@@ -6797,6 +6806,7 @@ const extAns = (secs, ids) => ids.filter(([id, a]) => secs.find((s) => s.id === 
 // de la tâche …" (Maestro relays it via follow_up).
 function taskCard(t) {
   const p = parseQuestion(t.question || i18n.t('ui.question_sans_texte_voir_le_compte'));
+  p.opts = cardOpts(t.card, p.opts);
   const hasReco = !p.opts.length && !p.subs.length && !!p.reco;
   const head = i18n.t('ui.reponse_a_la_question_de_la', t.id, t.project);
   const secs = p.subs.length
@@ -6825,13 +6835,13 @@ function loopAgeHtml(l) {
 const histSteps = (h) => String(h || '').split(/\s+\|\s+/).map((x) => x.trim()).filter(Boolean);
 function loopCard(l, tasks) {
   const proj = l.project || '', o = loopOptions(l), m = (a) => i18n.t('ui.decision_en_attente', l.id, proj ? ' (' + proj + ')' : '', a);
-  const reco = l.recommendation || o.reco || '';
+  const reco = l.recommendation || o.reco || '', opts = cardOpts(l.card, o.opts);
   // Title: the item's own `label`, otherwise the linked task (absent once old), otherwise the project
   const t = tasks[l.task_id], title = l.label || taskTitle(t) || proj || i18n.t('html.producer');
   return { key: 'l:' + l.id, dsig: l.dsig || '', task: l.task_id || '', title, meta: decOrigin(l.task_id, proj, l.machine, true),
     proj, ch: l.chantier || '', chT: l.chantier_titre || '', days: l.age_days,
     age: loopAge(l), aside: loopAgeHtml(l) + (t ? taskLink(t.id) : ''), intro: '',
-    secs: [{ id: l.id, dsig: l.dsig || '', loop: l.id, label: '', age: '', text: o.text || i18n.t('ui.sans_texte'), opts: o.opts, reco, recoLine: reco, hist: histSteps(l.historique), part: m, msg: m, dv: [l.task_id || '', `${l.question || ''} ${reco}`] }], all: (parts) => parts.join('\n') };
+    secs: [{ id: l.id, dsig: l.dsig || '', loop: l.id, label: '', age: '', text: o.text || i18n.t('ui.sans_texte'), opts, reco, recoLine: reco, hist: histSteps(l.historique), part: m, msg: m, dv: [l.task_id || '', `${l.question || ''} ${reco}`] }], all: (parts) => parts.join('\n') };
 }
 // Everything waiting for an answer from the Director ("TO DECIDE"): worker questions not taken over by
 // Maestro, then open registry items (one card each)

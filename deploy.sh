@@ -634,7 +634,7 @@ after_steps() {  # repository paths copied; $RESTARTED = 1 if maestro-web has ju
       dispatch/server.py) rc=1 web=1 ;;
       dispatch/open_loops.py) web=1 ev=1 ;;
       dispatch/tmuxscreen.py) web=1 ev=1 ;;
-      dispatch/webpush.py) web=1 ;;
+      dispatch/webpush.py|dispatch/decision_card.py) web=1 ;;
       dispatch/events.py|dispatch/producer_watch.py) ev=1 ;;
       maestro/.claude/hooks/*) hook=1 ;;
       modules/*) web=1 ev=1 ;;

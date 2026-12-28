@@ -60,7 +60,7 @@ class Labels(unittest.TestCase):
         code = "const i18n = { t: (k) => k }, taskTitle = (t) => t?.title || t?.project || '', loopAge = () => '', loopAgeHtml = loopAge, decOrigin = loopAge, histSteps = () => [], taskLink = loopAge, loopOptions = () => ({ opts: [] });\n"
         got = node("""const l = { id: 'x', project: 'site', task_id: 't' }, t = { t: { id: 't', title: 'Task' } };
 out.push(loopCard({ ...l, label: 'Colour' }, {}).title, loopCard({ ...l, label: 'Colour' }, t).title, loopCard(l, t).title, loopCard(l, {}).title);""",
-                   code + fn("loopCard"))
+                   code + fn("cardOpts") + "\n" + fn("loopCard"))
         self.assertEqual(got, ["Colour", "Colour", "Task", "site"])
 
     def test_recommended_outside_the_picture(self):

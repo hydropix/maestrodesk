@@ -5,6 +5,9 @@ Parent: [registry](registry.md). Code: `dispatch/open_loops.py` (`open_items`, `
 `/api/loop/image`), `web/static/app.js`. Tests: `tests/test_chantiers.py`, `tests/test_decision_repondue.py`
 (server); `tests/test_decision_grisee.py` (page functions in node); `tests/test_decisions.py`, `tests/test_chantiers_ui.py` (browser).
 
+What the desk makes of a question, its options and its pictures (letters corrected, defects, data `card` of `/api/state`):
+[decision card](decision-card.md).
+
 ## Registry fields read by the desk
 
 Written by the Producer (`~/maestro/open-loops.json`, format: [architecture](architecture.md#data-on-the-host)),

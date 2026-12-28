@@ -23,7 +23,7 @@ def const(name):
 
 
 CODE = "\n".join([const(n) for n in ("qAnswered", "qSig", "qDone", "qPicks", "qCards", "decSending", "decRow", "decMine", "ansOf", "extAns")]
-                 + [fn(n) for n in ("decSent", "decMark", "decAnswered", "qSend", "cardHtml", "loopCard")])
+                 + [fn(n) for n in ("decSent", "decMark", "decAnswered", "qSend", "cardHtml", "cardOpts", "loopCard")])
 
 HARNESS = """
 const POLL_TIMEOUT = 0, DEC_SENT_TTL = 2 * 3600e3, dec = { sent: {} };
