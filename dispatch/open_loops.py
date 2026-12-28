@@ -1,6 +1,6 @@
 """Registry of the "open loops": what waits for a decision from the Director.
 
-The file ~/maestro/open-loops.json is written by Maestro alone; this module reads it (web desk,
+The file ~/maestro/open-loops.json is written by Maestro, at its request by core.decision, and by the daily upkeep; this module reads it (web desk,
 scheduled reminder) and never writes it. Format:
   {"_doc": "...", "items": [{"id", "project", "machine", "task_id", "question", "recommendation",
                               "asked_at": "YYYY-MM-DD", "status": "open|todo|done|dropped|dormant",

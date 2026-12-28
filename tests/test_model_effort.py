@@ -571,7 +571,7 @@ class Consignes(unittest.TestCase):
 
     def test_memes_reperes_question_et_rapport(self):
         """Frictions 2026-12-08: report said 1/2/2b/3/4, the QUESTION: said A–E."""
-        self.assertIn("mêmes repères (A, B…) que la question", core.WORKER_BRIEF)
+        self.assertIn("mêmes lettres que la question", core.WORKER_BRIEF)
 
 
 try:

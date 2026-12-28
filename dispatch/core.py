@@ -41,7 +41,7 @@ ENGINE_DIR = Path(__file__).resolve().parent
 # core.py on change but used to keep the siblings it imported first, until a Reconnect (KeyError on a new setting,
 # docs/pitfalls.md). `prompts` and `i18n` import `settings`: reloaded too when `settings` is replaced.
 SIBLING_DEPS = {"prompts": ("settings",), "i18n": ("settings",), "filepaths": ("i18n",), "pushfiles": ("i18n",),
-                "guard": ("settings",)}
+                "guard": ("settings",), "decision_card": ("i18n",)}
 SIBLING_CHECK_S = 1.0  # at most one stat per sibling and per second
 
 
@@ -2752,6 +2752,7 @@ def launch(project: str, prompt: str, resume_session: str | None = None, parent:
     queued_dir = bool(task_id)
     task_id = task_id or new_task_id()
     session_id = resume_session or str(uuid.uuid4())
+    extra = {**(extra or {}), **card_lineage(parent if resume_session else None, extra or {})}
 
     args = ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode",
             proj.get("permission_mode") or settings.get("default_permission_mode", cfg)]
@@ -2798,6 +2799,8 @@ def launch(project: str, prompt: str, resume_session: str | None = None, parent:
             raise SessionBusy(i18n.t("core.la_session_de_est_deja_reprise", parent or task_id, other))
         d.mkdir(exist_ok=queued_dir)
         (d / "prompt.txt").write_text(brief + prompt, encoding="utf-8")
+        if extra.get("card_format") and not extra.get("card_return"):  # its report may be sent back, once
+            (d / CARD_DUE).write_text('{"checking": true}', encoding="utf-8")
         if stream:  # mailbox read by the WRAPPER: 1st line = the prompt, then the injected messages
             (d / "inbox.jsonl").write_text(_inbox_line(brief + prompt), encoding="utf-8")
 
@@ -3468,6 +3471,17 @@ def file_check(d: Path, meta: dict, text: str, cfg: dict | None = None) -> dict:
     return res
 
 
+def checked_files(d: Path, meta: dict, text: str) -> dict:
+    """file_check, kept in meta.json."""
+    old = meta.get("file_check")
+    fc = file_check(d, meta, text)
+    if fc is not old:  # meta re-read: the probe may have taken 40 s, others write meta.json meanwhile
+        fresh = read_meta(d)
+        fresh["file_check"] = fc
+        write_meta(d, fresh)
+    return fc
+
+
 def file_lines(fc: dict, meta: dict) -> str:
     """FICHIER: lines completed or refused, for task_result (above the report: never cut)."""
     head = ""
@@ -3480,6 +3494,321 @@ def file_lines(fc: dict, meta: dict) -> str:
     if fc.get("unverified"):
         head += i18n.t("core.fichiers_non_verifies", meta.get("machine") or "?") + "\n"
     return head
+
+
+# ---------- decision card of a report: sent back once, filed in the registry (docs/decision-card.md) ----------
+# `card_due` (written by launch in the folder of a task whose session was told the format) = its report was never checked.
+# card_return() takes it by a rename to `card_return.json` BEFORE anything else, so a report is checked, and sent back, once
+# at most: whatever restarts or fails after that, nothing is tried again and the card is shown as it is.
+
+cards = _Live("decision_card")
+CARD_DUE, CARD_MARK = "card_due", "card_return.json"
+CARD_CHECK_S = 300  # a check still "running" after that was cut: the card is shown as it is
+CARD_CODES = ("no_picture", "board_letters", "views_differ", "proportions", "missing_file", "no_consequence",
+              "too_many_options", "many_recommended")  # defects worth a turn of the lead; the others are only shown
+CARD_TITLE_MAX, CARD_QUESTION_MAX = 40, 300
+HEAD_BYTES = 65536        # start of a picture read on its PC, for its size
+HEAD_PROBE_CHARS = 1200   # paths per ssh call (longer script than _probe_chunk, same 8191 characters of cmd.exe)
+
+
+def card_lineage(parent: str | None, extra: dict) -> dict:
+    """Marks of a new task: `card_format` = its session was told the format (first launch, or continuation of one that was);
+    `card_return` = it continues a send-back that did not ask its question again (cut, failed, unread message): still the
+    same send-back, never a second one."""
+    if not parent:
+        return {"card_format": True}
+    try:
+        pd = task_dir(parent)
+        prev = read_meta(pd)
+        res = {"card_format": True} if prev.get("card_format") else {}
+        if prev.get("card_return") and (extra.get("slip_followup") or state_of(pd) != "needs_input"):
+            res["card_return"] = prev["card_return"]
+        return res
+    except (OSError, ValueError):
+        return {}
+
+
+def card_mark(d: Path) -> dict:
+    """What became of the check of a report: {} = none, {"checking"} = under way, {"ok"}, {"why"} = not sent back, {"to"}."""
+    try:
+        m = json.loads((d / CARD_MARK).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return m if isinstance(m, dict) else {}
+
+
+def card_holds(d: Path, meta: dict, st: str) -> bool:
+    """Does this send-back stand in for the question it comes from? Yes while it runs, when it asks again, or when it was
+    given a message (the answer). Failed, cancelled or finished without a question: the first card is shown again."""
+    return st in ("running", "queued", "needs_input") or any(not s.get("auto") for s in slips_of(d, meta))
+
+
+def _tasks_meta():
+    for o in TASKS.iterdir():
+        try:
+            yield o, read_meta(o)
+        except (OSError, ValueError):
+            continue
+
+
+def card_latest(task_id: str) -> str | None:
+    """Most recent send-back of the question of task_id that stands in for it, otherwise None."""
+    ids = [o.name for o, m in _tasks_meta() if m.get("card_return") == task_id and card_holds(o, m, state_of(o))]
+    return max(ids, default=None)
+
+
+def card_answered(task_id: str) -> str:
+    """Why the question of this task no longer waits ("" = it waits): dismissed, continued, or answered on the desk."""
+    if read_meta(task_dir(task_id)).get("dismissed"):
+        return "dismissed"
+    for o, m in _tasks_meta():
+        back = m.get("card_return") == task_id
+        if (back and card_holds(o, m, state_of(o))) or (not back and m.get("parent") == task_id):
+            return f"continued by {o.name}"
+    for folder in ("web", "files"):  # web/answered.py
+        try:
+            items = json.loads((HOME / folder / "answered.json").read_text(encoding="utf-8")).get("items") or {}
+        except (OSError, ValueError, AttributeError):
+            continue
+        if f"t:{task_id}" in items:
+            return "answered on the desk"
+    return ""
+
+
+def probe_heads(machine: dict, paths: list[str]) -> list[bytes]:
+    """First HEAD_BYTES of each file (b"" = not read): enough for the size of a picture."""
+    if machine.get("transport") == "local":
+        res = []
+        for p in paths:
+            try:
+                with open(p, "rb") as f:
+                    res.append(f.read(HEAD_BYTES))
+            except OSError:
+                res.append(b"")
+        return res
+    if not machine.get("host"):
+        return [b""] * len(paths)
+    res, chunk = [], []
+    for p in [*paths, None]:
+        if chunk and (p is None or sum(len(x) + 3 for x in chunk) + len(p) > HEAD_PROBE_CHARS):
+            res += _head_chunk(machine, chunk)
+            chunk = []
+        chunk.append(p)
+    return res
+
+
+def _head_chunk(machine: dict, paths: list[str]) -> list[bytes]:
+    if machine.get("shell", "posix") in filepaths.WINDOWS_SHELLS:
+        lits = ",".join("'" + p.replace("'", "''") + "'" for p in paths)
+        ps = (f"$ProgressPreference='SilentlyContinue'; $i=0; $b=New-Object byte[] {HEAD_BYTES}; foreach ($p in @({lits})) {{ "
+              "try { $f=[IO.File]::Open($p,'Open','Read','ReadWrite'); try { $n=$f.Read($b,0,$b.Length) } finally { $f.Close() }; "
+              "\"$i \" + [Convert]::ToBase64String($b,0,$n) } catch {}; $i++ }")
+        remote = "powershell -NoProfile -NonInteractive -EncodedCommand " + base64.b64encode(ps.encode("utf-16-le")).decode()
+    else:
+        remote = ("i=0; for p in " + " ".join(shlex.quote(p) for p in paths) + f'; do printf "%s " "$i"; head -c {HEAD_BYTES} -- "$p" '
+                  "2>/dev/null | base64 | tr -d '\\n'; echo; i=$((i+1)); done")
+    try:
+        r = _probe_run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", machine["host"], remote], FILE_PROBE_TIMEOUT)
+    except (OSError, subprocess.TimeoutExpired):
+        return [b""] * len(paths)
+    got = {}
+    for line in (r.stdout or "").splitlines():
+        if m := re.fullmatch(r"(\d+) ([A-Za-z0-9+/=]+)", line.strip()):
+            try:
+                got[int(m[1])] = base64.b64decode(m[2])
+            except ValueError:
+                pass
+    return [got.get(i, b"") for i in range(len(paths))]
+
+
+def card_of(d: Path, meta: dict, text: str) -> tuple[dict, dict]:
+    """(card, file_check) of a report, its files looked at on their machine. Same reading as the desk (web/cards.py), which
+    never asks the PC. Not known (PC silent, video, vector): no defect."""
+    fc = checked_files(d, meta, text)
+    fixed, bad = fc.get("fixed") or {}, {b[0] for b in fc.get("bad") or []}
+    rows = []
+    for x in filepaths.lines(text):
+        path = filepaths.clean_path(fixed.get(x.raw) or x.raw)
+        name = (path or filepaths.strip(x.raw)).replace("\\", "/").rsplit("/", 1)[-1][:120]
+        rows.append({"id": (path or x.raw).lower(), "ref": {}, "role": x.role, "letters": x.letters, "caption": x.caption,
+                     "name": name, "ext": name.rpartition(".")[2].lower(), "path": path,
+                     **({"missing": True} if x.raw in bad or not path else {})})
+    look = [r for r in rows if r["role"] in ("option", "before", "after") and not r.get("missing") and r["ext"] in cards.IMAGES]
+    if len(look) > 1 and not fc.get("unverified"):
+        machine = load_config()["machines"].get(meta.get("machine")) or {}
+        for r, head in zip(look, probe_heads(machine, [r["path"] for r in look])):
+            if size := cards.picture_size(head):
+                r["w"], r["h"] = size
+    opts, ref = cards.options_of_text(question_of(text))
+    return cards.build(opts, rows, ref=ref), fc
+
+
+def card_faults(card: dict, fc: dict) -> list[str]:
+    """What the lead must correct, one line each; [] = nothing worth a turn."""
+    res = []
+    for x in card["defects"]:
+        if x["code"] not in CARD_CODES:
+            continue
+        if x["code"] == "missing_file" and fc.get("bad"):
+            res += [f"{raw} : {why}" for raw, why in fc["bad"]]
+        elif x["code"] == "views_differ":
+            views = "; ".join(f"{o['key']} = {', '.join(v['caption'] or '?' for v in o['views'])}" for o in card["options"] if o["views"])
+            res.append(f"{x['message']} ({views})")
+        else:
+            res.append(x["message"])
+    return res
+
+
+def card_return(task_id: str) -> dict:
+    """Checks the report of a finished task, once, and sends it back to its lead when its question does not follow the format
+    (one message, the exact list). Called by maestro-events and by `decision`. Returns card_mark."""
+    d = task_dir(task_id)
+    if not (d / CARD_DUE).exists():
+        return card_mark(d)
+    st = state_of(d)
+    if st in ("running", "queued"):
+        return {}
+    try:
+        os.rename(d / CARD_DUE, d / CARD_MARK)
+        os.utime(d / CARD_MARK)
+    except FileNotFoundError:  # taken by another process
+        return card_mark(d)
+    try:
+        res = _card_return(task_id, d) if st == "needs_input" else {"why": st}
+    except Exception as e:  # noqa: BLE001  (freeze, quota, cost, machine gone…: the card is shown as it is)
+        res = {"why": f"{type(e).__name__}: {e}"[:500]}
+    res = {"at": time.strftime("%Y-%m-%d %H:%M:%S"), **res}
+    tmp = d / f".{CARD_MARK}.{os.getpid()}.tmp"
+    tmp.write_text(json.dumps(res, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, d / CARD_MARK)
+    return res
+
+
+def _card_return(task_id: str, d: Path) -> dict:
+    def waits():
+        if why := card_answered(task_id):
+            raise ValueError(why)
+        items = _open_loops().load_items()
+        if items is None:
+            raise ValueError("registry unreadable")
+        if any(i.get("task_id") == task_id and i.get("status") in ("open", "done", "dropped") for i in items):
+            raise ValueError("taken over by the registry")
+
+    waits()
+    meta, out = read_meta(d), read_output(d) or {}
+    text = out.get("result") or ""
+    if len(cards.options_of_text(question_of(text))[0]) < 2:
+        return {"why": "no options"}
+    card, fc = card_of(d, meta, text)
+    faults = card_faults(card, fc)
+    if not faults:
+        return {"ok": True}
+    cfg, project = load_config(), meta.get("project")
+    if project not in cfg["projects"]:
+        raise ValueError("unknown project")
+    if warn := freeze_check(cfg, project):  # registry unreadable: not the moment for an automatic message
+        raise ValueError(warn)
+    model = meta.get("model") or cfg["projects"][project].get("model")
+    if refused := cost_guard(d, meta, model):
+        raise ValueError(refused)
+    route = quota_route(cfg, project, "follow", model=meta.get("model"), effort=meta.get("effort"))
+    if route["action"] != "launch":  # never queued: the question would wait with it
+        raise ValueError(f"quota: {route['why']}")
+    waits()  # the checks above may have taken a minute
+    message = _P("card_return").format(faults="\n".join(f"- {x}" for x in faults))
+    new = resume(task_id, message, extra={"card_return": task_id})
+    return {"to": new["task_id"], "faults": faults}
+
+
+def card_note(d: Path, st: str) -> str:
+    """Line of task_result about the card of a question."""
+    if st != "needs_input":
+        return ""
+    if to := card_mark(d).get("to"):
+        try:
+            return i18n.t("core.card_sent_back", to, state_of(task_dir(to))) + "\n"
+        except ValueError:
+            return ""
+    return i18n.t("core.card_not_checked") + "\n" if (d / CARD_DUE).exists() else ""
+
+
+def decision(task_id: str, title: str, question: str = "", id: str = "") -> str:
+    """Files the question of a task in the registry (To decide), or completes the item that already carries it. title: 40
+    characters at most; question: your wording, 300 at most, without the options (empty = the lead's own). Options, letters,
+    order, recommendation and files come from the report. id: item to complete (default: the open one of this task, otherwise a
+    new one, q-<task>). Checks the report first: when it is sent back to the lead, says which task to wait for."""
+    title, question, id = " ".join(str(title or "").split()), str(question or "").strip(), str(id or "").strip()
+    if not title or len(title) > CARD_TITLE_MAX:
+        raise ValueError(i18n.t("core.card_title", CARD_TITLE_MAX, len(title)))
+    if len(question) > CARD_QUESTION_MAX:
+        raise ValueError(i18n.t("core.card_question", CARD_QUESTION_MAX, len(question)))
+    if id and not re.fullmatch(r"[\w.#-]{1,120}", id):
+        raise ValueError(i18n.t("srv.identifiant_invalide"))
+    asked = task_id
+    mark = card_return(task_id)
+    if mark.get("checking") and time.time() - (task_dir(task_id) / CARD_MARK).stat().st_mtime < CARD_CHECK_S:
+        raise ValueError(i18n.t("core.card_checking", task_id))
+    task_id = card_latest(read_meta(task_dir(task_id)).get("card_return") or task_id) or task_id
+    d = task_dir(task_id)
+    st, meta = state_of(d), read_meta(d)
+    if st in ("running", "queued") and task_id != asked:
+        raise ValueError(i18n.t("core.card_wait", asked, task_id))
+    why = "" if st != "needs_input" else card_answered(task_id)
+    if st != "needs_input" or why:
+        raise ValueError(i18n.t("core.card_no_question", task_id, why or st))
+    source = question_of((read_output(d) or {}).get("result"))
+    text, best = cards.reword(source, question)
+    if text is None:
+        raise ValueError(i18n.t("core.card_options_changed"))
+    if len(text) > _open_loops().MAX_TEXT:
+        raise ValueError(i18n.t("core.card_question", _open_loops().MAX_TEXT, len(text)))
+    family = {asked, task_id, meta.get("card_return")} - {None}
+    iid, new = _card_file({"project": meta.get("project"), "machine": meta.get("machine"), "task_id": task_id, "label": title,
+                           "question": text, "recommended": best}, family, id)
+    keys = [o["key"] for o in cards.options_of_text(text)[0]]
+    return (i18n.t("core.card_created", iid, task_id, ", ".join(keys) or "-", best or "-") if new
+            else i18n.t("core.card_completed", iid, task_id, ", ".join(keys) or "-", best or "-"))
+
+
+def _card_file(fields: dict, family: set, iid: str) -> tuple[str, bool]:
+    """Writes the item: (id, created). Registry read again before the write (the Producer edits it without a lock)."""
+    up = _engine_module("registry_upkeep")
+    quiet = lambda *_: None  # noqa: E731  (stdout is the MCP channel)
+    now = time.strftime("%Y-%m-%d %H:%M")
+    for _ in range(3):
+        try:
+            data, raw, _sig, mode, _merged = up.read_registry(strict=True, out=quiet)
+        except FileNotFoundError:
+            data, raw, mode = {"items": []}, None, None
+        except up.Refused as e:
+            raise ValueError(str(e)) from None
+        items = data["items"]
+        if iid:
+            hits = [i for i in items if i["id"] == iid]
+        else:
+            hits = [i for i in items if i.get("task_id") in family and i["status"] in ("open", "dormant") and i.get("kind") != "action"]
+            if len(hits) > 1:
+                raise ValueError(i18n.t("core.card_several", ", ".join(i["id"] for i in hits)))
+        key = hits[0]["id"] if hits else iid or f"q-{fields['task_id']}"
+        it = next((i for i in items if i["id"] == key), None)
+        if it and (it["status"] not in ("open", "dormant") or it.get("kind") == "action" or (it.get("task_id") or fields["task_id"]) not in family):
+            raise ValueError(i18n.t("core.card_other_item", key))  # another question, or one already closed
+        row = dict(it or {"id": key, "status": "open", "asked_at": now, "last_reminded": None})
+        for k in ("options", "recommendation"):  # what the report now gives
+            row.pop(k, None)
+        row.update({k: v for k, v in fields.items() if v is not None}, status="open")
+        if fields["recommended"] is None:
+            row.pop("recommended", None)
+        new = {**data, "items": [row if i is it else i for i in items] if it else [*items, row]}
+        up.validate(new)
+        try:
+            same = up.LOOPS.read_bytes() == raw
+        except FileNotFoundError:
+            same = raw is None
+        if same:
+            up.write_atomic(up.LOOPS, up.dump(new), mode)
+            return key, it is None
+    raise ValueError(i18n.t("core.card_registry_busy"))
 
 
 # ---------- tools ----------
@@ -3867,6 +4196,8 @@ def tasks(only_active: bool = True, project: str | None = None) -> str:
             flag += (" " + i18n.t("core.reprise_de_coupee_par_la_limite", meta['survival_resume']))
         if meta.get("slip_followup"):
             flag += (" " + i18n.t("core.relance_des_messages_glisses_non_lus", meta['slip_followup']))
+        if st == "needs_input" and (to := card_mark(d).get("to")):
+            flag += " " + i18n.t("core.card_flag", to)
         flag += slips_flag(d, meta, st)
         if st in ("running", "blocked") or not meta.get("seen"):  # whole out.json read once: live or new rows only
             flag += subagent_flag(d) + denials_flag(d)
@@ -3905,13 +4236,9 @@ def task_result(task_id: str, full: bool = False) -> str:
         err = (d / "err.log").read_text(encoding="utf-8", errors="replace")[-2000:] if (d / "err.log").exists() else ""
         return note + i18n.t("core.tache_pas_de_sortie_exploitable_erreurs", task_id, st, guard.frame(err, f"task {task_id}, errors"))
     text = out.get("result") or ""
-    old_fc, fc = meta.get("file_check"), {}
+    fc = {}
     try:  # a check that fails never hides the report
-        fc = file_check(d, meta, text)
-        if fc is not old_fc:  # meta re-read: the probe may have taken 40 s, others write meta.json meanwhile
-            fresh = read_meta(d)
-            fresh["file_check"] = fc
-            write_meta(d, fresh)
+        fc = checked_files(d, meta, text)
         text = filepaths.rewrite(text, fc.get("fixed"))
     except Exception as e:  # noqa: BLE001
         print(f"dispatch: file_check {task_id}: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
@@ -3925,7 +4252,7 @@ def task_result(task_id: str, full: bool = False) -> str:
     leftover = note + leftover
     if st == "interrupted":
         leftover = ((i18n.t("core.interrompue_travail_non_termine_ne_pas", interruption_of(d)) + "\n") + leftover)
-    return (i18n.t("core.tache_session_reprise_sur_le_pc", task_id, meta['project'], meta['machine'], st, stats, session, session, leftover, slips_lines(d, meta) + denials_lines(d) + file_lines(fc, meta),
+    return (i18n.t("core.tache_session_reprise_sur_le_pc", task_id, meta['project'], meta['machine'], st, stats, session, session, leftover, card_note(d, st) + slips_lines(d, meta) + denials_lines(d) + file_lines(fc, meta),
                     guard.frame(text, f"report of task {task_id}")))
 
 
@@ -4879,4 +5206,4 @@ def mindmap(action: str, id: str = "", title: str = "", text: str = "", note: st
 # added here without a dedicated MCP tool (a new dedicated tool requires a Reconnect).
 TOOLS = {f.__name__: f for f in (list_projects, register_machine, set_machine_account, register_project, run_task,
                                  follow_up, tasks, task_result, cancel_task, dismiss_question, open_meeting, meeting_add, meeting_archive,
-                                 meetings, end_meeting, desk_view, box_arrange, desk_show, desk_close, desk_status, postit, mindmap, twins, budget, slip_flush)}
+                                 meetings, end_meeting, desk_view, box_arrange, desk_show, desk_close, desk_status, postit, mindmap, decision, twins, budget, slip_flush)}

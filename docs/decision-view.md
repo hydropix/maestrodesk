@@ -32,7 +32,9 @@ Same HTML in the "To decide" window (PC, `ad`, 1240 × 780, list 270 px) and in 
 | Same place, same size | one cell per option and view, all in one stage whose proportions come from all the pictures (from 1 : 1 to 2.6 : 1); a picture is always whole (`object-fit: contain`). PC: height limited to 460 px or 38 % of the width of the pane, so that "Enlarge" and the views stay in sight |
 | View | matched by caption between options, by position when the captions differ; kept when the option changes. Videos: the moment is kept if the durations differ by less than 0.3 s |
 | Enlarge | viewer of the desk (`lbOpen`): ‹ › goes through the same view of every option |
-| Picture that does not come | 202 (copy from the PC in progress): asked again every 3 s; otherwise the reason and "Retry" |
+| Picture that does not come | 202 (copy from the PC in progress): asked again every 3 s; otherwise the reason and "Retry", which asks with `&check=1&retry=1`: the host forgets the failure it keeps 60 s (`FAIL_TTL`) and copies again |
+| "Loading…" | until the picture, the thumbnail of a video or the video being played is there (`waits`). A thumbnail made while the first copy is still running (202) is tried again every 3 s, 15 min at most |
+| HTML board | shown whole under a 48 px band that carries its name and "Enlarge the board" |
 | Kept across refresh and reload | choice, view, text of "Other…", moment of a video: `localStorage` `maestro.dec-drafts`, 14 days, 80 questions, dropped once answered. Another question under the same id: only the text is kept |
 | Chantier block | same stage and rows as soon as the decision has pictures, otherwise radios; the answers still leave together |
 | Several questions in one item | former sections, sent together |

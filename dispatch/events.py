@@ -901,6 +901,10 @@ def tick(state, now=None, send=None, push=None):
     except Exception as e:  # noqa: BLE001
         log({"slip_error": repr(e)})
     try:
+        card_pass(state, now)
+    except Exception as e:  # noqa: BLE001
+        log({"card_error": repr(e)})
+    try:
         nudge_pass(state, now)
     except Exception as e:  # noqa: BLE001
         log({"nudge_error": repr(e)})
@@ -1127,6 +1131,28 @@ def slip_pass(state, now):
     return done
 
 
+def card_pass(state, now):
+    """Reports finished and never checked: format of their decision card, sent back once to the lead when it is not followed
+    (core.card_return, docs/decision-card.md#sent-back-to-the-lead). One per pass. Returns the id checked, or None."""
+    try:
+        due = sorted(d for d in core.TASKS.iterdir() if (d / core.CARD_DUE).exists() and (d / "exit").exists())
+    except OSError:
+        return None
+    if not due:
+        return None
+    tid = due[0].name
+    try:
+        mark = CARD_CHECK(tid)
+    finally:
+        try:  # taken, whatever happened: never looked at twice
+            os.rename(due[0] / core.CARD_DUE, due[0] / core.CARD_MARK)
+        except OSError:
+            pass
+    if mark.get("why", "") not in ("done", "failed", "cancelled", "interrupted", "no options") and not mark.get("ok"):
+        log({"card_return": tid, **{k: mark[k] for k in ("to", "why", "faults") if k in mark}})
+    return tid
+
+
 START_TIMEOUT = 180  # s for a launch in its own unit (reachability, folder check, copy of attachments)
 
 
@@ -1159,6 +1185,20 @@ def slip_detached(task_id):
 
 
 SLIP_FLUSH = slip_detached
+
+
+def card_detached(task_id):
+    """core.card_return in its own unit (it may start a worker). Not started: in this process; taken meanwhile: nothing."""
+    d = core.TASKS / task_id
+    if core.state_of(d) == "needs_input":
+        try:
+            run_scoped(f"maestro-card-{task_id}", "--card-return", task_id)
+        except (OSError, subprocess.SubprocessError) as e:
+            log({"card_return": task_id, "error": repr(e)})
+    return core.card_return(task_id)
+
+
+CARD_CHECK = card_detached
 
 
 def start_detached(task_id):
@@ -1478,7 +1518,11 @@ def main():
     ap.add_argument("--check", action="store_true", help=i18n.t("evt.evaluer_une_fois_et_afficher_sans"))
     ap.add_argument("--start-queued", metavar="TASK_ID", help=i18n.t("evt.lancer_une_tache_de_la_file"))
     ap.add_argument("--slip-flush", metavar="TASK_ID", help=i18n.t("evt.relancer_les_messages_non_lus"))
+    ap.add_argument("--card-return", metavar="TASK_ID", help=i18n.t("evt.card_return_help"))
     a = ap.parse_args()
+    if a.card_return:
+        print(json.dumps(core.card_return(a.card_return), ensure_ascii=False))
+        return 0
     if a.slip_flush:
         try:
             print(core.slip_flush(a.slip_flush) or "")

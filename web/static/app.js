@@ -1288,9 +1288,19 @@ function vthumbGrab(src) {
     v.src = src;
   });
 }
+// First copy from the PC still running (202): the video is not unreadable, only not there yet
+async function vthumbCopying(src) {
+  try { return (await fetch(src + '&check=1', { cache: 'no-store' })).status === 202; } catch { return false; }
+}
 async function vthumbMake(src) {
   try {
-    const bl = await vthumbGrab(src);
+    let bl;
+    for (const end = Date.now() + 15 * 60e3; !bl;) {
+      try { bl = await vthumbGrab(src); } catch (e) {
+        if (Date.now() > end || !await vthumbCopying(src)) throw e;
+        await new Promise((r) => setTimeout(r, 3000));
+      }
+    }
     const url = URL.createObjectURL(bl);
     vthumbs.set(src, url);
     const q = src.split('?')[1] || '';
@@ -1305,6 +1315,7 @@ async function vthumbFail(img) {
   const src = img.dataset.vsrc;
   if (!vthumbs.has(src)) vthumbs.set(src, vthumbMake(src));
   const url = await vthumbs.get(src);
+  if (url === 'none' && img.classList.contains('bv-m')) BV.noThumb(src); // decision card: reason and « Retry »
   // the thread may have been rewritten meanwhile: all the thumbnails of this video
   for (const im of document.querySelectorAll('img.vt-img')) {
     if (im.dataset.vsrc !== src) continue;

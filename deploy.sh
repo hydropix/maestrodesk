@@ -630,11 +630,11 @@ after_steps() {  # repository paths copied; $RESTARTED = 1 if maestro-web has ju
       web/*) web=1 ;;
       voice/install.sh|voice/requirements.txt) voice=1 inst=1 ;;
       voice/*) voice=1 ;;
-      dispatch/core.py|dispatch/settings.py|dispatch/prompts.py|dispatch/i18n.py|dispatch/filepaths.py|dispatch/pushfiles.py|dispatch/guard.py) hot=1 web=1 ev=1 ;;
+      dispatch/core.py|dispatch/settings.py|dispatch/prompts.py|dispatch/i18n.py|dispatch/filepaths.py|dispatch/pushfiles.py|dispatch/guard.py|dispatch/decision_card.py) hot=1 web=1 ev=1 ;;
       dispatch/server.py) rc=1 web=1 ;;
       dispatch/open_loops.py) web=1 ev=1 ;;
       dispatch/tmuxscreen.py) web=1 ev=1 ;;
-      dispatch/webpush.py|dispatch/decision_card.py) web=1 ;;
+      dispatch/webpush.py) web=1 ;;
       dispatch/events.py|dispatch/producer_watch.py) ev=1 ;;
       maestro/.claude/hooks/*) hook=1 ;;
       modules/*) web=1 ev=1 ;;

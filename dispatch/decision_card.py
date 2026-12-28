@@ -82,7 +82,12 @@ def _run(lines, i):
 def parse_question(src):
     """Question text -> ([(key, option as written)], key of the recommendation written in a sentence or None). Fewer than two
     options, or a list of sub-questions ("1) … ? 2) … ?"): no option."""
-    opts, rest, closed, reco, run = [], [], False, "", None
+    return _parse(src)[:2]
+
+
+def _parse(src):
+    """parse_question, then the lines read and the number of the first option line (None: no option)."""
+    opts, first, rest, closed, reco, run = [], None, [], False, "", None
     lines = "\n".join(map(_split_options, str(src or "").strip().split("\n"))).split("\n")
     for i, line in enumerate(lines):
         m = None if closed else OPT_LINE.match(line)
@@ -90,6 +95,7 @@ def parse_question(src):
             run = _run(lines, i)
         if m and (run[len(opts):len(opts) + 1] == [m[1]] if run else m[1] == chr(ord(opts[0][0]) + len(opts)) if opts else m[1] in "A1"):
             tail = REC_TAIL.search(m[2])
+            first = i if first is None else first
             opts.append((m[1], m[2][:tail.start()] if tail else m[2]))
             if tail:
                 r = REC_LINE.match(tail[1])
@@ -111,9 +117,21 @@ def parse_question(src):
             closed = True
         rest.append(line)
     if len(opts) < 2 or (opts[0][0].isdigit() and all(s.rstrip().endswith("?") for _, s in opts)):
-        return [], None
+        return [], None, lines, None
     ref = REC_REF.search("\n".join(rest).strip())
-    return opts, ref[1] if ref else rec_key(reco)
+    return opts, ref[1] if ref else rec_key(reco), lines, first
+
+
+def reword(src, question):
+    """Question of a report with other words before its options (question "" = its own words); the lines of the options are kept
+    as written. -> (text, key of the recommended option or None); text None: the new words change what is read as options."""
+    opts, ref, lines, first = _parse(src)
+    read = [_read(k, s) for k, s in opts]
+    best = _recommend(read, None, ref)[0]
+    if not question:
+        return str(src or "").strip(), best
+    text = "\n".join([question, *(lines[first:] if first is not None else [])])
+    return (text if parse_question(text)[0] == opts else None), best
 
 
 def _take(rx, s):

@@ -2,10 +2,12 @@
 
 Parent: [registry on the desk](registry-desk.md). Code: `dispatch/filepaths.py` (`lines`, `TAGGED`, `CAPTIONED`),
 `dispatch/decision_card.py` (pure: no disk, no network), `web/cards.py` (files known on the host), `web/app.py` `state`,
-`app.js` `cardOpts`. Tests: `tests/test_decision_card.py`, `tests/test_decision_page.py`.
+`app.js` `cardOpts`; `dispatch/core.py` (`card_return`, `decision`), `dispatch/events.py` (`card_pass`). Tests:
+`tests/test_decision_card.py`, `tests/test_decision_page.py`, `tests/test_card_return.py`.
 
-The card is computed, given to the page (`card` in `/api/state`) and shown as described in [its display](decision-view.md). As of
-2026-12-28 the workers are not told about the format and nothing is sent back to them.
+The leads are told the format (slot `choice_rule` of `prompts/worker/<lang>.md`, first launch of a session). The card is computed,
+given to the page (`card` in `/api/state`) and shown as described in [its display](decision-view.md); a report that does not follow
+the format is [sent back once](#sent-back-to-the-lead).
 
 ## Lines of a report
 
@@ -62,6 +64,34 @@ What the host knows, without asking a PC (`/api/state` is read every few seconds
   defect. The EXIF rotation of a JPEG is not read.
 - "Same picture" compares paths, not contents.
 
+## Sent back to the lead
+
+`maestro-events` (`card_pass`, each run, one report at a time, in its own unit `maestro-card-<id>`: `events.py --card-return <id>`)
+checks each finished report, `decision` (below) too if it comes first. One message (slot `card_return`), a `follow_up` of the same session with the exact list.
+
+| Subject | Rule |
+|---|---|
+| Sent back for | `no_picture`, `board_letters`, `views_differ`, `proportions`, `missing_file`, `no_consequence`, `too_many_options`, `many_recommended` (`CARD_CODES`). Never for what is corrected alone, nor for `letters`, `too_many_annexes`, `no_caption`, nor a question with fewer than two options |
+| Files | `file_check` (existence, on the PC), first 64 KB of the pictures of options, before and after for their size (`probe_heads`, ssh). PC silent, video, vector: not known, no defect |
+| Once | `launch` writes `card_due` in the folder of a task whose session was told the format (meta `card_format`, inherited by its continuations). The check renames it to `card_return.json` **before** anything else, then writes there `{ok}`, `{why}` or `{to, faults}`. A crash or a restart after that: no send-back. No `card_due` (older sessions, send-backs): never checked |
+| Continuation of a send-back | Task meta `card_return` = id of the first task; inherited when the send-back is cut by the hard limit, fails, or leaves an unread message (`card_lineage`): still the same one, never checked |
+| Not sent | Answered (continued, dismissed, mark `t:<id>` of `answered.json`), taken over by a registry item (`task_id`, not `todo`), account frozen, hard limit, quota rule that would queue it, [cost guard](tasks.md#tools-mcp-server-dispatch), PC unreachable: final, `why` in `card_return.json` and `events.jsonl`. Checked again just before the launch |
+| On the desk | The send-back stands in for the first question while it runs or is queued, when it asks again, or when it was given a message (`card_holds`). Failed, cancelled or finished without a question: the first card is shown again, as it is |
+| For the Producer | `tasks` and `task_result` of the first task name the send-back to wait for |
+
+## Card filed from the task
+
+`extra(name="decision", arguments={"task_id", "title", "question"?, "id"?})` (`core.decision`; no tool of its own, so no Reconnect).
+
+- `title` → `label`, 40 characters at most; `question`, 300 at most, replaces the words before the options. Longer, or changing what
+  is read as options: refused, nothing written.
+- The option lines are kept in `question` exactly as the lead wrote them (letters, order, marks); no `options` field, which would
+  letter them by position. `recommended` = letter of the report. The files are read from the report through `task_id`, as below.
+- Item: `id` given, otherwise the open or dormant item of the task, otherwise a new `q-<task id>`. Refused: item of another task, or
+  closed (new question = new id). The other fields of a completed item stay (`chantier`, `asked_at`…).
+- The id of a task that was sent back leads to the send-back; while that one runs, nothing is created.
+- Registry written like the daily upkeep (validated, atomic, read again before the write, 3 attempts).
+
 ## Registry items
 
 Same checks on the items written by the Producer (`options`, or options in the text of the question). Pictures:
@@ -96,4 +126,6 @@ the browser.
 ## Not verified
 
 - In a browser: corrected letters on a real card, tagged lines hidden in the report window.
+- A real send-back to a lead on a PC: its effect on the report, the unit `maestro-card-<id>`, `probe_heads` through a real `ssh` (the
+  PowerShell command was run on a Windows PC, the `sh` one on Linux).
 - Copy from a real PC of a file cited by a tagged line; proportions of a video from its thumbnail.
