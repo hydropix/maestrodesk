@@ -76,7 +76,7 @@ checks each finished report, `decision` (below) too if it comes first. One messa
 | Once | `launch` writes `card_due` in the folder of a task whose session was told the format (meta `card_format`, inherited by its continuations). The check renames it to `card_return.json` **before** anything else, then writes there `{ok}`, `{why}` or `{to, faults}`. A crash or a restart after that: no send-back. No `card_due` (older sessions, send-backs): never checked |
 | Continuation of a send-back | Task meta `card_return` = id of the first task; inherited when the send-back is cut by the hard limit, fails, or leaves an unread message (`card_lineage`): still the same one, never checked |
 | Not sent | Answered (continued, dismissed, mark `t:<id>` of `answered.json`), taken over by a registry item (`task_id`, not `todo`), account frozen, hard limit, quota rule that would queue it, [cost guard](tasks.md#tools-mcp-server-dispatch), PC unreachable: final, `why` in `card_return.json` and `events.jsonl`. Checked again just before the launch |
-| On the desk | The send-back stands in for the first question while it runs or is queued, when it asks again, or when it was given a message (`card_holds`). Failed, cancelled or finished without a question: the first card is shown again, as it is |
+| On the desk | The send-back stands in for the first question while it runs or is queued, when it asks again, or once somebody answered it: message injected, or continuation other than dispatch's own relaunches (`card_holds`). Failed, cancelled or finished without a question: the first card is shown again, as it is |
 | For the Producer | `tasks` and `task_result` of the first task name the send-back to wait for |
 
 ## Card filed from the task

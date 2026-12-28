@@ -252,6 +252,7 @@ class Once(Base):
         new = core.card_return(tid)["to"]
         with mock.patch.object(core, "stop_worker", lambda m: True), mock.patch.object(core, "stop_remote", lambda d, m: (True, "")):
             q = core.survival_cut(core.load_config(), new, {"account": "Personal", "why": "95 %"})["requeued"]
+        self.assertTrue(self.answered()[tid])  # in the queue: the first card does not come back meanwhile
         core.start_queued(q)
         self.assertEqual(self.sent[-1], q)
         self.assertEqual(core.read_meta(core.TASKS / q)["card_return"], tid)
@@ -284,6 +285,17 @@ class Shown(Base):
         (core.TASKS / new / "inbox.read").write_text("1\n2\n")
         self.end(new, "Fait en B.")
         self.assertTrue(self.answered()[tid])
+
+    def test_answer_to_a_send_back_that_ended_without_a_question(self):
+        for text, code in (("", "1"), ("Corrigé.", "0")):
+            tid = self.ask(BAD)
+            new = core.card_return(tid)["to"]
+            self.end(new, text, code)
+            self.assertFalse(self.answered()[tid])
+            self.end(core.resume(new, "B")["task_id"], "Fait en B.")
+            self.assertTrue(self.answered()[tid])
+            with self.assertRaisesRegex(ValueError, "Rien créé"):
+                core.decision(tid, "Fond")
 
     def test_older_rows(self):
         import app

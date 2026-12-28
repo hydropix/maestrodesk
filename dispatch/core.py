@@ -2450,7 +2450,7 @@ def enqueue(cfg: dict, kind: str, project: str, prompt: str, route: dict, model:
                    "queued": {"at": at or time.time(), "kind": kind, "account": route.get("account"),
                               "level": route.get("level"), "why": route.get("why"),
                               **({"wait": "unity", "blocker": route.get("blocker")} if route.get("wait") == "unity"
-                                 else {})}, **(extra or {})})
+                                 else {})}, **(card_lineage(parent, extra or {}) if parent else {}), **(extra or {})})
     return task_id
 
 
@@ -3538,8 +3538,11 @@ def card_mark(d: Path) -> dict:
 
 
 def card_holds(d: Path, meta: dict, st: str) -> bool:
-    """Does this send-back stand in for the question it comes from? Yes while it runs, when it asks again, or when it was
-    given a message (the answer). Failed, cancelled or finished without a question: the first card is shown again."""
+    """Does this send-back stand in for the question it comes from? Yes while it runs, when it asks again, or when somebody
+    answered it: a message injected, or a continuation other than dispatch's own relaunches. Failed, cancelled or finished
+    without a question: the first card is shown again."""
+    if meta.get("parent") != meta.get("card_return") and not (meta.get("survival_resume") or meta.get("slip_followup")):
+        return True
     return st in ("running", "queued", "needs_input") or any(not s.get("auto") for s in slips_of(d, meta))
 
 
