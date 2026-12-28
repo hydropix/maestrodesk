@@ -258,7 +258,8 @@ class TestJournalNavigateur(unittest.TestCase):
         (home / "config.json").write_text(json.dumps({
             "machines": {"pc1": {"host": "local", "shell": "posix", "claude": "true", "transport": "local", "place": "Work"}},
             "projects": {"alpha": {"machine": "pc1", "path": str(home), "notes": "", "permission_mode": "auto"}}}), encoding="utf-8")
-        self.now = time.time()
+        # "now" pinned at 14:00 as in TestJournalSources: just after midnight the events of the last hour are the day before's
+        self.now = time.mktime((*time.localtime()[:3], 14, 0, 0, 0, 0, -1))
         fill(home, t / "transcripts", self.s.loops, self.root, self.now)
         self.s.start()
         self.profs, self.brs = [], []

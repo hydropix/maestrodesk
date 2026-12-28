@@ -575,6 +575,10 @@ html:not(.phone) .win.min:not(.dwin) .win-bar.mt-bar{margin-bottom:-12px;padding
 .hact .w{max-width:0;overflow:hidden;opacity:0;line-height:21px;transition:max-width .18s ease-out,opacity .18s}
 .hact:not(:disabled):is(:hover,:focus-visible) .w,html.phone .hact .w{max-width:60px;opacity:1;margin-right:6px}
 @media (prefers-reduced-motion:reduce){.hact .w{transition:none}}
+.m-note{align-self:flex-start;max-width:100%;padding:0;border:0;background:none;font:600 13.5px/1.35 Inter,sans-serif;text-align:left;color:var(--txt2)}
+button.m-note{cursor:pointer;text-decoration:underline;text-underline-offset:3px;padding:6px 0;margin:-6px 0}
+button.m-note:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.m-note.warn{color:var(--r3)}
 .m-badges,.m-links{display:flex;flex-wrap:wrap;gap:6px}
 .machine.c-ask{box-shadow:var(--dev-sh),0 0 0 1.5px var(--sig-rim),0 0 60px var(--sig-halo)}
 .m-proj{display:flex;flex-direction:column;gap:8px}
@@ -1192,6 +1196,10 @@ html.phone .tip{z-index:45}
 .ph-body .hact{height:32px;margin-block:-6px;font-size:14px}
 .ph-body .hact::after{inset:-6px -12px}
 .ph-body .hact .w{line-height:22px}
+/* Two actions or more (screen, power): their own line on a phone, else the state of the PC is cut to a few letters */
+.ph-body .hero .h1:has(.hact+.hact){flex-wrap:wrap;row-gap:16px}
+.ph-body .hero .h1:has(.hact+.hact) .st{flex:1 1 calc(100% - 30px)}
+.ph-body .hero .h1:has(.hact+.hact) .st+.hact{margin-left:0}
 @media (max-width:350px){.ph-body .hact svg{display:none}html.phone .hact .w{margin-right:0}.ph-body .hact::after{inset-block:-8px}}
 .ph-body .hero .h2{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .ph-body .drawer-list{grid-template-columns:repeat(2,minmax(0,1fr))}

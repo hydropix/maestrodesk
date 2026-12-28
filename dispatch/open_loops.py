@@ -39,7 +39,7 @@ EXTRA = {"label": 120, "chantier": 80, "chantier_titre": 120, "due": 40}
 MAX_TEXT = 4000
 MAX_OPTIONS = 8
 MAX_STEPS = 30
-MAX_STEP = 600
+MAX_STEP = 4000  # characters of a step; beyond: a notice instead of the text (a cut command must never be copied)
 MAX_IMAGE = 1000
 ACTION = "action"
 
@@ -67,20 +67,38 @@ def options_of(it: dict, raw: bool = False) -> list[dict] | None:
 
 
 def steps_of(it: dict) -> list[str] | None:
-    """Steps of an action item (`kind: "action"`), cleaned: non-empty strings; None if none."""
-    raw = it.get("steps")
-    if not isinstance(raw, list):
-        return None
-    res = [_step(s) for s in raw[:MAX_STEPS] if isinstance(s, (str, int, float)) and str(s).strip()]
+    """Steps of an action item (`kind: "action"`), cleaned: non-empty strings; None if none. Nothing is lost silently:
+    a step over MAX_STEP characters is replaced by a notice, steps after the MAX_STEPS-th by one last notice."""
+    steps = [t for _, t in _steps(it)]
+    res = [t if len(t) <= MAX_STEP else i18n.t("loops.etape_trop_longue", len(t), MAX_STEP) for t in steps[:MAX_STEPS]]
+    if len(steps) > MAX_STEPS:
+        res.append(i18n.t("loops.etapes_en_trop", len(steps) - MAX_STEPS, MAX_STEPS))
     return res or None
+
+
+def steps_problems(it: dict) -> list[str]:
+    """What steps_of cannot show of an action item, said to the Producer as soon as it writes (check-loops.sh)."""
+    steps = _steps(it)
+    res = [f"step {n} has {len(t)} characters ({MAX_STEP} max): the desk shows a notice instead of its text"
+           for n, t in steps[:MAX_STEPS] if len(t) > MAX_STEP]
+    if len(steps) > MAX_STEPS:
+        res.append(f"{len(steps)} steps ({MAX_STEPS} max): the last {len(steps) - MAX_STEPS} are not shown")
+    return res
+
+
+def _steps(it: dict) -> list[tuple[int, str]]:
+    """(position in `steps` from 1, whole cleaned text) of the non-empty steps."""
+    raw = it.get("steps")
+    return [(n, _step(s)) for n, s in enumerate(raw if isinstance(raw, list) else [], 1)
+            if isinstance(s, (str, int, float)) and str(s).strip()]
 
 
 def _step(s) -> str:
     """One line: spaces folded. Several lines (commands, ``` block): lines and indentation kept, line ends trimmed."""
     t = str(s).strip()
     if "\n" not in t and "\r" not in t:
-        return " ".join(t.split())[:MAX_STEP]
-    return "\n".join(line.rstrip() for line in t.splitlines())[:MAX_STEP]
+        return " ".join(t.split())
+    return "\n".join(line.rstrip() for line in t.splitlines())
 
 
 def is_action(it: dict) -> bool:

@@ -8,6 +8,7 @@ import os
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -44,6 +45,23 @@ class CheckLoops(unittest.TestCase):
             self.assertEqual(code, 2, content)
             self.assertIn(why, err)
             self.assertIn("Fix it immediately", err)
+
+    def test_etapes_que_le_bureau_ne_montre_pas(self):
+        """Step too long or too many steps in an open thing to do: said at once; the registry itself is valid."""
+        def item(steps, **kw):
+            return {"items": [{"id": "a", "status": "open", "kind": "action", "steps": steps, **kw}]}
+        with mock.patch.dict(os.environ, {"MAESTRO_DISPATCH_DIR": str(ROOT / "dispatch")}):
+            code, err = self.run_hook("open-loops.json", item(["ok", "x" * 4001]))
+            self.assertEqual(code, 2)
+            self.assertIn('item "a": step 2 has 4001 characters (4000 max)', err)
+            self.assertNotIn("INVALID", err)
+            code, err = self.run_hook("open-loops.json", item(["x"] * 31))
+            self.assertEqual(code, 2)
+            self.assertIn("31 steps (30 max)", err)
+            for fine in (item(["x" * 4000] * 30), item(["x" * 4001], status="done"), item(["x" * 4001], kind=None), item("texte")):
+                self.assertEqual(self.run_hook("open-loops.json", fine), (0, ""))
+        with mock.patch.dict(os.environ, {"MAESTRO_DISPATCH_DIR": str(self.d / "absent"), "HOME": str(self.d)}):
+            self.assertEqual(self.run_hook("open-loops.json", item(["x" * 4001])), (0, ""))  # no dispatch: not blocked
 
     def test_corrections_de_dictee(self):
         self.assertEqual(self.run_hook("dictee-corrections.json", {"version": 1, "corrections": []})[0], 0)

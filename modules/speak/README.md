@@ -15,6 +15,72 @@ One reading at a time in the page. The sound is cut before the microphone opens 
 it is open. A reading stops when its message leaves the thread. Voice stopped or in error: a short message, the rest of the
 desk is not affected.
 
+## Announcements
+
+A spoken notification: one short sentence, chosen by the Producer, said without a click. The Producer writes it in a hidden
+comment of its message; the desk removes it from the text (also with the module off):
+
+```
+<!-- say: The build of the demo is ready. -->
+```
+
+`<!-- say <id> <id>: … -->` names the tasks (or registry items) the sentence is about, so that the desk does not say the same
+thing ([no repeat](#automatic-announcements)).
+
+**Muted by default.** Button of the console (speaker, struck through while muted): a click cuts the sentence being said and opens
+the choice for this browser (`localStorage` `speak-voice`, shared by its tabs). No button and no announcement on a phone nor in
+read-only mode.
+
+| Level (`speak-voice`) | Said |
+|---|---|
+| Mute (`0`, default) | Nothing |
+| Important (`1`) | The sentences of the Producer and the [automatic announcements](#automatic-announcements) |
+| Everything (`all`) | Also every start and end of a task, every PC that comes back, and the subscriptions with `repeat` |
+
+| Rule | Value |
+|---|---|
+| Length | About 15 words asked of the Producer; 160 characters said at most, whole sentences first (300 read in the comment). Several comments in one block: the last one |
+| One screen speaks | Among those switched on, the last one used; a muted, closed or blocked one no longer counts, one that stops polling counts for up to 75 s. The server gives each sentence once |
+| Waits | Dictation, reading or video in progress, meeting still open whose window is in sight on that screen. The other screens stay silent meanwhile |
+| Given up | 90 s after the message was written; also when a newer sentence is waiting. The gap that follows an announcement of the desk does not count |
+| Never caught up | Written before the page was loaded, the voice switched on, the user came back, or the desk started |
+| Gap | 3 min between two announcements |
+| Quiet hours | `MAESTRO_QUIET_HOURS` (`22-8`), same variable as the notifications, read by `maestro-web`: a value of your own also goes in `env/web.env`. `0-0` there: announcements at any hour, the notifications keep their own quiet hours (`env/events.env`, `env/loops.env`). Restart `maestro-web` |
+| Nobody there | Silent when no switched-on screen was used for 2 h. Work in another program counts as an absence: the desk does not see it |
+
+The browser holds the sound back until a click on the page (after a reload, for example): "Click to turn the voice back on"
+shows next to the button, and any click or key on the desk is enough. Meanwhile that screen is not chosen.
+
+The Producer has to be told: add to its prompt (instance `producer.md`) when to write the comment. Without it nothing is said.
+Update the desk before the prompt, otherwise the comment shows in the thread.
+
+### Automatic announcements
+
+The desk looks at the tasks, the registry and the PCs every 5 s (`watch.py`, no token, nothing written) and says by itself:
+
+| Said at the level "important" | Condition |
+|---|---|
+| Task blocked (`WAIT:`) | Still blocked after 45 s, like the push notification. Once per block |
+| Task failed or interrupted | Not relaunched meanwhile (follow-up, resumed session, or same title and project launched again) |
+| Question of a task, or new open decision of the registry (not the things to do) | Not answered nor dismissed. A decision and the question of its task count as one |
+| End of a task | 20 min or more, and not followed up meanwhile (intermediate step) |
+| Deferred start | Out of the quota queue after 2 min or more (not a follow-up waiting for its session), or a `when` fired with something else than tasks, items, hours and days in it (time, quota, PC…) |
+| PC back | After 2 min offline at least, when an open item waited for it (`online <pc>`) or a task was lost with it |
+
+| Rule | Value |
+|---|---|
+| Hold | 45 s before any of these (except a start): what is lifted, answered or relaunched, or told by the Producer meanwhile, is not said |
+| Once | One announcement per task and per state. What is already true when the desk starts is never said |
+| Grouped | What is due together makes one sentence, 140 characters at most: name when there is one, count otherwise ("3 tasks finished"). Order: blocks, failures, questions, PCs, conditions, starts, ends. What does not fit waits for the next one. An announcement waits up to 20 s when another change is about to be due |
+| Order with the Producer | Blocks, failures and questions, then the sentence of the Producer, then the rest |
+| No repeat | A sentence of the Producer written after the change hides it: by its ids, otherwise by the title of the task in the sentence, or the name of the project (except for a block, a failure or a question). The other way round, a sentence without a question mark is dropped when the desk said the same thing less than 5 min before |
+| Given up | 90 s, or 10 min for a block, a failure or a question while it still holds; the 3 min gap does not count |
+| Names | Title of the task or label of the item, 55 characters at most, otherwise name of the project, otherwise none. Never said: identifier, path, address, long number, anything about a password or a key. A title is only read aloud, whoever wrote it |
+| Language | That of the voice (`speak_lang`), texts `m_speak.dit_*` of `i18n/` |
+
+The notifications do not change: a block still gives a push. A task launched again under another title is not recognised as a
+relaunch, and a task cut by the hard quota limit is not a failure (it goes back to the queue).
+
 ## Install
 
 About 250 MB in `~/.local/share/maestro-speak/` (program, French model, one voice); no system package, no Python
@@ -81,6 +147,9 @@ sentence, 2 sentences computed at the same time for all browsers (then 429 after
 |---|---|
 | `static/speak.js` | Button (`desk.messageButton`), reading sentence by sentence: the next one is asked while the last one received waits |
 | `web.py` | `POST /api/m/speak/plan`, `/say`, `/stop`. The page sends the id of a message and a sentence number, never a text: the server reads the message in the transcript. Same access as the rest of the desk |
+| `announce.py` | Which announcement may be said now, by which screen: pure logic, in memory. `Announcer(sources, quiet, desk, compose)`: a source is a function returning `[{id, at, text, about}]` (`chosen` in `web.py`: comments of the Producer); `desk` is the `Watch` |
+| `watch.py` | What the desk announces by itself: compares the snapshots of `Reader` (`web.py`, background thread), names, grouped sentence; pure logic, in memory |
+| Announcement | Each poll of a switched-on screen carries `X-Maestro-Speak` (`<screen>;<seconds since last use>;<0, 1 busy, - off>`, then `;all` at the level "everything"); `/api/state` `speak` names the sentence and the screen; that screen gets the sound with `POST /api/m/speak/announce` (410 for anybody else); `/leave` when the page closes |
 | `maestro-speak.service` | User service, `pocket-tts serve` on 127.0.0.1:8742: int8 weights, one thread, `Nice=10`, 768 MB at most. No access control of its own: any process of the host can ask it to speak |
 
 Privacy: no text is written on disk. The requests logged by `maestro-web` carry no text; the output of `maestro-speak` is
@@ -119,4 +188,6 @@ The tests use a fake voice service. With the real one, on a real host:
 - complete run of `install.sh`, start of the service with the local configuration, memory, time to the first sound;
 - how it sounds: pauses between sentences, short sentences, long ones cut at a comma, acronyms, names;
 - "Stop" through a reverse proxy, real computing stopped;
+- announcements: hidden or minimised window (polls slowed down, tab put to sleep), installed app, Firefox and Safari, two real
+  PCs; the tests cover headless Chromium with a fake sound;
 - microphone opened during a reading with real devices; phone (sound unlocked by the tap, silent switch, screen locked).

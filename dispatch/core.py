@@ -3190,6 +3190,9 @@ DENIAL_TARGET_KEYS = ("command", "file_path", "notebook_path", "path", "url", "q
 DENIALS_SHOWN = 5
 DENIAL_REASON_MAX = 300
 DENIAL_BOILERPLATE = " IMPORTANT: You *may*"  # generic advice Claude Code appends to every refusal
+# "Permission to use Bash with command <the whole command> has been denied.": the copied command hides the end
+DENIAL_COMMAND = re.compile(r"^(Permission to use \S+) with command .*( has been denied\b)", re.S)
+DENIAL_DELETES = re.compile(r"(?<![\w./-])(?:rm|rmdir|unlink|Remove-Item|(?:del|rd|erase)\s+/\w)(?=\s|$)|\s-delete\b", re.I)
 _DENIAL_CACHE: dict = {}
 
 
@@ -3229,15 +3232,29 @@ def _denial_line(st: dict, raw: bytes) -> None:
     content = (ev.get("message") or {}).get("content")
     for b in content if isinstance(content, list) else []:
         if isinstance(b, dict) and b.get("type") == "tool_result" and b.get("is_error"):
-            text = " ".join(_tool_result_text(b).split()).split(DENIAL_BOILERPLATE)[0].strip()
-            st["reasons"][b.get("tool_use_id")] = text[:DENIAL_REASON_MAX] + ("…" if len(text) > DENIAL_REASON_MAX else "")
+            text, copied = DENIAL_COMMAND.subn(r"\1\2", " ".join(_tool_result_text(b).split()))
+            text = text.split(DENIAL_BOILERPLATE)[0].strip()
+            st["reasons"][b.get("tool_use_id")] = (
+                text[:DENIAL_REASON_MAX] + ("…" if len(text) > DENIAL_REASON_MAX else ""), bool(copied))
+
+
+def _denial_reason(x: dict, reasons: dict) -> str:
+    """Reason of one refusal; when Claude Code only copied the command (removed by _denial_line), the length of the
+    command and whether it deletes something are added: the only clues left to the Producer."""
+    text, copied = reasons.get(x.get("tool_use_id"), ("", False))
+    cmd = (x.get("tool_input") or {}).get("command") if isinstance(x.get("tool_input"), dict) else None
+    if copied and isinstance(cmd, str):
+        text += " " + (i18n.t("core.refus_permission_commande_supprime", len(cmd)) if DENIAL_DELETES.search(cmd)
+                       else i18n.t("core.refus_permission_commande", len(cmd)))
+    return text
 
 
 def permission_denials(d: Path) -> list[dict]:
     """Tool calls refused to the worker by Claude Code's permission layer (mode `auto` classifier, `dontAsk`,
     `deny` rules): the `permission_denials` of every `result` of out.json (one per turn, deduplicated by
     tool_use_id), each {tool, target, reason}; reason = text of the refused call's tool_result (what the worker
-    was told), before Claude Code's generic advice (DENIAL_BOILERPLATE), DENIAL_REASON_MAX characters at most.
+    was told), before Claude Code's generic advice (DENIAL_BOILERPLATE), DENIAL_REASON_MAX characters at most,
+    without the copied command (_denial_reason).
     Only the part appended since the previous call is read (_DENIAL_CACHE, like stream_usage)."""
     out = d / "out.json"
     key = str(out)
@@ -3272,7 +3289,7 @@ def permission_denials(d: Path) -> list[dict]:
         f.seek(max(0, end - 64))
         _DENIAL_CACHE[key] = (ino, end, f.read(min(64, end)), st)
     return [{"tool": x.get("tool_name") or "?", "target": _denial_target(x.get("tool_input")),
-             "reason": st["reasons"].get(x.get("tool_use_id"), "")} for x in st["denials"].values()]
+             "reason": _denial_reason(x, st["reasons"])} for x in st["denials"].values()]
 
 
 def denials_flag(d: Path) -> str:
@@ -4429,6 +4446,21 @@ def meeting_list(limit: int = 60) -> list[dict]:
     return res
 
 
+# A path with a `.dispatch` folder in a text: /home/x/.dispatch/…, ~/.dispatch/…, C:\Users\x\.dispatch\…
+DISPATCH_PATH = re.compile(r"""[^\s"'`<>()\[\]«»|,;]*\.dispatch[\\/][^\s"'`<>()\[\]«»|,;]*""", re.I)
+
+
+def meeting_unreadable(m: dict) -> list[str]:
+    """`.dispatch` paths (reports, deliverables, attachments) cited in the subject or context of a meeting that its session
+    cannot read: `dontAsk` refuses everything outside the project, its associated projects and `pj_dirs`."""
+    def norm(p):
+        return str(p).replace("\\", "/").rstrip("/").lower() + "/"
+    cfg = load_config()
+    roots = [norm(p) for p in (cfg["projects"][m["project"]]["path"], *(p for _, p in extra_dirs(cfg, m)), *(m.get("pj_dirs") or []))]
+    cited = (x.rstrip(".:!?*") for x in DISPATCH_PATH.findall(f"{m['subject']}\n{m['context']}"))
+    return [p for p in dict.fromkeys(cited) if ".." in p or not any(norm(p).startswith(r) for r in roots)]
+
+
 def open_meeting(project: str, subject: str, context: str = "", extra_projects: list[str] | None = None) -> str:
     """Opens a read-only meeting between the Director and the Claude Code session of a project (on its PC),
     to build a plan. Maestro does not attend: the Director leads it from the desk; at the conclusion,
@@ -4438,7 +4470,11 @@ def open_meeting(project: str, subject: str, context: str = "", extra_projects: 
         extra_projects = [x for x in re.split(r"[,\s]+", extra_projects) if x]
     m = meeting_open(project, subject, context, by="maestro", extra_projects=extra_projects)
     more = f" + {', '.join(m['extra_projects'])}" if m.get("extra_projects") else ""
-    return (i18n.t("core.reunion_ouverte_sur_la_session_lit", m['id'], m['machine'], project, more, m['subject']))
+    res = i18n.t("core.reunion_ouverte_sur_la_session_lit", m['id'], m['machine'], project, more, m['subject'])
+    if bad := meeting_unreadable(m):
+        shown = ", ".join(bad[:5]) + (f" (+{len(bad) - 5})" if len(bad) > 5 else "")
+        res += "\n" + i18n.t("core.reunion_chemins_illisibles", shown)
+    return res
 
 
 def meeting_add(meeting_id: str, project: str) -> str:

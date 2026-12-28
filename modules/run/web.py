@@ -3,7 +3,6 @@
 Off by default. The page sends only which block of which Producer message to run; the server reads the command from
 the Producer's transcript itself, so a report, a file, a post-it or a script in the page cannot have its own text run.
 """
-import ipaddress
 import json
 import os
 import re
@@ -19,6 +18,10 @@ _DISPATCH = _os.environ.get("DISPATCH_CODE") or _os.path.join(_os.path.dirname(_
 if _DISPATCH not in _sys.path:
     _sys.path.insert(0, _DISPATCH)
 import i18n  # noqa: E402
+_WEB = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", "web")
+if _WEB not in _sys.path:
+    _sys.path.append(_WEB)
+import person  # noqa: E402  (web/person.py)
 
 app = None  # web/app.py (live view of its globals), set by register()
 API = None
@@ -118,39 +121,14 @@ def remote_line(machine, rid, command):
     return f"{VAR}={rid}; export {VAR}; {command}"
 
 
-def is_local(ip, binds):
-    try:
-        a = ipaddress.ip_address(ip)
-    except ValueError:
-        return True
-    a = getattr(a, "ipv4_mapped", None) or a
-    return a.is_loopback or ip in binds or str(a) in binds
-
-
 # ---------- guards ----------
 
 def caller(handler):
-    """Identity of the person who clicked, or RunError 403. A browser page of the desk only: Origin present (equal
-    to the Host, checked by app.py), same-origin fetch (browsers send Sec-Fetch-Site on https only, the case of
-    Cloudflare Access), no script token, not from the host itself, signed in through Cloudflare Access."""
-    h = handler.headers
-    ip = handler.client_address[0]
-    if not h.get("Origin") or h.get("Sec-Fetch-Site") != "same-origin" or h.get("Authorization"):
-        raise RunError(403, tr("page"))
-    if not ALLOW_LOCAL and is_local(ip, app.BINDS):
-        raise RunError(403, tr("page"))
-    who = app.AUTH.identify(ip, h) if app.AUTH is not None else None
-    if not identity_ok(who, ALLOW_LOCAL):
+    """Identity of the person who clicked, or RunError 403 (rule: web/person.py)."""
+    who = person.caller(app, handler, ALLOW_LOCAL)
+    if who is None:
         raise RunError(403, tr("page"))
     return who
-
-
-def identity_ok(who, test_local=False):
-    """Only a Cloudflare Access identity (signed JWT, held by the browser). Not `tailscale:<login>`: any PC of the
-    tailnet, a worker included, gets the Director's login from `tailscale whois` and can forge the page's headers.
-    Not `token`: one shared secret, also held by host tools. Not `none`. Tests: `none` too."""
-    who = str(who or "")
-    return who.startswith("cloudflare:") or (test_local and who == "none")
 
 
 def producer_item(item_id):

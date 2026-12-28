@@ -8,6 +8,21 @@ once releases start.
 
 ### Added
 
+- Module `power` (off by default): "Shut down" on the cards of the Windows PCs, on a PC and on a phone, never on the host.
+  Confirmation with the running tasks and open meetings, 15 s to cancel, full shutdown that never forces applications to close, then
+  "off", or "still on" with the applications that hold it back. Desk opened through Cloudflare Access only. A machine is left out with
+  `"power_off": false` in the registry. Module API: `desk.cardNote`. See [modules/power/README.md](modules/power/README.md).
+- Module `speak`: the desk announces by itself, where the voice is on, blocked and failed tasks, questions and decisions, ends of
+  tasks of 20 min or more, deferred starts and the return of an awaited PC: once each, grouped, after 45 s, without repeating the
+  Producer (`<!-- say <task id>: … -->` names the task a sentence is about). The button of the console now opens a choice: mute,
+  important (default where the voice was on), everything. See
+  [modules/speak/README.md](modules/speak/README.md#automatic-announcements).
+- Module `speak`: spoken announcements. The Producer may end a message with a hidden `<!-- say: … -->` (a short sentence); the
+  desk says it without a click on one screen only, the last one used among those where the voice was switched on (new button
+  of the console, off by default, never on a phone). It waits for a dictation, a reading or an open meeting, is given up after
+  90 s, and keeps 3 min between two sentences and the quiet hours (`MAESTRO_QUIET_HOURS=0-0` in `env/web.env`: none); silent after 2 h without use of the desk. Module API: `desk.onPoll`. **To use it**: update the
+  desk, then tell the Producer in its prompt when to write the comment. See
+  [modules/speak/README.md](modules/speak/README.md#announcements).
 - `tools/unity-ensure`: no editor is opened (exit 7) when Windows can reserve less than 24 GB more (commit; `-MinCommitGB`, `0` =
   off), however much RAM is free; the report gives the figures (`memory`) and the clean and unused Unity to relaunch
   (`relaunch`), which the worker proposes to the user. Ordinary tasks and open editors are not blocked. New file
@@ -196,6 +211,18 @@ once releases start.
 
 ### Fixed
 
+- Module `run`: the "Run on <machine>" button was empty on the first block and missing on the others, so no command could be
+  run from the desk. **Upgrading**: restart `maestro-web`, then reload the page. See [docs/run.md](docs/run.md).
+- `task_result`: the reason of a refused command is readable. Claude Code copies the whole command in it, so a long command hid
+  the end; it is now replaced by its length and, if so, "contains a deletion". See [docs/tasks.md](docs/tasks.md).
+- Tasks: the instructions ask for scripts created with the Write tool and run with a short command, deletions made alone, and no
+  second try of a refused command in another form ([docs/tasks.md](docs/tasks.md#hygiene)).
+- `open_meeting` tells the Producer when the context cites a file of a `.dispatch` folder (report, deliverable): the session of the
+  meeting cannot read it, and nobody was told. See [docs/tasks.md](docs/tasks.md).
+- "To do" window: a step was cut at 600 characters without a word, sometimes in the middle of a command to copy. The limit is
+  now 4000; beyond it, or past 30 steps, a notice says what is not shown, and the Producer is told as soon as it writes the item.
+  **Upgrading**: restart `maestro-web` and `maestro-events`; steps already ticked are kept, except on an item whose step was cut.
+  See [docs/registry-desk.md](docs/registry-desk.md).
 - Tasks: the instruction about scratch files no longer contradicts itself: those of the task's `tmp` folder are left to the purge,
   only those created elsewhere are deleted, one by one, by their full literal path; a refused deletion is left as is and
   reported ([docs/tasks.md](docs/tasks.md#hygiene)).

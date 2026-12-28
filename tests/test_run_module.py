@@ -1,6 +1,6 @@
 """Module `run` (modules/run, docs/run.md): Run button on the run:<machine> blocks of the Producer's messages.
 Pure part (block parsing, remote line, local caller); server part with a fake `ssh` that runs the remote line in
-`sh` (posix machine) and answers the stop script. Run: python3 -m unittest tests.test_run_module"""
+`sh` (posix machine) and answers the stop script; the button in Chromium. Run: python3 -m unittest tests.test_run_module"""
 import os, sys  # noqa: E401
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lang_fr  # noqa: E402,F401  (French texts checked: MAESTRO_LANG=fr, tests/lang_fr.py)
@@ -65,17 +65,17 @@ class Pure(unittest.TestCase):
         self.assertEqual(run.remote_line({}, "i", "uname"), "MAESTRO_EXEC=i; export MAESTRO_EXEC; uname")
 
     def test_identity(self):
-        self.assertTrue(run.identity_ok("cloudflare:someone@example.com"))
+        self.assertTrue(run.person.identity_ok("cloudflare:someone@example.com"))
         for who in ("tailscale:someone@example.com", "token", "none", "", None, "cloudflare"):
-            self.assertFalse(run.identity_ok(who), who)
-        self.assertTrue(run.identity_ok("none", test_local=True))
-        self.assertFalse(run.identity_ok("tailscale:x", test_local=True))
+            self.assertFalse(run.person.identity_ok(who), who)
+        self.assertTrue(run.person.identity_ok("none", test_local=True))
+        self.assertFalse(run.person.identity_ok("tailscale:x", test_local=True))
 
     def test_is_local(self):
         for ip in ("127.0.0.1", "127.0.0.2", "::1", "::ffff:127.0.0.1", "100.64.0.5", "garbage"):
-            self.assertTrue(run.is_local(ip, ["100.64.0.5"]), ip)
+            self.assertTrue(run.person.is_local(ip, ["100.64.0.5"]), ip)
         for ip in ("100.64.0.6", "172.24.0.3", "::ffff:172.24.0.3"):
-            self.assertFalse(run.is_local(ip, ["100.64.0.5"]), ip)
+            self.assertFalse(run.person.is_local(ip, ["100.64.0.5"]), ip)
 
 
 FAKE_SSH = """#!/bin/sh
@@ -238,6 +238,36 @@ class Server(unittest.TestCase):
         self.serve(modules="")
         self.assertEqual(self.start("m1-0", 2, "pc-b", "echo b")[0], 404)
         self.assertEqual(self.w.call("/api/m/run/list")[0], 404)
+
+    def browser(self):
+        if not self.tl.CHROMIUM:
+            self.skipTest("Chromium absent")
+        p = tempfile.TemporaryDirectory(prefix="run-cdp-")
+        self.addCleanup(p.cleanup)
+        b = self.tl.Cdp(p.name)
+        self.addCleanup(b.close)
+        b.screen(1600, 1000, False)
+        b.goto(self.w.base + "/")
+        b.wait("typeof D !== 'undefined' && !!D && !!document.querySelector('.b-mae[data-item=\"m1-0\"] .cb')", 20)
+        return b
+
+    def test_browser_button_on_each_run_block(self):
+        """One labelled button per run: block of the Producer, none elsewhere (friction 2026-12-27: `desk.lang` called as
+        a function, one empty button on the first block, nothing on the others)."""
+        self.serve()
+        b = self.browser()
+        b.wait("document.querySelectorAll('.b-mae[data-item=\"m1-0\"] .run-btn').length >= 6", 10)
+        self.assertEqual(b.js("Maestro.modules.get('run').decorate(), 'ok'"), "ok")  # no exception
+        labels = "[...document.querySelectorAll('.b-mae[data-item=\"m1-0\"] .cb')].map((c) => [...c.querySelectorAll('.run-btn')].map((x) => x.textContent))"
+        self.assertEqual(b.js(labels), [["▶ Exécuter sur pc-a"], [], ["▶ Exécuter sur pc-a"], ["▶ Exécuter sur pc-b"],
+                                        ["▶ Exécuter sur pc-a"], ["▶ Exécuter sur hote"], ["▶ Exécuter sur inconnu"]])
+        self.assertTrue(b.js("document.body.textContent.includes('echo collé par le Director')"))
+        self.assertEqual(b.js("[...document.querySelectorAll('.run-btn')].filter((x) => !x.closest('.b-mae[data-item]')).length"), 0)
+        self.assertFalse(self.log.exists())  # nothing run
+
+    def test_browser_module_off(self):
+        self.serve(modules="")
+        self.assertEqual(self.browser().js("document.querySelectorAll('.run-btn').length"), 0)
 
 
 if __name__ == "__main__":

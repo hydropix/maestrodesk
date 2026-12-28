@@ -69,6 +69,14 @@ class TestSplit(unittest.TestCase):
         # other HTML comment: left as is
         self.assertEqual(s("x <!-- note -->"), ("x <!-- note -->", ""))
 
+    def test_say(self):
+        s = self.app.split_say
+        self.assertEqual(s("Fini.\n\n<!-- say: Le module\n  est prêt. -->"), ("Fini.", "Le module est prêt.", []))
+        self.assertEqual(s("A <!--SAY:un--> B <!-- say: deux -->"), ("A  B", "deux", []))
+        self.assertEqual(s("Rien. <!-- essay: x -->"), ("Rien. <!-- essay: x -->", "", []))
+        self.assertEqual(s("Fini. <!-- say 1227-101112-ab12, build-demo: Le module est prêt. -->"), ("Fini.", "Le module est prêt.", ["1227-101112-ab12", "build-demo"]))
+        self.assertEqual(len(s("<!-- say: " + "x" * 900 + " -->")[1]), 300)
+
 
 def line(kind, uuid, text, ts):
     if kind == "user":

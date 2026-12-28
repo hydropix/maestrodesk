@@ -608,7 +608,7 @@ class Deploy(unittest.TestCase):
         self.addCleanup(srv.server_close)
         self.addCleanup(srv.shutdown)
         env = {"DEPLOY_STATE_URL": f"http://127.0.0.1:{srv.server_address[1]}/api/state",
-               "DEPLOY_RESTART_WEB": f"touch {mark}", "DEPLOY_CLEAR_WAIT": "3"}
+               "DEPLOY_RESTART_WEB": f"touch {mark}", "DEPLOY_CLEAR_WAIT": "60"}  # the loop ends by itself
         steps[:] = ["clearing", "down", "clearing", None]
         out = self.ok("web", "--restart", **env)
         self.assertIn("Session cleanup in progress", out)
@@ -617,7 +617,7 @@ class Deploy(unittest.TestCase):
         self.assertTrue(mark.exists())
         mark.unlink()
         steps[:] = ["clearing"]
-        code, out = self.run_deploy("web", "--restart", **env)
+        code, out = self.run_deploy("web", "--restart", **{**env, "DEPLOY_CLEAR_WAIT": "2"})
         self.assertEqual(code, 1, out)
         self.assertIn("Restart NOT done", out)
         self.assertFalse(mark.exists())
