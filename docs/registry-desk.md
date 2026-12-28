@@ -12,7 +12,7 @@ read-only for the desk. All optional; an item without them shows as before.
 
 | Field | Read as (`open_loops.open_items`) | Desk |
 |---|---|---|
-| `label` | text, 120 characters | title of a thing to do (otherwise the first line of `question`) |
+| `label` | text, 120 characters | title of the item: thing to do (otherwise the first line of `question`), decision (otherwise the linked task, then the project) |
 | `chantier` + `chantier_titre` | text, 80 / 120 characters | groups decisions and things to do (label = `chantier_titre`, otherwise the key) |
 | `kind: "action"` (case ignored) | `kind` = `"action"`, otherwise `null` | an `open` item that is a thing TO DO by the Director, not a decision: out of "To decide", "Pending (n)", Web Push reminders (`loops_reminder.py`); window "To do" |
 | `steps` (with `kind: "action"`) | list of non-empty strings (30 max, 4000 characters each, `MAX_STEPS` / `MAX_STEP`; beyond, a notice replaces the step, or follows the 30th: never a cut command; one line: spaces folded; several lines: lines and indentation kept, line ends trimmed); ignored without `kind` | checklist "Steps" of the "To do" window, Markdown like the conversation (`code`, ``` block with copy button) |
@@ -110,7 +110,7 @@ name or the rim moves the window like its band (`tests/test_a_decider_plateau.py
 ## Picture choice (`options[].image`)
 
 Card alone and chantier block: as soon as one option has a picture, an image row instead of the option buttons /
-radios. Each picture: letter, label, description, « recommandé » pill over the picture (top left), « agrandir »
+radios. Each picture: letter, label, « recommandé » pill, description, all under the picture (shown whole, never cropped), « agrandir »
 (viewer with ‹ › over the options' pictures). An option without `image` is a text card in the same row (`qi-txt`):
 letter, label, description and pill inside the card, no empty frame, as high as the picture cards. No option with
 a picture: the usual buttons / radios. Click = selection (--sig rim + tick),

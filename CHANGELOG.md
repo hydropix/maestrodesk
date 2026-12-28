@@ -215,6 +215,9 @@ once releases start.
 
 ### Fixed
 
+- Desk, "To decide": the list shows the title of the item (`label`) even when its task is old (it showed the project); a
+  letter repeated at the start of an option's label is removed (the button already carries it); pictures of the options and of the
+  visuals are shown whole, never cropped; "recommended" no longer covers the picture; `(recommended)` in English is read.
 - `tools/plastic-checkin`: after a check-in, `changeset` was the changeset loaded before it; it is now the one created (`null`
   and `changesetError` if `cm` does not give it), the other is `loadedChangeset`. Private files, never added to Plastic, were not
   mentioned: they are listed in `private` (`privateRequested` when asked for), still never sent. **Upgrading**: copy the script
