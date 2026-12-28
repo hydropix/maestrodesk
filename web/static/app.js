@@ -8138,8 +8138,58 @@ function modButton(mid, b) {
   if (D) el.hidden = !modShown(b, D);
 }
 function modButtons() { for (const b of MOD.buttons) b.el.hidden = !modShown(b, D); }
+// ---------- desk.find: where something is on the desk now, without touching anything (docs/modules.md) ----------
+// ref {kind, id}: kind '' = id of a task, of an open registry item or of a meeting, whatever it is by now; 'question', 'decision',
+// 'todo' = waits for the user (null once answered, filed or closed); 'blocked', 'failed', 'done', 'start' = task; 'back' = PC;
+// 'ready' = item of the registry; 'message' = reply of the Producer. -> null or {kind (as it is now), key, title, win: window it is
+// shown in, shown: that window is open, unfolded and in sight, up: open and unfolded, marks: selectors to point at (the window and the item inside, else
+// what leads there), open(): for a click only (may move the view)}.
+function deskFind(ref) {
+  if (!D) return null;
+  const { kind = '', id } = ref, q = (a, v) => `[${a}="${CSS.escape(v)}"]`, ph = isPhone();
+  const ask = kind === '' || kind === 'question' || kind === 'decision' || kind === 'todo';
+  // inside: item in the window; ways: what leads there (PC); phWays: same on the phone; also: other windows that show it
+  const spot = (k, title, win, { inside = [], ways = [], phWays = ['#ph-menu-btn'], also = [], box = [], open }) => {
+    const seen = (w) => (ph ? phStack.at(-1) === w || (w === AD_ID && ['questions', 'decision'].includes(phStack.at(-1))) || (isMach(w) && phStack.at(-1) === 'pc') || (w === 'console' && !phStack.length)
+      : objs.has(w) && !wins[w]?.min && (!fullId || fullId === w) && (fullId === w || isVisible(w)));
+    const at = [win, ...also].find(seen), shown = !!at;
+    const rim = at === AD_ID ? '.adwin.ad-tray>.ad-rim' : q('data-obj', at || ''); // "To decide": around its tray
+    const marks = shown ? [...(ph || at === 'console' ? [] : [rim]), ...inside]
+      : ph ? phWays : [...[win, ...also].filter((w) => wins[w]?.min && objs.has(w)).map((w) => q('data-obj', w)), ...box.map((w) => '.fcard' + q('data-box', w)), ...ways];
+    const up = ph ? shown : [win, ...also].some((w) => objs.has(w) && !wins[w]?.min);
+    return { kind: k, key: win + ' ' + (inside[0] || ''), title: title || '', win: at || win, shown, up, marks, open };
+  };
+  if (ask) {
+    const c = adItems().find((x) => x.key === 'l:' + id || x.key === 't:' + id || x.task === id);
+    if (c) return spot(c.key.startsWith('t:') ? 'question' : 'decision', c.title, AD_ID, { inside: [q('data-ad-sel', adTarget(c.key)), q('data-blk', c.key)], ways: ['#c-pend'], phWays: ['#ph-q'], box: [decId(c.key)], open: () => openDecWin(c.key) });
+    const l = todoItems().find((x) => x.id === id || x.task_id === id);
+    if (l) return spot('todo', todoTitle(l), AF_ID, { inside: [q('data-af-sel', l.id)], ways: ['#c-todo'], phWays: ['#ph-menu-btn', '[data-ph="' + AF_ID + '"]'], open: () => openTodoWin(false, l.id) });
+    if (kind) return null;
+  }
+  if (kind === 'message') {
+    const it = (D.chat || []).find((x) => x.id === id);
+    return it ? spot('message', '', 'console', { inside: ['#chat ' + q('data-item', id)], phWays: [], open: () => {
+      if (ph) phHome(); else refocus('console');
+      const el = chatEl.querySelector(q('data-item', id)); if (!el) return;
+      const r = el.getBoundingClientRect(), b = chatEl.getBoundingClientRect(), k = b.height / chatEl.offsetHeight || 1;
+      chatEl.scrollTop += (r.top - b.top) / k - 20;
+    } }) : null;
+  }
+  if (kind === 'back') {
+    const m = D.machines.find((x) => x.name === id), w = 'm:' + id;
+    return m ? spot('machine', m.place || id, w, { phWays: ['#ph-menu-btn', '[data-ph="pc"]'], open: () => { if (ph) phOpen('pc'); else { winFull(null); toFront(w); if (!isVisible(w)) centerOn(w); wave(w); } } }) : null;
+  }
+  if (kind === 'ready') return spot('memory', '', MEM_ID, { ways: ['#mem-btn'], phWays: ['#ph-menu-btn', '[data-ph="' + MEM_ID + '"]'], open: () => openMemWin() });
+  const m = kind === '' && meetById(id);
+  if (m) return spot('meeting', m.subject, 'mt:' + id, { box: ['mt:' + id], ways: ['.mat ' + q('data-meet', id)], open: () => openMeetWin(id) });
+  const t = [...D.tasks, ...(D.older || [])].find((x) => x.id === id);
+  if (!t || (kind === 'blocked' && !(t.state === 'running' && t.blocked))) return null;
+  const row = '.mat ' + q('data-task', id); // line of the task on the card of its PC, else the History button
+  return spot(t.state === 'running' && t.blocked ? 'blocked' : 'task', taskTitle(t), 't:' + id, { also: ['r:' + id], box: ['t:' + id, 'r:' + id],
+    ways: [world.querySelector(row) ? row : '#hist-btn'], phWays: ['#ph-menu-btn', '[data-ph="' + HIST_ID + '"]'], open: () => openTaskWin(id) });
+}
 const DESK = {
-  get D() { return D; }, wins, objs, pos, phStack, world, msgEl,
+  get D() { return D; }, get zoom() { return V.z; }, find: deskFind, wins, objs, pos, phStack, world, msgEl,
   $, esc, md, hhmm, whenFr, dur, toast, post, send, poll, save, copyText, cpBubble, autosize, isPhone, placeOf, lbOpen,
   keptOf, keepFor, boxed, register, winEnter, winPlace, memoSize, memoPlace, winTile, winMin, toFront, isVisible, centerOn, closeWin, drawMini, winRename, arrived, refocus, deskToast,
   leaveTo, phOpen, phBack, phHome, dictKit, dictPrefixOf, dictClear, dictTarget, micClick, touchKb, fieldPieces, micOpen,

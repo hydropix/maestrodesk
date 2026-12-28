@@ -114,7 +114,80 @@ class Said(Scene):
         self.assertIsNone(self.heard())
         self.snap["asks"].append({"id": "couleur", "label": "Couleur du menu", "project": "demo", "task": None})
         self.go(50)
-        self.assertEqual(self.heard(), "Une question attend ta réponse : Couleur du menu.")
+        self.assertEqual(self.heard(), "Une décision t'attend : Couleur du menu.")
+
+    def test_question_filed_as_a_thing_to_do(self):
+        """The case met: the question of a task, then the registry makes it a thing to do before the voice speaks."""
+        self.task("t1", "needs_input")
+        self.go(30)
+        self.snap["todos"] = [{"id": "manette", "label": "Brancher la manette", "project": "demo", "task": "t1"}]
+        self.go(20)  # due when the question was
+        o = self.a.offer()
+        due = self.a.take_due(o["id"], o["screen"])
+        self.assertEqual(due["text"], "À faire de ton côté : Brancher la manette.")
+        self.a.show(due)
+        self.assertEqual(self.a.shown()[0]["refs"], [{"kind": "todo", "id": "manette"}])
+        self.snap["todos"] = []  # closed later, the task never followed up: not a new question
+        self.go(4000)
+        self.assertIsNone(self.heard())
+
+    def test_thing_to_do_without_a_question_is_silent(self):
+        self.task("t1", "done")
+        self.snap["todos"] = [{"id": "a", "label": "Brancher la manette", "project": "demo", "task": None}, {"id": "b", "label": "Ranger", "project": "demo", "task": "t1"}]
+        self.go(100)
+        self.assertIsNone(self.heard())
+
+    def test_question_already_covered_at_the_start(self):
+        self.task("t1", "needs_input")
+        self.snap["todos"] = [{"id": "a", "label": "Ranger", "project": "demo", "task": "t1"}]
+        self.w.seen = None
+        self.go(10)
+        self.snap["todos"] = []
+        self.go(100)
+        self.assertIsNone(self.heard())
+
+    def test_waits_until_the_desk_shows_it(self):
+        self.snap["busy"] = True
+        self.task("t1", "needs_input")
+        self.go(100)
+        self.assertIsNone(self.heard())  # the Producer may still answer it or file it
+        self.snap["busy"] = False
+        self.go(10)
+        self.assertIsNotNone(self.heard())
+        self.go(200)
+        self.task("t2", "needs_input", title="Menu", unread=True)
+        self.go(175)
+        self.assertIsNone(self.heard())
+        self.go(20)  # never longer than the desk waits
+        self.assertEqual(self.heard(), "Une question attend ta réponse : Menu.")
+
+    def test_answered_between_the_offer_and_the_voice(self):
+        self.snap["asks"] = [{"id": "couleur", "label": "Couleur", "project": "demo", "task": None}]
+        self.go(50)
+        o = self.a.offer()
+        self.snap["asks"][0]["answered"] = self.t.t
+        self.w.scan(self.snap, self.t.t)
+        self.assertIsNone(self.a.take(o["id"], o["screen"]))
+
+    def test_sentence_of_the_producer_answered_since(self):
+        self.snap["asks"] = [{"id": "couleur", "label": "Couleur", "project": "demo", "task": "t1", "answered": self.t.t - 5}]
+        self.go(5)
+        self.say("Il reste à choisir la couleur, tu as une décision.", ["couleur"])
+        self.go(1)
+        self.assertIsNotNone(self.a.offer())  # written after the answer: said
+        self.snap["asks"][0]["answered"] = self.t.t
+        self.go(1)
+        self.assertIsNone(self.heard())
+
+    def test_shown_until_looked_at(self):
+        self.say("La démo est prête.", ["t1"])
+        o = self.a.offer()
+        self.a.show(self.a.take_due(o["id"], o["screen"]))
+        self.assertEqual(self.a.shown()[0]["refs"], [{"kind": "", "id": "t1"}, {"kind": "message", "id": "p0"}])
+        self.t.t += announce.SHOWN - 1
+        self.assertEqual(len(self.a.shown()), 1)
+        self.a.looked("p0")
+        self.assertEqual(self.a.shown(), [])
 
     def test_long_end_only(self):
         self.task("t1", "done", duration=1199)
@@ -398,7 +471,19 @@ class OnTheDesk(sm.Announce):
         self.f.loops.write_text(json.dumps({"items": [
             {"id": "couleur", "status": "open", "label": "Couleur du menu", "question": "Bleu ou vert ?", "date": "2026-12-20"},
             {"id": "faire", "status": "open", "kind": "action", "label": "Brancher la manette", "question": "x", "date": "2026-12-20"}]}), encoding="utf-8")
-        self.assertEqual(self.next(), "Une question attend ta réponse : Couleur du menu.")
+        self.assertEqual(self.next(), "Une décision t'attend : Couleur du menu.")
+
+    def test_question_filed_and_shown(self):
+        t = self.f.task("Manette", age=60)
+        time.sleep(0.5)
+        self.f.end(t, "Il faut la brancher.\n\nQUESTION: tu la branches ?")
+        self.f.loops.write_text(json.dumps({"items": [{"id": "manette", "status": "open", "kind": "action", "label": "Brancher la manette",
+                                                       "question": "x", "date": "2026-12-20", "task_id": t.name}]}), encoding="utf-8")
+        self.assertEqual(self.next(), "À faire de ton côté : Brancher la manette.")
+        said = self.state((self.S1, 0, 0))["speak_said"]
+        self.assertEqual([(x["text"], x["refs"]) for x in said], [("À faire de ton côté : Brancher la manette.", [{"kind": "todo", "id": "manette"}])])
+        self.assertEqual(self.d.call("/api/m/speak/seen", {"id": said[0]["id"]})[0], 200)
+        self.assertEqual(self.state((self.S1, 0, 0))["speak_said"], [])
 
     def test_condition_and_unreadable_files(self):
         item = {"id": "site", "status": "todo", "label": "Mise à jour du site", "question": "x", "when": {"all": ["at 2026-12-20 10:00", "hours 0-24"]}}
@@ -429,6 +514,57 @@ class InTheBrowser(unittest.TestCase):
         f.end(f.task("Export", age=30), code="1")
         b.wait("__n === 1 && __on === 0", 20)
         self.assertEqual(self.v.texts, ["Une tâche a échoué : Export."])
+
+    REG = {"id": "couleur", "status": "open", "label": "Couleur du menu", "question": "Bleu ou vert ?", "date": "2026-12-20"}
+
+    def test_window_marked_then_looked_at(self):
+        b = self.voice_on(env=Fakes.ENV)
+        f = Fakes(self.d)
+        view, focus = b.js("JSON.stringify(V)"), b.js("document.activeElement.id")
+        f.loops.write_text(json.dumps({"items": [self.REG]}), encoding="utf-8")
+        b.wait("!!document.querySelector('.said:not([hidden]) .said-t')", 20)
+        self.assertIn("Couleur du menu", b.js("document.querySelector('.said').textContent"))
+        b.wait("objs.has('ad') && getComputedStyle(document.querySelector('[data-ad-sel=\"l:couleur\"]')).outlineStyle === 'solid'", 25)
+        self.shot("annonce-decision.png")
+        self.assertEqual((b.js("JSON.stringify(V)"), b.js("document.activeElement.id")), (view, focus))  # view and focus untouched
+        time.sleep(5.5)
+        b.js("document.querySelector('.adwin .ad-pane').dispatchEvent(new PointerEvent('pointermove', { bubbles: true }))")
+        b.wait("document.querySelector('.said').hidden && ![...document.querySelectorAll('style')].some((s) => s.textContent.includes('ad-sel'))", 5)
+        self.assertEqual(b.js("__errs"), [])
+
+    def test_thing_to_do_marks_its_button_and_the_banner_opens_it(self):
+        b = self.voice_on(env=Fakes.ENV)
+        f = Fakes(self.d)
+        t = f.task("Manette", age=60)
+        time.sleep(0.5)
+        f.loops.write_text(json.dumps({"items": [{**self.REG, "id": "manette", "kind": "action", "label": "Brancher la manette", "task_id": t.name}]}), encoding="utf-8")
+        f.end(t, "x\n\nQUESTION: tu la branches ?")
+        b.wait("!!document.querySelector('.said:not([hidden]) .said-t')", 20)
+        b.wait("getComputedStyle(document.querySelector('#c-todo')).outlineStyle === 'solid'", 5)
+        self.assertFalse(b.js("objs.has('af')"))  # nothing opens by itself
+        self.shot("annonce-a-faire.png")
+        seen = set()
+        for _ in range(8):  # the pulse really changes the colour
+            seen.add(b.js("getComputedStyle(document.querySelector('#c-todo')).outlineColor"))
+            time.sleep(0.2)
+        self.assertGreater(len(seen), 1)
+        self.click(".said .said-t")
+        b.wait("objs.has('af') && wins.af.sel === 'manette' && document.querySelector('.said').hidden", 5)
+
+    def test_shown_on_a_phone(self):
+        b = self.voice_on(env=Fakes.ENV)
+        self.addCleanup(lambda: b.screen(1500, 950))
+        f = Fakes(self.d)
+        f.loops.write_text(json.dumps({"items": [self.REG]}), encoding="utf-8")
+        b.wait("__n === 1", 20)
+        b.screen(390, 844, mobile=True)
+        b.goto(self.d.base + "/")
+        b.wait("Maestro.modules.ready && !!document.querySelector('.said:not([hidden])') && getComputedStyle(document.querySelector('#ph-q')).outlineStyle === 'solid'", 20)
+        self.shot("annonce-telephone.png")
+        r = b.js("(() => { const r = document.querySelector('.said').getBoundingClientRect(); return [r.left, r.right, r.bottom]; })()")
+        self.assertTrue(r[0] >= 0 and r[1] <= 390 and r[2] < 300, r)
+        self.click(".said .said-t")
+        b.wait("['questions', 'decision'].includes(phStack.at(-1)) && document.querySelector('.said').hidden", 5)
 
     def test_muted_screen_stays_silent(self):
         b = self.open(env=Fakes.ENV)

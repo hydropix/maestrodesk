@@ -8,7 +8,9 @@ The page only names a message and a sentence number: the text is read from the P
   POST /api/m/speak/stop {play}          -> ends the reading: the voice service stops computing at once
   POST /api/m/speak/announce {id, screen, play} -> WAV of an announcement, given once; 410: not (or no longer) for this screen
   POST /api/m/speak/leave {screen}       -> page closed: the next announcement does not wait for it
+  POST /api/m/speak/seen {id}            -> announcement looked at or closed: no longer shown on any screen
   /api/state `speak`: {id, screen} of the announcement to say now and the only screen that may ask for it, else null
+  /api/state `speak_said`: [{id, at, text, refs: [{kind, id}]}], announcements said and not looked at yet (screen.md)
 """
 import collections
 import datetime as dt
@@ -275,6 +277,7 @@ class Reader:
                "lost": st in ("failed", "interrupted") and bool(gone) and not gone.get("back") and not gone.get("resumed"),
                "blocked": ((core.blocked_of(d, st) or {}).get("since") if st == "running" else None),
                "queue": {"wait": q.get("wait"), "waited": q.get("waited_s")} if isinstance(q, dict) else None,
+               "unread": not meta.get("seen"),
                "question": core.question_of((core.read_output(d) or {}).get("result")) if st == "needs_input" else ""}
         self.rows[d.name] = (sig, row)
         return row
@@ -340,28 +343,40 @@ class Reader:
     def snapshot(self):
         tasks = self.tasks()
         ready, wanted = self.registry()
-        asks = [{"id": x["id"], "label": x.get("label"), "project": x.get("project"), "task": x.get("task_id"), "sig": x} for x in self.decisions()]
-        for a in asks:
-            a["answered"] = bool(app.ANSWERED.status("l:" + str(a["id"]), app.answered.loop_sig(a.pop("sig")))[0])
-        rows = [{**t, "answered": t["state"] == "needs_input" and bool(app.ANSWERED.status("t:" + t["id"], app.answered.task_sig(t))[0])} for t in tasks]
+        lists = {None: [], "action": []}
+        for x in self.pending():
+            when = app.ANSWERED.status("l:" + str(x["id"]), app.answered.loop_sig(x))[0]
+            lists["action" if x.get("kind") else None].append(
+                {"id": x["id"], "label": x.get("label"), "project": x.get("project"), "task": x.get("task_id"), "answered": (when or 0) / 1000})
+        online = app.tmux_alive()  # nobody to file a question: it is not waited for
+        rows = [{**t, "unread": online and t["unread"],
+                 "answered": (app.ANSWERED.status("t:" + t["id"], app.answered.task_sig(t))[0] or 0) / 1000 if t["state"] == "needs_input" else 0} for t in tasks]
         machines = app.dispatch.load_config().get("machines") or {}
-        return {"tasks": rows, "asks": asks, "ready": ready, "online": self.machines(), "expected": wanted | {t["machine"] for t in tasks if t["lost"]},
+        return {"tasks": rows, "asks": lists[None], "todos": lists["action"], "busy": online and bool(app.TRANSCRIPT.snapshot()["busy"]), "ready": ready, "online": self.machines(), "expected": wanted | {t["machine"] for t in tasks if t["lost"]},
                 "places": {n: m.get("place") or n for n, m in machines.items() if isinstance(m, dict)}}
 
-    def decisions(self):
-        """Open decisions of the registry (not the things to do), as the desk lists them; the last good list while it is unreadable."""
+    def pending(self):
+        """Open decisions and things to do of the registry, as the desk lists them; the last good list while it is unreadable."""
         if app.open_loops.load_items() is not None:
-            self.open = [x for x in app.open_loops.open_items() if x.get("id") and not x.get("kind")]
+            self.open = [x for x in app.open_loops.open_items() if x.get("id")]
         return self.open
 
     open = ()
 
 
+READER, READING = Reader(), threading.Lock()
+
+
+def scan():
+    with READING:
+        WATCH.scan(READER.snapshot(), time.time())
+
+
 def look():
-    reader, bad = Reader(), None
+    bad = None
     while not app.STOPPING.is_set():
         try:
-            WATCH.scan(reader.snapshot(), time.time())
+            scan()
             bad = None
         except Exception as e:  # noqa: BLE001  (the loop must never die; no text of a task in the journal)
             if bad != type(e).__name__:
@@ -388,15 +403,25 @@ def _announce(handler):
             raise ValueError
     except (ValueError, KeyError, TypeError):
         raise SpeakError(400, i18n.t("m_speak.demande")) from None
-    text = ANNOUNCER.take(aid, screen)
-    text = text and short(text)
+    try:
+        scan()  # as things are when the voice speaks: answered or filed elsewhere since the offer, it is not said
+    except Exception:  # noqa: BLE001  (`look` reports it; the last good look stands)
+        pass
+    due = ANNOUNCER.take_due(aid, screen)
+    text = due and short(due["text"])
     if not text:
         raise Stopped
+    ANNOUNCER.show(due)  # before the sound: still there when the voice fails
     return in_turn(text, play, handler)
 
 
 def leave(data, handler):
     ANNOUNCER.leave(str(data.get("screen") or ""))
+    return {"ok": True}
+
+
+def seen(data, handler):
+    ANNOUNCER.looked(str(data.get("id") or ""))
     return {"ok": True}
 
 
@@ -436,7 +461,9 @@ def register(api):
     api.route("POST", "/api/m/speak/say", functools.partial(sound, _say), raw=True)
     api.route("POST", "/api/m/speak/announce", functools.partial(sound, _announce), raw=True)
     api.route("POST", "/api/m/speak/leave", leave, max_body=1000)
+    api.route("POST", "/api/m/speak/seen", seen, max_body=1000)
     api.on_poll(lambda handler: ANNOUNCER.report(handler.headers.get(announce.HEADER)))
     api.state("speak", ANNOUNCER.offer)
+    api.state("speak_said", ANNOUNCER.shown)
     api.thread(look)
     api.route("POST", "/api/m/speak/stop", stop, max_body=1000)

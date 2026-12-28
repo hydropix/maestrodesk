@@ -62,13 +62,15 @@ The desk looks at the tasks, the registry and the PCs every 5 s (`watch.py`, no 
 |---|---|
 | Task blocked (`WAIT:`) | Still blocked after 45 s, like the push notification. Once per block |
 | Task failed or interrupted | Not relaunched meanwhile (follow-up, resumed session, or same title and project launched again) |
-| Question of a task, or new open decision of the registry (not the things to do) | Not answered nor dismissed. A decision and the question of its task count as one |
+| Question of a task, or new open decision of the registry | Not answered nor dismissed. As on the desk, the open registry item stands for the question of its task: "decision", or "to do" for a thing to do that takes over a question not said yet (the other things to do are silent). They count as one |
 | End of a task | 20 min or more, and not followed up meanwhile (intermediate step) |
 | Deferred start | Out of the quota queue after 2 min or more (not a follow-up waiting for its session), or a `when` fired with something else than tasks, items, hours and days in it (time, quota, PC…) |
 | PC back | After 2 min offline at least, when an open item waited for it (`online <pc>`) or a task was lost with it |
 
 | Rule | Value |
 |---|---|
+| On the screen first | A question or a decision waits as the desk does before showing it: end of the Producer's turn, question read by it, 3 min at most |
+| Checked again | When the voice is about to speak: answered or filed elsewhere, it is not said, or under its new name |
 | Hold | 45 s before any of these (except a start): what is lifted, answered or relaunched, or told by the Producer meanwhile, is not said |
 | Once | One announcement per task and per state. What is already true when the desk starts is never said |
 | Grouped | What is due together makes one sentence, 140 characters at most: name when there is one, count otherwise ("3 tasks finished"). Order: blocks, failures, questions, PCs, conditions, starts, ends. What does not fit waits for the next one. An announcement waits up to 20 s when another change is about to be due |
@@ -80,6 +82,11 @@ The desk looks at the tasks, the registry and the PCs every 5 s (`watch.py`, no 
 
 The notifications do not change: a block still gives a push. A task launched again under another title is not recognised as a
 relaunch, and a task cut by the hard quota limit is not a failure (it goes back to the queue).
+
+## On the screen
+
+While it is said and until it is looked at, an announcement shows what it is about: a banner with the sentence, an outline on the
+window and the item or on what leads there, phone included. Nothing opens nor moves without a click: [screen.md](screen.md).
 
 ## Install
 
@@ -149,7 +156,7 @@ sentence, 2 sentences computed at the same time for all browsers (then 429 after
 | `web.py` | `POST /api/m/speak/plan`, `/say`, `/stop`. The page sends the id of a message and a sentence number, never a text: the server reads the message in the transcript. Same access as the rest of the desk |
 | `announce.py` | Which announcement may be said now, by which screen: pure logic, in memory. `Announcer(sources, quiet, desk, compose)`: a source is a function returning `[{id, at, text, about}]` (`chosen` in `web.py`: comments of the Producer); `desk` is the `Watch` |
 | `watch.py` | What the desk announces by itself: compares the snapshots of `Reader` (`web.py`, background thread), names, grouped sentence; pure logic, in memory |
-| Announcement | Each poll of a switched-on screen carries `X-Maestro-Speak` (`<screen>;<seconds since last use>;<0, 1 busy, - off>`, then `;all` at the level "everything"); `/api/state` `speak` names the sentence and the screen; that screen gets the sound with `POST /api/m/speak/announce` (410 for anybody else); `/leave` when the page closes |
+| Announcement | Each poll of a switched-on screen carries `X-Maestro-Speak` (`<screen>;<seconds since last use>;<0, 1 busy, - off>`, then `;all` at the level "everything"); `/api/state` `speak` names the sentence and the screen; that screen gets the sound with `POST /api/m/speak/announce` (410 for anybody else); `/leave` when the page closes. Then [screen.md](screen.md) |
 | `maestro-speak.service` | User service, `pocket-tts serve` on 127.0.0.1:8742: int8 weights, one thread, `Nice=10`, 768 MB at most. No access control of its own: any process of the host can ask it to speak |
 
 Privacy: no text is written on disk. The requests logged by `maestro-web` carry no text; the output of `maestro-speak` is

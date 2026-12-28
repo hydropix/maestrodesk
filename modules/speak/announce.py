@@ -22,6 +22,7 @@ JOIN = 20         # s an announcement of the desk waits when another change is a
 AWAY = 7200       # s without using the desk: nobody to talk to
 LIVE = 75         # s without a poll: screen gone (a hidden page is slowed down to one poll a minute)
 MAX_SCREENS = 32
+SHOWN = 1800      # s an announcement stays on the screens after it was said (README.md), unless it is looked at before
 HEADER = "X-Maestro-Speak"
 DESK = "desk-"    # start of the id of an announcement of the desk
 REPORT = re.compile(r"([\w-]{8,40});(\d{1,9}(?:\.\d{1,3})?);([01-])(;all)?", re.ASCII)
@@ -39,6 +40,7 @@ class Announcer:
         self.by_desk = False   # the last one came from the desk
         self.heard = collections.deque(maxlen=30)  # sentences of the Producer said
         self.told = collections.deque(maxlen=200)  # (time, event) said by the desk
+        self.log = collections.deque(maxlen=6)     # announcements shown on the screens: {id, at, text, refs: [{kind, id}]}
 
     def report(self, value):
         """Header of a poll. A screen that was unknown, gone or away starts now: it is given nothing older."""
@@ -61,8 +63,10 @@ class Announcer:
             self.screens.pop(sid, None)
 
     def _echo(self, a, now):
-        """The desk has just said what this sentence tells. A sentence that asks something, or that tells a newer change of the
-        same task, is never an echo."""
+        """The desk has just said what this sentence tells, or what it names was answered since. A sentence that asks
+        something, or that tells a newer change of the same task, is never an echo."""
+        if self.desk and self.desk.answered_since(a):
+            return True
         return "?" not in a["text"] and any(now - at <= REPEAT and watch.covers(a, e) for at, e in self.told) \
             and not any(watch.covers(a, e) for e in self.desk.pending())
 
@@ -100,8 +104,33 @@ class Announcer:
         return {"id": due["id"], "screen": due["screen"]} if due else None
 
     def take(self, aid, sid):
-        """Text of the announcement for this screen, given once; None when it is not (or no longer) its turn. An offer of the desk
-        is taken as it is now: an event may have been added or lifted since."""
+        """Text of the announcement for this screen, given once; None when it is not (or no longer) its turn."""
+        due = self.take_due(aid, sid)
+        return due and due["text"]
+
+    def show(self, due):
+        """Said now: the screens show the sentence and what it is about, under the kind known now."""
+        if "events" in due:
+            refs = [{"kind": e["kind"], "id": e["ref"]} for e in due["events"]]
+        else:  # ids given by the Producer, then its message itself
+            refs = [{"kind": "", "id": i} for i in due["a"].get("about") or []] + [{"kind": "message", "id": due["id"]}]
+        with self.lock:
+            self.log.append({"id": due["id"], "at": self.clock(), "text": due["text"], "refs": refs})
+
+    def shown(self):
+        """For /api/state: announcements still on the screens, oldest first."""
+        with self.lock:
+            now = self.clock()
+            return [dict(x) for x in self.log if now - x["at"] <= SHOWN]
+
+    def looked(self, aid):
+        """Looked at or closed on one screen: gone from all."""
+        with self.lock:
+            self.log = collections.deque((x for x in self.log if x["id"] != aid), self.log.maxlen)
+
+    def take_due(self, aid, sid):
+        """The announcement {id, text, a or events} for this screen, given once, or None. An offer of the desk is taken as it is
+        now: an event may have been added or lifted since."""
         with self.lock:
             due = self._due()
             if not due or due["screen"] != sid or not (due["id"] == aid or "events" in due and aid.startswith(DESK)):
@@ -113,4 +142,4 @@ class Announcer:
             else:
                 self.floor = due["a"]["at"]
                 self.heard.append(due["a"])
-            return due["text"]
+            return due

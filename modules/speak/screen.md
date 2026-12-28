@@ -1,0 +1,45 @@
+# Announcements on the screen
+
+Parent: [module `speak`](README.md).
+
+What a spoken announcement is about is shown while it is said, then until it is looked at. Never done: opening a window, moving
+the view, taking the focus, changing the selection of a window.
+
+## What shows
+
+| Where the item is | Outline (slate) on |
+|---|---|
+| Its window is open and in sight | The window, and the item inside (row and block of "To decide", row of "To do", message of the Producer) |
+| Folded | Its bar, its card in a box, and the button that leads there |
+| Closed, in a box or out of sight | Its card in a box, and the button: "Pending (n)", "To do (n)", line of the task or of the meeting on the card of its PC, else History; Memory for a condition |
+| Phone | "n to decide", or the menu button then its entry; the row once the list is open |
+
+| Rule | Value |
+|---|---|
+| Pulse | Soft, 5 s, then the outline stays still. No pulse with reduced motion |
+| Banner | One, at the bottom (at the top when it would cover the field in use); under the header on a phone, away while the keyboard, a panel or the menu is open. Last sentence, `+n` for the others; a sentence about several items lists them. A click opens the item |
+| Word before the sentence | What the item is now: a question filed since as a thing to do reads "To do" and leads there |
+| Ends | Pointer, wheel or key in the window that shows the item (after the pulse), click on it, on what leads there or on the banner, `×`; item answered, filed or lifted; else 30 min. Looked at on one screen: gone from all |
+| Shown on | Screens whose voice is on, and phones (which never speak); not in read-only mode |
+| Voice that fails | The banner shows all the same |
+| Sentence of the Producer | `<!-- say <ids>: … -->`: ids of tasks, open registry items or meetings, whatever they became. No id, or none found: its message |
+
+Limit: a window in the view but behind another one counts as in sight; the banner still leads to it.
+
+## How it works
+
+| Part | Role |
+|---|---|
+| `/api/state` `speak_said` | `[{id, at, text, refs: [{kind, id}]}]`, the last 6, in memory (`announce.py` `show`, `shown`) |
+| `POST /api/m/speak/seen {id}` | Looked at or closed (`looked`) |
+| `desk.find(ref)` | Where the item is now, what to point at, how to open it (`deskFind`, `web/static/app.js`; [modules](../../docs/modules.md)) |
+| `static/said.js` | Banner and outline. The outline is a style sheet of selectors, not classes: the desk rewrites its elements |
+
+## Not verified
+
+In a real browser (the tests of `InTheBrowser` in `tests/test_speak_watch.py` cover the first three, `tests/test_speak_said.py` runs the
+logic in node on a fake page):
+
+- outline on "To decide" and its row, on "To do (n)", banner that opens the item;
+- phone: place of the banner, outline of "n to decide" and of the menu;
+- look in both themes and at several zooms, card in a box, folded window, full screen, field under the banner, reduced motion.
