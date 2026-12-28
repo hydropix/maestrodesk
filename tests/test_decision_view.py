@@ -584,7 +584,9 @@ class TestVue(unittest.TestCase):
         b.js("(() => { const f = window.fetch; window.__copying = true; window.__asked = 0; window.fetch = (u, o) => {"
              " if (window.__copying && String(u).includes('check=1')) { window.__asked++; return Promise.resolve(new Response('{}', {status: 202})); }"
              " return f(u, o); }; })()")
-        self.pick("clips")
+        row = f"[data-obj='ad'] [data-ad-sel='t:{self.ids['clips']}']"  # not pick(): it waits for the pictures
+        b.wait(f"!!document.querySelector({json.dumps(row)})", 25)
+        self.click(row)
         wait = f"{PANE} .bv-stage > .bv-wait"
         b.wait("window.__asked > 1", 20)  # asked again
         self.assertEqual(self.one(wait, "[e.hidden, e.textContent]"), [False, "Chargement…"])
