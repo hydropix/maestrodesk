@@ -1911,7 +1911,6 @@ html.phone .adwin.ad-tray>.ad-rim{display:none}
 .bv-cols.bv-solo{grid-template-columns:minmax(0,1fr)}
 .bv-left{display:flex;flex-direction:column;gap:10px;min-width:0}
 .bv-stage{position:relative;width:100%;border-radius:12px;overflow:hidden;background:var(--scr-bg);box-shadow:var(--scr-sh)}
-.ad-pane{container-type:inline-size}
 .ad-pane .bv-stage{max-height:max(460px,38cqw)} /* square or tall picture: "Enlarge" and the views stay in the window */
 .ad-pane .bv-proofs .bv-stage{max-height:300px}
 .bv-stage:has(>.bv-zoom){cursor:zoom-in}
