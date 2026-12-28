@@ -8,6 +8,8 @@
   if the list or the content of a file has changed since. Outside a merge the paths to send must be named.
   The script has no way to run `--all`: `-All` is refused (exit 3).
   Items deleted or moved on disk only (not recorded in Plastic) are listed in `notSent`, never checked in.
+  Private files (never added to Plastic) are listed in `private`, never checked in: `cm add` them first.
+  `changeset` is the loaded changeset, and after a check-in the one it created (`loadedChangeset`: always the loaded one).
   Exit codes: 0 done (or nothing to check in), 2 bad usage (a path that is not pending
   included), 3 refused (-All, no paths outside a merge, no -Fingerprint, a folder that would carry other changes), 6 `cm` failed or its output is not
   understood (never reported as "nothing to check in"), 7 too many paths, 8 the list has changed since the -DryRun.
@@ -83,6 +85,7 @@ function Invoke-Cm([string[]]$CmArgs) {
 
 # Field separator: `*` cannot be in a Windows file name, and (unlike `|`) cmd.exe does not interpret it.
 $FieldSep = '*'
+$MaxPrivate = 200   # private items listed at most; `privateCount` is the full number
 $StatusArgs = @('status', '--machinereadable', "--fieldseparator=$FieldSep", '--fullpaths', '--noheader',
                 '--controlledchanged', '--changed', '--localdeleted', '--localmoved')
 
@@ -121,6 +124,34 @@ function Get-Pending([string]$Root) {
     return $r
 }
 
+# Private items (never added to Plastic, ignored ones left out) under $Root, by a status of their own: they never enter
+# the pending list, what is sent nor the fingerprint. $null: unknown (cm failed, or a line is not understood).
+function Get-Private([string]$Root) {
+    $s = Invoke-Cm @('status', '--machinereadable', "--fieldseparator=$FieldSep", '--fullpaths', '--noheader', '--private')
+    if ($s.code -ne 0 -or ($s.err.Count -and -not $s.std.Count)) { return $null }
+    $found = New-Object System.Collections.Generic.List[string]
+    foreach ($line in $s.std) {
+        if ($line.Trim() -eq '') { continue }
+        $f = $line.Split([char]$FieldSep)
+        if ($f[0] -cnotmatch '^[A-Z]{2}(\+[A-Z]{2})*$' -or $f.Count -lt 3) { return $null }
+        if ($f[0] -cne 'PR') { continue }
+        if (-not [IO.Path]::IsPathRooted($f[1])) { return $null }
+        if (Test-Under $f[1] $Root) { $found.Add($f[1]) }
+    }
+    return ,$found.ToArray()
+}
+
+# Number of the changeset a check-in created, from cm's "... cs:<n>@br:/<branch>@<repo>@<server> (mount:'/')", whatever
+# the language of the sentence. $null: not found, or several numbers.
+function Get-Created([string[]]$Lines) {
+    $hits = @($Lines | Where-Object { $_ -match '\bcs:\d+@(br:)?/' })
+    $main = @($hits | Where-Object { $_ -match "\(mount:'/'\)" })     # not those of the mounted repositories
+    if ($main.Count) { $hits = $main }
+    $n = @($hits | ForEach-Object { [regex]::Match($_, '\bcs:(\d+)@(?:br:)?/').Groups[1].Value } | Select-Object -Unique)
+    if ($n.Count -eq 1) { return $n[0] }
+    return $null
+}
+
 Push-Location -LiteralPath $Workspace
 try {
     if (-not $Changeset) {
@@ -132,6 +163,7 @@ try {
     }
     $st = Get-Pending $Workspace
     if ($st.problem) { Out-Result 6 @{ changeset = $Changeset; error = $st.problem; detail = $st.detail } }
+    $private = Get-Private $rootPath
     $allPending = @($st.items | Where-Object { -not $_.local })
     # A merge is under way when `cm` says so on at least one item, never on the caller's word.
     $merging = @($allPending | Where-Object { $_.merge }).Count -gt 0
@@ -140,7 +172,12 @@ try {
         $wanted = { param($item) foreach ($r in $requested) { foreach ($p in $item.paths) { if (Test-Under $p $r) { return $true } } }; return $false }
         $pending = @($allPending | Where-Object { & $wanted $_ })
         $unknown = @($requested | Where-Object { $r = $_; -not @($st.items | Where-Object { @($_.paths | Where-Object { Test-Under $_ $r }).Count }).Count })
-        if ($unknown.Count) { Out-Result 2 @{ changeset = $Changeset; error = 'No pending change at these paths: nothing checked in'; detail = $unknown } }
+        if ($unknown.Count) {
+            $bad = @{ changeset = $Changeset; error = 'No pending change at these paths: nothing checked in'; detail = $unknown }
+            $new = @($unknown | Where-Object { $r = $_; @($private | Where-Object { $_ -and ((Test-Under $_ $r) -or (Test-Under $r $_)) }).Count })
+            if ($new.Count) { $bad['privateRequested'] = $new; $bad['error'] += ". Private files, never added to Plastic (privateRequested): 'cm add' them first" }
+            Out-Result 2 $bad
+        }
     }
     $sentPaths = @($pending | ForEach-Object { $_.paths })
     $notRequested = @($allPending | Where-Object { $sentPaths -inotcontains $_.path } | ForEach-Object { $_.path } | Select-Object -Unique)
@@ -178,7 +215,9 @@ try {
     $sha = [Security.Cryptography.SHA256]::Create()
     $print = ([BitConverter]::ToString($sha.ComputeHash($utf8.GetBytes((@("cs:$Changeset") + $sorted) -join "`n"))) -replace '-').ToLowerInvariant().Substring(0, 16)
 
-    $res = @{ changeset = $Changeset; merge = $merging; pending = $pending.Count; identical = @($identical); toCheckin = @($keep); notSent = $notSent; outside = @($st.outside); notRequested = $notRequested }
+    $res = @{ changeset = $Changeset; loadedChangeset = $Changeset; merge = $merging; pending = $pending.Count; identical = @($identical); toCheckin = @($keep); notSent = $notSent; outside = @($st.outside); notRequested = $notRequested }
+    if ($null -eq $private) { $res['privateError'] = 'the private files are unknown (cm status --private failed or is not understood)' }
+    else { $res['private'] = @($private | Select-Object -First $MaxPrivate); $res['privateCount'] = $private.Count }
     # In a merge: changes `cm` does not tie to it (another session's work?), to read before sending.
     if ($merging) { $res['outsideMerge'] = @($pending | Where-Object { -not $_.merge -and $keep.Contains($_.path) } | ForEach-Object { $_.path } | Select-Object -Unique) }
 
@@ -208,6 +247,7 @@ try {
         $why = @()
         if ($notSent.Count) { $why += "$($notSent.Count) item(s) deleted or moved on disk only, not recorded in Plastic (notSent: 'cm remove' / 'cm move' them first)" }
         if ($notRequested.Count) { $why += "$($notRequested.Count) pending item(s) not requested (notRequested)" }
+        if ($private.Count) { $why += "$($private.Count) private item(s), never added to Plastic (private: 'cm add' them first if they are yours to send)" }
         if ($st.outside.Count) { $why += "$($st.outside.Count) pending item(s) outside -Workspace (outside)" }
         $res['message'] = if ($why.Count) { 'nothing checked in, but changes remain: ' + ($why -join '; ') } else { 'nothing to check in' }
         Out-Result 0 $res
@@ -220,6 +260,10 @@ try {
     }
     $c = Invoke-Cm $ci
     $res['checkin'] = $c.out
+    # From here `changeset` is the created one, never the loaded one passed off as the result.
+    $created = Get-Created $c.out
+    if ($c.code -eq 0 -or $created) { $res['changeset'] = $created }
+    if ($c.code -eq 0 -and -not $created) { $res['changesetError'] = 'checked in, but the number of the new changeset was not found in the output of cm (checkin)' }
     if ($c.code -ne 0) { $res['error'] = 'cm checkin failed'; Out-Result 6 $res }
     $after = Get-Pending $Workspace
     if ($after.problem) {

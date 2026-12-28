@@ -24,6 +24,12 @@ function Emit([string[]]$lines) {
 switch ($args[0]) {
   'status' {
     if ($args -contains '--header') { Emit @('/main@repo@server:8087 (cs:42 - head:57)'); exit 0 }
+    if ($args -contains '--private') {
+      if ($env:FAKE_CM_PRIVATE_FAILS) { [Console]::Error.WriteLine('no'); exit 1 }
+      $f = Join-Path $d 'private.txt'
+      if (Test-Path -LiteralPath $f) { Emit @(Get-Content -LiteralPath $f -Encoding UTF8) }
+      exit 0
+    }
     $done = Test-Path -LiteralPath (Join-Path $d 'done')
     $raw = Join-Path $d $(if ($done) { 'raw-after.txt' } else { 'raw.txt' })   # exact output, for the unreadable cases
     if (Test-Path -LiteralPath $raw) { Emit @(Get-Content -LiteralPath $raw -Encoding UTF8); exit 0 }
@@ -50,7 +56,7 @@ switch ($args[0]) {
     Copy-Item -LiteralPath $base -Destination $out -Force; exit 0
   }
   'undo' { exit 0 }
-  'checkin' { Emit @('Created changeset cs:43'); Set-Content -LiteralPath (Join-Path $d 'done') -Value 'x'; exit 0 }
+  'checkin' { Emit @($(if ($env:FAKE_CM_CREATED) { $env:FAKE_CM_CREATED } else { "Created changeset cs:43@br:/main/task@repo@server:8087 (mount:'/')" })); Set-Content -LiteralPath (Join-Path $d 'done') -Value 'x'; exit 0 }
 }
 exit 1
 '''
@@ -158,6 +164,67 @@ class PlasticCheckin(unittest.TestCase):
         self.assertNotIn("élève", ci[0])
         self.assertEqual(data["stillPending"], 0)
         self.assertFalse(any(c.startswith("undo") for c in self.calls()))
+
+    # --- number of the changeset
+    def test_number_of_the_created_changeset(self):
+        code, data, err = self.send("-Comment", "m")
+        self.assertEqual((code, data["changeset"], data["loadedChangeset"]), (0, "43", "42"), (data, err))
+        self.assertNotIn("changesetError", data)
+
+    def test_other_wordings_of_the_created_changeset(self):
+        for text, number in (("Changeset créé cs:44@/main@repo@server:8087 (mount:'/')", "44"), ("Done", None),
+                             ("loaded cs:42 (head:57)", None)):
+            with self.subTest(text):
+                (self.d / "done").unlink(missing_ok=True)
+                code, data, _ = self.run_ps("-DryRun")
+                self.assertEqual((data["changeset"], data["loadedChangeset"]), ("42", "42"))
+                code, data, err = self.run_ps("-Comment", "m", "-Fingerprint", data["fingerprint"], FAKE_CM_CREATED=text)
+                self.assertEqual((code, data["changeset"]), (0, number), (data, err))  # never the loaded one
+                self.assertEqual("changesetError" in data, number is None)
+
+    # --- private files
+    def write_private(self, *paths):
+        (self.d / "private.txt").write_text("\n".join(f"PR*{p}*False*NO_MERGES" for p in paths) + "\n", encoding="utf-8")
+
+    def test_private_files_reported_never_sent(self):
+        before = self.run_ps("-DryRun")[1]
+        self.assertEqual((before["private"], before["privateCount"]), ([], 0))
+        self.write_private(self.ws / "oublié.cs", self.d / "elsewhere" / "x.cs")
+        code, data, err = self.send("-Comment", "m")
+        self.assertEqual((code, data["privateCount"]), (0, 1), (data, err))
+        self.assertEqual([Path(p).name for p in data["private"]], ["oublié.cs"])
+        self.assertNotIn("oublié", self.checkins()[0])
+        self.assertEqual((data["pending"], data["stillPending"]), (6, 0))
+        (self.d / "done").unlink()
+        self.assertEqual(self.run_ps("-DryRun")[1]["fingerprint"], before["fingerprint"])
+
+    def test_private_files_alone_are_not_silence(self):
+        self.write_pending()
+        self.write_private(self.ws / "new.cs")
+        code, data, err = self.run_ps("-Comment", "m")
+        self.assertEqual(code, 0, err)
+        self.assertIn("1 private item(s)", data["message"])
+
+    def test_asked_path_is_private(self):
+        self.write_private(self.ws / "new.cs")
+        code, data, _ = self.run_ps("-DryRun", "new.cs")
+        self.assertEqual((code, [Path(p).name for p in data["privateRequested"]]), (2, ["new.cs"]), data)
+        self.assertIn("cm add", data["error"])
+        code, data, _ = self.run_ps("-DryRun", "absent.cs")
+        self.assertEqual((code, "privateRequested" in data), (2, False))
+
+    def test_many_private_files_are_cut_and_counted(self):
+        self.write_private(*(self.ws / f"p{i}.cs" for i in range(250)))
+        data = self.run_ps("-DryRun")[1]
+        self.assertEqual((len(data["private"]), data["privateCount"]), (200, 250))
+
+    def test_unknown_private_files_are_not_an_empty_list(self):
+        code, data, err = self.run_ps("-DryRun", FAKE_CM_PRIVATE_FAILS="1")
+        self.assertEqual(code, 0, err)
+        self.assertIn("unknown", data["privateError"])
+        self.assertNotIn("private", data)
+        (self.d / "private.txt").write_text("Private\n", encoding="utf-8")
+        self.assertIn("privateError", self.run_ps("-DryRun")[1])
 
     def test_undo_identical_on_request(self):
         code, data, err = self.send("-Comment", "m", "-UndoIdentical")

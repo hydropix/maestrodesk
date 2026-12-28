@@ -211,6 +211,10 @@ once releases start.
 
 ### Fixed
 
+- `tools/plastic-checkin`: after a check-in, `changeset` was the changeset loaded before it; it is now the one created (`null`
+  and `changesetError` if `cm` does not give it), the other is `loadedChangeset`. Private files, never added to Plastic, were not
+  mentioned: they are listed in `private` (`privateRequested` when asked for), still never sent. **Upgrading**: copy the script
+  again on the PCs. See [tools/plastic-checkin/README.md](tools/plastic-checkin/README.md).
 - Module `run`: the "Run on <machine>" button was empty on the first block and missing on the others, so no command could be
   run from the desk. **Upgrading**: restart `maestro-web`, then reload the page. See [docs/run.md](docs/run.md).
 - `task_result`: the reason of a refused command is readable. Claude Code copies the whole command in it, so a long command hid
