@@ -187,7 +187,7 @@ const BV = (() => {
   }
   const boardName = (v) => v.caption || i18n.t('ui.bv_planche', (v.letters || []).join(' '));
   const proofName = (m, v) => { const o = m.opts.find((y) => y.key === v.option), side = v.side === 'before' ? i18n.t('ui.bv_avant') : v.side === 'after' ? i18n.t('ui.bv_apres') : ''; return o ? name(o, v.caption) : [side, v.caption].filter(Boolean).join(', ') || v.name || ''; };
-  const curView = (m, x) => { const all = viewsOf(m); return all.find((w) => w.key === x.view) || all[0]; };
+  const curView = (m, x, all = viewsOf(m)) => all.find((w) => w.key === x.view) || all[0]; // all: list already made, the views are compared by identity
 
   // ---------- options ----------
   // attr: attribute that carries the answer (data-bv-pick: decision alone; data-adpick: chantier block)
@@ -210,7 +210,7 @@ const BV = (() => {
     const cols = (left) => `<div class="bv-cols${opt ? '' : ' bv-solo'}"><div class="bv-left">${left}</div>${opt}</div>`;
     const proofs = `<div class="bv-pair bv-proofs${m.proofs.length === 1 ? ' bv-one' : ''}">${m.proofs.map((v, i) => fig(x, v, proofName(m, v), 'p' + i, i18n.t('ui.agrandir'), m.proofs)).join('')}</div>`;
     if (m.model === 'views') {
-      const views = viewsOf(m), w = curView(m, x), cur = shownKey(m, a, x);
+      const views = viewsOf(m), w = curView(m, x, views), cur = shownKey(m, a, x);
       const tabs = views.length > 1 ? `<div class="bv-tabs" role="group" aria-label="${i18n.t('ui.bv_vues')}">${views.map((y) => `<button type="button" class="bv-tab${y === w ? ' on' : ''}" data-bv-view="${esc(y.key)}" aria-pressed="${y === w}">${esc(y.label)}</button>`).join('')}</div>` : '';
       return proofs + cols(stage(s, m, x, views, w, cur) + tabs);
     }

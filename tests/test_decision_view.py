@@ -136,6 +136,14 @@ class ModelTest(unittest.TestCase):
             self.assertEqual(got, [kind, [["A", views], ["B", views]], int(kind == "board"), kind == "result",
                                    kind == "result", kind == "choice"], kind)
 
+    def test_one_picture_in_sight(self):
+        """The stage always has one visible cell, the one of the option and of the view chosen."""
+        s = self.section([("option", "A", "a.png"), ("option", "B", "b.png")])
+        got = self.node("const esc = String, inline = String, isPhone = () => false, vthumbs = new Map();"
+                        f"const s = {json.dumps(s)}; for (const a of ['A — Red', 'B — Blue'])"
+                        " out.push([...BV.media(s, a, 'data-bv-pick').matchAll(/bv-cell on\">.*?data-u=\"([^\"]+)/g)].map((m) => m[1]));")
+        self.assertEqual(got, [["/f/t/0"], ["/f/t/1"]])
+
     def test_section_without_card(self):
         plain = {"id": "s", "text": "Which?", "opts": [{"key": "A", "label": "Red"}, {"key": "B", "label": "Blue"}]}
         pictured = {**plain, "loop": "x", "opts": [{"key": "A", "label": "Red", "img": True, "i": 0}, {"key": "B", "label": "Blue", "i": 1}]}
