@@ -203,6 +203,7 @@ more. An earlier version left some behind, sometimes the last copy of a document
 | `tools/safe-rm/` | Deletion limited to the allowed folders, for workers whose `rm` is refused (reference copy) | worker PCs |
 | `tools/app-launch/` | Opens an `.exe` of a project folder on the logged-in user's screen, for workers whose `schtasks` is refused (reference copy) | worker PCs |
 | `tools/desk-clip/` | Clipboard helper of a PC displayed by the module `screen` | each PC displayed |
+| `tools/secret-guard/` | Masks the secrets of a command output or a file, and optional hook that refuses to read listed devices unmasked; off until an installation activates it | each PC that wants it |
 | `tools/mesure_couts.py` | Read-only cost estimate from task outputs and transcripts | host |
 | `instance-example/` | Template of the instance folder ([configuration](configuration.md#instance-folder)) | copied to the instance |
 | `tests/` | Test suite (unittest). Browser tests need Chromium; see [CONTRIBUTING](../CONTRIBUTING.md) | — |

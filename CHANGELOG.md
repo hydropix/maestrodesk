@@ -8,6 +8,10 @@ once releases start.
 
 ### Added
 
+- `tools/secret-guard` (optional, off until an installation activates it): `mask.py` runs a command or reads a file and hides
+  its secrets, by field name or by shape; `command_guard.py`, a Claude Code hook, refuses to read the listed devices without
+  it. Addresses and names of a site stay in its own `config.json`. **To use it**: copy the folder on each PC, write the
+  config, add the hook. See [tools/secret-guard/README.md](tools/secret-guard/README.md).
 - Module `power` (off by default): "Shut down" on the cards of the Windows PCs, on a PC and on a phone, never on the host.
   Confirmation with the running tasks and open meetings, 15 s to cancel, full shutdown that never forces applications to close, then
   "off", or "still on" with the applications that hold it back. Desk opened through Cloudflare Access only. A machine is left out with
@@ -211,6 +215,10 @@ once releases start.
 
 ### Fixed
 
+- `tools/plastic-checkin`: after a check-in, `changeset` was the changeset loaded before it; it is now the one created (`null`
+  and `changesetError` if `cm` does not give it), the other is `loadedChangeset`. Private files, never added to Plastic, were not
+  mentioned: they are listed in `private` (`privateRequested` when asked for), still never sent. **Upgrading**: copy the script
+  again on the PCs. See [tools/plastic-checkin/README.md](tools/plastic-checkin/README.md).
 - Module `run`: the "Run on <machine>" button was empty on the first block and missing on the others, so no command could be
   run from the desk. **Upgrading**: restart `maestro-web`, then reload the page. See [docs/run.md](docs/run.md).
 - `task_result`: the reason of a refused command is readable. Claude Code copies the whole command in it, so a long command hid

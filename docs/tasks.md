@@ -260,7 +260,8 @@ The same rule (slot `plastic_checkin`, 1st launch only) tells the worker to chec
 runs `cm undo` on them), then checks in the rest **by path** in one changeset. Two steps: `-DryRun` gives the list and its
 fingerprint, the check-in requires that `-Fingerprint` and refuses (8) if the list or a content has changed since, for
 example by another session. Outside a merge the worker must name its files (3 without). `-All` is refused (3); 6 = `cm` failed or its output is not understood (never "nothing to check in"); 7 = too many paths for one command line (one changeset cannot be split).
-Installed per user in `%USERPROFILE%\Tools\plastic-checkin\`; details in
+The report gives the number of the changeset **created** (`changeset`; the loaded one is `loadedChangeset`) and the private files,
+never sent (`private`). Installed per user in `%USERPROFILE%\Tools\plastic-checkin\`; details in
 [tools/plastic-checkin/README.md](../tools/plastic-checkin/README.md).
 
 ### One task at a time per Unity project
