@@ -16,7 +16,7 @@ once releases start.
 - Decision cards, reading of a new format: `FILE A: <path> | <view>` (picture or video of an option), `FILE board ABC:`,
   `FILE before:` / `FILE after:`, `FILE: <path> | <caption>` and their French forms. The kind of card is deduced, letters written in
   the labels are given to the buttons, and what is wrong (missing picture, other letters, other proportions…) is listed for the page
-  (`card` in `/api/state`), without ever blocking an answer. The display and the instructions of the workers come later.
+  (`card` in `/api/state`), without ever blocking an answer. The instructions of the workers come later.
   **Upgrading**: deploy `dispatch` and `web` together, restart `maestro-web` and `maestro-events`. See
   [docs/decision-card.md](docs/decision-card.md).
 - `tools/secret-guard` (optional, off until an installation activates it): `mask.py` runs a command or reads a file and hides

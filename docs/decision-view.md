@@ -45,7 +45,8 @@ never render one of them conditionally ([pitfalls](pitfalls.md)).
 ## Options written in another order
 
 `optRun` (`app.js`) and `_run` (`dispatch/decision_card.py`), same rule: consecutive option lines are a list when their letters are
-exactly A, B, C… (or 1, 2, 3…) in any order. Letters and order of the text are kept. A letter missing or repeated: not a list from there.
+exactly A, B, C… (or 1, 2, 3…) in any order. Letters and order of the text are kept. With a letter missing or repeated, the line stays in the text and the reading starts again at the
+next line (`B, B, A`: options B and A, the first B in the text).
 
 ## Not verified
 

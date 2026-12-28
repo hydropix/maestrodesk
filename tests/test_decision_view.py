@@ -22,6 +22,7 @@ from pathlib import Path
 
 import test_layout as tl  # noqa: E402
 import test_decisions as td  # noqa: E402  (Server, make_task, FAKE_SEND)
+from test_video import GEN  # noqa: E402  (clip recorded by the browser itself)
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "dispatch"))
@@ -58,6 +59,7 @@ CARDS = {
                 "FICHIER A: {d}/a1.png\nFICHIER B: {d}/gone.png"),
     "uncaptioned": ("Quel cadre ?\n" + TWO, "FICHIER A: {d}/a1.png\nFICHIER B: {d}/b1.png\nFICHIER: {d}/extra.png"),
     "norec": ("Quel contour ?\n" + TWO, "FICHIER A: {d}/a1.png\nFICHIER B: {d}/b1.png"),
+    "clips": ("Quelle allure ?\nA : Lente — posée (recommandé)\nB : Vive — rapide", "FICHIER A: {d}/slow.mp4\nFICHIER B: {d}/fast.mp4"),
     "order": ("Quel ordre ?\nB : Ensuite — plus tard\nA : Maintenant — tout de suite", ""),
 }
 
@@ -180,7 +182,7 @@ class FixtureTest(unittest.TestCase):
 
     def test_kinds(self):
         self.assertEqual({n: c["model"] for n, c in self.cards.items()},
-                         {"views": "views", "choice": "choice", "board": "board", "result": "result", "missing": "views",
+                         {"clips": "views", "views": "views", "choice": "choice", "board": "board", "result": "result", "missing": "views",
                           "uncaptioned": "views", "norec": "views", "order": "choice"})
 
     def test_pictures_and_marks(self):
@@ -453,6 +455,58 @@ class TestVue(unittest.TestCase):
         self.assertEqual(self.sent(), [])
         self.assertEqual(b.js("window.__errs"), [])
 
+    def test_video(self):
+        """Played at its place on a click; a render never restarts it; the moment is kept for a clip of the same length."""
+        self.start("clips")
+        b = self.b
+        clip = base64.b64decode(b.js(GEN + "('video/mp4;codecs=avc1')"))
+        for n in ("slow.mp4", "fast.mp4"):
+            (Path(self.s.tmp.name) / "pc" / n).write_bytes(clip)
+        self.load()
+        self.pick("clips")
+        vid, V = f"{PANE} video.bv-vid", f"document.querySelector({json.dumps(PANE + ' video.bv-vid')})"
+        self.assertEqual(self.q(vid, "1"), [])
+        stage = self.rect(f"{PANE} .bv-stage")
+        b.js("fit(rectOf('ad'), 1, true)")
+        b.settle()
+        self.shot("vue-video-pc.png")
+        r = self.rect(f"{PANE} .bv-play")
+        for t in ("mouseMoved", "mousePressed", "mouseReleased"):  # a real click: the browser lets the video play
+            b.page("Input.dispatchMouseEvent", type=t, x=r["x"] + r["w"] / 2, y=r["y"] + r["h"] / 2, button="left",
+                   buttons=1 if t == "mousePressed" else 0, clickCount=1)
+        b.wait(f"!!{V} && !{V}.paused && {V}.currentTime > 0.1", 15)
+        b.js(f"(() => {{ const v = {V}; v.__mark = 1; window.__reload = 0; v.addEventListener('loadstart', () => window.__reload++); }})()")
+
+        def polls():
+            for _ in range(2):
+                b.js("window.__d = D")
+                b.wait("D !== window.__d", 15)
+                b.js("qRender()")
+
+        polls()
+        self.assertEqual(self.one(vid, "[e.__mark, e.paused]"), [1, False])
+        self.assertEqual(b.js("window.__reload"), 0, "a render does not read the video again")
+        # Other option while it plays: its own clip, at the same moment, at the same place
+        src = self.one(vid, "e.getAttribute('src')")
+        stage = self.rect(f"{PANE} .bv-stage")
+        b.js(f"{V}.addEventListener('seeked', () => {{ if (window.__reload) window.__at ??= {V}.currentTime; }}); {V}.currentTime = 1.5;"
+             f"document.querySelector({json.dumps(PANE + ' .bv-opt[data-k=' + chr(34) + 'B' + chr(34) + ']')}).click()")
+        b.wait("window.__at != null", 15)
+        self.assertNotEqual(self.one(vid, "e.getAttribute('src')"), src)
+        self.assertAlmostEqual(b.js("window.__at"), 1.5, delta=0.4)
+        self.assertEqual(self.rect(f"{PANE} .bv-stage"), stage)
+        b.wait(f"!{V}.paused", 10)
+        # Paused: stays paused, after a render and on the other option
+        b.js(f"{V}.pause()")
+        polls()
+        self.assertTrue(self.one(vid, "e.paused"))
+        self.click(f"{PANE} .bv-opt[data-k='A']")
+        b.wait(f"{V}.getAttribute('src') === {json.dumps(src)} && {V}.readyState >= 2", 15)
+        time.sleep(0.5)
+        self.assertTrue(self.one(vid, "e.paused"))
+        self.assertEqual(self.sent(), [])
+        self.assertEqual(b.js("window.__errs"), [])
+
     def test_agrandir(self):
         self.start("views")
         b = self.b
@@ -539,8 +593,25 @@ class TestVue(unittest.TestCase):
                 for name in names:
                     show(name)
                     self.assertTrue(self.q(f"{scope} .bv .bv-opt", "1"), (theme, device, name))
+                    if device == "pc":  # whole window in sight
+                        b.js("fit(rectOf('ad'), 1, true)")
+                        b.settle()
                     self.shot(f"vue-{name}-{device}-{'clair' if theme == 'light' else 'sombre'}.png")
                 self.assertEqual(b.js("window.__errs"), [], (theme, device))
+
+    def test_ancienne_taille(self):
+        """Window size remembered from before the big view (1060 x 700): everything useful still in sight."""
+        self.start("views")
+        b = self.b
+        self.load()
+        self.pick("views")
+        b.js("(() => { const e = document.querySelector(\"[data-obj='ad']\"); e.style.width = '1060px'; e.style.height = '700px'; fit(rectOf('ad'), 1, true); })()")
+        b.settle()
+        self.shot("vue-views-pc-1060.png")
+        self.assertGreaterEqual(self.one(f"{PANE} .bv-opt", "e.offsetWidth"), 290)
+        foot = self.rect(f"{PANE} .bv-foot")["y"]
+        for sel in (".bv-zoom", ".bv-tab", ".bv-opt[data-k='C']"):
+            self.assertLessEqual(self.rect(f"{PANE} {sel}")["b"], foot + 0.5, sel)
 
 
 if __name__ == "__main__":
