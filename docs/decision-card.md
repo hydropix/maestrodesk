@@ -66,7 +66,8 @@ What the host knows, without asking a PC (`/api/state` is read every few seconds
 
 Same checks on the items written by the Producer (`options`, or options in the text of the question). Pictures:
 `options[].image` first, then the lines of the report of `task_id`. The Producer may have reordered or rewritten the options, so
-a view follows the option with the **same label** (case and punctuation ignored), whatever its letter; a board stays one only if its
+a view follows the option with the **same label** (case, Markdown marks and final punctuation ignored; `Red — warm` also reads as
+`Red`), whatever its letter, if one option only has it; a board stays one only if its
 letters still name the same options. Otherwise: attachments, defect `unlinked`. To keep the pictures of a task: keep its labels.
 
 ## Data given to the page

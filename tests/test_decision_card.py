@@ -173,6 +173,27 @@ class Registry(unittest.TestCase):
         c = self.build(["Warm look", "Cold look"])
         self.assertEqual((c["model"], [a["option"] for a in c["annexes"]], codes(c)["unlinked"]), ("choice", ["A", "B"], ["A", "B"]))
 
+    def test_labels_that_differ_by_a_sign(self):
+        """Never a picture on another option without a word."""
+        def names(q, labels):
+            c = dc.build(dc.options_of_registry([{"label": x, "description": "d"} for x in labels]), lines(*self.FILES), question=q, linked=True)
+            return [[v["name"] for v in o["views"]] for o in c["options"]], codes(c).get("unlinked")
+        self.assertEqual(names("Which?\nA : +10 % — x\nB : -10 % — y", ["-10 %", "+10 %"]), ([["blue.png"], ["red.png"]], None))
+        self.assertEqual(names("Which?\nA : C++ — x\nB : C# — y", ["C#", "C++"]), ([["blue.png"], ["red.png"]], None))
+        self.assertEqual(names("Which?\nA : Same — x\nB : Same — y", ["Same", "Other"]), ([[], []], ["A", "B"]))
+        self.assertEqual(names("Which?\nA : Red — x\nB : Blue — y", ["Red — x", "Red — z"]), ([[], []], ["A", "B"]))
+
+    def test_consequence_in_the_label(self):
+        c = self.build(["Blue — cold", "Red — warm"])
+        self.assertEqual(([o["views"][0]["name"] for o in c["options"]], c["defects"]), (["blue.png", "red.png"], []))
+
+    def test_missing_picture_named_by_its_option(self):
+        opts = dc.options_of_registry([{"label": "Red", "description": "d"}, {"label": "Blue", "description": "d"}])
+        f = {"id": "h:x.png", "ref": {"loop": "x", "i": 1}, "role": "option", "letters": "B", "own": True, "ext": "png", "missing": True}
+        d = dc.build(opts, [f])["defects"]
+        self.assertEqual((d[0]["code"], d[0]["options"]), ("missing_file", ["B"]))
+        self.assertIn(": B.", d[0]["message"])
+
     def test_board_reordered(self):
         self.assertEqual(self.build(["Red", "Blue"], (("board", "AB", "p.png"),))["model"], "board")
         c = self.build(["Blue", "Red"], (("board", "AB", "p.png"),))

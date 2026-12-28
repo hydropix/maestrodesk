@@ -166,7 +166,16 @@ def _recommend(opts, recommended, ref):
 
 
 def _same(s):
-    return re.sub(r"[\W_]+", " ", str(s or "")).strip().casefold()
+    """Text for a comparison: case, spaces, Markdown marks and final punctuation aside; signs count ("+10 %" is not "-10 %")."""
+    return " ".join(re.sub(r"[*`_]+", "", str(s or "")).split()).strip(" .,;:!?«»\"'").casefold()
+
+
+def _only(pairs):
+    """{text: key} of the texts that name one key only."""
+    by = {}
+    for text, k in pairs:
+        by.setdefault(text, set()).add(k)
+    return {text: next(iter(ks)) for text, ks in by.items() if text and len(ks) == 1}
 
 
 def _settle(opts):
@@ -190,9 +199,11 @@ def link(files, question, opts):
     """Lines of a task's report for a registry item that takes its question over: the Producer may have reordered or
     rewritten the options, so a view follows the option of the same label, whatever its letter; a board, whose letters are
     drawn, stays one only if they still name the same options. The rest becomes attachments. -> (files, letters not linked)"""
-    theirs = dict(_settle(options_of_text(question)[0]))
-    mine = {_same(o["label"]): o["key"] for o in opts}
-    to = {k: mine.get(label) for k, label in theirs.items()}
+    theirs = _only((label, k) for k, label in _settle(options_of_text(question)[0]))
+    mine = [(_same(o["label"]), o["key"]) for o in opts]  # "Red — warm" written whole in the label: "Red" too
+    short = [(_same(m[1]), o["key"]) for o in opts if (m := SPLIT[0].match(o["label"]))]
+    names = _only(mine + short)
+    to = {k: names[label] for label, k in theirs.items() if label in names}
     res, lost = [], []
     for f in files:
         if f["role"] == "option":
@@ -319,7 +330,7 @@ def build(opts, files, recommended=None, ref=None, question="", linked=False):
         defects.append(("board_letters", sorted(drawn ^ set(keys) | twice)))
     gone = [f for f in [v for k in keys for v in views[k]] + boards + lone + [*sides.values()] + annexes if f.get("missing")]
     if gone:
-        letters = {k for k in keys if any(v.get("missing") for v in views[k])}
+        letters = {k for k in keys if any(v.get("missing") for v in views[k])} | {k for f in gone for k in f.get("option") or f["letters"]}
         defects.append(("missing_file", [k for k in keys if k in letters], ", ".join(dict.fromkeys(f["name"] for f in gone if f.get("name")))))
     mute = [o["key"] for o in opts if not o["description"] and not (not o["split"] and SPLIT[0].match(o["label"]))]
     if mute:
