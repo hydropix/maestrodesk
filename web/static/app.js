@@ -1288,17 +1288,19 @@ function vthumbGrab(src) {
     v.src = src;
   });
 }
-// First copy from the PC still running (202): the video is not unreadable, only not there yet
-async function vthumbCopying(src) {
-  try { return (await fetch(src + '&check=1', { cache: 'no-store' })).status === 202; } catch { return false; }
+// Status of the file: 202 = first copy from the PC still running, the video is not unreadable, only not there yet
+async function vthumbStatus(src) {
+  try { return (await fetch(src + '&check=1', { cache: 'no-store' })).status; } catch { return 0; }
 }
 async function vthumbMake(src) {
   try {
-    let bl;
+    let bl, last = false; // last: the copy may have ended between the failure and the question, one more reading
     for (const end = Date.now() + 15 * 60e3; !bl;) {
       try { bl = await vthumbGrab(src); } catch (e) {
-        if (Date.now() > end || !await vthumbCopying(src)) throw e;
-        await new Promise((r) => setTimeout(r, 3000));
+        const s = Date.now() > end || last ? 0 : await vthumbStatus(src);
+        if (s !== 200 && s !== 202) throw e;
+        last = s === 200;
+        if (!last) await new Promise((r) => setTimeout(r, 3000));
       }
     }
     const url = URL.createObjectURL(bl);

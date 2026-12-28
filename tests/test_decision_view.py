@@ -573,28 +573,45 @@ class TestVue(unittest.TestCase):
         self.assertEqual(b.js("window.__errs"), [])
 
     def test_video_en_cours_de_copie(self):
-        """First copy from the PC still running: "Loading…", then the video; never taken for an unreadable one."""
+        """First copy from the PC still running (fake ssh, scp held by a file): "Loading…", then the thumbnail; the 202 answered
+        meanwhile is never taken for an unreadable video."""
         self.start("clips")
-        b = self.b
+        b, root = self.b, Path(self.s.tmp.name)
         clip = base64.b64decode(b.js(GEN + "('video/mp4;codecs=avc1')"))
-        pc = Path(self.s.tmp.name) / "pc"
         for n in ("slow.mp4", "fast.mp4"):
-            (pc / n).write_bytes(b"partial")
+            (root / "pc" / n).write_bytes(clip)
+        (root / "bin").mkdir()
+        for name, body in (("ssh", 'for x; do :; done; exec sh -c "$x"'),
+                           ("scp", f'while [ ! -e "{root}/go" ]; do sleep 0.1; done; for x; do p=$q; q=$x; done; exec cp "{root}/pc/$(basename "$p" | tr -d "\'")" "$q"')):
+            (root / "bin" / name).write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+            (root / "bin" / name).chmod(0o755)
+        cfg = json.loads((self.s.home / "config.json").read_text(encoding="utf-8"))
+        cfg["machines"]["pc1"] = {"host": "pc1", "shell": "posix", "claude": "true", "place": "Labo"}
+        (self.s.home / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
+        # Same desk, the 202 after 0.3 s instead of 50 s
+        app = ROOT / "web" / "app.py"
+        self.s.proc.terminate()
+        self.s.proc.wait(10)
+        boot = ("import sys; p = sys.argv[1]; sys.path.insert(0, p.rsplit('/', 1)[0]); sys.argv = [p]; s = open(p, encoding='utf-8').read();"
+                " assert 'COPY_WAIT = 50 ' in s; __file__ = p; exec(compile(s.replace('COPY_WAIT = 50 ', 'COPY_WAIT = 0.3 '), p, 'exec'))")
+        self.s.proc = subprocess.Popen([str(tl.VENV_PY), "-c", boot, str(app)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                       env={**self.s.env, "PATH": f"{root / 'bin'}:{os.environ['PATH']}"})
+        self.assertTrue(td.wait_desk(self.s.base))
         self.load()
-        b.js("(() => { const f = window.fetch; window.__copying = true; window.__asked = 0; window.fetch = (u, o) => {"
-             " if (window.__copying && String(u).includes('check=1')) { window.__asked++; return Promise.resolve(new Response('{}', {status: 202})); }"
-             " return f(u, o); }; })()")
         row = f"[data-obj='ad'] [data-ad-sel='t:{self.ids['clips']}']"  # not pick(): it waits for the pictures
         b.wait(f"!!document.querySelector({json.dumps(row)})", 25)
         self.click(row)
-        wait = f"{PANE} .bv-stage > .bv-wait"
-        b.wait("window.__asked > 1", 20)  # asked again
+        wait, img = f"{PANE} .bv-stage > .bv-wait", f"{PANE} .bv-cell.on img"
+        b.wait(f"!!document.querySelector({json.dumps(img)})", 15)
+        # the browser reads the video itself (no ffmpeg on the host, or its answer cut by a proxy): 202, asked again
+        b.js(f"window.__st = []; (() => {{ const f = vthumbStatus; vthumbStatus = async (u) => {{ const s = await f(u); window.__st.push(s); return s; }};"
+             f" const u = document.querySelector({json.dumps(img)}).dataset.u; vthumbs.set(u, vthumbMake(u)); }})()")
+        b.wait("window.__st.length > 1", 20)
+        self.assertEqual(b.js("[...new Set(window.__st)]"), [202])
         self.assertEqual(self.one(wait, "[e.hidden, e.textContent]"), [False, "Chargement…"])
         self.assertEqual(self.q(f"{PANE} .bv-dark, {PANE} [data-bv-retry]", "1"), [])
         self.shot("vue-video-copie-pc.png")
-        for n in ("slow.mp4", "fast.mp4"):
-            (pc / n).write_bytes(clip)
-        b.js("window.__copying = false")
+        (root / "go").touch()
         self.loaded(PANE)
         self.assertEqual(self.q(f"{PANE} .bv-dark", "1"), [])
         self.assertEqual(b.js("window.__errs"), [])
