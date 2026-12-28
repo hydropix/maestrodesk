@@ -27,7 +27,7 @@ Maestro.modules.define('run', (desk) => {
       truncated: '(output cut at 64 kB)', empty: '(no output)', by: 'by {0}, {1}', again: 'Run again on {0}',
     },
   };
-  const t = (k, ...a) => ((TEXTS[desk.lang()] || TEXTS.en)[k] || TEXTS.en[k]).replace(/\{(\d)\}/g, (_, i) => String(a[+i] ?? ''));
+  const t = (k, ...a) => ((TEXTS[desk.lang] || TEXTS.en)[k] || TEXTS.en[k]).replace(/\{(\d)\}/g, (_, i) => String(a[+i] ?? ''));
   const esc = desk.esc;
   const runs = new Map();      // "<item>#<n>" -> last run of that block (from /list, /start, /status)
   const polling = new Set();   // run ids being polled

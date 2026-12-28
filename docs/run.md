@@ -132,11 +132,10 @@ The threat model is in [SECURITY](../SECURITY.md#threat-model). What this module
   source address of the tunnel: `cloudflared` must reach the desk from an address that is not in
   `MAESTRO_WEB_BIND` nor loopback (a Docker container, e.g. `172.24.0.x` towards the gateway `172.24.0.1`), else
   every run is refused as coming from the host.
-- Desk side in a browser: no browser test yet (the module was written on a PC without Chromium; `md()` marking was
-  checked with Node on an extract of `app.js`). To write and run with Chromium (`tests/run.sh`):
-  1. module on, Producer message with a `run:` block, a `text` block and a `run:` block in a Director message:
-     one button, on the Producer's `run:` block only; none in a report window, a post-it, a to-do step;
-  2. module off: no button, Copy still works;
+- Desk side in a browser: tested in Chromium, one labelled button per `run:` block of the Producer, none on a `text`
+  block nor in a Director message, none with the module off (`tests/test_run_module.py`, `test_browser_*`). To write:
+  1. no button in a report window, a post-it, a to-do step;
+  2. module off: Copy still works;
   3. click: modal with machine and exact command, operators highlighted; Run disabled for 1.5 s; Enter and
      Escape do not run; a click outside closes;
   4. confirmed run (fake `ssh`): state line, exit code, output under the block; still there after a reload;
