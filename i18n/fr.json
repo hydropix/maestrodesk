@@ -775,6 +775,8 @@
  "core.tache_lancee_sur": "{0}Tâche {1} lancée sur {2} ({3}){4}.{5}",
  "core.refus_permission_flag": "{0} refus de permission : {1}",
  "core.refus_permission_titre": "Refus de permission ({0}) :",
+ "core.refus_permission_commande": "[commande de {0} caractères]",
+ "core.refus_permission_commande_supprime": "[commande de {0} caractères, contient une suppression]",
  "core.refus_permission_autres": "- … et {0} autre(s)",
  "core.fichiers_completes": "Lignes FICHIER: complétées ({0}) : chemin relatif au dossier du projet, rendu absolu (le bureau les sert) :",
  "core.fichiers_refuses": "⚠ Lignes FICHIER: que le bureau ne pourra pas servir ({0}) :",

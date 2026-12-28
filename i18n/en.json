@@ -775,6 +775,8 @@
  "core.tache_lancee_sur": "{0}Task {1} started on {2} ({3}){4}.{5}",
  "core.refus_permission_flag": "{0} permission denial(s): {1}",
  "core.refus_permission_titre": "Permission denials ({0}):",
+ "core.refus_permission_commande": "[command of {0} characters]",
+ "core.refus_permission_commande_supprime": "[command of {0} characters, contains a deletion]",
  "core.refus_permission_autres": "- … and {0} more",
  "core.fichiers_completes": "FILE: lines completed ({0}): path relative to the project's folder, made absolute (the desk serves them):",
  "core.fichiers_refuses": "⚠ FILE: lines the desk cannot serve ({0}):",

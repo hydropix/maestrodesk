@@ -130,6 +130,25 @@ class Refus(unittest.TestCase):
         tid, d = self.task(refused("t2", "x" * 400) + result("Fait.", [denial("t2", "Bash", {"command": "ls"})]))
         self.assertEqual(core.permission_denials(d)[0]["reason"], "x" * 300 + "…")
 
+    def test_commande_recopiee_retiree(self):
+        """Claude Code copies the whole command in the refusal: a long one hid the end (friction 2026-12-27)."""
+        def one(cmd, tail=" has been denied.", tool="Bash"):
+            tid, d = self.task(refused("t1", f"Permission to use {tool} with command {cmd}{tail}")
+                               + result("Fait.", [denial("t1", tool, {"command": cmd})]))
+            reason = core.permission_denials(d)[0]["reason"]
+            self.assertIn(reason, core.task_result(tid))
+            return reason
+        long = "cat > a.py <<'E'\n" + "print('x has been denied')\n" * 100
+        long += "#" * (5000 - len(long))
+        self.assertEqual(one(long), "Permission to use Bash has been denied. [commande de 5000 caractères]")
+        self.assertEqual(one(long[:-10] + "\nrm -rf b"),
+                         "Permission to use Bash has been denied. [commande de 4999 caractères, contient une suppression]")
+        self.assertEqual(one("ls", " has been denied by rule X. IMPORTANT: You *may* try."),
+                         "Permission to use Bash has been denied by rule X. [commande de 2 caractères]")
+        self.assertIn("contient une suppression", one("Remove-Item a.txt", tool="PowerShell"))
+        for cmd in ("git status --rm-x", "python alarm.py", "docker run --rm x", "python -c 'del x'"):
+            self.assertNotIn("suppression", one(cmd), cmd)
+
     def test_ligne_finale_incomplete(self):
         """A running task: the last line still being written is read again once complete."""
         line = result("Fait.", [denial("t1", "Bash", {"command": "ls"})])

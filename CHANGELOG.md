@@ -213,6 +213,8 @@ once releases start.
 
 - Module `run`: the "Run on <machine>" button was empty on the first block and missing on the others, so no command could be
   run from the desk. **Upgrading**: restart `maestro-web`, then reload the page. See [docs/run.md](docs/run.md).
+- `task_result`: the reason of a refused command is readable. Claude Code copies the whole command in it, so a long command hid
+  the end; it is now replaced by its length and, if so, "contains a deletion". See [docs/tasks.md](docs/tasks.md).
 - `open_meeting` tells the Producer when the context cites a file of a `.dispatch` folder (report, deliverable): the session of the
   meeting cannot read it, and nobody was told. See [docs/tasks.md](docs/tasks.md).
 - "To do" window: a step was cut at 600 characters without a word, sometimes in the middle of a command to copy. The limit is
