@@ -966,6 +966,10 @@ def load(path):
     return section if patterns(section, "devices") else None
 
 
+def same_file(a, b):
+    return isinstance(a, str) and os.path.normcase(os.path.realpath(windows_path(a))) == os.path.normcase(os.path.realpath(b))
+
+
 def decide(path, call):
     """Text of the refusal, or None."""
     try:
@@ -975,6 +979,8 @@ def decide(path, call):
         messages = {**MESSAGES, **(config.get("messages") or {})}
         reason = Guard(config, call.get("cwd") or ".").check(call.get("tool_name", ""), call.get("tool_input") or {})
     except (BadConfig, AttributeError, TypeError, ValueError) as e:
+        if call.get("tool_name") == "Read" and same_file((call.get("tool_input") or {}).get("file_path"), path):
+            return None                                                 # Claude Code reads a file before it edits it
         return f"secret-guard: its configuration cannot be applied, every call is refused until it is fixed: {path}: {e}"
     return f"{messages[reason]}\n{messages['help']}" if reason else None
 

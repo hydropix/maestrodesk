@@ -76,7 +76,10 @@ Section `guard`:
 | `messages` | Texts of the refusals (`shown`, `draft`, `stderr`) and `help`, the command to use instead |
 
 An unreadable file, or an active one with a wrong regular expression (or one that matches everything), refuses **every** call the hook
-sees and says why: correct it with the Edit tool, which the hook does not see.
+sees and says why, except reading that file itself with the Read tool: correct it with Read then Edit.
+
+A config whose keys are at the top level (`devices` outside `guard`) leaves the guard **off** without a word: move them under
+`guard`, add `"enabled": true`, then run the check of step 4.
 
 A guard against mistakes, not a barrier: it does not see a compiled program, a Node / Perl / Ruby script file, an ssh alias missing
 from `devices`, a host computed at run time or read from a file, an MCP server, nor the later display of a raw dump. Without Python

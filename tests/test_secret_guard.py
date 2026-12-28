@@ -227,8 +227,8 @@ class Commands(unittest.TestCase):
 
 
 class Activation(Folder):
-    def hook(self, command=f"curl {URL}", *args):
-        call = {"tool_name": "Bash", "cwd": str(self.d), "tool_input": {"command": command}}
+    def hook(self, command=f"curl {URL}", *args, tool="Bash", field="command"):
+        call = {"tool_name": tool, "cwd": str(self.d), "tool_input": {field: str(command)}}
         rc, out, err = self.script("command_guard.py", *args, stdin=json.dumps(call).encode())
         self.assertEqual((rc, err), (0, ""))
         if not out:
@@ -243,6 +243,7 @@ class Activation(Folder):
         example = json.loads((TOOL / "config.example.json").read_text("utf-8"))
         off = [{}, {"mask": {}}, example] + [{"guard": {**CONFIG, "enabled": v}} for v in (False, None, "true", 1)]
         off += [{"guard": {k: v for k, v in CONFIG.items() if k != "enabled"}}]
+        off += [CONFIG]                                                  # keys at the top level: not a "guard" section
         off += [{"guard": {**CONFIG, "devices": v}} for v in ([], [""], None)]     # an empty list is not "everything"
         for config in off:
             with self.subTest(config):
@@ -264,6 +265,8 @@ class Activation(Folder):
             with self.subTest(bad):
                 self.config(bad)
                 self.assertIn("configuration cannot be applied", self.hook("ls") or "")
+                self.assertIsNone(self.hook(self.d / "config.json", tool="Read", field="file_path"))      # to repair it
+                self.assertIsNotNone(self.hook(self.d / "mask.py", tool="Read", field="file_path"))
 
 
 if __name__ == "__main__":
