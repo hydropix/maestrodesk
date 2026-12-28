@@ -367,7 +367,11 @@ The conversation is only a cache: it gets compacted. What must survive lives out
   view, reminders and the start-up hook). Never for `urgent`, `until`, `when`, `freeze`, `quota_override`,
   `constraint`, a still-waiting task, or `"keep": true` — set `keep` on any security-related or must-not-fade
   decision. To wake one (the {{user}} asks, or it becomes relevant again): set `status` back to `open`, leave the
-  rest; the script stamps `woken_at`.
+  rest; the script stamps `woken_at`. A long `historique` has its oldest steps moved to the same archive: leave the
+  `[+n … history_of: <id>]` mark in place, append after it, `grep` the archive for the rest.
+- **Promises without a trigger** (line of the start-up hook and of `--week`: `todo` with no `when`, quiet for over a
+  week): nothing will remind you of them. A few at a time, give each a `when`, do it, or close it; never list them to
+  the {{user}}.
 - It is reinjected at start-up, on resume, after compaction and after a session reset
   (`SessionStart` hook).
 - **Account freeze**: when the {{user}} says to stop using an account, add at once a `todo` registry

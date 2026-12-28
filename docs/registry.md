@@ -16,14 +16,27 @@ the registry stops growing, and the size of what the Producer reads at every sta
 | Sleep | `open` → `dormant` + `dormant_at` when ≥ 10 days (`MAESTRO_DORMANT_DAYS`) since the latest of `asked_at`, `date`, `woken_at`, **and** already reminded by the Producer (`last_reminded` readable; Web Push reminders of `loops_reminder.py` do not count). Content kept as is |
 | Never put to sleep | `keep: true` (security or must-not-fade decision, set by the Producer), `urgent`, `until`, `when` (subscription: `events.subscriptions` reads only `open` / `todo`), `freeze`, `quota_override`, `constraint`; a `task_id` whose task still waits (`core.state_of` = `running` — blocked included —, `queued`, `needs_input` not dismissed; unreadable state = waits); `todo` (promised actions: never) |
 | Wake | The Producer (or the user through it) sets `status: "open"` back; at the next run, `dormant_at` still present → removed, `woken_at` = today: the 10-day delay starts again |
-| Writing | Archive first, then registry; temporary file + `fsync` + `os.replace`, `.bak` = previous version (registry and archive), permissions kept (new archive: 644), JSON validated again (rules of `check-loops.sh`); registry changed between read and write (the Producer writes without a lock) → everything redone, 3 attempts, then refusal (exit 1) |
+| Long history | `historique` (text) of an `open` / `todo` item over 3000 characters (`MAESTRO_HISTORY_MAX`, `0` = off; the desk shows the first 4000, so an over-long one hides its newest steps): oldest steps moved to the archive of the year, one record per step `{"history_of": <id>, "n": <position from 1>, "step", "archived"}`. The newest stay (up to half the limit, at least the last one, never cut) after a mark `[+12 (… 2026-12-10) → memory/archive, history_of: <id>]`: steps moved so far, last date among them. The mark stays when the item is archived: whole history = records `history_of` sorted by `n`, then the item's `historique`. No `id` nor date in the records: the journal skips them |
+| Promises without a trigger | Reported, never changed: `todo` without `when`, last activity (latest of `asked_at`, `date`, `woken_at`, `last_reminded`) more than 7 days ago (`MAESTRO_STALE_DAYS`, `0` = off). Missing, free-text or future date = ignored; no readable date = reported as `undated`, after the dated ones. Left out: `constraint`, `freeze`, `quota_override`. Not left out: `keep`, `urgent`, `until` (wake nobody by themselves), a linked task. Shown: next table |
+| Writing | Archive first (read back and compared; failure → registry untouched, exit 1), then registry; temporary file + `fsync` + `os.replace`, `.bak` = previous version (registry and archive), permissions kept (new archive: 644), JSON validated again (rules of `check-loops.sh`); registry changed between read and write (the Producer writes without a lock) → everything redone, 3 attempts, then refusal (exit 1) |
 | Duplicate id | Exact copy (same JSON, keys sorted) → merged: first kept, `ALERT: duplicate id …` printed, registry rewritten. Different contents → the upkeep refuses to write (exit 1, both item numbers named: keep one, run again); `--dry-run` and `--week` only print `WARNING: …` and read the first one. Origin: a write that bypassed the Edit/Write check (Bash/python `json.dump`), now also checked after Bash (`check-loops.sh`, [architecture](architecture.md)) |
 | Refusal | Registry or archive unreadable / invalid → nothing written, message on stderr, exit 1 |
+
+Where the Producer sees the promises without a trigger (one line: count, undated count, ids and days, oldest first):
+
+| Place | Bound |
+|---|---|
+| `SessionStart` hook (`open-loops.sh`), before "Other registry items"; computed live by `registry_upkeep.stale`, skipped if dispatch lacks it | 600 bytes, then "+ n more" |
+| `~/maestro/session-context.md` | Whole list |
+| Output of the daily run (its log) and `--dry-run` | 600 bytes |
+| `--week` (weekly consolidation) | 2000 bytes |
+
+The hook runs in the Producer's environment and the upkeep in cron's: set `MAESTRO_STALE_DAYS` in both, or in neither.
 
 Commands (`~/dispatch/.venv/bin/python ~/dispatch/registry_upkeep.py …`): no option = upkeep; `--dry-run` = list
 of what would be done (archived items included), nothing written; the archive of the year is read and checked too
 (an unreadable archive is refused now rather than at the first real run); `--week` = items put to sleep in the last
-7 days (one line: date, id, project, asked on, question) + total dormant, nothing written — read by the weekly
+7 days (one line: date, id, project, asked on, question) + total dormant + promises without a trigger, nothing written — read by the weekly
 consolidation ([producer prompt](../prompts/producer.md), section 6). Output: plain English (operator output).
 
 Paths: registry `MAESTRO_OPEN_LOOPS` (default `~/maestro/open-loops.json`); memory `MAESTRO_MEMORY` (default
@@ -96,6 +109,9 @@ On the host, as the service user, from an up-to-date clone (order matters):
 
 ## Not verified
 
+- Moved histories and promises without a trigger (2026-12-28): tested on invented registries only; the mark has not been
+  looked at in the desk's folded history. A code rollback does not bring moved steps back into the registry: copy the
+  registry before the first real run.
 - Curve tab (2026-12-13): never seen in a browser; tested: `curve()` empty / snapshots only / data, `/api/memory`
   (`courbe`), wiring of `app.js` and `app.css`. Not seen: colours in dark and light themes, phone (5 tabs in the bar),
   narrow width, tooltips, "Dormant" group and "dormant since" date of the Registry tab.

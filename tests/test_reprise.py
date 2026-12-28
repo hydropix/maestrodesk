@@ -86,6 +86,21 @@ class Hook(unittest.TestCase):
         self.assertEqual(r.stderr, "")
         return r.stdout, d
 
+    def test_promises_without_trigger(self):
+        """One bounded line, before the other items, even with a big registry; the whole list in session-context.md."""
+        old = [item(f"forgotten-promise-{k:03d}", status="todo", asked_at="2026-01-05", question="x") for k in range(150)]
+        for source in ("startup", "clear"):
+            out, d = self.run_hook(self.big_registry() + old, source=source)
+            self.assertLessEqual(len(out.encode()), 7700)
+            line = next(x for x in out.splitlines() if x.startswith("Promises without a trigger: "))
+            self.assertLessEqual(len(line.encode()), 600)
+            self.assertRegex(line, r"forgotten-promise-000 \(\d+ d\).* … \+ \d+ more$")
+            self.assertLess(out.index("ACTIVE CONSTRAINTS"), out.index(line))
+            self.assertLess(out.index(line), out.index("## Other registry items"))
+            self.assertIn("forgotten-promise-149", (d / "session-context.md").read_text(encoding="utf-8"))
+        out, _ = self.run_hook([item("armed", status="todo", asked_at="2026-01-05", when="all idle")])
+        self.assertNotIn("Promises without a trigger", out)
+
     def big_registry(self):
         now = time.time()
         items = [item("gel", freeze={"account": "perso", "until": "reset 5h", "since": hm(now - 600)}, question=LONG),
