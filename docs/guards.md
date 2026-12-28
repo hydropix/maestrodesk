@@ -15,6 +15,7 @@ These guards **reduce** that risk, they do not remove it. They ask nothing and a
 | Frames | what the Producer reads | `<external-text>` tags | same: a mark, not a barrier |
 | Secret files | tasks | `Read(...)` deny rules in `--disallowedTools` | a program that opens the file itself ([below](#secret-files)); the creation or the deletion of a file there ([below](#creation-and-deletion)) |
 | Delivered files | desk and `FILE:` lines | path refused after resolution of the links | a copy or a hard link of the secret under another name |
+| Reading of devices (off by default) | PCs where it is activated | hook that refuses an unmasked read, masking script ([tools/secret-guard](../tools/secret-guard/README.md)) | a program it cannot analyse; a secret that looks like an ordinary word |
 | Watch on the Producer | instructions, settings, hooks | hashes, Web Push | a program that also rewrites the reference |
 
 The Producer, meetings and personal sessions keep their tools and their access to files: nothing is written in user

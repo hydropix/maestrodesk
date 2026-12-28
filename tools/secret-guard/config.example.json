@@ -1,0 +1,18 @@
+{
+  "guard": {
+    "enabled": false,
+    "devices": ["\\bnas\\.example\\b", "(?<![\\d.])192\\.0\\.2\\.10(?!\\d|\\.\\d)", "\\$\\{?(?:env:)?NAS_HOST\\b"],
+    "names": ["^NAS_HOST$"],
+    "reader_scripts": [],
+    "trusted_scripts": [],
+    "raw_dirs": [".backups"],
+    "masker": "mask.py",
+    "run_mode": "cmd",
+    "messages": {}
+  },
+  "mask": {
+    "extra_names": "",
+    "record_fields": [],
+    "section_names": []
+  }
+}
