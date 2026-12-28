@@ -23,6 +23,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -44,6 +45,10 @@ MARKERS = {
     "question": {"fr": "QUESTION:", "en": "QUESTION:"},  # question to the user, ends the report
     "wait": {"fr": "ATTENTE:", "en": "WAIT:"},          # blocked on a simple action of the user
     "resume": {"fr": "REPRISE:", "en": "RESUME:"},      # end of a WAIT:
+    # words after "FILE" in a report (decision card, dispatch/filepaths.py TAGGED), read in any case
+    "board": {"fr": "planche", "en": "board"},
+    "before": {"fr": "avant", "en": "before"},
+    "after": {"fr": "après", "en": "after"},
     # Producer message line: file to put in front of the user (the desk opens it once, any format)
     "open": {"fr": "OUVRIR:", "en": "OPEN:"},
     # tags at the start (or inside) of a message
@@ -60,7 +65,8 @@ MARKERS = {
     "ticket_analysis": {"fr": "analyse", "en": "analysis"},
     "ticket_fix": {"fr": "correctif", "en": "fix"},
 }
-_ANY_CASE = {("file", "fr")}  # forms also read in any case (FICHIER always was)
+# forms also read in any case (FICHIER always was), and without their accents
+_ANY_CASE = {("file", "fr"), *((n, lg) for n in ("board", "before", "after") for lg in ("fr", "en"))}
 
 
 def catalogue_dir() -> Path:
@@ -187,7 +193,11 @@ def words(name: str) -> tuple[str, ...]:
 
 
 def _ci(s: str) -> str:
-    return "".join(f"[{c.upper()}{c.lower()}]" if c.isalpha() and c.upper() != c.lower() else re.escape(c) for c in s)
+    def one(c):
+        both = c.upper() + c.lower()
+        bare = unicodedata.normalize("NFD", both)[::2] if len(unicodedata.normalize("NFD", both)) == 4 else ""
+        return f"[{both}{bare}]"
+    return "".join(one(c) if c.isalpha() and c.upper() != c.lower() else re.escape(c) for c in s)
 
 
 def alt(name: str, word: bool = False) -> str:

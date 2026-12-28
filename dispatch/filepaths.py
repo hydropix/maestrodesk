@@ -2,6 +2,7 @@
 dispatch (core.task_result: relative paths completed, lines the desk cannot serve reported to the Producer).
 docs/tasks.md#delivered-files"""
 import re
+from typing import NamedTuple
 
 import i18n
 
@@ -12,6 +13,16 @@ MAX_LEN = 400
 # "FICHIER: C:\...\x.pdf" / "FILE: ..." (i18n.MARKERS: FICHIER in any case, FILE in capitals), possibly as a
 # bullet, in bold or between backticks
 DECLARED = re.compile(r"^[ \t>*•-]*\**" + i18n.alt("file", word=True) + r"\**[ \t]*:\**[ \t]*(.+?)[ \t]*$", re.M)
+# Lines of a decision card (docs/decision-card.md): "FILE A: <path> | <view>", "FILE board ABC: <path>", "FILE before: <path>",
+# "FILE after: <path>"; FILE / FICHIER in capitals only
+CAPITALS = "(?:" + "|".join(map(re.escape, i18n.words("file"))) + ")"
+TAGGED = re.compile(r"^[ \t>*•-]*\**" + CAPITALS + r"[ \t]+(?:(?P<option>[A-H])"
+                    r"|(?P<board>" + i18n.alt("board", word=True) + r")(?:[ \t]+(?P<letters>[A-H](?:[ \t,/+-]*[A-H])*))?"
+                    r"|(?P<before>" + i18n.alt("before", word=True) + r")|(?P<after>" + i18n.alt("after", word=True) + r"))"
+                    r"\**[ \t]*:\**[ \t]*(?P<path>[^|\n]*[^|\s])[ \t\r]*(?:\|[ \t]*(?P<caption>[^\n]*?)[ \t\r]*)?$", re.M)
+# "FILE: <path> | <caption>" (capitals only): the path stops at the bar, which no path may contain
+CAPTIONED = re.compile(r"^[ \t>*•-]*\**" + CAPITALS + r"\**[ \t]*:\**[ \t]*(?P<path>[^|\n]*[^|\s])[ \t]*\|[ \t]*(?P<caption>[^\n]*?)[ \t\r]*$", re.M)
+FENCE = re.compile(r"^[ \t]*(?:```|~~~)", re.M)
 # size suffix "(23,7 Mo)" / "(1.2 GB)" written after the path of a FILE: line (not part of a real file name)
 SIZE_SUFFIX = re.compile(r"\s+\(\s*\d+(?:[.,]\d+)?\s*(?:[KMGT]i?[oB]|[oB])\s*\)\s*$", re.I)
 BAD_CHARS = re.compile(r"[\x00-\x1f\"*?<>|\[\]‘’‚‛`]")
@@ -79,20 +90,48 @@ def check(raw, base=None, shell=None):
     return c, None, True
 
 
+class Line(NamedTuple):
+    raw: str      # path as written, without the caption
+    start: int    # its place in the text
+    end: int
+    role: str     # "file" | "option" | "board" | "before" | "after"
+    letters: str  # option: its letter; board: its letters in the order drawn
+    caption: str
+    new: bool     # form of a decision card: listed after the plain lines (indexes of the older reports unchanged)
+
+
+def lines(text):
+    """Every FILE: / FICHIER: line of text, plain ones and those of a decision card, in the order of the text. A tagged line
+    in a code block is an example, not a file."""
+    text, res = text or "", {}
+    marks = [m.start() for m in FENCE.finditer(text)]
+    for m in DECLARED.finditer(text):
+        res[m.start()] = Line(m.group(1), m.start(1), m.end(1), "file", "", "", False)
+    for m in CAPTIONED.finditer(text):
+        res[m.start()] = Line(m["path"], m.start("path"), m.end("path"), "file", "", _caption(m), True)
+    for m in TAGGED.finditer(text):
+        if sum(p <= m.start() for p in marks) % 2:
+            continue
+        role = next(r for r in ("option", "board", "before", "after") if m[r])
+        letters = m["option"] or re.sub(r"[^A-H]", "", m["letters"] or "")
+        res[m.start()] = Line(m["path"], m.start("path"), m.end("path"), role, letters, _caption(m), True)
+    return [res[k] for k in sorted(res)]
+
+
+def _caption(m):
+    return (m["caption"] or "").strip().strip("`*").strip()[:200]
+
+
 def declared(text):
-    """Raw paths of the FILE: / FICHIER: lines of text, in order: [(match, raw)]."""
-    return [(m, m.group(1)) for m in DECLARED.finditer(text or "")]
+    """lines(text) in the order the desk lists them: plain lines, then those of a decision card."""
+    return sorted(lines(text), key=lambda x: x.new)
 
 
 def rewrite(text, mapping):
     """text where the path of each FILE: line found in mapping (raw path -> new path) is replaced."""
     if not mapping:
         return text
-
-    def sub(m):
-        raw = m.group(1)
-        if raw not in mapping:
-            return m.group(0)
-        a, b = m.start(1) - m.start(0), m.end(1) - m.start(0)
-        return m.group(0)[:a] + mapping[raw] + m.group(0)[b:]
-    return DECLARED.sub(sub, text or "")
+    for x in reversed(lines(text)):
+        if x.raw in mapping:
+            text = text[:x.start] + mapping[x.raw] + text[x.end:]
+    return text

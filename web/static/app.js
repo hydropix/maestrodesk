@@ -3814,7 +3814,8 @@ function openReportWin(id, restore, auto) {
   });
 }
 // FICHIER: / FILE: lines of a report (either language, i18n.markerRe): shown as attachments, not in the text
-const FILE_LINE = new RegExp('^[ \\t>*•-]*\\**' + i18n.markerRe('file', true) + '\\**[ \\t]*:.*$', 'gm');
+// "FILE A:", "FILE board ABC:", "FILE before:" (dispatch/filepaths.py TAGGED): capitals only
+const FILE_LINE = new RegExp('^[ \\t>*•-]*\\**(?:' + i18n.markerRe('file', true) + '|(?=[A-Z]+[ \\t])' + i18n.markerRe('file', true) + '[ \\t]+(?:[A-H]|' + i18n.markerRe('board', true) + '(?:[ \\t]+[A-H][A-H \\t,/+-]*)?|' + i18n.markerRe('before', true) + '|' + i18n.markerRe('after', true) + '))\\**[ \\t]*:.*$', 'gm');
 function renderReportWin(id) {
   const rw = repWins.get(id); if (!rw) return;
   const t = taskById()[id], d = rw.data, hd = repHead(t, d);

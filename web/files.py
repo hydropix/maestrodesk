@@ -84,7 +84,8 @@ def extract(text, opens=False, fixed=None):
     """Files cited in a report: [{n, path, name, ext, kind}]. Stable order. opens=True (Producer messages only): the
     OUVRIR: / OPEN: lines count too, their entries with open: True (worker reports: ignored, indexes unchanged).
     fixed = {raw path: absolute path} of the relative FILE: paths completed by dispatch (core.file_check, kept in
-    meta["file_check"]): added after the others, so the indexes of a report read before the completion do not move."""
+    meta["file_check"]): added after the others, so the indexes of a report read before the completion do not move.
+    Lines of a decision card (filepaths.lines, docs/decision-card.md): after the plain FILE: and OPEN: lines."""
     found, seen, opened = [], set(), set()
 
     def add(raw):
@@ -100,12 +101,16 @@ def extract(text, opens=False, fixed=None):
         if p := clean_path(m.group(1)):
             opened.add(p.lower())
         add(m.group(1))
+    lines = filepaths.declared(text)
+    for x in lines:
+        if x.new:
+            add(x.raw)
     for m in CITED.finditer(text):
         add(m.group(1) or m.group(2))
     if isinstance(fixed, dict) and fixed:
-        for m in DECLARED.finditer(text):
-            if isinstance(fixed.get(m.group(1)), str):
-                add(fixed[m.group(1)])
+        for x in lines:
+            if isinstance(fixed.get(x.raw), str):
+                add(fixed[x.raw])
     res = []
     for n, p in enumerate(found):
         name = re.split(r"[\\/]", p)[-1]
@@ -344,12 +349,16 @@ class Cache:
         with self.lock:
             return self.locks.setdefault(key, threading.Lock())
 
+    def dest(self, task_id, n, entry):
+        """Place of the copy of the task's file n, present or not."""
+        safe = re.sub(r"[^\w.-]", "_", entry["name"])[-120:] or "file"
+        return self.root / task_id / f"{n}-{safe}"
+
     def get(self, task_id, n, entry, machine, run=_run, name=""):
         """Local path of the task's file n: read in place (local machine) or copied (PC)."""
         key = (task_id, n)
         with self._key_lock(key):
-            safe = re.sub(r"[^\w.-]", "_", entry["name"])[-120:] or "file"
-            dest = self.root / task_id / f"{n}-{safe}"
+            dest = self.dest(task_id, n, entry)
             refuse_sensitive(entry["path"])  # also a copy already in the cache
             if machine.get("transport") == "local":
                 return local_file(entry["path"], dest, name)
