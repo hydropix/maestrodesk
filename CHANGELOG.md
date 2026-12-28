@@ -8,6 +8,11 @@ once releases start.
 
 ### Added
 
+- Registry upkeep: the Producer's promises without a trigger (`todo` without `when`, quiet for more than 7 days,
+  `MAESTRO_STALE_DAYS`) are reported in one bounded line at session start, in the log and in `--week`; never closed nor put to
+  sleep. The oldest steps of a history over 3000 characters (`MAESTRO_HISTORY_MAX`) move to the yearly archive, which is written and
+  checked first. **Upgrading**: deploy `dispatch`, then `hook` and the Producer prompt; copy `open-loops.json` before the first
+  real run, no service to restart. See [docs/registry.md](docs/registry.md).
 - "To decide", big view: pictures or videos of the options large, at one place and one size, with a view selector shared by all the
   options; board, before / after, "See also", "Enlarge" inside the desk. A click on an option now only selects it: "Validate this
   choice" sends. Choice, view and text of "Other…" survive a refresh and a reload. What a report lacks is said in one sentence and

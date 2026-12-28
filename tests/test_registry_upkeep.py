@@ -217,6 +217,166 @@ class Upkeep(unittest.TestCase):
         self.assertIn("[x]", out)
         self.assertIn("Dormant in total: 2", out)
 
+    # ---------- promises without a trigger ----------
+
+    def todo(self, iid, asked=OLD, **kw):
+        return it(iid, "todo", asked=asked, **{"reminded": None, **kw})
+
+    def test_stale_threshold_and_exclusions(self):
+        rows = [self.todo("day7", asked="2026-12-06"), self.todo("day8", asked="2026-12-05"), self.todo("oldest", asked="2026-11-01"),
+                self.todo("armed", when="at 2026-12-20"), self.todo("rule", constraint=True),
+                self.todo("frozen", freeze={"account": "work"}), self.todo("override", quota_override={"account": "work"}),
+                self.todo("kept", keep=True), self.todo("urgent", urgent=True), self.todo("until", until="2026-12-30"),
+                self.todo("seen", reminded="2026-12-12"), it("decision"), it("closed", "done"), it("asleep", "dormant")]
+        got = [(i["id"], n) for i, n in R.stale(rows, TODAY)]
+        # keep / urgent / until: no trigger either, and the last promises to hide
+        self.assertEqual(got, [("oldest", 42), ("kept", 13), ("urgent", 13), ("until", 13), ("day8", 8)])
+
+    def test_stale_dates_missing_or_free(self):
+        rows = [self.todo("none", asked=None), self.todo("free", asked="early December"), self.todo("number", asked=12),
+                self.todo("future", asked="2062-12-01"), self.todo("iso", asked="2026-12-01T10:00:00"),
+                self.todo("second_field", asked="last week", date="2026-12-12"), self.todo("dated", asked="?", date="2026-11-30 09:00")]
+        got = [(i["id"], n) for i, n in R.stale(rows, TODAY)]
+        self.assertEqual(got, [("dated", 13), ("iso", 12), ("none", None), ("free", None), ("number", None), ("future", None)])
+        self.assertIn("6 `todo`", R.stale_text(R.stale(rows, TODAY)))
+        self.assertIn("(4 undated)", R.stale_text(R.stale(rows, TODAY)))
+
+    def test_stale_text_bounded(self):
+        rows = R.stale([self.todo(f"promise-number-{k:03d}") for k in range(120)], TODAY)
+        s = R.stale_text(rows)
+        self.assertLessEqual(len(s.encode()), 600)
+        shown = s.count("promise-number-")
+        self.assertTrue(s.endswith(f"(13 d) … + {120 - shown} more"), s)
+        self.assertEqual(R.stale_text(rows, room=None).count("promise-number-"), 120)
+        self.assertEqual(R.stale_text([]), "")
+
+    def test_stale_only_reported(self):
+        reg(self.todo("forgotten"))
+        before = LOOPS.read_bytes()
+        for _ in range(2):
+            _, out = run()
+            self.assertIn("forgotten (13 d)", out)
+        self.assertIn("forgotten (13 d)", run(dry=True)[1])
+        self.assertIn("forgotten (13 d)", quiet(R.week, TODAY)[1])
+        self.assertEqual(LOOPS.read_bytes(), before)
+        old, R.STALE_DAYS = R.STALE_DAYS, 0
+        try:
+            self.assertNotIn("forgotten", run()[1])
+        finally:
+            R.STALE_DAYS = old
+
+    # ---------- long histories ----------
+
+    def steps(self, a, b):
+        return [f"2026-12-{1 + k // 10:02d} 1{k % 10}:00 : step {k} " + "x" * 80 for k in range(a, b)]
+
+    def rebuilt(self, iid):
+        """Whole history of an item: archived steps, then those left in the registry (or in its archived copy)."""
+        arch = self.archive()
+        item = items().get(iid) or next(a for a in arch if a.get("id") == iid)
+        moved = sorted((a for a in arch if a.get("history_of") == iid), key=lambda a: a["n"])
+        self.assertEqual([a["n"] for a in moved], list(range(1, len(moved) + 1)))  # no hole, no duplicate
+        left = item["historique"].split(" | ")
+        m = R.MOVED.fullmatch(left[0])
+        self.assertEqual(int(m[1]), len(moved))
+        return [a["step"] for a in moved] + left[1:]
+
+    def test_history_moved_nothing_lost(self):
+        all_steps = self.steps(0, 50)
+        reg(it("long", asked=RECENT, historique=" | ".join(all_steps)), self.todo("promise", historique=" | ".join(all_steps)),
+            it("short", asked=RECENT, historique="one | two"), it("no_history", asked=RECENT),
+            it("odd", asked=RECENT, historique=["x" * 5000]))
+        _, out = run()
+        self.assertIn("histories shortened 2", out)
+        for iid in ("long", "promise"):
+            self.assertLess(len(items()[iid]["historique"]), R.HISTORY_MAX // 2 + 100)
+            self.assertEqual(self.rebuilt(iid), all_steps)
+        self.assertIn("history_of: long]", items()["long"]["historique"])
+        self.assertEqual(items()["short"]["historique"], "one | two")
+        self.assertNotIn("historique", items()["no_history"])
+        self.assertEqual(items()["odd"]["historique"], ["x" * 5000])
+        # second run: nothing changes
+        reg_bytes, arch = LOOPS.read_bytes(), R.archive_path(TODAY).read_bytes()
+        run()
+        self.assertEqual((LOOPS.read_bytes(), R.archive_path(TODAY).read_bytes()), (reg_bytes, arch))
+        # new steps, second move: the count goes on; then closed and archived: still linked
+        more = self.steps(50, 90)
+        reg(dict(items()["long"], historique=" | ".join([items()["long"]["historique"], *more])))
+        run()
+        self.assertEqual(self.rebuilt("long"), all_steps + more)
+        reg(dict(items()["long"], status="done"))
+        run()
+        self.assertNotIn("long", items())
+        self.assertEqual(self.rebuilt("long"), all_steps + more)
+
+    def test_history_last_step_and_date(self):
+        reg(it("one", asked=RECENT, historique="y" * 5000),
+            it("last", asked=RECENT, historique="2026-12-02 10:00 : start | 11:00 : " + "z" * 5000))
+        run()
+        self.assertEqual(items()["one"]["historique"], "y" * 5000)  # a step is never cut
+        h = items()["last"]["historique"]
+        self.assertTrue(h.startswith("[+1 (… 2026-12-02) → memory/archive, history_of: last] | 11:00 : zzz"), h[:90])
+        before = LOOPS.read_bytes()
+        run()
+        self.assertEqual(LOOPS.read_bytes(), before)
+
+    def test_history_not_touched_when_asleep_or_closed(self):
+        h = " | ".join(self.steps(0, 50))
+        reg(it("sleepy", historique=h), it("closed", "done", historique=h))
+        run()
+        self.assertEqual((items()["sleepy"]["status"], items()["sleepy"]["historique"]), ("dormant", h))
+        self.assertEqual([a["historique"] for a in self.archive()], [h])
+
+    def test_history_dry_run(self):
+        reg(it("long", asked=RECENT, historique=" | ".join(self.steps(0, 50))))
+        before = LOOPS.read_bytes()
+        self.assertIn("shortened [long]", run(dry=True)[1])
+        self.assertEqual(LOOPS.read_bytes(), before)
+        self.assertFalse(R.archive_path(TODAY).exists())
+
+    def test_history_archive_failure(self):
+        """Archive not written, or read back different: registry identical, exit code 1."""
+        reg(it("long", keep=True, historique=" | ".join(self.steps(0, 50))))
+        before, real = LOOPS.read_bytes(), R.write_atomic
+
+        def full_disk(path, *a, **kw):
+            raise OSError(28, "No space left on device")
+
+        def truncated(path, text, *a, **kw):
+            real(path, text[:-20], *a, **kw)
+        for fake in (full_disk, truncated):
+            R.write_atomic = fake
+            try:
+                with self.assertRaises(R.Refused):
+                    run()
+                self.assertEqual(LOOPS.read_bytes(), before)
+                if fake is full_disk:
+                    self.assertEqual(quiet(R.main, [])[0], 1)
+            finally:
+                R.write_atomic = real
+        self.assertEqual(LOOPS.read_bytes(), before)
+
+    def test_history_step_added_meanwhile(self):
+        """The Producer appends steps after the archive was written: started again, nothing lost nor archived twice."""
+        first, added, real = self.steps(0, 50), self.steps(50, 56), R.write_atomic
+        reg(it("long", asked=RECENT, historique=" | ".join(first)))
+
+        def racy(path, *a, **kw):
+            real(path, *a, **kw)
+            if path != LOOPS and "long" in items() and len(items()["long"]["historique"].split(" | ")) == 50:
+                reg(it("long", asked=RECENT, historique=" | ".join(first + added)))
+        R.write_atomic = racy
+        try:
+            _, out = run()
+        finally:
+            R.write_atomic = real
+        self.assertIn("starting again", out)
+        self.assertEqual(self.rebuilt("long"), first + added)
+
+    def test_history_fits_the_desk(self):
+        import open_loops
+        self.assertLess(R.HISTORY_MAX, open_loops.MAX_TEXT)  # the desk cuts the end: the newest steps
+
     def test_task_waiting(self):
         d = T / "dispatch/tasks/t-run"
         d.mkdir(parents=True, exist_ok=True)
@@ -230,7 +390,10 @@ class Upkeep(unittest.TestCase):
         from types import SimpleNamespace
         sys.path.insert(0, str(ROOT / "web"))
         journal = importlib.import_module("journal")
-        reg(it("a", "done", asked="2026-12-01T10:00:00"), it("b", asked="2026-12-02T10:00:00"))
+        reg(it("a", "done", asked="2026-12-01T10:00:00"), it("b", asked="2026-12-02T10:00:00"),
+            it("c", asked="2026-12-10T10:00:00", historique=" | ".join(self.steps(0, 50))))
+        run()
+        reg(*[dict(v, status="done") if k == "c" else v for k, v in items().items()])  # moved steps, then closed: one event
         run()
         tr = T / "jtr"
         (tr / "memory").mkdir(parents=True, exist_ok=True)
@@ -238,7 +401,7 @@ class Upkeep(unittest.TestCase):
             (tr / "memory/archive").unlink()
         os.symlink(R.ARCHIVE_DIR, tr / "memory/archive")
         ev = journal.Journal.loops(SimpleNamespace(loops_path=LOOPS, transcripts=tr))
-        self.assertEqual(sorted((e["id"], e["st"]) for e in ev), [("a", "ok"), ("b", "cx")])
+        self.assertEqual(sorted((e["id"], e["st"]) for e in ev), [("a", "ok"), ("b", "cx"), ("c", "ok")])
 
     def test_check_loops_accepts_dormant(self):
         reg(it("x", "dormant"))

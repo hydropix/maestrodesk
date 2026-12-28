@@ -30,6 +30,10 @@ try:  # same freeze logic as dispatch (refusal of run_task / follow_up)
     import open_loops
 except Exception:  # noqa: BLE001
     open_loops = None
+try:  # promises without a trigger (docs/registry.md), same rule as the daily upkeep
+    import registry_upkeep
+except Exception:  # noqa: BLE001
+    registry_upkeep = None
 try:  # typed settings of the engine (maestro_account: registry > env > instance > default)
     import settings
 except Exception:  # noqa: BLE001
@@ -152,6 +156,12 @@ armed = [i for i in items if i.get("when") and i.get("id") not in shown]
 shown |= {i.get("id") for i in armed}
 rest = [i for i in items if i.get("id") not in shown]
 others = [i for i in rest if i.get("status") == "open"] + [i for i in rest if i.get("status") == "todo"]
+
+try:
+    stale = registry_upkeep.stale(items)
+    stale_line, stale_full = registry_upkeep.stale_text(stale), registry_upkeep.stale_text(stale, room=None)
+except Exception:  # noqa: BLE001  (dispatch missing or older: the rest of the output matters more)
+    stale_line = stale_full = ""
 
 # ---------- handoff (after /clear) ----------
 clear = source == "clear"
@@ -296,6 +306,7 @@ if clear:
     full += [f"[{ts}] {t}" for ts, t in msgs]
     if old:
         full += ["", f"Old transcript (JSONL; grep rather than a full read): {old}"]
+full += ["", stale_full] if stale_full else []
 full += ["", f"## Other items ({len(others)})"] + [full_line(i) for i in others] + ([""] + mem_lines if mem_lines else [])
 full_ok = True
 try:
@@ -348,6 +359,8 @@ def section(title, lines, cap, line_cap, reserve):
 
 mem_size = sum(size(x) + 1 for x in mem_lines)
 keep = mem_size + (2600 if clear else 0)  # reserved: memory, handoff (note + last messages)
+stale_room = size(stale_line) + 200 if stale_line else 0  # the sections above it leave its room
+keep += stale_room
 
 put(f"Session start ({source}). Before any action: respect the CONSTRAINTS below. "
     f"Everything cut here (\"…\") is in full in {REF}: read it with Read before deciding on a cut subject.")
@@ -373,6 +386,9 @@ section(f"## TO DO NOW ({len(now_items)}, when: session start): do them first (o
 section(f"## Armed promises ({len(armed)}, when: maestro-events will wake you; do not start them before)",
         [f"- [{i.get('id')}] {cut(when_text(i['when']), 75)} → {cut(i.get('question'), 75)}" for i in armed],
         1800, 200, keep)
+keep -= stale_room
+if stale_line:
+    put(stale_line, reserve=keep)
 if reg_ok:
     put("")
     section(f"## Other registry items ({len(others)}: the {USER}'s decisions `open`, then your actions `todo`), "
