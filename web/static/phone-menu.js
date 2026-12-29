@@ -139,7 +139,7 @@ function phMenuHtml() {
   const pct = (label, p) => `${label} <b${p > CRIT ? ' class="crit"' : ''}>${p} %</b>`;
   const quota = Q.five ? pct('5 h', Q.p5) + (Q.week ? ' · ' + pct(i18n.t('ui.ph_7j'), Q.p7) : '') : i18n.t('ui.pas_encore_releve');
   const count = (act, n, label, cls = '') => `<button type="button" class="ph-count${n ? cls : ' zero'}" data-ph="${act}"><b>${n}</b><span>${esc(label)}</span></button>`;
-  const tile = (act, icon, label, sub = '', n = 0, tip = '') => `<button type="button" class="ph-tile" data-ph="${esc(act)}"${tip ? ` title="${esc(tip)}"` : ''}>${phSvg(icon, 24)}<b>${esc(label)}</b>` +
+  const tile = (act, icon, label, sub = '', n = 0, tip = '') => `<button type="button" class="ph-tile" data-ph="${esc(act)}"${tip ? ` title="${esc(tip)}"` : ''}>${phSvg(icon, 24)}<b>${esc(label).replace(/\S+-\S+/g, '<span>$&</span>')}</b>` +
     `${sub ? `<small>${esc(sub)}</small>` : ''}${n ? `<span class="ph-n v">${n}</span>` : ''}</button>`;
   const light = document.documentElement.getAttribute('data-theme') === 'light', on = pushBtn.classList.contains('on');
   return phHead(i18n.t('html.menu')) + (D ? `<div class="ph-quota">${i18n.t('ui.ph_quota', quota)}</div>` : '') +

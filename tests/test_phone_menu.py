@@ -197,6 +197,7 @@ class Phone(unittest.TestCase):
             self.assertEqual(b.js("new Set([...document.querySelectorAll('.ph-tile')].map((e) => Math.round(e.getBoundingClientRect().left))).size"), 3)
             cut = "[...document.querySelectorAll('.ph-count span,.ph-tile b,.ph-tile small,.ph-row .key,.ph-quota')].filter((e) => e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight + 1).map((e) => e.textContent)"
             self.assertEqual(b.js(cut), [])
+            self.assertEqual(b.js("document.querySelector('[data-ph=pi-new] b span').getClientRects().length"), 1)
             self.assertEqual(b.js("[...document.querySelectorAll('.ph-row [data-ph]')].map((e) => e.dataset.ph)"), ["theme", "push"])
             self.tap(b, "[data-ph='mod:Billets']")
             self.assertEqual(b.js("[window.__mod, document.getElementById('ph-menu').hidden]"), ["Billets", True])
