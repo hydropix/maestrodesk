@@ -471,6 +471,23 @@ class Announce(unittest.TestCase):
         self.assertEqual(self.v.texts, ["Le module douze est prêt."])
         self.assertIsNone(self.state((self.S1, 0, 0))["speak"])
 
+    def test_header_of_a_question(self):
+        """X-Maestro-Reply comes with the sound of a sentence that asks something, for the screen that says it only."""
+        def head(d, aid):
+            self.state((self.S1, 0, 0), (self.S2, 9, 0))
+            req = urllib.request.Request(d.base + "/api/m/speak/announce", data=json.dumps({"id": aid, "screen": self.S1, "play": "annonce-0001"}).encode(),
+                                         headers={"Content-Type": "application/json", "X-Maestro": "1"})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return r.headers["X-Maestro-Reply"], r.read()[:4]
+        cut = "Une phrase assez longue pour prendre toute la place permise à une annonce, sans rien demander à personne ici, et qui continue encore un peu. " * 2
+        for settings, text, want in (({}, "Je publie la version A ou B ?", "4.5;1.5"), ({}, "On y va ? Dis-moi.", "4.5;1.5"), ({}, "La version est publiée.", None),
+                                     ({}, cut + "On publie ?", None),  # the question was not said
+                                     ({"speak_reply_wait": 6, "speak_reply_pause": 0.1}, "On y va ?", "6;0.5"), ({"speak_reply_wait": 0}, "On y va ?", None)):
+            d = self.serve(settings=settings)
+            self.state((self.S1, 0, 0), (self.S2, 9, 0))
+            d.add("n1", f"Texte. <!-- say: {text} -->")
+            self.assertEqual(head(d, "n1-0"), (want, b"RIFF"), text)
+
     def test_comment_alone_and_long(self):
         d = self.serve()
         self.state((self.S1, 0, 0))
@@ -838,6 +855,101 @@ class Browser(unittest.TestCase):
         b.wait("__n === 1 && __on === 0", 15)
         time.sleep(3)
         self.assertEqual((c.js("__n"), b.js("__n"), self.v.texts), (0, 1, ["Une seule fois."]))
+
+    # ---------- microphone after a question (reply.js) ----------
+    MIC = """(() => { window.__perm = 'granted'; window.__asked = 0; window.__sent = 0; window.__text = 'La version B.'; window.__tracks = [];
+      navigator.permissions.query = async () => ({ get state() { return __perm; } });
+      navigator.mediaDevices.getUserMedia = async () => { __asked++; const c = new AudioContext(), d = c.createMediaStreamDestination(), o = c.createOscillator(), g = c.createGain();
+        o.type = 'sawtooth'; o.frequency.value = 140; g.gain.value = 0.0005; o.connect(g).connect(d); o.start(); await c.resume(); __tracks.push(d.stream.getTracks()[0]);
+        window.__speak = (s) => { for (let t = 0; t < s; t += 0.1) g.gain.setValueAtTime(Math.round(t * 10) % 2 ? 0.3 : 0.12, c.currentTime + t); g.gain.setValueAtTime(0.0005, c.currentTime + s); };
+        return d.stream; };
+      const f = window.fetch;
+      window.fetch = async (u, o) => { if (u === '/api/m/voice/dictate') { __sent++; return new Response(JSON.stringify({ text: __text, message: '[voice] ' + __text, fixes: [] })); }
+        const r = await f(u, o); if (u !== '/api/state') return r; const d = await r.json(); d.voice = true; return new Response(JSON.stringify(d), { headers: r.headers }); }; })()"""
+    LISTENS = "Maestro.modules.get('speak').reply.listening"
+    CLOSED = f"!{LISTENS} && !rec && mic.dataset.state === 'idle' && document.querySelector('.speak-listen').hidden && __tracks.every((t) => t.readyState === 'ended')"
+
+    def asked(self, text="On publie la version A ou B ?", **settings):
+        """Voice on, draft in the field, question said, microphone open."""
+        b = self.voice_on(modules="speak,voice", settings=settings)
+        b.js(self.MIC)
+        b.js("poll()")
+        b.wait("D.voice === true", 10)
+        b.js("msgEl.value = 'Brouillon'")
+        self.d.add("n1", f"Texte. <!-- say: {text} -->")
+        b.wait("__n === 1 && __on === 0", 15)
+        return b
+
+    def test_question_opens_the_microphone_then_nobody_speaks(self):
+        b = self.asked()
+        b.wait(f"{self.LISTENS} && mic.dataset.state === 'rec' && !document.querySelector('.speak-listen').hidden", 5)
+        self.shot("ecoute.png")
+        t = time.time()
+        b.wait(self.CLOSED, 8)
+        self.assertGreater(time.time() - t, 2)
+        self.assertEqual(b.js("[__asked, __sent, msgEl.value, dpEl.hidden, document.getElementById('toast').textContent.includes('son'), __errs.length]"), [1, 0, "Brouillon", True, False, 0])
+
+    def test_answer_goes_to_the_review(self):
+        b = self.asked()
+        b.wait(f"{self.LISTENS} && mic.dataset.state === 'rec'", 5)
+        time.sleep(0.6)
+        b.js("__speak(1.2)")
+        b.wait("!!document.querySelector('.speak-listen.heard')", 3)
+        b.wait("!dpEl.hidden && dpIn.value === 'La version B.'", 8)
+        self.assertTrue(b.js(self.CLOSED))
+        self.assertEqual(b.js("[__sent, msgEl.value, pending.length]"), [1, "Brouillon", 0])  # read again before it is sent
+
+    def test_noise_transcribed_to_nothing_leaves_no_trace(self):
+        b = self.asked()
+        b.js("__text = ''")
+        b.wait(f"{self.LISTENS} && mic.dataset.state === 'rec'", 5)
+        time.sleep(0.6)
+        b.js("__speak(1)")
+        b.wait("__sent === 1 && dpEl.hidden && mic.dataset.state === 'idle'", 8)
+        self.assertEqual(b.js("msgEl.value"), "Brouillon")
+
+    def test_closed_by_escape_click_and_mic(self):
+        for how in ("escape", "sign", "mic", "elsewhere", "typing"):
+            with self.subTest(how):
+                b = self.asked(speak_reply_wait=20)
+                b.wait(f"{self.LISTENS} && mic.dataset.state === 'rec'", 5)
+                if how in ("escape", "typing"):
+                    k = "Escape" if how == "escape" else "a"
+                    b.page("Input.dispatchKeyEvent", type="keyDown", key=k, code=k)
+                else:
+                    self.click({"sign": ".speak-listen button", "mic": "#mic", "elsewhere": "#con-sub"}[how])
+                b.wait(self.CLOSED, 2)
+                time.sleep(0.5)
+                self.assertEqual(b.js(f"[{self.CLOSED}, __asked, __sent, msgEl.value]"), [True, 1, 0, "Brouillon"])
+                b.js("localStorage.removeItem('speak-voice')")
+
+    def test_microphone_not_opened(self):
+        for why, js, text in (("information", "0", "La version est publiée."), ("permission", "__perm = 'prompt'", "On publie ?"),
+                              ("off", "Maestro.modules.get('speak').reply.item.click()", "On publie ?"),
+                              ("typing", "setInterval(() => msgEl.dispatchEvent(new Event('input', { bubbles: true })), 500)", "On publie ?")):
+            with self.subTest(why):
+                b = self.voice_on(modules="speak,voice")
+                self.addCleanup(lambda b=b: b.js("localStorage.removeItem('speak-reply')"))
+                b.js(self.MIC)
+                b.js("poll()")
+                b.wait("D.voice === true", 10)
+                b.js(js)
+                self.d.add("n1", f"Texte. <!-- say: {text} -->")
+                b.wait("__n === 1 && __on === 0", 15)
+                time.sleep(1.5)
+                self.assertEqual(b.js(f"[__asked, {self.LISTENS}]"), [0, False])
+                b.js("localStorage.removeItem('speak-voice')")
+
+    def test_cut_announcement_opens_nothing(self):
+        b = self.voice_on(modules="speak,voice", voice=Voice(seconds=20))
+        b.js(self.MIC)
+        b.js("poll()")
+        b.wait("D.voice === true", 10)
+        self.d.add("n1", "Texte. <!-- say: On publie ? -->")
+        b.wait("__on === 1", 15)
+        self.click("#speak-voice")
+        time.sleep(1.5)
+        self.assertEqual(b.js("[__on, __asked]"), [0, 0])
 
     def test_voice_service_down(self):
         b = self.voice_on(voice=f"http://127.0.0.1:{tl.free_port()}")

@@ -1,0 +1,129 @@
+'use strict';
+// Module speak (modules/speak/reply.md): the microphone opens after an announcement that asks something, and closes by itself.
+// Recording, transcription and review are those of the dictation (desk.listen, web/static/app.js); here: when it may open, whether
+// somebody speaks, the sign on the screen. Tests: tests/test_speak_reply.py (node).
+
+// Is somebody speaking? One call per reading: (t in ms, level in dB, periodic sound or not) -> '' | 'heard' (once) | 'drop' (nobody) |
+// 'done' (end of the sentence). wait, pause: ms. Heard = 4 readings loud above the background, periodic (voiced) and of uneven level:
+// a fan is steady, a click is not periodic.
+function MaestroReplyGate({ wait, pause }) {
+  const DEAF = 350, LATE = 600; // ms: start beep not listened to; longer wait for a word begun at the very end
+  const NEED = 4, SPAN = 700, UNEVEN = 3; // readings, within ms, dB between the loudest and the softest
+  const ABOVE = 10, LEAST = -55, FAR = 25; // dB: above the background; never below; under the voice heard = somebody else, further away
+  let from = null, live = null, before = 0, floor = -50, peak = -100, last = 0, heard = false, hits = [];
+  return (t, db, voiced) => {
+    from ??= before = t;
+    const dt = Math.min(t - before, 200) / 1000; before = t;
+    if (live === null) { // the wait starts when the microphone gives something (a muted one gives zeros)
+      if (db < -110 && t - from < 1500) return '';
+      live = db < -110 ? from : t;
+    }
+    const loud = db > floor + ABOVE && db > LEAST;
+    // Background: follows a fall at once and a rise slowly, more slowly under a voice; what goes on without a pause ends up in it
+    floor = db < floor ? Math.max(-75, floor + (db - floor) * 0.5) : Math.min(db, floor + (voiced ? 1 : 6) * dt);
+    if (heard) peak = Math.max(peak - dt, voiced ? db : -100);
+    if (loud && voiced && t - live >= DEAF && (!heard || db > peak - FAR)) hits.push([t, db]);
+    hits = hits.filter((h) => t - h[0] <= SPAN);
+    const levels = hits.map((h) => h[1]), uneven = Math.max(...levels) - Math.min(...levels) >= UNEVEN;
+    if (heard) {
+      if (uneven) last = Math.max(last, hits[hits.length - 1][0]);
+      return t - last >= pause ? 'done' : '';
+    }
+    if (hits.length >= NEED && uneven) { heard = true; last = t; peak = Math.max(...levels); return 'heard'; }
+    const over = t - live - wait;
+    return over >= LATE || over >= 0 && !hits.length ? 'drop' : '';
+  };
+}
+
+// Periodic sound between 80 and 400 Hz (vowels): best normalised autocorrelation, on the samples brought down to about 8 kHz
+function maestroVoiced(buf, rate) {
+  const step = Math.max(1, Math.round(rate / 8000)), n = Math.floor(buf.length / step), hz = rate / step, x = new Float32Array(n);
+  let mean = 0;
+  for (let i = 0; i < n; i++) { let s = 0; for (let j = 0; j < step; j++) s += buf[i * step + j]; x[i] = s / step; mean += x[i] / n; }
+  for (let i = 0; i < n; i++) x[i] -= mean;
+  for (let lag = Math.floor(hz / 400); lag <= Math.min(Math.ceil(hz / 80), n >> 1); lag++) {
+    let ab = 0, aa = 0, bb = 0;
+    for (let i = 0; i + lag < n; i++) { ab += x[i] * x[i + lag]; aa += x[i] * x[i]; bb += x[i + lag] * x[i + lag]; }
+    if (ab > 0.6 * Math.sqrt(aa * bb) && aa > 0) return true;
+  }
+  return false;
+}
+
+function MaestroReply(desk) {
+  const KEY = 'speak-reply', EVERY = 40, TYPING = 8000; // TYPING: ms since the last character typed or pasted
+  const OURS = '#mic,#mic-cancel,.speak-listen'; // what closes the microphone by its own click
+  const MUTE = /^(Shift|Control|Alt|AltGraph|Meta|CapsLock|Audio|Media)/; // keys that say nothing about the user
+  let on = true, perm = null, typed = -TYPING, cur = null; // cur: listening {heard, ear, timer, close}
+  const read = (v) => { on = v !== '0'; };
+  try { read(localStorage.getItem(KEY)); } catch (e) { /* private browsing */ }
+
+  // Asked when the announcement starts: known when it ends. Never a request to the user.
+  function prepare() {
+    if (!on || perm) return;
+    try { navigator.permissions.query({ name: 'microphone' }).then((p) => { perm = p; }, () => {}); } catch (e) { /* not known here: stays closed */ }
+  }
+  const may = () => on && perm?.state === 'granted' && !document.hidden && Date.now() - typed >= TYPING && !document.body.classList.contains('mmap-on');
+
+  // Sign, wherever the console is on the desk
+  const sign = Object.assign(document.createElement('div'), { className: 'speak-listen', hidden: true });
+  sign.setAttribute('role', 'status');
+  document.body.append(sign);
+  sign.addEventListener('click', () => drop());
+  function show() {
+    sign.hidden = !cur;
+    sign.classList.toggle('heard', !!cur?.heard);
+    sign.innerHTML = cur ? `<button type="button" title="${desk.esc(desk.t('ui.speak_ecoute_fermer'))}"><i></i><b>${desk.esc(desk.t(cur.heard ? 'ui.speak_ecoute_voix' : 'ui.speak_ecoute'))}</b><small>${desk.esc(desk.t('ui.speak_ecoute_echap'))}</small></button>` : '';
+  }
+  function drop() { cur?.close.drop(); }
+
+  // spec: "<wait>;<pause>" in seconds, given by the server with the sound of an announcement that asks something
+  function ask(spec) {
+    const [wait, pause] = String(spec).split(';').map((x) => Number(x) * 1000);
+    if (!(wait > 0 && pause > 0) || cur || !may()) return false;
+    const a = { heard: false, ear: 0, timer: 0,
+      open(stream, ctx) { if (cur === a) listen(a, stream, ctx, MaestroReplyGate({ wait, pause })); },
+      end() { clearInterval(a.ear); clearTimeout(a.timer); a.unplug?.(); if (cur === a) { cur = null; show(); } } };
+    a.close = desk.listen(a);
+    if (!a.close) return false;
+    cur = a;
+    a.timer = setTimeout(() => { if (!a.heard) a.close.drop(); }, wait + 5000); // whatever happens to the readings or to the opening
+    show();
+    return true;
+  }
+  function listen(a, stream, ctx, gate) {
+    const src = ctx.createMediaStreamSource(stream), cut = ctx.createBiquadFilter(), an = ctx.createAnalyser();
+    cut.type = 'highpass'; cut.frequency.value = 110; an.fftSize = 2048; // rumble and hum of the mains out
+    src.connect(cut); cut.connect(an);
+    a.unplug = () => { src.disconnect(); cut.disconnect(); };
+    const buf = new Float32Array(an.fftSize);
+    a.ear = setInterval(() => { // not requestAnimationFrame: it stops with the tab hidden
+      an.getFloatTimeDomainData(buf);
+      let s = 0;
+      for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
+      const say = gate(performance.now(), 10 * Math.log10(s / buf.length + 1e-12), maestroVoiced(buf, ctx.sampleRate));
+      if (say === 'heard') { a.heard = true; show(); } else if (say === 'drop') a.close.drop(); else if (say === 'done') a.close.finish();
+    }, EVERY);
+  }
+
+  addEventListener('input', () => { typed = Date.now(); }, { passive: true, capture: true });
+  addEventListener('keydown', (e) => {
+    if (!cur) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); drop(); } else if (!cur.heard && !MUTE.test(e.key)) drop(); // answers by hand
+  }, true);
+  addEventListener('pointerdown', (e) => { if (cur && !cur.heard && !e.target.closest?.(OURS)) drop(); }, { passive: true, capture: true });
+  document.addEventListener('visibilitychange', () => { if (cur && document.hidden) { if (cur.heard) cur.close.finish(); else drop(); } });
+  addEventListener('pagehide', drop);
+
+  // Setting, under the levels of the voice; only with the dictation
+  const item = Object.assign(document.createElement('button'), { type: 'button', className: 'speak-reply' });
+  item.setAttribute('role', 'menuitemcheckbox');
+  item.innerHTML = `<b>${desk.esc(desk.t('ui.speak_reponse'))}</b><small>${desk.esc(desk.t('ui.speak_reponse_aide'))}</small>`;
+  const draw = () => item.setAttribute('aria-checked', String(on));
+  item.addEventListener('click', () => {
+    on = !on; draw();
+    try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (e) { /* this page only */ }
+  });
+  addEventListener('storage', (e) => { if (e.key === KEY) { read(e.newValue); draw(); if (!on) drop(); } });
+  draw();
+  return { ask, prepare, drop, item: desk.active('voice') ? item : null, get listening() { return !!cur; }, get heard() { return !!cur?.heard; } };
+}

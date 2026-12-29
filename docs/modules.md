@@ -105,6 +105,7 @@ global name); `Maestro.modules.get(id)` returns `exports` (tests); also `.active
 | `messageButton({id, label(it), icon(it), title(it), visible(it), active(it), click(it)})` | Button on each reply of the Producer, after its time (`it`: item of `D.chat`; `icon`: name given to `icon()`). Built by the core, in `.ts`: kept with its focus when the thread is redrawn, left out of the text of the message. `active` true: class `on` |
 | `messagesChanged()` | What these functions return has changed: buttons redrawn now, scroll kept |
 | `onMic(fn)`, `micOpen()` | `fn()` just before the microphone is asked for a dictation (cut any sound there, synchronously); microphone opening or recording |
+| `listen({open(stream, ctx), end(), heard})` | Opens the dictation of the console without a click: same recording, same review, no message. Returns `{drop(), finish()}`, or `null` when it is not the time (dictation or review in progress, page hidden, phone, no module `voice`). `open`: microphone open; `end`: closed. The module sets `heard` to true once somebody speaks: before that nothing is transcribed. It checks the permission of the microphone and closes it itself ([module `speak`](../modules/speak/reply.md)) |
 | `onState(fn)` | `fn(D)` at each `/api/state` refresh |
 | `onPoll(fn)` | `fn({idle})` before each `/api/state` request (`idle`: seconds since the page was last used, or loaded if later); returns an object of headers to add, read by the module's `api.on_poll` |
 | `icon(name, paths)` | Icon (24 × 24 SVG paths) for `winTile(name)` and the phone menu |

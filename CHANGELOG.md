@@ -8,6 +8,11 @@ once releases start.
 
 ### Added
 
+- Module `speak`: after a spoken announcement that asks something (question or decision announced by the desk, sentence of the
+  Producer with a question mark), the microphone opens for the answer and closes after 4.5 s if nobody speaks. The answer goes through
+  the review of the dictation, never sent by itself. Only when the browser already allows the microphone; "Answer out loud" in the menu
+  of the voice button turns it off, on by default where the voice is on. **Upgrading**: deploy `dispatch`, `web` and `modules`
+  together, restart `maestro-web`, reload the pages. See [modules/speak/reply.md](modules/speak/reply.md).
 - Phone: the menu is a dashboard that fits on one screen: counters (to decide, to do, running, to read), tools three per line,
   theme and notifications. A finished report no longer opens a window: it goes to "To read", and is archived once opened or after
   12 h; a failure stays until it is opened. New screens "To read" / History and "Open documents", with a way back to the menu. The

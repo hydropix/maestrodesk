@@ -6,7 +6,8 @@ The page only names a message and a sentence number: the text is read from the P
   POST /api/m/speak/plan {item}          -> {n, first, cut}: number of sentences, those of the first paragraph
   POST /api/m/speak/say {item, n, play}  -> WAV of sentence n; play = id of the reading, chosen by the page
   POST /api/m/speak/stop {play}          -> ends the reading: the voice service stops computing at once
-  POST /api/m/speak/announce {id, screen, play} -> WAV of an announcement, given once; 410: not (or no longer) for this screen
+  POST /api/m/speak/announce {id, screen, play} -> WAV of an announcement, given once; 410: not (or no longer) for this screen.
+                                          Header X-Maestro-Reply when it asks something (reply.md)
   POST /api/m/speak/leave {screen}       -> page closed: the next announcement does not wait for it
   POST /api/m/speak/seen {id}            -> announcement looked at or closed: no longer shown on any screen
   /api/state `speak`: {id, screen} of the announcement to say now and the only screen that may ask for it, else null
@@ -52,6 +53,9 @@ HOLD = float(os.environ.get("MAESTRO_SPEAK_HOLD", str(watch.HOLD)))  # tests
 TASKS = 80             # most recent tasks looked at, plus the older ones still under way
 METRICS_FRESH = 180    # s: older readings of the PCs say nothing
 RECENT = 30            # messages of the thread looked at for an announcement
+REPLY = "X-Maestro-Reply"  # "<wait>;<pause>": the sentence asks something, seconds the microphone waits for a voice, then for its end
+ASKS = ("question", "decision")  # what the desk announces and that waits for an answer ("todo": something to do, not to answer)
+ASKED = re.compile(r"\?[\s»\"')]*(?=\s|$)")
 PLAY = re.compile(r"[\w-]{8,40}", re.ASCII)
 
 LOCK = threading.Lock()
@@ -395,6 +399,20 @@ def short(text):
     return out
 
 
+def reply_to(due, said):
+    """Header of a sentence that asks something: question or decision announced by the desk; for the Producer, a question mark in what
+    is really said (a question cut off by the length was not heard). Nothing otherwise, or with `speak_reply_wait` at 0."""
+    asks = any(e["kind"] in ASKS for e in due["events"]) if "events" in due else bool(ASKED.search(said))
+    get = app.dispatch.settings.get
+    try:
+        wait, pause = float(get("speak_reply_wait")), float(get("speak_reply_pause"))
+    except (TypeError, ValueError):  # unreadable setting: the sentence is said, the microphone stays closed
+        return ()
+    if not asks or not wait > 0:
+        return ()
+    return ((REPLY, f"{min(max(wait, 1), 30):g};{min(max(pause, 0.5), 10):g}"),)
+
+
 def _announce(handler):
     try:
         data = body_of(handler)
@@ -412,7 +430,7 @@ def _announce(handler):
     if not text:
         raise Stopped
     ANNOUNCER.show(due)  # before the sound: still there when the voice fails
-    return in_turn(text, play, handler)
+    return in_turn(text, play, handler), reply_to(due, text)
 
 
 def leave(data, handler):
@@ -426,14 +444,16 @@ def seen(data, handler):
 
 
 def sound(make, handler):
+    """make(handler) -> WAV, or (WAV, headers to add)."""
     try:
         try:
             body = make(handler)
+            body, extra = body if isinstance(body, tuple) else (body, ())
         except SpeakError as e:
             return handler._json(e.code, {"error": str(e)})
         except Stopped:
             return handler._json(410, {"error": i18n.t("m_speak.arretee")})
-        handler._headers(200, "audio/wav", len(body))
+        handler._headers(200, "audio/wav", len(body), extra=extra)
         handler.wfile.write(body)
     except ConnectionError:  # the browser left
         handler.close_connection = True

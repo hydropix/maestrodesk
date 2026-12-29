@@ -38,3 +38,14 @@ html.phone .said .said-b{min-width:40px;height:44px}
 html.phone .said>svg{margin-top:13px}
 html.phone body:has(.ph-note:not([hidden])) .said{top:calc(var(--vvt,0px) + var(--sat) + 112px)}
 @media (max-height:520px){html.phone .said{top:calc(var(--vvt,0px) + var(--sat) + 56px)}} /* under the 44 px buttons */
+/* Microphone opened after a question (reply.js): setting under the levels, and sign at the bottom while it listens (red, as #mic) */
+.speak-menu .speak-reply{margin-top:4px;border-top:1px solid var(--divider);border-radius:0 0 9px 9px}
+.speak-listen{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:31}
+.speak-listen[hidden]{display:none}
+.speak-listen button{display:flex;align-items:center;gap:10px;height:44px;padding:0 18px;border:0;border-radius:22px;background:var(--panel-bg);box-shadow:var(--panel-sh),0 0 0 2px var(--r);color:var(--txt-h);font:500 15px/1 Inter,sans-serif;white-space:nowrap;cursor:pointer}
+.speak-listen b{font-weight:600}
+.speak-listen small{font-size:12px;color:var(--txt2)}
+.speak-listen i{width:12px;height:12px;border-radius:50%;background:var(--r);animation:pulse 1.2s ease-in-out infinite}
+.speak-listen.heard i{animation:none;box-shadow:0 0 0 4px color-mix(in srgb,var(--r) 30%,transparent)}
+body:has(.speak-listen:not([hidden])) .said:not(.top){bottom:80px} /* the banner of the announcement stays readable above it */
+@media (prefers-reduced-motion:reduce){.speak-listen i{animation:none}}

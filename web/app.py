@@ -2710,7 +2710,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "GET" or not self.path.startswith("/api/state"):
             sys.stderr.write("%s %s\n" % (self.address_string(), fmt % args))
 
-    def _headers(self, code, ctype, length, csp=CSP):
+    def _headers(self, code, ctype, length, csp=CSP, extra=()):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(length))
@@ -2718,6 +2718,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Security-Policy", csp)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
+        for name, value in extra:
+            self.send_header(name, value)
         self.end_headers()
 
     def _json(self, code, obj):

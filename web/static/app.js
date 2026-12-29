@@ -5771,6 +5771,7 @@ function giveBack(text, external) {
 }
 $('#composer').addEventListener('submit', async (e) => {
   e.preventDefault();
+  if (hearing && !hearing.heard) listenDrop(hearing); // nothing said: the text typed is sent as usual
   // During dictation: Send (button or Enter) stops the mic and sends the transcription without a pop-up
   if (rec && CX === consoleTarget) { audioCtx(); rec.direct = true; rec.recorder.stop(); return; }
   if (dictDirect && CX === consoleTarget) return toast(i18n.t('ui.dictee_en_cours_de_transcription_elle'));
@@ -5965,6 +5966,7 @@ const DICTATE_MAX_MS = 180000;
 let rec = null; // recording in progress
 let dictDirect = false; // transcription in progress of a dictation stopped by Send (send without pop-up)
 let dictPrefix = ''; // "[voice]" as long as the field contains dictated text (cleared on send or if the field is emptied)
+let hearing = null; // dictation opened by a module (listen): {heard: a voice was heard, off: closed, …}
 let dictFixes = []; // replacements of the field's dictations ([{de, vers}], /api/dictate), cleared with dictPrefix
 // Dictation target: the console (Maestro) or a [data-dict] field (meeting, TO DECIDE, task, aside, meeting
 // form: docs/modules.md#shipped-modules). Same mic, same pop-up, same corrections; only sending changes (target's send:
@@ -6076,7 +6078,7 @@ async function toPcm16k(blob) {
   for (let i = 0; i < x.length; i++) pcm[i] = Math.max(-1, Math.min(1, x[i])) * 32767;
   return pcm.buffer;
 }
-async function dictate(blob) {
+async function dictate(blob, auto) {
   micState('busy', i18n.t('ui.transcription'));
   const job = dpOpen(); // pop-up right away ("Transcription…"), Validate active when the text arrives
   try {
@@ -6084,6 +6086,7 @@ async function dictate(blob) {
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(d.error || i18n.t('ui.erreur_ze', r.status)), { status: r.status });
     if (job !== dp.job) return; // rejected during transcription
+    if (auto && !(d.text || '').trim()) return dpClose(); // opened without a click: a noise leaves no trace
     // {said}: the text as received, carried with the fixes up to /api/send, where the Director's retouches are learnt (voice module, dictee.learn)
     dpFill(d.text, d.message.slice(0, d.message.length - d.text.length) || '[voice] ', (d.fixes || []).concat(d.text ? [{ said: d.text }] : []));
     beep('send');
@@ -6374,7 +6377,7 @@ function vuMeter(r, stream) {
       bands[b] += (v - bands[b]) * (v > bands[b] ? 0.55 : 0.14);
     }
     if (rms > FLAT_RMS) { flatSince = now; if (mic.dataset.flat) { delete mic.dataset.flat; mic.title = i18n.t('ui.terminer_le_texte_saffiche_pour_validati'); } }
-    else if (ready && now - flatSince > FLAT_MS && !mic.dataset.flat) {
+    else if (ready && !r.auto && now - flatSince > FLAT_MS && !mic.dataset.flat) {
       mic.dataset.flat = '1'; mic.title = i18n.t('ui.aucun_son_capte_verifier_le_micro');
       if (!warned) { warned = true; toast(i18n.t('ui.dictee_aucun_son_capte_depuis_3')); }
     }
@@ -6387,31 +6390,57 @@ function vuMeter(r, stream) {
 
 // Microphone opening or recording
 const micOpen = () => !!rec || CX?.mic?.dataset.state === 'opening';
-async function startRec() {
+async function startRec(auto = null) { // auto: listen()
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast(i18n.t('ui.micro_indisponible_ici_ouvrir_le_bureau', httpsHost()));
   micState('opening', i18n.t('ui.ouverture_du_micro'));
   for (const fn of MOD.mic) { try { fn(); } catch (e) { console.error('modules', e); } } // sounds of the modules cut first
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }); }
   catch (e) {
+    if (auto) return listenDrop(auto);
     micState('idle');
     if (isPhone() && CX === consoleTarget) { voiceErr = e.name === 'NotAllowedError' ? i18n.t('ui.micro_refuse_par_le_navigateur_autorise') : i18n.t('ui.micro_inutilisable_touche_ici_pour_reess', e.message); return renderVoice(); }
     return toast(i18n.t('ui.micro_refuse_ze', e.message));
   }
+  if (auto) { // closed while the microphone was opening, or no way to hear a voice
+    await Promise.race([actx.resume(), new Promise((ok) => setTimeout(ok, 300))]).catch(() => {});
+    if (auto.off || actx.state !== 'running') { stream.getTracks().forEach((t) => t.stop()); return listenDrop(auto); }
+  }
   voiceErr = '';
-  const r = rec = { recorder: new MediaRecorder(stream), chunks: [], cancelled: false, stopMeter: () => {}, target: CX };
+  const r = rec = { recorder: new MediaRecorder(stream), chunks: [], cancelled: false, stopMeter: () => {}, target: CX, auto };
+  r.close = () => { r.closed = true; clearTimeout(r.timer); r.stopMeter(); stream.getTracks().forEach((t) => t.stop()); rec = null; if (auto) listenEnd(auto); };
   r.recorder.ondataavailable = (e) => { if (e.data.size) r.chunks.push(e.data); };
   r.recorder.onstop = () => {
-    clearTimeout(r.timer); r.stopMeter(); stream.getTracks().forEach((t) => t.stop()); rec = null;
-    if (r.cancelled || !r.chunks.length) return micState('idle');
-    (r.direct ? dictateDirect : dictate)(new Blob(r.chunks, { type: r.recorder.mimeType }));
+    if (r.closed) return; // listenDrop
+    r.close();
+    if (r.cancelled || !r.chunks.length || (auto && !auto.heard)) return micState('idle');
+    (r.direct ? dictateDirect : dictate)(new Blob(r.chunks, { type: r.recorder.mimeType }), auto);
   };
   r.timer = setTimeout(() => r.recorder.stop(), DICTATE_MAX_MS);
   r.recorder.start();
   vuMeter(r, stream); // switches to "rec" (and beeps) when sound actually arrives
+  auto?.open(stream, actx);
+}
+// Dictation of the console opened by a module without a click (desk.listen; module speak, after a spoken question): same recording,
+// same review. a: {open(stream, ctx): microphone open, end(): closed, heard: set by the module once somebody speaks; before that
+// nothing is transcribed}. Returns {drop(), finish()}, or null: not now (dictation, transcription or review in progress…). Never a message.
+function listen(a) {
+  if (hearing || isPhone() || !modActive('voice') || !D?.voice || !navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return null;
+  if (micOpen() || CX.mic.dataset.state === 'busy' || mic.dataset.state !== 'idle' || !dpEl.hidden || dictDirect || document.hidden || !audioCtx()) return null;
+  hearing = a; CX = consoleTarget;
+  startRec(a);
+  return { drop: () => listenDrop(a), finish: () => { if (rec?.auto === a) rec.recorder.stop(); } };
+}
+function listenEnd(a) { a.off = true; if (hearing === a) { hearing = null; a.end(); } }
+// Closed at once, before the recorder says so: nothing transcribed nor written, and Send just after sends the text typed
+function listenDrop(a) {
+  if (a.off) return;
+  if (rec?.auto === a) { rec.cancelled = true; rec.recorder.stop(); rec.close(); } else listenEnd(a);
+  micState('idle');
 }
 // Click on a mic (console or meeting): starts a dictation for that target, or ends the one in progress
 function micClick(target) {
+  if (hearing && !hearing.heard && target === consoleTarget) return listenDrop(hearing);
   if (!modActive('voice') || !D?.voice) { if (target === consoleTarget && D?.rc_url) window.open(D.rc_url, '_blank', 'noopener'); else if (target !== consoleTarget) toast(i18n.t('ui.dictee_indisponible_service_de_dictee_ar')); return; }
   audioCtx(); // inside the gesture: unlocks audio (iOS)
   if (rec) { if (CX === target && target.mic.dataset.state === 'rec') rec.recorder.stop(); else if (CX !== target) toast(i18n.t('ui.une_dictee_est_deja_en_cours')); }
@@ -8079,7 +8108,7 @@ const DESK = {
   get D() { return D; }, get zoom() { return V.z; }, find: deskFind, wins, objs, pos, phStack, world, msgEl,
   $, esc, md, hhmm, whenFr, dur, toast, post, send, poll, save, copyText, cpBubble, autosize, isPhone, placeOf, lbOpen,
   keptOf, keepFor, boxed, register, winEnter, winPlace, memoSize, memoPlace, winTile, winMin, toFront, isVisible, centerOn, closeWin, drawMini, winRename, arrived, refocus, deskToast,
-  leaveTo, phOpen, phBack, phHome, dictKit, dictPrefixOf, dictClear, dictTarget, micClick, touchKb, fieldPieces, micOpen,
+  leaveTo, phOpen, phBack, phHome, dictKit, dictPrefixOf, dictClear, dictTarget, micClick, touchKb, fieldPieces, micOpen, listen,
   MIN_BTN, MIC_SVG, MEET_LOCK, STATES, DICT_KINDS,
   active: modActive,
   // texts of the desk (i18n.js): desk.t with a key and arguments, language and Intl locale of the `lang` setting

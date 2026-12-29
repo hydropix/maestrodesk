@@ -88,6 +88,11 @@ relaunch, and a task cut by the hard quota limit is not a failure (it goes back 
 While it is said and until it is looked at, an announcement shows what it is about: a banner with the sentence, an outline on the
 window and the item or on what leads there, phone included. Nothing opens nor moves without a click: [screen.md](screen.md).
 
+## Answer out loud
+
+After an announcement that asks something, the microphone opens for the answer, and closes after 4.5 s if nobody speaks. The text goes
+through the review of the dictation, never sent by itself: [reply.md](reply.md).
+
 ## Install
 
 About 250 MB in `~/.local/share/maestro-speak/` (program, French model, one voice); no system package, no Python
@@ -119,6 +124,7 @@ restart `maestro-web`, then remove the folder `~/.local/share/maestro-speak`.
 |---|---|---|---|
 | `speak_words` | `config.json` | `{}` | Pronunciations, `{written: said}`. Whole words, longest first; an entry with a capital letter only matches as written. Read again at each reading |
 | `speak_lang` | `config.json` | `fr` | Language of the text preparation: that of the installed model |
+| `speak_reply_wait`, `speak_reply_pause` | `config.json` | `4.5`, `1.5` | [Answer out loud](reply.md): seconds without a voice before the microphone closes (`0`: never opens), seconds of silence that end the answer |
 | `SPEAK_VOICE` | `env/speak.env` | `paul` | `anna`, `azelma`, `charles`, `eponine`, `eve`, `fantine`, `george`, `jane`, `mary`, `michael`, `paul`, `vera`. After a change: `install.sh`, then restart `maestro-speak` |
 | `SPEAK_PORT` | `env/speak.env` | `8742` | Port on 127.0.0.1; then also `MAESTRO_SPEAK_URL=http://127.0.0.1:<port>` in `env/web.env` (loopback only, any other address is refused) |
 

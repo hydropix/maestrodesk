@@ -3,7 +3,8 @@
 // One sentence is asked at a time, the next one while the last one received waits for its turn. One reading in the page.
 // Announcements: a short sentence chosen by the Producer, or what the desk sees by itself (blocks, failures, questions, long
 // tasks…), said without a click on the one screen the server names (/api/state `speak`). Muted by default; the level is
-// chosen per browser (mute, important, everything); never on a phone. What they are about is shown by said.js.
+// chosen per browser (mute, important, everything); never on a phone. What they are about is shown by said.js; the microphone
+// that opens after a question is in reply.js.
 Maestro.modules.define('speak', (desk) => {
   const GAP = 0.12; // s between two sentences
   const more = new Map(); // message -> first sentence of what is left to read
@@ -95,6 +96,8 @@ Maestro.modules.define('speak', (desk) => {
   const busy = () => desk.micOpen() || !!cur || meeting() || media();
 
   if (typeof MaestroSaid === 'function') MaestroSaid(desk, () => !MaestroLayout.readonly && (desk.isPhone() || on)); // a phone never speaks: it shows
+  const reply = MaestroReply(desk); // microphone after a question
+  let owed = null; // {spec, at}: question said while another announcement was already due: the microphone waits for the last one
   desk.icon(VOICE, '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="sv-on" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11"/><path class="sv-off" d="M16 9.5l5 5M21 9.5l-5 5"/>');
   desk.button({ id: VOICE, icon: VOICE, label: desk.t('ui.speak_voix'), visible: can, click: () => menu(box.hidden) });
   const btn = document.getElementById(VOICE);
@@ -106,6 +109,7 @@ Maestro.modules.define('speak', (desk) => {
   box.setAttribute('role', 'menu');
   box.setAttribute('aria-label', desk.t('ui.speak_voix_menu'));
   box.innerHTML = LEVELS.map((v) => `<button type="button" role="menuitemradio" data-v="${v}"><b>${desk.esc(nameOf(v))}</b><small>${desk.esc(desk.t('ui.speak_niveau_' + v + '_aide'))}</small></button>`).join('');
+  if (reply.item) box.append(reply.item);
   hint.after(box);
   btn.setAttribute('aria-haspopup', 'menu');
   function menu(open, back) {
@@ -131,7 +135,7 @@ Maestro.modules.define('speak', (desk) => {
     btn.dataset.level = level;
     btn.title = on ? desk.t('ui.speak_voix_couper', nameOf(level).toLowerCase()) : desk.t('ui.speak_voix_activer');
     btn.setAttribute('aria-label', btn.title);
-    for (const b of box.children) b.setAttribute('aria-checked', String(b.dataset.v === level));
+    for (const b of box.querySelectorAll('[data-v]')) b.setAttribute('aria-checked', String(b.dataset.v === level));
     clearTimeout(late);
     if (!blocked()) hint.hidden = true;
     else late = setTimeout(() => { hint.hidden = !blocked(); }, 600); // the sound may take a moment to start
@@ -147,6 +151,8 @@ Maestro.modules.define('speak', (desk) => {
   }
   async function announce(id) {
     const r = cur = { item: null, play: newId(), abort: new AbortController(), src: [] };
+    let asks = null, whole = false; // whole: said up to its end, neither cut nor failed
+    reply.prepare();
     try {
       const a = await fetch(desk.api + '/announce', { method: 'POST', cache: 'no-store', signal: r.abort.signal, headers: { 'Content-Type': 'application/json', 'X-Maestro': '1' }, body: JSON.stringify({ id, screen, play: r.play }) });
       if (a.status !== 410) desk.poll(); // the banner comes with the voice, also when the voice fails
@@ -155,17 +161,32 @@ Maestro.modules.define('speak', (desk) => {
         else if (asked === id) asked = null; // put off meanwhile: may be offered again
         return;
       }
+      asks = a.headers.get('X-Maestro-Reply');
       const buffer = await ctx.decodeAudioData(await a.arrayBuffer());
       if (cur !== r) return;
       const s = ctx.createBufferSource();
       s.buffer = buffer; s.connect(ctx.destination);
       r.src = [s];
       await new Promise((ok) => { s.onended = ok; s.start(); });
+      if (cur !== r) return;
+      const lag = Math.min(ctx.outputLatency || 0, 0.5); // still in the loudspeaker (Bluetooth)
+      if (asks && lag) await new Promise((ok) => { setTimeout(ok, lag * 1000); });
+      whole = cur === r;
     } catch (e) {
       if (cur === r) console.warn('speak: announcement', e);
     } finally {
       if (cur === r) cur = null;
+      answer(whole, asks);
     }
+  }
+  function answer(whole, asks) {
+    if (asks) owed = { spec: asks, at: Date.now() };
+    if (!whole || !owed || Date.now() - owed.at > 30000) { owed = null; return; }
+    const next = desk.D?.speak;
+    if (next && next.screen === screen && next.id !== asked) return; // another one follows
+    const { spec } = owed;
+    owed = null;
+    reply.ask(spec);
   }
   // Each poll tells the server that this screen may speak, since when it is unused, and whether it must wait
   desk.onPoll(({ idle }) => {
@@ -204,5 +225,5 @@ Maestro.modules.define('speak', (desk) => {
     if (told) fetch(desk.api + '/leave', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', 'X-Maestro': '1' }, body: JSON.stringify({ screen }) }).catch(() => {});
     told = false;
   });
-  return { stop, screen, get announcing() { return !!cur && cur.item === null; }, get playing() { return cur?.item || null; }, get ctx() { return ctx; } };
+  return { stop, screen, reply, get announcing() { return !!cur && cur.item === null; }, get playing() { return cur?.item || null; }, get ctx() { return ctx; } };
 });
