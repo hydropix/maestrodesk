@@ -74,6 +74,33 @@ each behaviour you change.
   A script that must be executable is marked in git: `git update-index --chmod=+x <file>`.
 - Keep the diff focused: no drive-by reformatting, no unrelated renames.
 
+## Shape of the code
+
+`tests/test_structure.py` (part of `rapide`, about 1 s) fails with the thing to do when one of these is broken:
+
+| Rule | Limit | Exceptions, in the test |
+|---|---|---|
+| Size of a code file (outside `tests/`) | 800 lines | `FILES`: ceiling = size + 2 %, with the reason; lower it when code leaves the file |
+| Size of a Python function | 80 lines, 30 branches | `FUNCTIONS`; its row follows the function when it moves |
+| A part never imports the file it was taken from | no `core` nor `server` in `dispatch/*.py`, no `app` in `web/*.py` | `IMPORT_EXCEPTIONS`: programs of their own |
+| Page scripts (`web/static/`, `modules/*/static/`) share one scope | a top-level name is declared once | none |
+| A script of `web/static/` has its tag in `index.html` | | `app.js` (added by `layout.js`), `sw.js` |
+| Table [Where to change what](docs/architecture.md#where-to-change-what) | files and words exist | none |
+
+Raising a ceiling is allowed when the code really belongs there: write the reason on the row.
+
+**Moving code**: move it unchanged in one commit, change it in another, and prove the move:
+
+```sh
+python3 tests/check_move.py origin/main          # origin/main against the files on disk, new files included
+python3 tests/check_move.py <commit>~1 <commit>  # a commit
+```
+
+It compares all the lines of `web/static/*.js`, `dispatch/*.py` and `web/*.py`, wherever they are, and lists what is `GONE`,
+what is `NEW` and what is out of `ORDER` inside a block. Exit code 1 = something to read: only the header, the imports and the
+wiring of the new file should be there. Not seen: the order of whole functions and of statements at column 0, blank lines.
+On a Windows clone, run it with Windows Python (it calls `git`).
+
 ## Documentation
 
 A change of behaviour, path, port, service, setting, security rule or procedure updates the documentation in the
