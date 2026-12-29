@@ -192,7 +192,7 @@ cache. Last lines: `tail -n 5 ~/.dispatch/web/web-memory.jsonl`.
 | Path | Role | Deployed to |
 |---|---|---|
 | `dispatch/server.py`, `core.py` | MCP server `dispatch`: stable shell (tools) and logic reloaded on each call | `~/dispatch/` (venv `.venv`, `mcp<2`) |
-| `dispatch/remote_cmd.py`, `denials.py`, `desk_tools.py` | [Parts of core.py](#parts-of-corepy) | `~/dispatch/` |
+| `dispatch/remote_cmd.py`, `denials.py`, `desk_tools.py`, `reports.py` | [Parts of core.py](#parts-of-corepy) | `~/dispatch/` |
 | `dispatch/wait-any.sh` | Blocks until a task ends; run in the background so the Producer is woken up. One at a time: `flock` on `.dispatch/wait-any.lock` (pid in `wait-any.lock.pid`); a second one exits at once naming the running one | `~/dispatch/` |
 | `dispatch/quota_guard.py`, `quota_probe.py`, `quota_budget.py` | Quota levels per account (green, caution, tight, ceiling), survival mode for the Producer's account, budget calculator | `~/dispatch/` |
 | `dispatch/health_check.py`, `metrics_probe.py`, `loops_reminder.py`, `open_loops.py`, `webpush.py` | Timers and helpers | `~/dispatch/` |
@@ -236,6 +236,7 @@ cache. Last lines: `tail -n 5 ~/.dispatch/web/web-memory.jsonl`.
 | `remote_cmd` | Command lines sent to the worker PCs, script that stops a task there |
 | `denials` | Permission refusals of a worker, read from `out.json`: list, flag of `tasks`, lines of `task_result` |
 | `desk_tools` | Tools of the Producer on the web desk: calls to the desk's API, journal, windows, post-its, mind maps ([desk tools](desk-tools.md)) |
+| `reports` | Reading of a worker's report and messages: `QUESTION:` and its options, report cut for `task_result`, `ATTENTE:` / `REPRISE:` of a blocked task ([tasks](tasks.md#blocked-tasks)) |
 
 | Rule | Why |
 |---|---|
@@ -258,6 +259,8 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
 | Launch, resume or cancel of a task | `dispatch/core.py` | `def launch(`, `def follow_up(`, `def cancel_task(` |
 | State of a task, reading of its output | `dispatch/core.py` | `def state_of(`, `def read_output(`, `def settle(` |
 | Command sent to a worker PC | `dispatch/remote_cmd.py` | `def remote_command(`, `def job_launcher(` |
+| Question, options, cut of a report | `dispatch/reports.py` | `def question_of(`, `def cut_report(` |
+| Blocked task: `ATTENTE:` / `REPRISE:` lines | `dispatch/reports.py` | `def blocked_of(`, `def _scan_block(` |
 | Message injected into a running task | `dispatch/core.py` | `def slip(` |
 | Gauges: context, tokens, cost of a task | `dispatch/core.py` | `def task_usage(` |
 | Permission refusals of a task shown to the Producer | `dispatch/denials.py` | `def permission_denials(`, `def denials_lines(` |

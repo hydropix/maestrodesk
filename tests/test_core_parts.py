@@ -89,6 +89,11 @@ class Parts(Served):
             self.assertIs(getattr(core, name), getattr(sys.modules["desk_tools"], name), name)
             if name not in ("desk_show", "desk_close", "desk_status", "postit", "mindmap"):  # server.py: its own tools
                 self.assertIs(getattr(self.server, name), getattr(core, name), name)
+        for name in ("QUESTION_LINE", "FILE_START", "OPTION_LINE", "FENCE", "question_of", "RESULT_MAX", "question_start",
+                     "cut_report", "BLOCK_LINE", "RESUME_LINE", "_BLOCK_BYTES", "DONE_TAG", "BLOCK_ACTION_MAX",
+                     "_block_marks", "_scan_block", "blocked_of", "blocked_text", "_jsonl"):
+            self.assertIs(getattr(core, name), getattr(sys.modules["reports"], name), name)
+            self.assertIs(getattr(self.server, name), getattr(core, name), name)
 
     def test_part_changed_then_core_touched(self):
         """Even at the same size and within the same second: no .pyc is read."""

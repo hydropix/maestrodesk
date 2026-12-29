@@ -24,7 +24,7 @@ Keywords in capitals only; the words after `FILE` / `FICHIER` in any case, both 
 - A plain `FILE:` line is read as before (attachments, thumbnails, opening, purge). The files of the new forms are listed after the
   plain and `OPEN:` lines, before the screenshots cited in the text: the index `n` of a file (its address: copies, boxes) does not
   move in a report without them. Same copy, same checks (`file_check`), same `MAX_FILES` = 20.
-- A tagged line in a code block is an example: ignored. Written between two options, it does not cut the question (`core.question_of`).
+- A tagged line in a code block is an example: ignored. Written between two options, it does not cut the question (`question_of`, `dispatch/reports.py`).
 
 ## Kinds
 

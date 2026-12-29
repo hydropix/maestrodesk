@@ -186,7 +186,7 @@ Each card uses the same fields: **Problem** · **Principle** · **Reference** ·
   - The answer goes back with `follow_up(task_id, …)` → `claude --resume <session_id>`: same context, new linked task (`parent`).
   - Outdated question → `dismiss_question` (closes it with no tokens), never a follow-up just to clear it.
 - **Reference.** `prompts/worker/en.md` (slots `worker_brief`, `files_rule`, `follow_up_brief`);
-  `dispatch/prompts.py`; `dispatch/core.py` (`question_of`, `resume`/`_follow`).
+  `dispatch/prompts.py`; `dispatch/reports.py` (`question_of`); `dispatch/core.py` (`resume`/`_follow`).
 - **Depends on.** C2.
 - **Tier.** A for the preamble; B for parsing and resuming.
 - **Adapt.** The marker strings are a contract between your parser and your prompt: pick one set and test it.
@@ -258,7 +258,7 @@ Each card uses the same fields: **Problem** · **Principle** · **Reference** ·
   - The task stays internally `running` and is *displayed* as `blocked`. The human gets a push after 45 s and a
     "Done" button. The button injects `[done]`, and the worker verifies.
   - The block is lifted by `RESUME:`, a `result`, the task's end, or an injected `[done]`.
-- **Reference.** `docs/tasks.md#blocked-tasks`; `prompts/worker/en.md` (`wait_rule`); `dispatch/core.py`
+- **Reference.** `docs/tasks.md#blocked-tasks`; `prompts/worker/en.md` (`wait_rule`); `dispatch/reports.py`
   (`blocked_of`, `_scan_block`); `dispatch/events.py` (`blocked_pass`).
 - **Depends on.** C2; C5 for the "Done" button; C24 for the push.
 - **Tier.** A for the rule (even a human tailing logs benefits); B for display and notification.
