@@ -197,6 +197,7 @@ STATIC_FILES = {
     "/decision-view.js": ("decision-view.js", "text/javascript; charset=utf-8"),
     "/phone-menu.js": ("phone-menu.js", "text/javascript; charset=utf-8"),
     "/morph.js": ("morph.js", "text/javascript; charset=utf-8"),
+    "/pc-gauges.js": ("pc-gauges.js", "text/javascript; charset=utf-8"),
     "/layout.js": ("layout.js", "text/javascript; charset=utf-8"),
     "/theme.js": ("theme.js", "text/javascript; charset=utf-8"),
     "/logo.js": ("logo.js", "text/javascript; charset=utf-8"),

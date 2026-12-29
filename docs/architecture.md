@@ -274,6 +274,7 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
 | File served by the desk (new page script) | `web/app.py`, `web/static/index.html` | `STATIC_FILES`, `<script src=` |
 | Boxes, post-its, mind maps: data | `web/boxes.py`, `web/postits.py`, `web/mindmaps.py` | |
 | Map: zoom, drag, mini-map | `web/static/app.js`, `web/static/lod.js` | `---------- vue`, `---------- pointer`, `---------- mini-carte` |
+| Gauges of the PC cards: quota dials and chips, PC resources | `web/static/pc-gauges.js`, `web/static/seuils.js` | `function quotaParts(`, `function resHtml(` |
 | Conversation window, message field | `web/static/app.js` | `---------- rendu`, `---------- envoyer` |
 | Dictation in the fields | `web/static/app.js` | `---------- dictation` |
 | "To decide" | `web/static/app.js`, `web/static/decision-view.js`, `dispatch/decision_card.py` | `---------- TO DECIDE` |
