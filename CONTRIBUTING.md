@@ -123,7 +123,8 @@ git push origin HEAD:main
 - `main` moved in the meantime (`non-fast-forward` or `fetch first`): start again at `git fetch`. The merge makes a new
   commit, which needs its own green `quick`. Never force.
 - `Required status check "quick" is expected`: `quick` is not finished, or not green, on this exact commit. A commit
-  added after the green one has to be pushed and tested too.
+  added after the green one has to be pushed and tested too. Only a commit with exactly the same files as a tested one
+  passes without its own run (seen on 2026-12-29).
 - Afterwards, wait for the full suite on `main` (`gh run list --branch main --limit 1`, `gh run watch <id> --exit-status`),
   then delete the branch (`git push origin --delete <branch>`).
 
