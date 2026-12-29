@@ -143,7 +143,7 @@ are checked whole (`re.fullmatch`): a trailing newline is refused.
 
 ## Producer tool `mindmap`
 
-`dispatch/core.py` `mindmap(action, id="", title="", text="", note="", ops="", pid="")`, MCP tool in `dispatch/server.py`,
+`dispatch/desk_tools.py` `mindmap(action, id="", title="", text="", note="", ops="", pid="")`, MCP tool in `dispatch/server.py`,
 permission `mcp__dispatch__mindmap` in `maestro/.claude/settings.json`, line in `prompts/producer.md`. Through
 `bureau_call` only, never the file; **every operation carries `by: "producer"`**. Model: the `postit` tool ([postits](postits.md)).
 
@@ -163,7 +163,7 @@ permission `mcp__dispatch__mindmap` in `maestro/.claude/settings.json`, line in 
 | Step | Why |
 |---|---|
 | `./deploy.sh web dispatch --accord --restart` | New `web/mindmaps.py`, routes `/api/mindmaps`, `mindmaps_rev`, kind `mindmap`: desk restart; `i18n/*.json` belongs to the `dispatch` group, which `web` needs here |
-| `./deploy.sh dispatch` too | The Producer tool (`dispatch/core.py`, `server.py`) and `settings.json`; the MCP server needs a Reconnect to list the new tool (it is reachable meanwhile through `extra`) |
+| `./deploy.sh dispatch` too | The Producer tool (`dispatch/desk_tools.py`, `server.py`) and `settings.json`; the MCP server needs a Reconnect to list the new tool (it is reachable meanwhile through `extra`) |
 | Nothing else | `mindmaps.json` is created on first use, in a folder the desk already writes: no migration |
 
 ## Tests

@@ -1,7 +1,7 @@
 # scope: user
 # module: speak
 # Voice of the module speak: Kyutai Pocket TTS (int8, CPU, one thread). Listens on 127.0.0.1:8742 only; only maestro-web talks
-# to it. Files put in place by modules/speak/install.sh. Voice and other per-host values: @INSTANCE@/env/speak.env.
+# to it. Files put in place by modules/speak/install.sh. Voice, speed and other per-host values: @INSTANCE@/env/speak.env.
 [Unit]
 Description=MaestroDesk local voice (Pocket TTS)
 @onfailure@OnFailure=@ON_FAILURE@
@@ -16,9 +16,11 @@ Environment=HOME=@HOME@
 Environment=SPEAK_MODEL=french
 Environment=SPEAK_VOICE=paul
 Environment=SPEAK_PORT=8742
+Environment=SPEAK_SPEED=1.0
 Environment=RAYON_NUM_THREADS=1
 EnvironmentFile=-@INSTANCE@/env/speak.env
-ExecStart=@HOME@/.local/share/maestro-speak/pocket-tts serve --host 127.0.0.1 --port ${SPEAK_PORT} --config ${SPEAK_MODEL}/config.yaml --default-voice ${SPEAK_MODEL}/${SPEAK_VOICE}.safetensors --quantize
+# speak_serve.py: the engine alone at speed 1.0, else the engine behind a program that changes the speed of the sound.
+ExecStart=/usr/bin/python3 @HOME@/modules/speak/speak_serve.py @HOME@/.local/share/maestro-speak/pocket-tts serve --host 127.0.0.1 --port ${SPEAK_PORT} --config ${SPEAK_MODEL}/config.yaml --default-voice ${SPEAK_MODEL}/${SPEAK_VOICE}.safetensors --quantize
 # The engine writes the start of some sentences in its messages: none is kept. To see why it does not start:
 # modules/speak/README.md#troubleshooting
 StandardOutput=null

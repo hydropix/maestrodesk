@@ -13,6 +13,9 @@ once releases start.
   the review of the dictation, never sent by itself. Only when the browser already allows the microphone; "Answer out loud" in the menu
   of the voice button turns it off, on by default where the voice is on. **Upgrading**: deploy `dispatch`, `web` and `modules`
   together, restart `maestro-web`, reload the pages. See [modules/speak/reply.md](modules/speak/reply.md).
+- Module `speak`: `SPEAK_SPEED` in `env/speak.env` (0.8 to 1.5, default 1.0: nothing changes), speed of the voice for "Listen" and
+  the announcements, same pitch. **Upgrading**: deploy `modules` and `units` together (the unit starts a new file of the module),
+  restart `maestro-speak` only. See [modules/speak/README.md](modules/speak/README.md#speed).
 - Phone: the menu is a dashboard that fits on one screen: counters (to decide, to do, running, to read), tools three per line,
   theme and notifications. A finished report no longer opens a window: it goes to "To read", and is archived once opened or after
   12 h; a failure stays until it is opened. New screens "To read" / History and "Open documents", with a way back to the menu. The
@@ -203,6 +206,8 @@ once releases start.
 
 ### Changed
 
+- Engine: the Producer's tools on the web desk (windows, post-its, mind maps) move from `core.py` to its part
+  `dispatch/desk_tools.py`, unchanged. **Upgrading**: deploy `dispatch`, restart `maestro-web` and `maestro-events`.
 - Engine: the reading of a worker's permission refusals moves from `core.py` to its part `dispatch/denials.py`, unchanged.
   **Upgrading**: deploy `dispatch`, restart `maestro-web` and `maestro-events`.
 - Desk: the gauges of the PC cards (quota dials and chips, PC resources) move from `app.js` to `web/static/pc-gauges.js`,

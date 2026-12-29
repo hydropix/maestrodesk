@@ -285,11 +285,11 @@ class Render(unittest.TestCase):
         scope, text = units["maestro-speak.service"]
         self.assertEqual(scope, "user")
         self.assertNotIn("User=", text)
-        for line in ("StandardOutput=null", "StandardError=null", "Environment=RAYON_NUM_THREADS=1", "EnvironmentFile=-/srv/inst/env/speak.env",
+        for line in ("StandardOutput=null", "StandardError=null", "Environment=RAYON_NUM_THREADS=1", "Environment=SPEAK_SPEED=1.0", "EnvironmentFile=-/srv/inst/env/speak.env",
                      "WorkingDirectory=/home/svc/.local/share/maestro-speak", "WantedBy=default.target"):
             self.assertIn(line + "\n", text)
         start = re.search(r"^ExecStart=(.*)$", text, re.M)[1]
-        self.assertTrue(start.startswith("/home/svc/.local/share/maestro-speak/pocket-tts serve --host 127.0.0.1 --port ${SPEAK_PORT} "), start)
+        self.assertTrue(start.startswith("/usr/bin/python3 /home/svc/modules/speak/speak_serve.py /home/svc/.local/share/maestro-speak/pocket-tts serve --host 127.0.0.1 --port ${SPEAK_PORT} "), start)
         self.assertNotIn("--language", start)  # would download the model again, unchecked
 
     def test_failure_alerts(self):
