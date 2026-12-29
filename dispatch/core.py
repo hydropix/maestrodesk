@@ -2526,10 +2526,11 @@ def _update_queued(d: Path, spec: dict | None = None, **fields) -> bool:
     return True
 
 
-def dequeue(start=None, now: float | None = None) -> list[str]:
+def dequeue(start=None, now: float | None = None, stop=None) -> list[str]:
     """One pass of the queue (maestro-events, every 15 s): per account, in order of arrival, launches the
     first task if the level allows it (or on a twin); at most one per account and per pass. Frozen account
-    (registry): waits. start(task_id) really launches (default: start_queued in this process)."""
+    (registry): waits. start(task_id) really launches (default: start_queued in this process). stop(): true = nothing
+    more is launched (the service is stopping)."""
     now = time.time() if now is None else now
     start = start or start_queued
     queue = queued_tasks()
@@ -2541,6 +2542,8 @@ def dequeue(start=None, now: float | None = None) -> list[str]:
     frozen = [f for f in ol.freezes(items) if f["active"]]
     blocked, started = set(), []
     for q in queue:
+        if stop and stop():
+            break
         p = cfg["projects"].get(q["project"])
         acc = account_of(cfg, p["machine"]) if p else None
         if acc in blocked:

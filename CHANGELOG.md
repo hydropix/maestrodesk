@@ -193,6 +193,12 @@ once releases start.
 
 ### Changed
 
+- Clean stop: on a restart, the desk waits up to 60 s for the launches in progress (follow-up of a task, meetings, discussions,
+  messages) and refuses new ones with a message; `maestro-events` ends its step and writes its state before it quits. No more
+  worker running without its record, notification sent twice, or text left in the Producer's input area.
+  **Upgrading**: deploy `web`, `dispatch` and `units` together (system mode: the administrator installs `maestro-web.service`),
+  then restart `maestro-web` and `maestro-events`. This first restart still stops the old way: do it when nothing is being
+  launched. See [docs/deploy.md](docs/deploy.md#stop-of-the-services).
 - Tests on GitHub run by themselves again: quick suite on every pushed branch and on pull requests of forks, full suite on
   `main`. `main` only takes a commit whose `quick` check is green on that exact commit, without a pull request. See
   [CONTRIBUTING.md](CONTRIBUTING.md#landing-on-main).

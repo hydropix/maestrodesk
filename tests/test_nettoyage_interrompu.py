@@ -65,7 +65,7 @@ class Terminal(tn.FakeTmux):
 
 
 class Base(tn.Base):
-    WAITS = {"RECOVER_SETTLE": 0, "RECOVER_WAIT": 0.05, "RECOVER_MAX": 60, "STOP_SENDS": 1, "STOP_RESET": 60}
+    WAITS = {"RECOVER_SETTLE": 0, "RECOVER_WAIT": 0.05, "RECOVER_MAX": 60, "STOP_INFLIGHT": 1, "STOP_RESET": 60}
 
     def setUp(self):
         super().setUp()
@@ -506,6 +506,25 @@ class TestArret(Base):
         t = time.monotonic()
         self.stop()
         self.assertLess(time.monotonic() - t, 30)  # not STOP_RESET of Base (60)
+
+    def test_limite_des_lancements(self):
+        """A launch that never ends is given up after STOP_INFLIGHT (1 s here), whatever STOP_RESET is (60)."""
+        t = time.monotonic()
+        with self.app.inflight():
+            self.stop()
+        self.assertEqual(self.app.INFLIGHT, [0])
+        self.assertTrue(1 <= time.monotonic() - t < 30)
+
+    def test_lancements_refuses(self):
+        a = self.app
+        for path in ("/api/send", "/api/task/follow-up", "/api/task/dismiss", "/api/meeting/say", "/api/talk/open"):
+            self.assertTrue(a.launches(path), path)
+        for path in ("/api/layout", "/api/boxes", "/api/task/ask", "/api/send/check", "/api/session/reset"):
+            self.assertFalse(a.launches(path), path)
+        a.STOPPING.set()
+        with self.assertRaises(a.NotSent):  # it was waiting for FOLLOW_LOCK when the stop was asked
+            a.direct_follow_up("1201-000000-aaaa", "encore")
+        a.meetings_loop()  # returns, without a pass
 
     def test_rien_ne_commence(self):
         self.ready()

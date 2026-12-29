@@ -34,8 +34,8 @@ A message sent by the user from the desk still clears the input area first (`sen
 
 ## Stop of the desk (SIGTERM)
 
-`stop()` starts nothing new and waits for the keys in progress: 45 s at most (`STOP_RESET`), 20 s for the messages of
-the page (`STOP_SENDS`). systemd kills after `TimeoutStopSec` (90 s by default): do not set it under 60 s for `maestro-web`.
+`stop()` starts nothing new and waits for the keys in progress: 45 s at most (`STOP_RESET`). The launches and messages it
+also waits for, the refusals and the limit of systemd: [deploy](deploy.md#stop-of-the-services).
 `deploy.sh --restart` waits before that ([deploy](deploy.md#session-cleanup-in-progress)).
 
 ## Start after an interruption

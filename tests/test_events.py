@@ -60,6 +60,54 @@ class Base(unittest.TestCase):
         return [json.loads(ln) for ln in events.LOG.read_text().splitlines() if key in json.loads(ln)]
 
 
+class Stop(Base):
+    """SIGTERM (docs/events.md#stop): the step in progress ends, the others wait for the next start."""
+
+    def setUp(self):
+        super().setUp()
+        self.addCleanup(events.STOP.update, asked=False)
+
+    def test_steps_left_out(self):
+        ran, saved = [], []
+        orig = events.quota_alerts
+        self.addCleanup(setattr, events, "quota_alerts", orig)
+        events.quota_alerts = lambda *a, **k: ran.append(1)
+        registry(item("a", urgent=True))
+
+        def send(text):
+            events.ask_stop(None, None)
+            self.sent.append(text)
+        state = {}
+        events.tick(state, send=send, save=lambda: saved.append(list(state["pending"])))
+        self.assertEqual((len(self.sent), state["pending"], ran, saved), (1, [], [], [[]]))
+
+    def test_nothing_sent_once_asked(self):
+        events.ask_stop(None, None)
+        registry(item("a", urgent=True))
+        state = {}
+        events.tick(state, send=self.send)
+        self.assertEqual((self.sent, [e["id"] for e in state["pending"]]), ([], ["a"]))  # kept for the next start
+
+    def test_saved_before_a_step_that_fails(self):
+        registry(item("a", urgent=True))
+        state, saved = {}, []
+        orig = events.quota_alerts
+        self.addCleanup(setattr, events, "quota_alerts", orig)
+
+        def cut(*a, **k):
+            raise KeyboardInterrupt
+        events.quota_alerts = cut
+        with self.assertRaises(KeyboardInterrupt):
+            events.tick(state, send=self.send, save=lambda: saved.append(list(state["pending"])))
+        self.assertEqual((len(self.sent), saved), (1, [[]]))
+
+    def test_nap(self):
+        events.ask_stop(None, None)
+        t = time.monotonic()
+        events.nap(60)
+        self.assertLess(time.monotonic() - t, 2)
+
+
 class Stale(Base):
     """Point 1: registry re-read right before sending (after grouping or waiting)."""
 

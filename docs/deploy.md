@@ -107,6 +107,23 @@ Restarting `maestro-web` does not interrupt the Producer's conversation; restart
 
 A cleanup that starts between this check and the stop is finished by the desk itself before it quits.
 
+### Stop of the services
+
+On SIGTERM (`systemctl stop` or `restart`) each service finishes what would be cut in two. At rest: under 2 s.
+
+| Service | Finishes | At most | Then |
+|---|---|---|---|
+| `maestro-web` | Launches and messages in progress, answer to the page included, and the pass of the meetings loop: 60 s (`STOP_INFLIGHT`). Keys of a [session cleanup](session-cleanup.md): 45 s (`STOP_RESET`). Both counted from the signal | 60 s | Quits; a launch still in progress is cut, and the journal says how many |
+| `maestro-events` | The step in progress ([events](events.md#stop)) | 90 s, by systemd only | Killed |
+
+The units set `TimeoutStopSec=90` (keep it above 60 for `maestro-web`) and `KillMode=process`: the signal reaches the
+service, not its `ssh` and `tmux` children.
+
+| Request to the desk while it stops | |
+|---|---|
+| Waited for if already started, else refused: 503, `sent: false`, "desk restarting, try again in a few seconds" | `/api/send`, `/api/task/follow-up`, `/api/task/dismiss`, `/api/meeting/*`, `/api/talk/*` (`launches()` in `web/app.py`) |
+| Served until the desk quits, not waited for | Pages and reads; layout, boxes, post-its, mind maps, marks (short, atomic writes); uploads; `/api/task/ask` and the routes of the modules (`aside`, dictation, [`run`](run.md), [`power`](../modules/power/README.md)) |
+
 ## Files the script keeps
 
 | Item | Value |
@@ -128,6 +145,8 @@ units and do survive. A task killed this way becomes `failed` about a minute lat
 
 ## Not verified
 
+- [Stop of the services](#stop-of-the-services) under a real systemd, and during a launch over SSH (tested with real
+  processes, a real SIGTERM and a local launch made slow, `tests/test_arret_propre.py`, 2026-12-29).
 - Legacy detection against the real previous installation (tested with dated fake files and a fake
   `deploys.jsonl`, 2026-12-16).
 - `--restart` against a real `maestro-web` (tested with a fake state endpoint and a fake command); a real

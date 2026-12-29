@@ -45,6 +45,8 @@ RestartSec=10
 @sandbox@ReadWritePaths=-@HOME@/.dispatch/web
 # Workers started from the desk (follow_up) are children of this unit: a restart kills app.py only.
 KillMode=process
+# Above what app.py gives itself at SIGTERM (60 s: STOP_INFLIGHT, STOP_RESET).
+TimeoutStopSec=90
 MemoryMax=512M
 CPUQuota=50%
 Nice=5

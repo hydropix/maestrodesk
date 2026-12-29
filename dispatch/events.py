@@ -23,6 +23,7 @@ import json
 import os
 import re
 import shlex
+import signal
 import subprocess
 import sys
 import time
@@ -898,8 +899,23 @@ def trim_log():
 LAST_LOOPS = []
 
 
-def tick(state, now=None, send=None, push=None):
-    """One run: evaluate, queue, deliver. Returns the list of new events."""
+STOP = {"asked": False}  # SIGTERM received (ask_stop)
+
+
+def ask_stop(signum, frame):
+    """SIGTERM: a flag only. The step in progress ends (message pasted AND submitted), the state is written, run() quits."""
+    STOP["asked"] = True
+
+
+def nap(seconds):
+    """Wait between two runs, given up at once when a stop is asked (one long sleep would go on after the signal)."""
+    end = time.monotonic() + seconds
+    while not STOP["asked"] and (left := end - time.monotonic()) > 0:
+        time.sleep(min(0.5, left))
+
+
+def tick(state, now=None, send=None, push=None, save=None):
+    """One run: evaluate, queue, deliver. Returns the list of new events. save(): called after each step."""
     now = now or time.time()
     send = send or send_to_maestro
     track_resets(state, now)
@@ -926,47 +942,28 @@ def tick(state, now=None, send=None, push=None):
             state.setdefault("pending", []).append(e)
         if notify in ("push", "both"):
             state.setdefault("push_pending", []).append(e)
-    deliver(state, now, send, push)
-    try:
-        quota_alerts(state, now, push)
-    except Exception as e:  # noqa: BLE001  (the service must not fall over for an alert)
-        log({"quota_error": repr(e)})
-    try:
-        budget_alerts(state, now, push)
-    except Exception as e:  # noqa: BLE001
-        log({"budget_error": repr(e)})
-    try:
-        survival_pass(state, now, push)
-    except Exception as e:  # noqa: BLE001
-        log({"survival_error": repr(e)})
-    try:
-        queue_pass(state, now)
-    except Exception as e:  # noqa: BLE001
-        log({"queue_error": repr(e)})
-    try:
-        slip_pass(state, now)
-    except Exception as e:  # noqa: BLE001
-        log({"slip_error": repr(e)})
-    try:
-        card_pass(state, now)
-    except Exception as e:  # noqa: BLE001
-        log({"card_error": repr(e)})
-    try:
-        nudge_pass(state, now)
-    except Exception as e:  # noqa: BLE001
-        log({"nudge_error": repr(e)})
-    try:
-        blocked_pass(state, now, push, w)
-    except Exception as e:  # noqa: BLE001
-        log({"blocked_error": repr(e)})
-    try:
-        unreachable_pass(state, now, w)
-    except Exception as e:  # noqa: BLE001
-        log({"unreachable_error": repr(e)})
-    try:
-        producer_pass(state, now, push)
-    except Exception as e:  # noqa: BLE001
-        log({"producer_watch_error": repr(e)})
+    steps = (("deliver", lambda: deliver(state, now, send, push)),
+             ("quota", lambda: quota_alerts(state, now, push)),
+             ("budget", lambda: budget_alerts(state, now, push)),
+             ("survival", lambda: survival_pass(state, now, push)),
+             ("queue", lambda: queue_pass(state, now)),
+             ("slip", lambda: slip_pass(state, now)),
+             ("card", lambda: card_pass(state, now)),
+             ("nudge", lambda: nudge_pass(state, now)),
+             ("blocked", lambda: blocked_pass(state, now, push, w)),
+             ("unreachable", lambda: unreachable_pass(state, now, w)),
+             ("producer_watch", lambda: producer_pass(state, now, push)))
+    for name, step in steps:
+        if STOP["asked"]:
+            break  # what is left is due again at the first pass of the next start
+        try:
+            step()
+        except Exception as e:  # noqa: BLE001  (the service must not fall over for an alert)
+            if name == "deliver":
+                raise
+            log({f"{name}_error": repr(e)})
+        if save:
+            save()  # a later step may be long: what was just sent is never sent twice
     return new
 
 
@@ -1161,6 +1158,8 @@ def slip_pass(state, now):
     except OSError:
         return done
     for d in dirs:
+        if STOP["asked"]:
+            break
         if now - retry.get(d.name, 0) < SLIP_RETRY or not core.late_slips(d):
             continue
         try:
@@ -1266,7 +1265,7 @@ QUEUE_START = start_detached
 
 def queue_pass(state, now):
     """Quota queue (docs/quota.md): launches whatever can go. Returns the launched ids."""
-    started = core.dequeue(start=QUEUE_START, now=now)
+    started = core.dequeue(start=QUEUE_START, now=now, stop=lambda: STOP["asked"])
     if started:
         log({"queue_started": started})
     return started
@@ -1503,23 +1502,34 @@ def run():
     except BlockingIOError:
         print(i18n.t("evt.maestro_events_tourne_deja_sortie"), flush=True)
         return 0
+    signal.signal(signal.SIGTERM, ask_stop)
     SEND_LOCK.touch()  # the desk only opens it (ProtectHome=read-only): it must exist
     state = load_json(STATE, {}) or {}
     state.pop("loops_cache", None)
     print(i18n.t("evt.maestro_events_envoi_a_maestro_tmux", LOOPS, i18n.t("evt.active") if SEND else i18n.t("evt.desactive"), TMUX[2], TARGET, INTERVAL), flush=True)
-    n = 0
-    while True:
-        try:
-            tick(state)
-            state["alive"] = now_iso()
+    n, written = 0, None
+
+    def save():
+        nonlocal written
+        text = json.dumps(state)
+        if text != written:
             write_json(STATE, state)
+            written = text
+
+    while not STOP["asked"]:
+        try:
+            tick(state, save=save)
+            state["alive"] = now_iso()
+            save()
             ALIVE.touch()
             n += 1
             if n % 240 == 0:
                 trim_log()
         except Exception as e:  # noqa: BLE001  (the loop must never die)
             print(f"maestro-events : {e!r}", flush=True)
-        time.sleep(INTERVAL)
+        nap(INTERVAL)
+    save()  # the last run may have failed before its own
+    return 0
 
 
 def show():

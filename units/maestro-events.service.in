@@ -27,6 +27,10 @@ Restart=always
 # One OnFailure= when systemd gives up, not one per crash (systemd >= 254, ignored before: docs/install.md, Failure alerts).
 RestartMode=direct
 RestartSec=30
+# SIGTERM to events.py only: sent to its tmux too, it would cut a message between the paste and Enter.
+KillMode=process
+# The step in progress ends first (events.py, STOP).
+TimeoutStopSec=90
 Nice=10
 MemoryMax=128M
 

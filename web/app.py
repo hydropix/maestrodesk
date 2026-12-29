@@ -1262,6 +1262,7 @@ def direct_follow_up(task_id, text, attachments=None):
     if not (text or attachments) or len(text) > MAX_MESSAGE:
         raise ValueError(i18n.t("core.message_vide_ou_trop_long"))
     with FOLLOW_LOCK:
+        refuse_if_stopping()  # stop asked while waiting for the lock: nothing has started yet
         d = dispatch.task_dir(task_id)
         meta, st = dispatch.read_meta(d), dispatch.state_of(d)
         if attachments:  # copied to the task's PC before anything is sent: a failure sends nothing
@@ -1937,11 +1938,33 @@ class NotSent(RuntimeError):
     """Safe failure: nothing was pasted into Maestro's session (the page returns the text to the field)."""
 
 
-# Service stop (SIGTERM, e.g. deployment): sends in progress run to the end, reply
-# included, before quitting; new ones are refused (NotSent)
+# Service stop (SIGTERM, e.g. deployment): the writes that start or send something (launches) run to the end, reply
+# included, before quitting; new ones are refused (NotSent). docs/deploy.md#stop-of-the-services
 STOPPING = threading.Event()
 INFLIGHT = [0]
 INFLIGHT_LOCK = threading.Lock()
+
+
+@contextlib.contextmanager
+def inflight():
+    """Around what stop() waits for. Counted first, STOPPING read next by the caller: the reverse of stop()."""
+    with INFLIGHT_LOCK:
+        INFLIGHT[0] += 1
+    try:
+        yield
+    finally:
+        with INFLIGHT_LOCK:
+            INFLIGHT[0] -= 1
+
+
+def launches(path):
+    """POST that starts a worker or writes to a session: cut in two, it would leave a worker without its record."""
+    return path in ("/api/send", "/api/task/follow-up", "/api/task/dismiss") or path.startswith(("/api/meeting/", "/api/talk/"))
+
+
+def refuse_if_stopping():
+    if STOPPING.is_set():
+        raise NotSent(i18n.t("srv.bureau_en_redemarrage_reessaie_dans_quel"))
 
 
 class InputBusy(NotSent):
@@ -2006,8 +2029,7 @@ def send_to_maestro(text, keep_typed=False):
     in the transcript, otherwise we press Enter again.
     keep_typed (automatic sends): a text typed in the terminal is neither cleared (InputBusy) nor submitted."""
     with tmux_lock():
-        if STOPPING.is_set():
-            raise NotSent(i18n.t("srv.bureau_en_redemarrage_reessaie_dans_quel"))
+        refuse_if_stopping()
         if not tmux_alive():
             raise NotSent(i18n.t("srv.le_producer_ne_tourne_pas_service"))
         if hint := pane_menu(fresh=True):  # the text would land in the menu (search field of /mcp…)
@@ -2073,8 +2095,8 @@ CLEAR = "/clear"
 KEY_WAIT = 3       # s for the input area to show what has just been typed (or to become readable)
 MENU_DELAY = 0.8   # s before Enter: let the command menu display, otherwise Enter may get lost
 CLEAR_POLL = 0.5   # s between two looks for the new transcript, 40 looks (Enter pressed again at the 20th)
-STOP_SENDS = 20    # s given at SIGTERM to the sends of the page…
-STOP_RESET = 45    # …and to the keys of a cleanup in progress (clear_maestro: about 40 s at worst); systemd kills at 90 s
+STOP_INFLIGHT = 60  # s given at SIGTERM to the launches and sends in progress (INFLIGHT)…
+STOP_RESET = 45    # …and, at the same time, to the keys of a cleanup (clear_maestro: about 40 s at worst); systemd kills at 90 s
 RECOVER_SETTLE = 3   # s after startup before looking at an interrupted cleanup (keys and transcript still arriving)
 RECOVER_WAIT = 20    # s for the trace of an Enter that may have gone (new transcript, instruction received)
 RECOVER_MAX = 120    # s for a readable input area, then the cleanup is abandoned and nothing is touched
@@ -2649,15 +2671,18 @@ def meetings_tick():
 
 
 def meetings_loop():
-    while not STOPPING.is_set():
-        try:
-            meetings_tick()
-        except Exception as e:  # noqa: BLE001  (the loop must never die)
-            print(i18n.t("srv.reunions", repr(e)), flush=True)
-        try:
-            TALKS.tick()  # free discussions: cut-off at the hard quota limit, purge at 30 days
-        except Exception as e:  # noqa: BLE001
-            print(f"discussions : {e!r}", flush=True)
+    while True:
+        with inflight():  # a conclusion pasted to the Producer and not recorded would be pasted again
+            if STOPPING.is_set():
+                return
+            try:
+                meetings_tick()
+            except Exception as e:  # noqa: BLE001  (the loop must never die)
+                print(i18n.t("srv.reunions", repr(e)), flush=True)
+            try:
+                TALKS.tick()  # free discussions: cut-off at the hard quota limit, purge at 30 days
+            except Exception as e:  # noqa: BLE001
+                print(f"discussions : {e!r}", flush=True)
         time.sleep(4)
 
 
@@ -2989,15 +3014,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._upload_post()
         if self.path.split("?", 1)[0] == "/api/file/thumb":
             return self._thumb_post()
-        if self.path != "/api/send":
+        with inflight() if launches(self.path) else contextlib.nullcontext():
             return self._post()
-        with INFLIGHT_LOCK:
-            INFLIGHT[0] += 1
-        try:
-            return self._post()
-        finally:
-            with INFLIGHT_LOCK:
-                INFLIGHT[0] -= 1
 
     def _post(self):
         try:
@@ -3006,6 +3024,8 @@ class Handler(BaseHTTPRequestHandler):
             if length > limit:
                 raise ValueError(i18n.t("srv.message_trop_long"))
             data = json.loads(self.rfile.read(length) or b"{}")
+            if launches(self.path):  # body read first: closing on an unread body could lose the reply
+                refuse_if_stopping()
             if self.path == "/api/task/ask":
                 return self._json(200, ask_task(str(data.get("id", "")), str(data.get("question", ""))))
             if self.path == "/api/layout":
@@ -3217,12 +3237,15 @@ def memory_probes():
 
 
 def stop(signum, frame):
-    """SIGTERM: lets the ongoing sends to Maestro (STOP_SENDS s at most) and the keys of a session cleanup
-    (STOP_RESET s at most) finish, then quits. Nothing new starts. Beyond that: _recover at the next startup."""
+    """SIGTERM: lets the launches and sends in progress (STOP_INFLIGHT s at most) and the keys of a session cleanup
+    (STOP_RESET s at most, same start) finish, then quits. Nothing new starts: refused meanwhile, the servers still
+    answer (their own threads, main). Beyond that: _recover at the next startup."""
     STOPPING.set()
     start = time.monotonic()
-    while (INFLIGHT[0] and time.monotonic() < start + STOP_SENDS) or (RESET.active and time.monotonic() < start + STOP_RESET):
+    while (INFLIGHT[0] and time.monotonic() < start + STOP_INFLIGHT) or (RESET.active and time.monotonic() < start + STOP_RESET):
         time.sleep(0.05)
+    if INFLIGHT[0]:
+        print(f"stop: {INFLIGHT[0]} launch(es) or send(s) still in progress after {STOP_INFLIGHT} s, cut", flush=True)
     sys.stdout.flush()
     os._exit(0)
 
@@ -3253,7 +3276,10 @@ def main():
     MODULES.start()  # background loops of the modules (ticket refresh...)
     LAYOUT.migrate()  # cards put back on their canonical key, backup first
     keep_sync(BOXES.files())  # missing copies of the filed files (PC off at filing time...)
-    servers[0].serve_forever()
+    first = threading.Thread(target=servers[0].serve_forever, daemon=True)
+    first.start()
+    while first.is_alive():  # main thread left free: stop() runs in it while the desk goes on answering
+        time.sleep(1)
 
 
 if __name__ == "__main__":

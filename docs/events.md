@@ -2,7 +2,7 @@
 
 Parent: [architecture](architecture.md). Related: [modules](modules.md) · [quota](quota.md) · [tasks](tasks.md).
 Code: `dispatch/events.py`, `units/maestro-events.service.in`. Tests: `tests/test_events.py`,
-`tests/test_events_check.py` (`--check`).
+`tests/test_events_check.py` (`--check`), `tests/test_arret_propre.py` (stop).
 
 An item of the registry `~/maestro/open-loops.json` (`todo` or `open`) can carry a `when` condition (an item that
 carries one is never put to sleep; a closed item cited by a `loop <id> …` atom is not archived: [registry](registry.md)). The service
@@ -56,6 +56,18 @@ Three-valued logic: stale (`metrics.json` over 180 s, quota over 45 min) or miss
 | Files (`~/.dispatch/events/`) | `state.json` (subscriptions, pending, wakes, quota alerts), `events.jsonl` (journal, 2000 lines), `alive`, `send.lock` (shared with the desk). |
 | Registry | Never written; unreadable (mid-write) means the last readable version is used. |
 | Other duties | Starts queued tasks ([quota](quota.md#queue)); re-sends unread injected messages of a finished task as a follow-up, in its own unit ([tasks](tasks.md#injecting-a-message-into-a-running-task)); closes a task whose launcher died ([tasks](tasks.md#lost-launcher)); fails a running task whose machine stopped answering, and marks its return ([tasks](tasks.md#unreachable-machine)); Web Push alerts of quota levels ([quota](quota.md#alerts-and-hard-limit)) and of budget projections ([quota-budget](quota-budget.md#alerts)). |
+
+### Stop
+
+| SIGTERM arrives | What happens |
+|---|---|
+| Between two runs | Quits within 0.5 s |
+| During a run | The step in progress ends (message pasted, submitted and seen in the transcript; launch of a queued task…), the steps left are skipped (due again at the next start), `state.json` is written, then it quits |
+
+Duration: a message to the Producer takes 15 s at most; a launch usually a few seconds, 180 s at worst (`START_TIMEOUT`). systemd
+kills after 90 s (`TimeoutStopSec`). `state.json` is written after each step that changed it, so a message already sent is not sent
+again, and a launch goes on in its own unit. `KillMode=process`: with the default, systemd would also stop the `tmux`
+command in progress and leave the text in the input area without Enter.
 
 ## Waking the Producer
 

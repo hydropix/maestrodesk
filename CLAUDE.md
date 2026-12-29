@@ -40,7 +40,7 @@ the **engine** with Claude Code. The Producer's own role is `prompts/producer.md
 | [docs/decision-card.md](docs/decision-card.md) | Decision card: lines `FILE A:`, `FILE board ABC:`, `FILE before:` / `after:`, `FILE: … \| caption`, kinds, corrections, defects, report sent back once to its lead, card filed from the task (`extra(name="decision")`), data `card` of `/api/state` (`dispatch/decision_card.py`, `web/cards.py`) |
 | [docs/decision-view.md](docs/decision-view.md) | Decision card on the desk and on the phone (`decision-view.js`, `BV`): parts, layout by `model`, choose then validate, what a refresh keeps, options written "B then A" |
 | [docs/update-check.md](docs/update-check.md) | Update indicator: `~/.dispatch/engine.json` (installed commit), check of GitHub by `web/update_check.py` (`GET /api/update`, setting `update_check_hours`), « Update (n) » button and window |
-| [docs/deploy.md](docs/deploy.md) | `deploy.sh`: groups, refusals, checks, backup, rollback |
+| [docs/deploy.md](docs/deploy.md) | `deploy.sh`: groups, refusals, checks, backup, rollback; stop of the services (what SIGTERM waits for, 60 s / 90 s) |
 | [docs/contributing-a-feature.md](docs/contributing-a-feature.md) | Taking a feature from an installation into the engine |
 | [docs/pitfalls.md](docs/pitfalls.md) | Pitfalls met while building it, each with the method that works |
 | [CHANGELOG.md](CHANGELOG.md) | User-visible changes, Keep a Changelog: add a line under `Unreleased` in the same commit as the change |
