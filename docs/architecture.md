@@ -223,7 +223,7 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
 | Gauges: context, tokens, cost of a task | `dispatch/core.py` | `def task_usage(` |
 | Queue, twins, launch refused by the quota | `dispatch/core.py`, `dispatch/quota_guard.py` | `def quota_route(`, `def dequeue(` |
 | Quota budget | `dispatch/quota_budget.py` | |
-| Meetings | `dispatch/core.py`, `web/app.py`, `web/static/app.js` | `def meeting_open(`, `def meeting_post(`, `---------- meetings` |
+| Meetings | `dispatch/core.py`, `web/app.py`, `web/static/app.js` | `def meeting_open(`, `def meeting_post(`, `// ---------- meetings:` |
 | Signature of a tool of the Producer | `dispatch/server.py` | `_call(` |
 | Instructions given to the workers | `prompts/worker/en.md`, `prompts/worker/fr.md`, `dispatch/prompts.py` | |
 | Setting | `dispatch/settings.py` | |
