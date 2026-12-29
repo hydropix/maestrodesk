@@ -5596,8 +5596,10 @@ function restoreWin(id, w) {
 }
 BV.init(); // decision cards (decision-view.js): drafts of the last load, loading of the pictures and videos
 MMUI.init(); // mind maps (mindmap-ui.js): keyboard / mouse wiring of the card and of the unfolded map
+// Each opener writes its own entry again: what it does not know is put back here (auto: placed on its own and not yet taken
+// in hand, otherwise the count of BOX_AT would start again from zero at each load)
 for (const [id, w] of Object.entries(wins)) {
-  try { restoreWin(id, w); } catch (e) { console.error(i18n.t('ui.bureau_fenetre_non_restauree_d', id), e); delete wins[id]; delete pos[id]; }
+  try { restoreWin(id, w); if (w.auto && wins[id]) wins[id].auto = true; } catch (e) { console.error(i18n.t('ui.bureau_fenetre_non_restauree_d', id), e); delete wins[id]; delete pos[id]; }
 }
 // Thumbnail impossible (PC off, file missing...): keep the chip with the name
 document.addEventListener('error', (e) => { const b = e.target.closest?.('.att-img'); if (b) b.classList.add('att-broken'); }, true);

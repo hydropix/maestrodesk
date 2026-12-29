@@ -254,6 +254,8 @@ once releases start.
 
 ### Fixed
 
+- Desk: windows opened on their own and not touched still count towards the automatic box after a reload. Each reload used to start
+  the count again and leave 4 more windows open. **Upgrading**: deploy `web`, reload the pages.
 - Module `presence`: a PC that joins a VPN going out through the other place no longer counts at once as a move of the user. A move
   between the two known places is believed after 15 min (`presence_move_minutes`, `0` = as before); a VPN used for longer still
   counts. Opening or reloading a page is no longer taken for a use of it. **Upgrading**: deploy `dispatch` (setting), `web` and

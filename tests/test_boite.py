@@ -234,6 +234,23 @@ class TestBoite(unittest.TestCase):
         self.assertGreater(p1[1] - p0[1], 50)
         self.assertEqual(b.js("window.__errs"), [])
 
+    def test_seuil_garde_au_rechargement(self):
+        """The 4 reports placed on their own still count after a reload: the 5th goes to the box; one taken in hand frees a place."""
+        b = self.browser()
+        self.fill(b)
+        b.js("saveFlush()")
+        self.server_layout(lambda l: sum(bool(w.get("auto")) for w in l.get("wins", {}).values()) == 4)
+        b.goto(self.s.base + "/")
+        b.wait(f"typeof objs === 'object' && {REPORTS} === 4 && layoutReady", 20)
+        self.assertEqual(b.js("autoCount()"), 4)
+        self.arrive(b, project="cinq")
+        b.wait(f"{BOX_COUNT} === 1", 10)
+        self.assertEqual(b.js(REPORTS), 4)
+        b.js("objs.get(Object.keys(wins).find((k) => k.startsWith('r:'))).dispatchEvent(new PointerEvent('pointerdown', {bubbles: true}))")
+        self.assertEqual(b.js("autoCount()"), 3)
+        t = self.arrive(b, project="six")
+        b.wait(f"objs.has('r:{t}')", 10)
+
     def test_partage_entre_pc(self):
         """A report closed on one PC does not come back on another PC (list shared in the layout)."""
         a = self.browser()
