@@ -12,6 +12,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from desk_src import desk_js  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("run_web", ROOT / "modules" / "run" / "web.py")
@@ -42,7 +43,7 @@ class Pure(unittest.TestCase):
 
     def test_same_rule_as_the_page(self):
         # md() in app.js marks the blocks the server accepts: same marker, same split
-        js = (ROOT / "web" / "static" / "app.js").read_text(encoding="utf-8")
+        js = desk_js()
         self.assertIn("const RUN_MARK = /^" + run.MARK.pattern + "$/;", js)
         self.assertIn("String(src).split(/" + run.FENCE.pattern + "/)", js)
         self.assertIn("i % 4 === 2", js)

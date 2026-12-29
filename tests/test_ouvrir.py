@@ -19,6 +19,7 @@ os.environ.update(DISPATCH_HOME=str(T / "dispatch"), DISPATCH_CODE=str(ROOT / "d
                   MAESTRO_JOURNALD="off")
 sys.path.insert(0, str(ROOT / "web"))
 import files  # noqa: E402
+from desk_src import desk_js  # noqa: E402
 try:
     spec = importlib.util.spec_from_file_location("app_ouvrir_test", ROOT / "web" / "app.py")
     app = importlib.util.module_from_spec(spec)
@@ -78,7 +79,7 @@ class CitedFiles(unittest.TestCase):
 
 class AutoDocs(unittest.TestCase):
     def test_condition(self):
-        js = (ROOT / "web" / "static" / "app.js").read_text(encoding="utf-8")
+        js = desk_js()
         body = js[js.index("function autoDocs()"):]
         body = body[:body.index("\n}\n")]
         self.assertRegex(body, re.escape("if (!(MD_EXT.has(f.ext) || f.open) || done.has(key)) continue;"))

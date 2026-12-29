@@ -19,6 +19,7 @@ import postits  # noqa: E402
 import boxes  # noqa: E402
 import fiches  # noqa: E402
 import desk  # noqa: E402
+from desk_src import desk_js  # noqa: E402
 
 TMP = tempfile.TemporaryDirectory(prefix="postits-test-")
 HOME = Path(TMP.name) / "dispatch"
@@ -268,7 +269,7 @@ class Wiring(unittest.TestCase):
             self.assertIn(f'"srv.desk_j_{a}"', src)
 
     def test_page(self):
-        js = (ROOT / "web" / "static" / "app.js").read_text(encoding="utf-8")
+        js = desk_js()
         for needle in ("'/api/postits'", "D.postits_rev", "'note'", "data-fm=\"note\"", "PI_PFX", ".pi-body", "postit"):
             self.assertIn(needle, js)
         # Never deleted or lost without a confirmation (docs/postits.md « Delete »): × routed to piClose, ask before

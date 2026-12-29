@@ -4,8 +4,11 @@ of the windows (task, meeting, discussion, discussions list, History, Memory, Jo
 clock thread) never assign innerHTML, except their one-line error message. Behaviour in Chromium: test_rendu_cible.py.
 Run: python3 -m unittest tests.test_morph"""
 import re
+import sys
 import unittest
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from desk_src import desk_js  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "web" / "static"
@@ -28,7 +31,7 @@ class TestMorph(unittest.TestCase):
         self.assertLess(html.index("/morph.js"), html.index("/layout.js"), "avant layout.js (qui charge app.js)")
 
     def test_rendus_periodiques_sans_innerhtml(self):
-        src = (STATIC / "app.js").read_text(encoding="utf-8")
+        src = desk_js()
         for name in RENDERS:
             for line in body_of(src, name).splitlines():
                 if re.search(r"\.innerHTML\s*=(?!=)", line) and "win-msg" not in line:

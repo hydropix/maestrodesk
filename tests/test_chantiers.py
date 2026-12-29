@@ -24,6 +24,7 @@ import open_loops  # noqa: E402
 import todo  # noqa: E402
 import test_decisions as td  # noqa: E402  (Server: app.py on a free port, fake home)
 import test_layout as tl  # noqa: E402
+from desk_src import desk_js  # noqa: E402
 
 PNG = (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89"
        b"\x00\x00\x00\rIDATx\x9cc\xf8\xff\xff?\x00\x05\xfe\x02\xfe\xa7\x35\x81\x84\x00\x00\x00\x00IEND\xaeB`\x82")
@@ -283,7 +284,7 @@ class LayoutRoundTripTest(unittest.TestCase):
 class DeskWiringTest(unittest.TestCase):
     """Without a browser: the gallery card key on the server side, and the windows wired in app.js / index.html
     (the end-to-end checks are in tests/test_chantiers_ui.py, Chromium)."""
-    APP = (HERE.parent / "web" / "static" / "app.js").read_text(encoding="utf-8")
+    APP = desk_js()
 
     def test_cle_galerie(self):
         import boxes
@@ -380,7 +381,8 @@ class DeskWiringTest(unittest.TestCase):
         self.assertLess(body.index("toast("), body.index("openDecWin(null)"))
         self.assertIn("pendBtn.addEventListener('click', (e) => { e.stopPropagation(); pendGo(); });", self.APP)
         css = (HERE.parent / "web" / "static" / "app.css").read_text(encoding="utf-8")
-        for src in (self.APP, css):
+        for src, mark in ((self.APP, "function pendGo("), (css, ".adwin.ad-tray>.ad-rim{")):
+            self.assertIn(mark, src)  # the absences below are not checked on the wrong text
             self.assertNotIn("pend-pop", src)
             self.assertNotIn("decKeep", src)
 
