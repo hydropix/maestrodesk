@@ -201,6 +201,8 @@ once releases start.
 
 ### Changed
 
+- Engine: the reading of a worker's permission refusals moves from `core.py` to its part `dispatch/denials.py`, unchanged.
+  **Upgrading**: deploy `dispatch`, restart `maestro-web` and `maestro-events`.
 - Desk: the gauges of the PC cards (quota dials and chips, PC resources) move from `app.js` to `web/static/pc-gauges.js`,
   unchanged. **Upgrading**: deploy `web`, restart `maestro-web`, reload the pages.
 - Engine: `dispatch/core.py` can be made of several files, reloaded together without a Reconnect; first part

@@ -78,6 +78,11 @@ class Parts(Served):
                      "JOB_CS", "win_arg", "job_launcher", "remote_command"):
             self.assertIs(getattr(core, name), getattr(sys.modules["remote_cmd"], name), name)
             self.assertIs(getattr(self.server, name), getattr(core, name), name)
+        for name in ("DENIAL_TARGET_KEYS", "DENIALS_SHOWN", "DENIAL_REASON_MAX", "DENIAL_BOILERPLATE", "DENIAL_COMMAND",
+                     "DENIAL_DELETES", "USAGE_CHUNK", "_DENIAL_CACHE", "_denial_target", "_tool_result_text", "_denial_line",
+                     "_denial_reason", "permission_denials", "denials_flag", "denials_lines"):
+            self.assertIs(getattr(core, name), getattr(sys.modules["denials"], name), name)
+            self.assertIs(getattr(self.server, name), getattr(core, name), name)
 
     def test_part_changed_then_core_touched(self):
         """Even at the same size and within the same second: no .pyc is read."""
