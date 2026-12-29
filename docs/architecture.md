@@ -209,6 +209,44 @@ more. An earlier version left some behind, sometimes the last copy of a document
 | `instance-example/` | Template of the instance folder ([configuration](configuration.md#instance-folder)) | copied to the instance |
 | `tests/` | Test suite (unittest). Browser tests need Chromium; see [CONTRIBUTING](../CONTRIBUTING.md) | — |
 
+## Where to change what
+
+First file to open for a change, and a word to search there. Checked by `tests/test_structure.py` (files and words exist):
+code that moves takes its row with it. What each folder is for: [Repository](#repository).
+
+| To change | Open | Look for |
+|---|---|---|
+| Launch, resume or cancel of a task | `dispatch/core.py` | `def launch(`, `def follow_up(`, `def cancel_task(` |
+| State of a task, reading of its output | `dispatch/core.py` | `def state_of(`, `def read_output(`, `def settle(` |
+| Command sent to a worker PC | `dispatch/core.py` | `def remote_command(`, `def job_launcher(` |
+| Message injected into a running task | `dispatch/core.py` | `def slip(` |
+| Gauges: context, tokens, cost of a task | `dispatch/core.py` | `def task_usage(` |
+| Queue, twins, launch refused by the quota | `dispatch/core.py`, `dispatch/quota_guard.py` | `def quota_route(`, `def dequeue(` |
+| Quota budget | `dispatch/quota_budget.py` | |
+| Meetings | `dispatch/core.py`, `web/app.py`, `web/static/app.js` | `def meeting_open(`, `def meeting_post(`, `// ---------- meetings:` |
+| Signature of a tool of the Producer | `dispatch/server.py` | `_call(` |
+| Instructions given to the workers | `prompts/worker/en.md`, `prompts/worker/fr.md`, `dispatch/prompts.py` | |
+| Setting | `dispatch/settings.py` | |
+| Text or protocol marker | `i18n/en.json`, `i18n/fr.json`, `dispatch/i18n.py` | `MARKERS` |
+| `when` conditions, waking the Producer | `dispatch/events.py` | |
+| Route of the desk API | `web/app.py` | `def do_GET(`, `def _post(` |
+| Content of `/api/state` | `web/app.py` | `def state(` |
+| Reading of the Producer's conversation | `web/app.py` | `class Transcript` |
+| Sending to the Producer, tmux keys | `web/app.py`, `dispatch/tmuxscreen.py` | `def send_to_maestro(` |
+| Session cleanup | `web/app.py` | `class SessionReset` |
+| Sign-in, allowed origins | `web/auth.py` | |
+| File served by the desk (new page script) | `web/app.py`, `web/static/index.html` | `STATIC_FILES`, `<script src=` |
+| Boxes, post-its, mind maps: data | `web/boxes.py`, `web/postits.py`, `web/mindmaps.py` | |
+| Map: zoom, drag, mini-map | `web/static/app.js`, `web/static/lod.js` | `---------- vue`, `---------- pointer`, `---------- mini-carte` |
+| Conversation window, message field | `web/static/app.js` | `---------- rendu`, `---------- envoyer` |
+| Dictation in the fields | `web/static/app.js` | `---------- dictation` |
+| "To decide" | `web/static/app.js`, `web/static/decision-view.js`, `dispatch/decision_card.py` | `---------- TO DECIDE` |
+| Mind map window | `web/static/mindmap-ui.js`, `web/static/mindmap.js` | |
+| Phone layout | `web/static/app.js`, `web/static/app.css` | `---------- phone` |
+| Layout of the desk, kept on the host | `web/static/layout.js`, `web/layout.py` | |
+| Optional module | `dispatch/modules.py`, `web/modhost.py` | |
+| Installation, deployment | `bin/maestro`, `install.sh`, `deploy.sh` | |
+
 ## Not verified
 
 - Floor right click after the removal of the pen (2026-12-16): `rcBegin` / `rcEnd` in `app.js` (menu on release
@@ -216,7 +254,7 @@ more. An earlier version left some behind, sometimes the last copy of a document
   in a browser (Chromium not allowed on the dev PC); run them on the host.
 - Menu left open (2026-12-15): footer read on a real screen for a tool page of `/mcp` only; other menus (`/config`,
   `/model`, permission prompt) are untested. The desk banner has never run in a browser (`test_menu_ouvert.Bandeau`
-  needs Chromium; CI paused). The session clean-up waiting before `/clear` is tested with fakes only.
+  needs Chromium). The session clean-up waiting before `/clear` is tested with fakes only.
 - Large files (2026-12-12): a real copy of about 500 MB from a Windows PC through a reverse proxy (202, then the player
   resumes in a real browser), real `scp` throughput against `COPY_TIMEOUT`; large images and PDFs have no automatic retry.
 - Files opened in the installed app (2026-12-13): PDF window and viewer, discussion links in the app on
