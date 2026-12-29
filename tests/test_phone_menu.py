@@ -267,7 +267,10 @@ class Phone(unittest.TestCase):
     def test_documents_boxes_and_back(self):
         b = self.browser(360, 780, mobile=True)
         t = self.old[0]
-        b.js(f"openTaskWin('{t}', false, true); openWin({{ rel: '2026-12-08/plan.md', name: 'plan.md', ext: 'md', kind: 'text' }}, false, true)")
+        b.js("openWin({ rel: '2026-12-08/plan.md', name: 'plan.md', ext: 'md', kind: 'text' }, false, true)")
+        self.assertIn("Nouveau document : plan.md", b.js("document.getElementById('ph-note').textContent"))
+        b.js(f"openTaskWin('{t}', false, true)")
+        self.assertEqual(b.js("document.getElementById('ph-note').dataset.id"), "ph-docs")
         self.tap(b, "#ph-menu-btn")
         self.assertIn("2 ouverts", b.js("document.querySelector('[data-ph=ph-docs]').textContent"))
         self.tap(b, "[data-ph=ph-docs]")

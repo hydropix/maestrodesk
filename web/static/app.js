@@ -7877,14 +7877,14 @@ const phIsRep = (id) => id.startsWith('r:');
 function phNotify(id) {
   if (phNote.hidden) phNoteIds = [];
   phNoteIds = [...phNoteIds.filter((x) => x !== id), id];
-  const ids = phNoteIds.filter((x) => wins[x] || phIsRep(x)), n = ids.length, type = wins[id]?.type || 'report';
+  const ids = phNoteIds.filter((x) => wins[x] || phIsRep(x)), n = ids.length, type = wins[id] ? wins[id].type : 'report'; // a file window has no type
   const nb = wins[BOX_ID]?.items?.length || 0;
   const text = n > 1
     ? (ids.every(phIsRep) ? i18n.t('ui.taches_finies', n) : i18n.t('ui.nouveautes', n))
     : type === 'box' ? (i18n.many(nb) ? i18n.t('ui.boite_a_fiches_0_fiches', nb) : i18n.t('ui.boite_a_fiches_0_fiche', nb))
     : `${{ task: i18n.t('ui.tache_2'), report: i18n.t('ui.tache_finie'), meeting: i18n.t('ui.reunion_2'), note: i18n.t('ui.pi_kicker_court') }[type] || i18n.t('ui.nouveau_document')} : ${esc(wins[id] ? phTitle(id, true) : taskTitle(taskById()[id.slice(2)]))}`;
   phNote.innerHTML = `<span>${text}</span><b>${n > 1 ? i18n.t('ui.voir') : i18n.t('ui.ouvrir_2')}</b>`;
-  phNote.dataset.id = n === 1 ? id : ids.every(phIsRep) ? 'unread' : ids.some(phIsRep) ? '' : PH_DOCS; phNote.hidden = false;
+  phNote.dataset.id = n === 1 ? id : ids.every(phIsRep) ? 'unread' : ids.some(phIsRep) || ids.includes(BOX_ID) ? '' : PH_DOCS; phNote.hidden = false;
   clearTimeout(phNoteTimer); phNoteTimer = setTimeout(() => { phNote.hidden = true; }, 12000);
   phRender();
 }
