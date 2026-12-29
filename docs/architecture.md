@@ -192,7 +192,7 @@ cache. Last lines: `tail -n 5 ~/.dispatch/web/web-memory.jsonl`.
 | Path | Role | Deployed to |
 |---|---|---|
 | `dispatch/server.py`, `core.py` | MCP server `dispatch`: stable shell (tools) and logic reloaded on each call | `~/dispatch/` (venv `.venv`, `mcp<2`) |
-| `dispatch/remote_cmd.py`, `denials.py` | [Parts of core.py](#parts-of-corepy) | `~/dispatch/` |
+| `dispatch/remote_cmd.py`, `denials.py`, `desk_tools.py` | [Parts of core.py](#parts-of-corepy) | `~/dispatch/` |
 | `dispatch/wait-any.sh` | Blocks until a task ends; run in the background so the Producer is woken up. One at a time: `flock` on `.dispatch/wait-any.lock` (pid in `wait-any.lock.pid`); a second one exits at once naming the running one | `~/dispatch/` |
 | `dispatch/quota_guard.py`, `quota_probe.py`, `quota_budget.py` | Quota levels per account (green, caution, tight, ceiling), survival mode for the Producer's account, budget calculator | `~/dispatch/` |
 | `dispatch/health_check.py`, `metrics_probe.py`, `loops_reminder.py`, `open_loops.py`, `webpush.py` | Timers and helpers | `~/dispatch/` |
@@ -234,6 +234,7 @@ cache. Last lines: `tail -n 5 ~/.dispatch/web/web-memory.jsonl`.
 |---|---|
 | `remote_cmd` | Command lines sent to the worker PCs, script that stops a task there |
 | `denials` | Permission refusals of a worker, read from `out.json`: list, flag of `tasks`, lines of `task_result` |
+| `desk_tools` | Tools of the Producer on the web desk: calls to the desk's API, journal, windows, post-its, mind maps ([desk tools](desk-tools.md)) |
 
 | Rule | Why |
 |---|---|
@@ -261,6 +262,8 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
 | Permission refusals of a task shown to the Producer | `dispatch/denials.py` | `def permission_denials(`, `def denials_lines(` |
 | Queue, twins, launch refused by the quota | `dispatch/core.py`, `dispatch/quota_guard.py` | `def quota_route(`, `def dequeue(` |
 | Quota budget | `dispatch/quota_budget.py` | |
+| Producer's tools on the desk: windows, post-its, mind maps | `dispatch/desk_tools.py` | `def desk_show(`, `def postit(`, `def mindmap(` |
+| Producer's tools on the desk that read the meetings, boxes | `dispatch/core.py` | `def end_meeting(`, `def desk_view(`, `def box_arrange(` |
 | Meetings | `dispatch/core.py`, `web/app.py`, `web/static/app.js` | `def meeting_open(`, `def meeting_post(`, `// ---------- meetings:` |
 | Signature of a tool of the Producer | `dispatch/server.py` | `_call(` |
 | Instructions given to the workers | `prompts/worker/en.md`, `prompts/worker/fr.md`, `dispatch/prompts.py` | |

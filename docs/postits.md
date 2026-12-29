@@ -58,7 +58,7 @@ visible. Shared by every screen (PC and phone), stored by the desk server, never
 | List | Tool window `pis` (title, author · date, count of commands; touch = the note; a trash button on each row asks inline « Supprimer ce post-it ? » (« Non » focused), then `del` + toast « Annuler » like the ⋯ menu; « Supprimés » below, with « Restaurer » only: no permanent deletion, the server only purges after `GONE_KEEP`): button `#pi-btn` of the Producer column toolbar (`.con-tools`, shown when `postits_rev` is published) and floor menu « Pense-bêtes (n) » on PC (a note closed with × is found again there), menu « Pense-bêtes » on the phone |
 | Phone | Menu « Pense-bêtes » → list → full-screen note with Back, copy buttons visible, ✎ works; « Nouveau post-it » in the menu |
 
-## Producer (`dispatch/core.py`, MCP `dispatch/server.py`)
+## Producer (`dispatch/desk_tools.py`, MCP `dispatch/server.py`)
 
 | Tool | Effect |
 |---|---|

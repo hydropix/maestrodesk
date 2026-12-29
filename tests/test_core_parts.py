@@ -83,6 +83,12 @@ class Parts(Served):
                      "_denial_reason", "permission_denials", "denials_flag", "denials_lines"):
             self.assertIs(getattr(core, name), getattr(sys.modules["denials"], name), name)
             self.assertIs(getattr(self.server, name), getattr(core, name), name)
+        for name in ("DESK_LOG", "MEET_QUIET", "BOX_KINDS", "POSTIT_ACTIONS", "MINDMAP_ACTIONS", "desk_url", "desk_log",
+                     "desk_headers", "bureau_call", "meeting_activity", "desk_push", "desk_show", "desk_close", "desk_status",
+                     "_postit_line", "postit", "_mindmap_outline", "_mindmap_live", "mindmap"):
+            self.assertIs(getattr(core, name), getattr(sys.modules["desk_tools"], name), name)
+            if name not in ("desk_show", "desk_close", "desk_status", "postit", "mindmap"):  # server.py: its own tools
+                self.assertIs(getattr(self.server, name), getattr(core, name), name)
 
     def test_part_changed_then_core_touched(self):
         """Even at the same size and within the same second: no .pyc is read."""
