@@ -16,6 +16,7 @@ Start from this folder: `cp -r instance-example ~/maestro-instance`, then edit `
 | `public_url` | empty | Public https address of the desk, shown in hints (microphone and notifications need https). |
 | `docs_url` | empty | Base URL of the documentation linked from the desk. |
 | `cf_proxy` | empty | CIDR of the Cloudflare tunnel bridge, if the desk is reached through a Cloudflare tunnel. |
+| `presence_move_minutes` | `15` | Module `presence`: minutes seen at the other known place before the move is believed; `0` = at once. |
 | `web_auth` | `none` | Desk authentication, comma-separated, any one suffices: `none` (only when the desk listens on 127.0.0.1 / ::1), `token`, `cloudflare-access`, `tailscale`. The desk refuses to start on a non-local address without authentication. |
 | `cf_access_team` | empty | Cloudflare Access team name (or `<team>.cloudflareaccess.com`), for `cloudflare-access`. |
 | `cf_access_aud` | empty | Audience (AUD) tag of the Cloudflare Access application, for `cloudflare-access`. |

@@ -10,6 +10,7 @@ import lang_fr  # noqa: E402,F401  (French texts verified: MAESTRO_LANG=fr, test
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -26,6 +27,7 @@ lieu = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(lieu)
 sys.path.insert(0, str(ROOT / "tests"))
 from test_layout import CHROMIUM, VENV_PY  # noqa: E402  (source commune, mode rapide)
+from desk_src import desk_js  # noqa: E402
 from wait_desk import wait_desk  # noqa: E402  (401/403: isolation absente)
 
 CONF = {"homelab": "maison", "ips": {"83.0.0.7": "studio", "2a02:aaaa::/32": "studio"},
@@ -58,7 +60,7 @@ class Clock:
         return self.t
 
 
-class TestLocator(unittest.TestCase):
+class LocatorCase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="lieu-test-")
         t = Path(self.tmp.name)
@@ -78,6 +80,8 @@ class TestLocator(unittest.TestCase):
     def cf(self, ip, ua=PC_UA):
         return self.loc.classify("172.30.0.2", {"CF-Connecting-IP": ip, "User-Agent": ua})
 
+
+class TestLocator(LocatorCase):
     def test_question_without_activity_learns_nothing(self):
         self.loc.observe("100.72.0.1", {"User-Agent": PC_UA})  # PC of a known place, just active
         ask = ("172.30.0.2", {"CF-Connecting-IP": "82.0.0.200", "User-Agent": PC_UA})
@@ -185,6 +189,8 @@ class TestLocator(unittest.TestCase):
             loc = self.make()
             self.clock.t += 100
             loc.observe("100.88.0.1", {"User-Agent": PC_UA})
+            self.clock.t += lieu.MOVE_MINUTES * 60  # still there after the delay: the move is believed
+            loc.observe("100.88.0.1", {"User-Agent": PC_UA})
             self.assertTrue(self.paths[1].exists())
             self.assertEqual(self.make().current()["lieu"], "maison")
         finally:
@@ -196,6 +202,106 @@ class TestLocator(unittest.TestCase):
         self.loc.ts_status = boom
         self.assertIsNone(self.loc.classify("100.72.0.1", {}))
         self.assertEqual(self.cf("83.0.0.7")["lieu"], "studio")
+
+
+class TestMove(LocatorCase):
+    """Move from a known place to the other: believed after `presence_move_minutes` (15 min), nothing else is delayed."""
+    HOME_PC, HOME_CF, STUDIO_CF = ("100.88.0.1", None), ("172.30.0.2", "81.0.0.20"), ("172.30.0.2", "82.0.0.99")
+
+    def setUp(self):
+        super().setUp()
+        self.loc.tailnet()  # public IPs of both places learned
+
+    def at(self, minutes, who, ua=PC_UA):
+        """Active request `minutes` after the start -> place shown."""
+        self.clock.t = 1_800_000_000.0 + minutes * 60
+        ip, cf = who
+        got = self.loc.observe(ip, {"User-Agent": ua, **({"CF-Connecting-IP": cf} if cf else {})})["lieu"]
+        self.assertEqual(self.loc.current()["lieu"], got)
+        return got
+
+    def test_vpn_through_the_other_place(self):
+        """A message from home, then a PC of the home joins the VPN of the studio 6 min later: still home."""
+        self.at(-1440, self.STUDIO_CF)  # at the studio the day before
+        self.assertEqual(self.at(-60, self.HOME_CF), "studio")  # the way home waits for the delay too
+        self.assertEqual(self.at(-30, self.HOME_CF), "maison")
+        self.assertEqual(self.at(0, self.HOME_CF), "maison")
+        for m in (7, 10, 15, 21):
+            self.assertEqual(self.at(m, self.STUDIO_CF), "maison")
+        self.assertEqual(self.at(21.5, self.HOME_CF), "maison")  # VPN cut
+        self.assertEqual(self.at(23, self.STUDIO_CF), "maison")  # VPN again: the count starts again
+        self.assertEqual(self.at(37, self.STUDIO_CF), "maison")
+
+    def test_vpn_kept_longer_than_the_delay_is_not_covered(self):
+        self.at(0, self.HOME_CF)
+        self.assertEqual([self.at(m, self.STUDIO_CF) for m in (7, 21, 22)], ["maison", "maison", "studio"])
+
+    def test_mention_follows_the_place_believed(self):
+        self.at(0, self.HOME_CF)
+        where = self.loc.observe("172.30.0.2", {"User-Agent": PC_UA, "CF-Connecting-IP": self.STUDIO_CF[1]})
+        self.assertEqual(self.loc.mention(where), "(depuis : PC, maison)")
+
+    def test_first_place_and_outside_at_once(self):
+        outside = ("172.30.0.2", "84.0.0.9")
+        self.assertEqual(self.at(0, outside, PHONE_UA), "exterieur")
+        self.assertEqual(self.at(1, self.STUDIO_CF), "studio")  # first known place
+        self.assertEqual(self.at(2, outside, PHONE_UA), "exterieur")
+        self.assertEqual(self.at(3, self.STUDIO_CF), "studio")  # back to the same place
+        self.at(4, outside, PHONE_UA)
+        self.assertEqual(self.at(5, self.HOME_CF), "exterieur")  # the other place, even through outside
+        self.assertEqual(self.at(10, outside, PHONE_UA), "exterieur")  # neither confirms nor cancels
+        self.assertEqual(self.at(20, self.HOME_CF), "maison")
+
+    def test_silence_starts_the_count_again(self):
+        self.at(0, self.HOME_CF)
+        self.at(5, self.STUDIO_CF)
+        self.assertEqual(self.at(300, self.STUDIO_CF), "maison")
+        self.assertEqual(self.at(345, self.STUDIO_CF), "studio")  # seen twice within the hour, 45 min apart
+
+    def test_restart_and_old_file(self):
+        self.at(0, self.HOME_CF)
+        self.at(5, self.STUDIO_CF)
+        self.loc = self.make()
+        self.assertEqual(self.at(12, self.STUDIO_CF), "maison")
+        self.assertEqual(self.at(20, self.STUDIO_CF), "studio")
+        del self.loc.state["place"]  # file written before this delay existed
+        self.loc._save(force=True)
+        self.loc = self.make()
+        self.assertEqual(self.at(21, self.HOME_CF), "studio")
+
+    def test_delay_setting(self):
+        self.loc.delay = lambda: 0
+        self.at(0, self.HOME_CF)
+        self.assertEqual(self.at(1, self.STUDIO_CF), "studio")
+        self.assertEqual(lieu.move_delay(), 900)
+        os.environ["MAESTRO_PRESENCE_MOVE_MINUTES"] = "5"
+        self.addCleanup(os.environ.pop, "MAESTRO_PRESENCE_MOVE_MINUTES", None)
+        self.assertEqual(lieu.move_delay(), 300)
+
+    def test_nothing_wrong_learned_meanwhile(self):
+        """PC of the studio on Tailscale during the delay, then an unknown address: learned as the studio, not as home."""
+        self.at(0, self.HOME_CF)
+        self.assertEqual(self.at(5, ("100.72.0.1", None)), "maison")
+        self.at(6, ("172.30.0.2", "2a01:e0a:99:1::5"))
+        self.assertEqual(self.loc.state["learned"]["2a01:e0a:99:1::/64"]["lieu"], "studio")
+
+
+@unittest.skipUnless(shutil.which("node"), "node absent")
+class TestLastUse(unittest.TestCase):
+    """app.js, start of the loop: loading a page is not a use; what the modules read is counted from the loading."""
+
+    def test_loading_is_not_a_use(self):
+        src = desk_js()
+        loop = src[src.index("let first = true, failures = 0"):src.index("const POLL_TIMEOUT")]
+        js = """const on = {}; let now = 1.8e12; Date.now = () => now;
+const document = { hidden: false, addEventListener: (ev, fn) => { on[ev] = fn; } }, msgEl = { addEventListener() {} };
+""" + loop + """
+const out = []; const add = () => out.push([activeHeaders()['X-Maestro-Active'] ?? null, screenIdle()]);
+now += 3000; add(); on.pointerdown(); now += 2000; add(); document.hidden = true; add(); document.hidden = false; now += 120000; add();
+console.log(JSON.stringify(out));"""
+        r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout), [[None, 3], ["2.0", 2], [None, 2], [None, 122]])
 
 
 HARNESS = r"""
@@ -348,7 +454,7 @@ class TestAffichage(unittest.TestCase):
 
 @unittest.skipUnless(CHROMIUM and VENV_PY.exists(), "Chromium ou venv de dispatch absent")
 class TestNavigateur(unittest.TestCase):
-    """The real app.js sends X-Maestro-Active: the page opened from the "studio" is classified."""
+    """The real app.js sends X-Maestro-Active once the page is used: loading it from the "studio" says nothing."""
 
     def test_page_active(self):
         sys.path.insert(0, str(ROOT / "tests"))
@@ -362,6 +468,10 @@ class TestNavigateur(unittest.TestCase):
             b.page("Network.setUserAgentOverride", userAgent=PHONE_UA)
             b.goto(web.base + "/")
             b.wait("document.getElementById('net-led').className.includes('led-t')")
+            time.sleep(3)  # at least one more reading
+            self.assertIsNone(web.call("/api/presence")[1]["where"])
+            b.page("Input.dispatchKeyEvent", type="keyDown", key="Shift", code="ShiftLeft")
+            b.page("Input.dispatchKeyEvent", type="keyUp", key="Shift", code="ShiftLeft")
             where = None
             for _ in range(30):
                 where = web.call("/api/presence")[1]["where"]

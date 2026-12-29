@@ -245,6 +245,11 @@ once releases start.
 
 ### Fixed
 
+- Module `presence`: a PC that joins a VPN going out through the other place no longer counts at once as a move of the user. A move
+  between the two known places is believed after 15 min (`presence_move_minutes`, `0` = as before); a VPN used for longer still
+  counts. Opening or reloading a page is no longer taken for a use of it. **Upgrading**: deploy `dispatch` (setting), `web` and
+  `modules` together, restart `maestro-web`, reload the pages. See
+  [modules/presence/README.md](modules/presence/README.md#move-from-one-place-to-the-other).
 - Memory of `maestro-web`: the journal, the conversation and the quota readings no longer load whole files, and the unit limits the
   malloc arenas (`MALLOC_ARENA_MAX=2`). On made-up data, 219–259 MB become 94 MB. **Upgrading**: deploy `web`, install the
   new unit (`daemon-reload`), restart `maestro-web`.

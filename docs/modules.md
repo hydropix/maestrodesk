@@ -106,7 +106,7 @@ global name); `Maestro.modules.get(id)` returns `exports` (tests); also `.active
 | `messagesChanged()` | What these functions return has changed: buttons redrawn now, scroll kept |
 | `onMic(fn)`, `micOpen()` | `fn()` just before the microphone is asked for a dictation (cut any sound there, synchronously); microphone opening or recording |
 | `onState(fn)` | `fn(D)` at each `/api/state` refresh |
-| `onPoll(fn)` | `fn({idle})` before each `/api/state` request (`idle`: seconds since the page was last used); returns an object of headers to add, read by the module's `api.on_poll` |
+| `onPoll(fn)` | `fn({idle})` before each `/api/state` request (`idle`: seconds since the page was last used, or loaded if later); returns an object of headers to add, read by the module's `api.on_poll` |
 | `icon(name, paths)` | Icon (24 × 24 SVG paths) for `winTile(name)` and the phone menu |
 | `dictKind(name, spec)` | Kind of dictable field (`DICT_KINDS`, `data-dict`); `pieces: true`: Ctrl+V of an image in the field, sent by `send(text, input)` or read in `fieldPieces` ([attachments](attachments.md)) |
 | `t(key, ...args)`, `lang`, `locale` | Texts of the desk in the `lang` setting (the core's `i18n.t`, `web/static/i18n.js`: `{0}`, `{1}`… replaced, fr fallback, unknown key = the key itself and a console warning); `locale` = Intl locale for dates and numbers (`fr-FR`, `en-GB`). A module's own texts are its business: it may ship them in its script or reuse core keys (`ui.*`, `html.*` of `i18n/<lang>.json`) — see [i18n](i18n.md#desk) |
@@ -121,7 +121,7 @@ global name); `Maestro.modules.get(id)` returns `exports` (tests); also `.active
 The shipped `voice` and `aside` modules have no script: their interface stays in the core, switched on by the
 module. Dictation (microphone buttons on fields, `#mic`, the Dictation tab of the Memory window, the audio bar
 on phones) appears only with `voice`. "Ask…" appears only with `aside`. `presence` has no interface: the
-`X-Maestro-Active` header is always sent and has no effect without the module.
+`X-Maestro-Active` header is sent while the page is used (a gesture less than 2 min ago) and has no effect without the module.
 
 ## Shipped modules
 

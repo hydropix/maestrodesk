@@ -49,6 +49,9 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("cf_proxy", str, "", ("MAESTRO_CF_PROXY",),
             "Network (CIDR) of the Cloudflare tunnel bridge: requests from it are located by CF-Connecting-IP. "
             "Empty = no Cloudflare tunnel."),
+    Setting("presence_move_minutes", float, 15, ("MAESTRO_PRESENCE_MOVE_MINUTES",),
+            "Module presence: minutes the user must keep being seen at another known place before the move is believed (a "
+            "VPN that goes out through the other place looks like a move). 0 = at once (modules/presence/README.md)."),
     Setting("modules", list, [], ("MAESTRO_MODULES",),
             "Optional modules to switch on or off, applied in order to each module's default: \"id\" or \"+id\" = on, "
             "\"-id\" = off, \"all\" / \"none\". Env form is comma-separated, e.g. presence,voice,-aside "

@@ -13,6 +13,8 @@ Public IP table = learned IPs, kept with their date (they take priority) + `lieu
   - public address of the homelab (`Self.Addrs`) -> the homelab's place;
   - direct address (`CurAddr`) of PCs with a known place (e.g. the studio PC) -> their place; follows an IP change;
   - Cloudflare IP unknown to a PC active <= 5 min after Tailscale activity from a PC with a known place -> that place.
+Move from a known place (home, studio) to the other one: believed only once seen there for `presence_move_minutes`
+(_settle); until then the place shown is the previous one. A VPN that goes out through the other place looks like a move.
 IPv6: compared by /64 prefix. Learned entry not seen for 30 days: forgotten.
 
 Current state and learned table: ~/.dispatch/web/presence.json, fallback ~/.dispatch/files/presence.json
@@ -41,6 +43,9 @@ try:
 except ImportError:
     _CF = os.environ.get("MAESTRO_CF_PROXY", "")
 CF_PROXY = ipaddress.ip_network(_CF) if _CF else None  # Cloudflare tunnel bridge (setting `cf_proxy`); None = no tunnel
+KNOWN = ("maison", "studio")  # places a move is checked between; "exterieur" = no known place
+MOVE_MINUTES = 15     # default of the setting `presence_move_minutes`
+MOVE_SILENCE = 3600   # s: longer than that without being seen at the new place (or than the delay), its count starts again
 ACTIVE = 120          # s since the last interaction with the page (X-Maestro-Active): "active" request
 TS_CACHE = 60         # s of `tailscale status` cache
 LEARN_WINDOW = 300    # s: a PC's Cloudflare IP is tied to the place of Tailscale activity that recent
@@ -49,6 +54,14 @@ MENTION_EVERY = 3600  # mention repeated at least once an hour, even without cha
 SAVE_EVERY = 60       # s between two writes when only the timestamp changes
 MOBILE_UA = re.compile(r"Mobi|Android|iPhone|iPad|iPod", re.I)
 PHONE_OS = ("android", "ios")
+
+
+def move_delay():
+    """Setting `presence_move_minutes`, in s (0 = a move is believed at once)."""
+    try:
+        return max(0.0, float(_settings.get("presence_move_minutes"))) * 60
+    except (NameError, KeyError, TypeError, ValueError):  # settings.py absent, or older than this module
+        return MOVE_MINUTES * 60
 
 
 def _ip(s):
@@ -83,7 +96,7 @@ def _public(ip):
 
 def lieu_of_place(place):
     p = str(place or "").lower()
-    return next((k for k in ("maison", "studio") if k in p), None)
+    return next((k for k in KNOWN if k in p), None)
 
 
 def tailscale_status():
@@ -95,15 +108,15 @@ def tailscale_status():
 
 
 class Locator:
-    def __init__(self, paths, conf_path, machines=None, ts_status=tailscale_status, clock=time.time):
+    def __init__(self, paths, conf_path, machines=None, ts_status=tailscale_status, clock=time.time, delay=move_delay):
         """paths: "primary:fallback" or list; conf_path: lieux.json; machines: function -> dispatch registry
-        {name: {place...}}; ts_status: function -> `tailscale status --json` (dict)."""
+        {name: {place...}}; ts_status: function -> `tailscale status --json` (dict); delay: function -> s before a move is believed."""
         if isinstance(paths, (str, os.PathLike)):
             paths = str(paths).split(":")
         self.paths = [Path(p) for p in paths if str(p)]
         self.conf_path = Path(conf_path)
         self.machines = machines or (lambda: {})
-        self.ts_status, self.clock = ts_status, clock
+        self.ts_status, self.clock, self.delay = ts_status, clock, delay
         self.lock = threading.Lock()
         self._ts = (0, {})
         self.state = self._load()
@@ -254,15 +267,41 @@ class Locator:
         """Cloudflare IP unknown for a PC: if a PC with a known place was active via Tailscale
         <= LEARN_WINDOW s ago, we are on site (the Director does not change place within 5 min) -> IP learned."""
         cur = self.state.get("current") or {}
-        if cur.get("via") == "tailscale" and cur.get("appareil") == "pc" and cur.get("lieu") in ("maison", "studio") \
+        # Place of that PC as classified: during a move not believed yet, `current` still says the previous one
+        lieu = (self.state.get("place") or {}).get("raw") or cur.get("lieu")
+        if cur.get("via") == "tailscale" and cur.get("appareil") == "pc" and lieu in KNOWN \
                 and self.clock() - cur.get("at", 0) <= LEARN_WINDOW:
             with self.lock:
-                self._learn(pub, cur["lieu"], i18n.t("m_presence.correlation", cur.get('machine')))
-            return cur["lieu"]
+                self._learn(pub, lieu, i18n.t("m_presence.correlation", cur.get('machine')))
+            return lieu
         return None
 
+    def _settle(self, lieu, now):
+        """Place to show for a request classified at `lieu` (lock held); state["place"] = {known, raw, to, since, last}.
+        First known place, same place, outside: at once. The other known place: the place shown does not change until it has
+        been seen for `delay` s, without the known place in between nor a silence longer than MOVE_SILENCE; being seen at the
+        known place cancels the move. Seen outside: shown, but neither confirms nor cancels a move."""
+        shown = (self.state.get("current") or {}).get("lieu")
+        place = dict(self.state.get("place") or {"known": shown if shown in KNOWN else None})  # state of before this delay
+        known, delay = place.get("known"), self.delay()
+        place["raw"] = lieu
+        if lieu in KNOWN and (known not in KNOWN or known == lieu or delay <= 0):
+            place = {"known": lieu, "raw": lieu}
+        elif lieu in KNOWN:
+            since, last = place.get("since"), place.get("last")
+            if place.get("to") != lieu or since is None or last is None or not 0 <= now - last <= max(MOVE_SILENCE, delay):
+                since = now
+            if now - since >= delay:
+                place = {"known": lieu, "raw": lieu}
+            else:
+                place.update(to=lieu, since=since, last=now)
+                lieu = shown or known
+        self.state["place"] = place
+        return lieu
+
     def observe(self, client_ip, headers, active=True):
-        """Classify the request and update the current state if it is active. -> classification or None."""
+        """Classify the request and update the current state if it is active. -> classification, with the place believed
+        (_settle), or None."""
         if not active:
             return None
         where = self.classify(client_ip, headers)
@@ -271,7 +310,11 @@ class Locator:
         now = self.clock()
         with self.lock:
             prev = self.state.get("current") or {}
-            changed = any(prev.get(k) != where.get(k) for k in ("lieu", "machine", "appareil", "via"))
+            was = self.state.get("place") or {}
+            where = {**where, "lieu": self._settle(where["lieu"], now)}
+            place = self.state["place"]
+            changed = any(prev.get(k) != where.get(k) for k in ("lieu", "machine", "appareil", "via")) \
+                or any(was.get(k) != place.get(k) for k in ("known", "to", "since"))
             self.state["current"] = {**{k: v for k, v in where.items() if k != "ip"}, "at": now}
             self._save(force=changed)
         return where

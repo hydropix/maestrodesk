@@ -2457,7 +2457,7 @@ function deskTick() {
   const list = D?.desk?.pending || [];
   for (const c of list) {
     if (deskSeen.has(c.id)) continue;
-    const mine = !document.hidden && (Date.now() - lastUse) / 1000 < 120;
+    const mine = !document.hidden && sinceUse() < 120;
     if (!mine && D.now - c.at < DESK_TAKE) continue; // a screen in use goes first
     const wid = deskKey(c);
     if (c.action === 'close') {
@@ -7596,13 +7596,21 @@ document.addEventListener('pointerdown', (e) => { if (tipFor && !e.target.closes
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && tipFor) hideTip(); });
 
 // ---------- boucle ----------
-let first = true, failures = 0, lastKey = 0, lastUse = Date.now();
+let first = true, failures = 0, lastKey = 0;
+// Last gesture in the page, 0 = none since it was loaded: opening or reloading a page (by itself: layRefresh) is not a use
+let lastUse = 0;
+const pageAt = Date.now();
 msgEl.addEventListener('input', () => { lastKey = Date.now(); });
 // Last interaction with the page: the desk infers from it where the Director is writing from (docs/modules.md#shipped-modules);
 // a tab left open with nobody in front does not count
 for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchstart']) {
   document.addEventListener(ev, () => { lastUse = Date.now(); }, { passive: true, capture: true });
 }
+const sinceUse = () => (Date.now() - lastUse) / 1000;
+// Sent with each reading while the page is used: only this header tells the place of the user (module presence)
+const activeHeaders = () => (!document.hidden && sinceUse() < 120 ? { 'X-Maestro-Active': sinceUse().toFixed(1) } : {});
+// For the modules (onPoll): counted from the loading at the latest, a page reloaded by itself keeps its turn to speak (module speak)
+const screenIdle = () => (Date.now() - Math.max(lastUse, pageAt)) / 1000;
 const POLL_TIMEOUT = 15000; // ms: /api/state answers in < 1 s; beyond that the request is aborted (counts as a failure)
 window.__pollErrs = []; // render errors (the last 20): console + read by the tests
 function pollErr(name, e) {
@@ -7627,9 +7635,8 @@ async function poll() {
     const dicting = CX === consoleTarget && (rec || dictDirect || !dpEl.hidden);
     const typing = dicting ? 0 : msgEl.value.trim() && lastKey ? (Date.now() - lastKey) / 1000 : null;
     const headers = typing !== null && typing < 600 ? { 'X-Maestro-Typing': typing.toFixed(1) } : {};
-    const use = (Date.now() - lastUse) / 1000;
-    if (!document.hidden && use < 120) headers['X-Maestro-Active'] = use.toFixed(1);
-    for (const fn of MOD.poll) pollStep(() => Object.assign(headers, fn({ idle: use })));
+    Object.assign(headers, activeHeaders());
+    for (const fn of MOD.poll) pollStep(() => Object.assign(headers, fn({ idle: screenIdle() })));
     // Maximum delay: a pending request (tunnel, half-cut Tailscale) no longer freezes the loop
     const r = await fetch('/api/state', { cache: 'no-store', headers, signal: AbortSignal.timeout(POLL_TIMEOUT) });
     if (!r.ok) throw new Error(r.status);

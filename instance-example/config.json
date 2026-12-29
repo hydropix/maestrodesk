@@ -5,6 +5,7 @@
   "public_url": "",
   "docs_url": "",
   "cf_proxy": "",
+  "presence_move_minutes": 15,
   "modules": [],
   "screen_urls": {},
   "screen_clipboard": [],
