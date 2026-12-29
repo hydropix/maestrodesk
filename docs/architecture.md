@@ -192,6 +192,7 @@ cache. Last lines: `tail -n 5 ~/.dispatch/web/web-memory.jsonl`.
 | Path | Role | Deployed to |
 |---|---|---|
 | `dispatch/server.py`, `core.py` | MCP server `dispatch`: stable shell (tools) and logic reloaded on each call | `~/dispatch/` (venv `.venv`, `mcp<2`) |
+| `dispatch/remote_cmd.py` | [Part of core.py](#parts-of-corepy) | `~/dispatch/` |
 | `dispatch/wait-any.sh` | Blocks until a task ends; run in the background so the Producer is woken up. One at a time: `flock` on `.dispatch/wait-any.lock` (pid in `wait-any.lock.pid`); a second one exits at once naming the running one | `~/dispatch/` |
 | `dispatch/quota_guard.py`, `quota_probe.py`, `quota_budget.py` | Quota levels per account (green, caution, tight, ceiling), survival mode for the Producer's account, budget calculator | `~/dispatch/` |
 | `dispatch/health_check.py`, `metrics_probe.py`, `loops_reminder.py`, `open_loops.py`, `webpush.py` | Timers and helpers | `~/dispatch/` |
@@ -225,6 +226,25 @@ cache. Last lines: `tail -n 5 ~/.dispatch/web/web-memory.jsonl`.
 | `instance-example/` | Template of the instance folder ([configuration](configuration.md#instance-folder)) | copied to the instance |
 | `tests/` | Test suite (unittest). Browser tests need Chromium; see [CONTRIBUTING](../CONTRIBUTING.md) | — |
 
+## Parts of core.py
+
+`dispatch/core.py` is split into parts, files `dispatch/<part>.py` it loads with `_part("<part>")`:
+
+| Part | Content |
+|---|---|
+| `remote_cmd` | Command lines sent to the worker PCs, script that stops a task there |
+
+| Rule | Why |
+|---|---|
+| Each run of `core.py` runs its parts again, in the order of the calls. If a part fails, all of them go back to their previous version and the previous `core.py` stays in service | `server.py` only watches `core.py`: a part changed alone is loaded once `core.py` changes too, or its date (`deploy.sh` does it: [deploy](deploy.md#parts-of-corepy)) |
+| `core.py` imports again by name everything that left it, private names included | `core.X` and `server.X` keep working for the desk, `events.py` and the tests |
+| A part never imports `core`; another part, only at its top, after its `_part` call | One version of everything per run |
+| A part imports the reloaded siblings (`settings`, `i18n`…: `SIBLING_DEPS`) as `import x`, at its top | `_part` replaces them by the live handles; `from x import y` would keep the old `y` |
+| Names unique across `dispatch/` and `web/`, no subfolder | The desk loads both folders by short name; `deploy.sh` ignores subfolders |
+| A test that replaces a name used by a part replaces it in the part (`sys.modules["<part>"]`), not in `core` | The part does not read the names of `core` |
+
+Tests: `tests/test_core_parts.py`, `tests/test_structure.py`.
+
 ## Where to change what
 
 First file to open for a change, and a word to search there. Checked by `tests/test_structure.py` (files and words exist):
@@ -234,7 +254,7 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
 |---|---|---|
 | Launch, resume or cancel of a task | `dispatch/core.py` | `def launch(`, `def follow_up(`, `def cancel_task(` |
 | State of a task, reading of its output | `dispatch/core.py` | `def state_of(`, `def read_output(`, `def settle(` |
-| Command sent to a worker PC | `dispatch/core.py` | `def remote_command(`, `def job_launcher(` |
+| Command sent to a worker PC | `dispatch/remote_cmd.py` | `def remote_command(`, `def job_launcher(` |
 | Message injected into a running task | `dispatch/core.py` | `def slip(` |
 | Gauges: context, tokens, cost of a task | `dispatch/core.py` | `def task_usage(` |
 | Queue, twins, launch refused by the quota | `dispatch/core.py`, `dispatch/quota_guard.py` | `def quota_route(`, `def dequeue(` |

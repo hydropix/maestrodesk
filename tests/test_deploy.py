@@ -729,6 +729,119 @@ class Deploy(unittest.TestCase):
         self.commit("prompt + web")
         self.assertNotIn("Warning: installed dispatch", self.ok("web"))
 
+    # ---------- parts of core.py (docs/deploy.md#parts-of-corepy) ----------
+
+    PART, CORE = "dispatch/remote_cmd.py", "dispatch/core.py"
+
+    def copies(self, *args):
+        """Runs deploy.sh with an `install` that logs, and a `rm` too: (output, installed or deleted paths, in order)."""
+        bin_, log = self.tmp / "bin", self.tmp / "copies.log"
+        bin_.mkdir(exist_ok=True)
+        log.write_text("")
+        for cmd in ("install", "rm"):
+            (bin_ / cmd).write_text(f'#!/bin/bash\necho "{cmd} ${{@: -1}}" >>"{log}"\nexec {shutil.which(cmd)} "$@"\n')
+            (bin_ / cmd).chmod(0o755)
+        out = self.ok(*args, PATH=f"{bin_}:{os.environ['PATH']}")
+        lines = [ln.split(" ", 1) for ln in log.read_text().splitlines()]
+        backups = str(self.root / "deploy-backup")
+        return out, [(c, str(Path(p).relative_to(self.root))) for c, p in lines
+                     if p.startswith(str(self.root)) and not p.startswith(backups)]
+
+    def append(self, rel, text="\n# new\n"):
+        self.edit(rel, (self.repo / rel).read_text(encoding="utf-8") + text)
+
+    def age(self, rel, seconds=3600):
+        t = (self.root / rel).stat().st_mtime - seconds
+        os.utime(self.root / rel, (t, t))
+        return (self.root / rel).stat().st_mtime_ns
+
+    def stamp(self, rel):
+        return (self.root / rel).stat().st_mtime_ns
+
+    def test_core_en_dernier(self):
+        """core.py is copied after everything else, at the deployment and at the rollback; parts listed like core.py."""
+        out, done = self.copies("web", "dispatch", "--accord")
+        self.assertEqual(done[-1], ("install", self.CORE))
+        self.assertEqual([p for _, p in done].count(self.CORE), 1)
+        self.assertIn(("install", self.PART), done)
+        self.assertIn("core.py (and its parts: remote_cmd.py), settings.py", out)
+        self.assertNotIn("date refreshed", out)
+        for f in (self.CORE, self.PART, "dispatch/settings.py", "i18n/fr.json", SAMPLE):
+            self.append(f, "\n")
+        self.commit("suite")
+        out = self.ok("web", "dispatch", "--accord", "--dry-run")
+        self.assertEqual([ln for ln in out.splitlines() if " → " in ln][-1].split()[0], self.CORE)
+        _, done = self.copies("web", "dispatch", "--accord")
+        self.assertEqual((len(done), done[-1]), (5, ("install", self.CORE)))
+        name = self.state()["dispatch"]["sauvegarde"]
+        before = self.age(self.CORE)
+        out, done = self.copies("rollback", name, "--accord")
+        self.assertEqual((len(done), done[-1]), (5, ("install", self.CORE)))
+        self.assertGreater(self.stamp(self.CORE), before)  # dated now, not the date of the backup
+        self.assertLess(abs(time.time() - self.stamp(self.CORE) / 1e9), 600)
+
+    def test_partie_seule_date_de_core(self):
+        """A part changed without core.py: the installed core.py gets a new date, at the deployment and at the rollback."""
+        self.ok("dispatch", "--accord")
+        old = (self.root / self.PART).read_bytes()
+        self.append(self.PART)
+        self.commit("partie")
+        before, content = self.age(self.CORE), (self.root / self.CORE).read_bytes()
+        out = self.ok("dispatch", "--accord", "--dry-run")
+        self.assertIn("date refreshed, one of its parts changes (dry run)", out)
+        self.assertIn("maestro-web: sudo", out)
+        self.assertEqual(self.stamp(self.CORE), before)
+        out = self.ok("dispatch", "--accord")
+        self.assertIn("Copied 1 file(s)", out)
+        self.assertIn("date refreshed", out)
+        for step in ("core.py (and its parts: remote_cmd.py)", "maestro-web: sudo", "maestro-events: systemctl"):
+            self.assertIn(step, out)
+        self.assertGreater(self.stamp(self.CORE), before)
+        self.assertEqual((self.root / self.CORE).read_bytes(), content)
+        name = self.state()["dispatch"]["sauvegarde"]
+        before = self.age(self.CORE)
+        self.assertIn("(dry run)", self.ok("rollback", name, "--accord", "--dry-run"))
+        self.assertEqual(self.stamp(self.CORE), before)
+        out = self.ok("rollback", name, "--accord")
+        self.assertIn("date refreshed", out)
+        self.assertIn("maestro-events: systemctl", out)
+        self.assertEqual((self.root / self.PART).read_bytes(), old)
+        self.assertGreater(self.stamp(self.CORE), before)
+        # another file of dispatch: core.py is left alone
+        self.ok("dispatch", "--accord")
+        self.append("dispatch/wait-any.sh")
+        self.commit("autre")
+        before = self.age(self.CORE)
+        self.assertNotIn("date refreshed", self.ok("dispatch", "--accord"))
+        self.assertEqual(self.stamp(self.CORE), before)
+
+    def test_premiere_partie_et_retour(self):
+        """core.py without any part, then with one, then rolled back: the old core.py is back before the part is deleted."""
+        core = (self.repo / self.CORE).read_text(encoding="utf-8")
+        part = (self.repo / self.PART).read_text(encoding="utf-8")
+        call = '\n_part("remote_cmd")\nfrom remote_cmd import ('
+        self.assertEqual(core.count(call), 1)
+        i, end = core.index(call), "win_arg)\n"
+        whole = core[:i] + "\n" + part.replace("import i18n\n", "") + core[core.index(end, i) + len(end):]  # as before the split
+        (self.repo / self.PART).unlink()
+        self.edit(self.CORE, whole)
+        self.commit("sans partie")
+        out = self.ok("dispatch", "--accord")
+        self.assertIn("  core.py, settings.py", out)
+        self.edit(self.CORE, core)
+        self.edit(self.PART, part)
+        self.commit("première partie")
+        before = self.age(self.CORE)
+        _, done = self.copies("dispatch", "--accord")
+        self.assertEqual(done, [("install", self.PART), ("install", self.CORE)])
+        name = self.state()["dispatch"]["sauvegarde"]
+        out, done = self.copies("rollback", name, "--accord")
+        self.assertEqual(done, [("install", self.CORE), ("rm", self.PART)])
+        self.assertIn("maestro-events: systemctl", out)
+        self.assertEqual((self.root / self.CORE).read_text(encoding="utf-8"), whole)
+        self.assertEqual(self.stamp(self.CORE), before)  # no part: the date of the backup is kept
+        self.assertFalse((self.root / self.PART).exists())
+
     def test_engine_json(self):
         """deploy.sh writes ~/.dispatch/engine.json (installed version, Update button of the desk)."""
         self.git("branch", "-q", "-u", "origin/main")

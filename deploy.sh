@@ -171,6 +171,32 @@ classify() {
 # Path relative to the installation root -> repository path
 repo_path() { case $1 in .config/systemd/user/*) printf 'rendered/user/%s' "${1#.config/systemd/user/}" ;; dispatch/prompts/*|dispatch/i18n/*) printf '%s' "${1#dispatch/}" ;; *) printf '%s' "$1" ;; esac; }
 
+# Parts of core.py (docs/architecture.md#parts-of-corepy): repository paths, read in the _part("...") calls of the files given
+core_parts() { { cat -- "$@" 2>/dev/null || true; } | sed -nE 's|^([A-Za-z_]+ = )?_part\("([A-Za-z0-9_]+)"\).*|dispatch/\2.py|p' | sort -u; }
+
+# Array named $1 (repository paths): core.py moved to the end. The MCP server only watches core.py and remembers a failed
+# load until it changes again: when it changes, its parts and siblings must be in place.
+core_last() {
+  local -n paths=$1
+  local f rest=() last=()
+  for f in ${paths[@]+"${paths[@]}"}; do if [[ $f == dispatch/core.py ]]; then last+=("$f"); else rest+=("$f"); fi; done
+  paths=(${rest[@]+"${rest[@]}"} ${last[@]+"${last[@]}"})
+}
+
+# Paths copied (or to copy, dry=1): the installed core.py is dated now if one of its parts is among them, or itself (a
+# rollback keeps the dates: the MCP server may have loaded that date with other parts)
+core_touch() {
+  local f core=$ROOT/dispatch/core.py parts
+  parts=$(core_parts "$core")
+  [[ -n $parts ]] || return 0
+  if [[ " $* " == *" dispatch/core.py "* ]]; then ((dry)) || touch -- "$core"; return 0; fi
+  for f in $parts; do
+    [[ " $* " == *" $f "* ]] || continue
+    ((dry)) || touch -- "$core"
+    say "dispatch/core.py: date refreshed, one of its parts changes$( ((dry)) && printf ' (dry run)')"; return 0
+  done
+}
+
 # Source file of a path: rendered units in $RENDER, everything else in the clone
 srcfile() { if [[ $1 == rendered/* ]]; then printf '%s/%s' "$RENDER" "$1"; else printf '%s/%s' "$REPO" "$1"; fi; }
 
@@ -511,6 +537,7 @@ prune_backups() {
 # Backup then copy; $1 = commit label, then repository paths (or rendered/...). ASIDE = installed legacy files to
 # move into the backup (--ecarter; a rollback puts them back). Sets COPIED (repository paths), BACKUP.
 ASIDE=()
+PARTS=''
 install_files() {
   local label=$1; shift
   local f rel new=() old
@@ -623,9 +650,10 @@ restart_web() {
   return 0
 }
 
-after_steps() {  # repository paths copied; $RESTARTED = 1 if maestro-web has just been restarted
+after_steps() {  # repository paths copied; $PARTS = parts of core.py; $RESTARTED = 1 if maestro-web has just been restarted
   local f web=0 voice=0 ev=0 rc=0 hot=0 inst=0 units=() hook=0
   for f in "$@"; do
+    [[ " $PARTS " == *" $f "* ]] && f=dispatch/core.py  # a part: same steps as core.py
     case $f in
       web/*) web=1 ;;
       voice/install.sh|voice/requirements.txt) voice=1 inst=1 ;;
@@ -648,7 +676,7 @@ after_steps() {  # repository paths copied; $RESTARTED = 1 if maestro-web has ju
   fi
   ((inst)) && say "  voice: run the installation again: cd ~/voice && sh install.sh"
   ((voice)) && say "  maestro-voice: sudo -n /usr/bin/systemctl restart maestro-voice.service"
-  ((hot)) && say "  core.py, settings.py, prompts.py, i18n.py, filepaths.py, pushfiles.py, guard.py: hot-reloaded at the next tool call; check there is no \"new version in error\" warning"
+  ((hot)) && say "  core.py${PARTS:+ (and its parts: ${PARTS//dispatch\//})}, settings.py, prompts.py, i18n.py, filepaths.py, pushfiles.py, guard.py: hot-reloaded at the next tool call; check there is no \"new version in error\" warning"
   ((ev)) && say "  maestro-events: systemctl --user restart maestro-events (check: ~/dispatch/.venv/bin/python ~/dispatch/events.py --check)"
   ((rc)) && say "  server.py: Reconnect dispatch (/mcp in tmux) — tell the Producer / the Director"
   ((hook)) && say "  hook: nothing, read again at the next SessionStart"
@@ -713,6 +741,7 @@ deploy() {
   fi
 
   [[ $sel == *" units "* ]] && render_units
+  PARTS=$(core_parts "$REPO/dispatch/core.py" | paste -sd ' ')
   local f todo=() hors=() legacy=() aside=() all_files=() dis_diff=() dis_inst=0
   mapfile -t all_files < <(g ls-files; printf '%s\n' ${RENDERED[@]+"${RENDERED[@]}"})
   for f in "${all_files[@]}"; do
@@ -732,6 +761,7 @@ deploy() {
     fi
     todo+=("$f")
   done
+  core_last todo
   if ((${#hors[@]})) && ((!ecraser)); then
     say "Installed versions this script cannot place on $REF:"
     for f in "${hors[@]}"; do say "  $f"; done
@@ -778,11 +808,13 @@ deploy() {
   if ((dry)); then
     say "Dry run: would copy ${#todo[@]} file(s):"
     for f in ${todo[@]+"${todo[@]}"}; do classify "$f"; say "  $f → $(short "$DEST") ($MODE)"; done
+    core_touch ${todo[@]+"${todo[@]}"}
     for f in ${aside[@]+"${aside[@]}"}; do say "  would set aside $f (legacy) into the backup"; done
     after_steps ${todo[@]+"${todo[@]}"} ${aside[@]+"${aside[@]}"}
     return 0
   fi
   install_files "$label" ${todo[@]+"${todo[@]}"}
+  core_touch ${COPIED[@]+"${COPIED[@]}"}
   record "$label" "$branch" ${COPIED[@]+"${COPIED[@]}"}
   watch_accept ${COPIED[@]+"${COPIED[@]}"}
   write_engine
@@ -838,10 +870,13 @@ rollback() {
   done
   if ((${#files[@]})) && ! check basic "${files[@]}"; then die "invalid backup: nothing was reinstalled."; fi
 
+  core_last files
+  PARTS=$(core_parts "$ROOT/dispatch/core.py" "$STAGE/src/dispatch/core.py" | paste -sd ' ')
   local name; name=$(basename "$dir")
   if ((dry)); then
     say "Dry run: would reinstall from $name:"
     for f in "${files[@]}"; do classify "$f"; say "  $f → $(short "$DEST") ($MODE)"; done
+    core_touch "${files[@]}"
     for rel in "${gone[@]}"; do say "  would delete $(short "$ROOT/$rel") (missing before this deployment)"; done
     return 0
   fi
@@ -855,6 +890,7 @@ rollback() {
   done
   printf '{"source": "retour %s", "nouveaux": []}\n' "$name" >"$b/DEPLOY-INFO.json"
   for f in "${files[@]}"; do classify "$f"; install -D -p -m "$MODE" "$STAGE/src/$f" "$DEST"; done  # -p: dates kept (legacy cutoff)
+  core_touch "${files[@]}"
   for rel in "${gone[@]}"; do rm -f -- "${ROOT:?}/$rel"; done
   prune_backups
   record "retour $name" "-" "${all[@]}"

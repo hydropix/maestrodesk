@@ -22,7 +22,7 @@ os.environ["MAESTRO_I18N"] = str(ROOT / "i18n")
 os.environ["MAESTRO_INSTANCE"] = TMP.name + "/no-instance"
 os.environ.pop("MAESTRO_SUBAGENT_MODEL", None)
 ENGINE = Path(TMP.name) / "dispatch"  # copy of dispatch/: the test rewrites its settings.py
-SIBLINGS = ("settings", "prompts", "i18n")
+SIBLINGS = ("settings", "prompts", "i18n", "remote_cmd")  # and the parts of core.py
 REAL = (ROOT / "dispatch" / "settings.py").read_text(encoding="utf-8")
 LINE = next(ln for ln in REAL.splitlines() if 'Setting("subagent_model"' in ln)
 start = REAL.index(LINE)

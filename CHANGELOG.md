@@ -198,6 +198,10 @@ once releases start.
 
 ### Changed
 
+- Engine: `dispatch/core.py` can be made of several files, reloaded together without a Reconnect; first part
+  `dispatch/remote_cmd.py`. `deploy.sh` copies `core.py` last, at the deployment and at the rollback, and refreshes its date when
+  only a part changed. **Upgrading**: deploy `dispatch`, restart `maestro-web` and `maestro-events`; with `maestro update`, run
+  `touch ~/dispatch/core.py` afterwards. See [docs/architecture.md](docs/architecture.md#parts-of-corepy).
 - Clean stop: on a restart, the desk waits up to 60 s for the launches in progress (follow-up of a task, meetings, discussions,
   messages) and refuses new ones with a message; `maestro-events` ends its step and writes its state before it quits. No more
   worker running without its record, notification sent twice, or text left in the Producer's input area.

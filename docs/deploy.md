@@ -41,13 +41,27 @@ them back. Backups and rollbacks keep the files' dates (`install -p`), so a rest
 |---|---|---|---|
 | `web` | `web/*.py`, `web/*.json`, `web/static/*` | `~/web/` (644) | restart `maestro-web` (does not interrupt the Producer; `--restart`). A new `ReadWritePaths` entry needs its folder created first. Goes with the `dispatch` of the same commit (see [Refusals](#refusals)). |
 | `voice` | `voice/*` | `~/voice/` (644) | restart `maestro-voice`; `install.sh` or `requirements.txt` changed: rerun the voice install script. |
-| `dispatch` (needs `--accord`) | `dispatch/*` except `config.example.json` | `~/dispatch/` (`wait-any.sh` 755, others 644) | `core.py` and its siblings `settings.py`, `prompts.py`, `i18n.py`, `filepaths.py`, `pushfiles.py`, `guard.py`, `decision_card.py` are reloaded on the next tool call, no Reconnect (check for the "new version in error" warning; a failing sibling keeps its previous version and says so on the MCP server's stderr). `core.py`, its siblings, `server.py`, `open_loops.py`, `webpush.py`: restart `maestro-web`. `core.py`, its siblings, `events.py`, `producer_watch.py`, `open_loops.py`: restart `maestro-events` and run `events.py --check`. `server.py` (tools, signatures): **Reconnect** the MCP server (`/mcp` in the Producer's session). |
+| `dispatch` (needs `--accord`) | `dispatch/*` except `config.example.json` | `~/dispatch/` (`wait-any.sh` 755, others 644) | `core.py` and its siblings `settings.py`, `prompts.py`, `i18n.py`, `filepaths.py`, `pushfiles.py`, `guard.py`, `decision_card.py` are reloaded on the next tool call, no Reconnect and so are the [parts of core.py](#parts-of-corepy) (check for the "new version in error" warning; a failing sibling keeps its previous version and says so on the MCP server's stderr). `core.py`, its parts, its siblings, `server.py`, `open_loops.py`, `webpush.py`: restart `maestro-web`. `core.py`, its parts, its siblings, `events.py`, `producer_watch.py`, `open_loops.py`: restart `maestro-events` and run `events.py --check`. `server.py` (tools, signatures): **Reconnect** the MCP server (`/mcp` in the Producer's session). |
 | `hook` (needs `--accord`) | `maestro/.claude/hooks/*` | `~/maestro/.claude/hooks/` (755) | nothing: read on every `SessionStart`. |
 | `units` | rendered from `units/*.in` by `bin/maestro units` | `~/.config/systemd/user/` (644) | `daemon-reload` is done by the script; restart the unit. A different installed file is replaced (after backup); `status` reports it. |
 | `modules` | `modules/<id>/<file>`, `modules/<id>/static/<file>` | `~/modules/<id>/` (644) | restart `maestro-web` and `maestro-events` (they load modules at start). |
 | not copied | rendered Producer prompt, `maestro/.claude/settings.json`, system-scope units | the Producer's home, `/etc/systemd/system/` | done by the administrator; `status` reports them. Restarting `maestro` **interrupts the Producer's conversation**: check it is idle first. |
 
 `--accord` means the owner agrees to touch a component used by the running Producer session.
+
+### Parts of core.py
+
+The MCP server only watches `core.py` and remembers a failed load until `core.py` changes again
+([architecture](architecture.md#parts-of-corepy)). The script reads the list of the parts in the `_part("…")` calls:
+
+| Step | What the script does |
+|---|---|
+| Copy and rollback | `dispatch/core.py` last, after the parts, the siblings and the texts. A rollback deletes the files added by the deployment after that |
+| A part changed, not `core.py` | The installed `core.py` gets the date of now (line "date refreshed"; its content does not change) |
+| Rollback that puts back a `core.py` with parts | Dated now instead of its old date, which the server may have loaded with other parts |
+| Steps printed | A part counts as `core.py` |
+
+`maestro update` (`maestro engine --install`) does neither yet: [pitfalls](pitfalls.md#host-and-systemd).
 
 ## Refusals
 
@@ -136,7 +150,7 @@ service, not its `ssh` and `tmux` children.
 | Variables | `DEPLOY_BRANCH`, `DEPLOY_LEGACY_BEFORE`, `DEPLOY_ROOT`, `DEPLOY_INSTANCE`, `DEPLOY_UNITS_HOME`, `DEPLOY_TOKEN`, `DEPLOY_REPO`, `DEPLOY_ETC`, `DEPLOY_BACKUPS`, `DEPLOY_PYTHON`, `DEPLOY_STATE_URL`, `DEPLOY_RESTART_WEB`, `DEPLOY_USER_SYSTEMCTL`, `DEPLOY_NO_FETCH`, `DEPLOY_WAIT`, `DEPLOY_CLEAR_WAIT` (used mostly by `tests/test_deploy.py`). |
 
 Without the script: `install -D -m 644 <f> ~/<f>` file by file (`-m 755` for `wait-any.sh` and the hook), after
-backing up the installed file; a rollback is the reverse.
+backing up the installed file, `core.py` last (`touch` it if only one of its parts changed); a rollback is the reverse.
 
 Running tasks survive a restart of the dispatch server (detached wrapper). They do not survive a restart of
 `maestro.service` when they run from its cgroup (worker tasks over SSH); local tasks run in their own transient
@@ -145,6 +159,8 @@ units and do survive. A task killed this way becomes `failed` about a minute lat
 
 ## Not verified
 
+- Parts of `core.py` reloaded by the MCP server of a real installation (tested with `server.py` on a copy of `dispatch/` and
+  with `deploy.sh` on a temporary installation, 2026-12-29).
 - [Stop of the services](#stop-of-the-services) under a real systemd, and during a launch over SSH (tested with real
   processes, a real SIGTERM and a local launch made slow, `tests/test_arret_propre.py`, 2026-12-29).
 - Legacy detection against the real previous installation (tested with dated fake files and a fake

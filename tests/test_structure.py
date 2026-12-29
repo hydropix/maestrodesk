@@ -30,8 +30,8 @@ SLACK = 1.05    # a ceiling more than 5 % above the size must be lowered
 # FILE_MAX or less. Raising one is allowed: write the reason on the row.
 FILES = {
     "bin/maestro": (914, "one command file, runs before anything is installed"),
-    "deploy.sh": (900, "one script, copied and run alone"),
-    "dispatch/core.py": (5317, "to be split into dispatch/<part>.py"),
+    "deploy.sh": (937, "one script, copied and run alone; parts of core.py: order of the copy, date"),
+    "dispatch/core.py": (5189, "to be split into dispatch/<part>.py"),
     "dispatch/events.py": (1620, "one service; not split yet; --check reads the environment of its own unit"),
     "tools/secret-guard/command_guard.py": (1020, "hook copied alone to the PCs"),
     "web/app.py": (3314, "to be split into web/<part>.py"),
@@ -211,6 +211,47 @@ def import_directions(trees, exceptions):
                            "needs as arguments, or move the shared code to a part that both import. A program of its own: "
                            "name it in IMPORT_EXCEPTIONS (tests/test_structure.py) with the reason.")
     bad += [f"{path}: in IMPORT_EXCEPTIONS without needing it: delete its row." for path in exceptions if path not in used]
+    return bad
+
+
+# ---------- parts of core.py (docs/architecture.md, « Parts of core.py ») ----------
+
+CORE = "dispatch/core.py"
+PART_CALL = re.compile(r'^(?:[A-Za-z_]+ = )?_part\("([A-Za-z0-9_]+)"\)', re.M)  # same pattern as core_parts() of deploy.sh
+
+
+def python_names(files):
+    """A module of dispatch/ and one of web/ may not share a name: the desk loads both folders in one process."""
+    names = {f: {p.rsplit("/", 1)[-1] for p in files if re.fullmatch(f + r"/[^/]+\.py", p)} for f in ("dispatch", "web")}
+    return [f"{n}: in dispatch/ and in web/. The desk loads both folders by short name and would get only one: rename one."
+            for n in sorted(names["dispatch"] & names["web"])]
+
+
+def core_parts(files, trees):
+    """The calls of _part() are readable by deploy.sh; a part gets the reloaded siblings and loads no part at run time."""
+    tree, bad = trees[CORE], []
+    calls = [n.args[0].value for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "_part"]
+    if calls != PART_CALL.findall(files[CORE]):
+        bad.append(f"{CORE}: a _part() call that deploy.sh does not read. Write _part(\"name\") at the start of a line.")
+    deps = next((ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign)
+                 and getattr(n.targets[0], "id", "") == "SIBLING_DEPS"), {})
+    for name in calls:
+        path = f"dispatch/{name}.py"
+        if path not in trees:
+            bad.append(f"{CORE}: _part(\"{name}\"), but {path} does not exist.")
+            continue
+        top = trees[path].body
+        for node in ast.walk(trees[path]):
+            names = [a.name for a in node.names] if isinstance(node, ast.Import) else \
+                [node.module] if isinstance(node, ast.ImportFrom) else []
+            for mod in names:
+                if mod in ("settings", *deps) and not (node in top and isinstance(node, ast.Import)
+                                                       and not any(a.asname for a in node.names)):
+                    bad.append(f"{path}:{node.lineno}: write `import {mod}` at the top of the part: any other form keeps the "
+                               "version of the load, or another folder's.")
+                elif mod in calls and node not in top:
+                    bad.append(f"{path}:{node.lineno}: import the part {mod} at the top: inside a function it could get the "
+                               "version of another core.py.")
     return bad
 
 
@@ -406,6 +447,13 @@ class Structure(unittest.TestCase):
     def test_imports(self):
         self.none(import_directions(TREES_NOW, IMPORT_EXCEPTIONS))
 
+    def test_python_names(self):
+        self.none(python_names(FILES_NOW))
+
+    def test_core_parts(self):
+        self.none(core_parts(FILES_NOW, TREES_NOW))
+        self.assertIn("remote_cmd", PART_CALL.findall(FILES_NOW[CORE]))
+
     def test_page_names(self):
         self.none(shared_names(FILES_NOW))
 
@@ -485,6 +533,25 @@ class Violations(unittest.TestCase):
         self.assertEqual(f("dispatch/a.py", "import core", {"dispatch/a.py": "own process"}), [])
         self.one(f("dispatch/a.py", "import core", {"dispatch/a.py": ""}), "with the reason")
         self.one(f("dispatch/a.py", "import json", {"dispatch/a.py": "own process"}), "delete its row")
+
+    def test_python_names(self):
+        self.one(python_names({"dispatch/a.py": "", "web/a.py": "", "web/b.py": ""}), "a.py: in dispatch/", "rename")
+        self.assertEqual(python_names({"dispatch/a.py": "", "web/b.py": "", "modules/m/a.py": ""}), [])
+
+    def test_core_parts(self):
+        def f(call, part="", other=""):
+            files = {CORE: f'SIBLING_DEPS = {{"i18n": ("settings",)}}\n{call}\n_part("b")\n', "dispatch/a.py": part,
+                     "dispatch/b.py": other}
+            return core_parts(files, {p: ast.parse(t) for p, t in files.items()})
+        good = "import re, i18n\nimport settings\n"
+        self.assertEqual(f('_part("a")', good, "import a\nfrom a import x\n"), [])
+        self.assertEqual(f('a = _part("a")  # why', good), [])
+        for call in ("_part('a')", 'if 1:\n    _part("a")'):
+            self.one(f(call, good), "deploy.sh does not read", "start of a line")
+        self.one(f('_part("gone")'), "dispatch/gone.py does not exist")
+        for bad in ("from i18n import t", "import settings as st", "def f():\n    import i18n"):
+            self.one(f('_part("a")', bad), "dispatch/a.py:", "at the top of the part")
+        self.one(f('_part("a")', good, "def f():\n    import a"), "dispatch/b.py:2", "import the part a at the top")
 
     def test_page_names(self):
         def f(a, b, other="web/static/b.js"):

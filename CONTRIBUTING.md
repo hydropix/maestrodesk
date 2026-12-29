@@ -87,6 +87,7 @@ The first pull request of a new contributor waits for the maintainer to allow th
 | Size of a code file (outside `tests/`) | 800 lines | `FILES`: ceiling = size + 2 %, with the reason; lower it when code leaves the file |
 | Size of a Python function | 80 lines, 30 branches | `FUNCTIONS`; its row follows the function when it moves |
 | A part never imports the file it was taken from | no `core` nor `server` in `dispatch/*.py`, no `app` in `web/*.py` | `IMPORT_EXCEPTIONS`: programs of their own |
+| Parts of `core.py` ([rules](docs/architecture.md#parts-of-corepy)) | `_part("name")` at the start of a line; reloaded siblings imported as `import x` at the top; no name shared by `dispatch/` and `web/` | none |
 | Page scripts (`web/static/`, `modules/*/static/`) share one scope | a top-level name is declared once | none |
 | A script of `web/static/` has its tag in `index.html` | | `app.js` (added by `layout.js`), `sw.js` |
 | Table [Where to change what](docs/architecture.md#where-to-change-what) | files and words exist | none |

@@ -273,8 +273,8 @@ Each card uses the same fields: **Problem** · **Principle** · **Reference** ·
     has a marker, plus all their descendants, and stops them (3 passes).
   - Verify with a last search. Report "stopped" only if verified, otherwise "NOT verified" / "still running".
   - Optional Windows Job Object launcher (`kill_tree`) so that processes die when the launcher ends.
-- **Reference.** `docs/tasks.md#cancellation`; `dispatch/core.py` (`cancel_task`, `remote_stop`, `STOP_PS`,
-  `STOP_SH`, `job_launcher`).
+- **Reference.** `docs/tasks.md#cancellation`; `dispatch/core.py` (`cancel_task`, `remote_stop`),
+  `dispatch/remote_cmd.py` (`STOP_PS`, `STOP_SH`, `job_launcher`).
 - **Depends on.** C2.
 - **Tier.** B. Needed as soon as workers run on Windows over SSH.
 - **Adapt.** On Linux workers, a transient systemd unit (or a process group) per task gives the same result more simply.

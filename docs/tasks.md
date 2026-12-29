@@ -53,7 +53,8 @@ strings, not translated; see the i18n page.
   `QUESTION:`), `done`; plus `queued` ([quota](quota.md#queue)) and `blocked` (below). `failed` also covers a task
   stopped because its machine no longer answers ([below](#unreachable-machine)) or whose launcher died on the host
   ([below](#lost-launcher)).
-- `core.py` is recompiled on the next tool call when it changes and replaced only if it loads; a failing new
+- `core.py` is recompiled on the next tool call when it changes, with its [parts](architecture.md#parts-of-corepy), and
+  replaced only if it loads; a failing new
   version is reported with a warning and the old one is kept. Changing `server.py` (a tool, a signature) needs a
   Reconnect.
 - Instructions injected into every task (`prompts/worker/<lang>.md`, slots, overridable by the instance): report,
