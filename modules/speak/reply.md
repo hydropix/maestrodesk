@@ -26,11 +26,11 @@ At the real end of the sentence (plus the delay of the loudspeaker, 0.5 s at mos
 | Nobody speaks for `speak_reply_wait` | Closed; nothing transcribed nor written, no message. A word begun at the very end gets 0.6 s more |
 | `speak_reply_pause` of silence after somebody spoke | End of the dictation, review window |
 | Esc, click on the sign "Listening", "Cancel" of the console | Closed, nothing kept |
-| Before a voice is heard: any click, any key, page hidden | Closed, nothing kept: the user answers by hand |
+| Before a voice is heard: any click, any key, page hidden, window narrowed to the phone layout | Closed, nothing kept: the user answers by hand |
 | Text typed or pasted, even after a voice was heard | Closed, nothing kept |
 | Send after a voice was heard | End of the dictation, review window: unlike an ordinary dictation, never sent without it |
-| Page hidden after a voice was heard | End of the dictation |
-| Noise transcribed to nothing | The review closes by itself |
+| Page hidden, or window narrowed to the phone layout, after a voice was heard | End of the dictation |
+| Noise transcribed to nothing (422 of `/api/m/voice/dictate`) | The review closes by itself, no message nor sound; an ordinary dictation still says so |
 
 While it listens, a sign with a red dot stays at the bottom of the screen, wherever the console is. The text already typed is never touched.
 

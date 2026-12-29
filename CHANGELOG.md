@@ -277,6 +277,8 @@ once releases start.
 
 ### Fixed
 
+- Module `speak`, microphone after a question: a noise taken for a voice leaves no message nor sound, and a window narrowed to the
+  phone layout closes the microphone and no longer stretches the banner. **Upgrading**: deploy `web` and `modules`, reload the pages.
 - `maestro update` and `install.sh`: a change in a part of `dispatch/core.py` is loaded by the running MCP server. `core.py` is
   copied last, and its date is refreshed when one of its parts is newer, also after an installation that was cut; nothing changed
   = no reload. **Upgrading**: nothing to do by hand, the update that brings this already does it. See

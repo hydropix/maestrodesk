@@ -47,5 +47,5 @@ html.phone body:has(.ph-note:not([hidden])) .said{top:calc(var(--vvt,0px) + var(
 .speak-listen small{font-size:12px;color:var(--txt2)}
 .speak-listen i{width:12px;height:12px;border-radius:50%;background:var(--r);animation:pulse 1.2s ease-in-out infinite}
 .speak-listen.heard i{animation:none;box-shadow:0 0 0 4px color-mix(in srgb,var(--r) 30%,transparent)}
-body:has(.speak-listen:not([hidden])) .said:not(.top){bottom:80px} /* the banner of the announcement stays readable above it */
+html:not(.phone) body:has(.speak-listen:not([hidden])) .said:not(.top){bottom:80px} /* the banner of the announcement stays readable above it */
 @media (prefers-reduced-motion:reduce){.speak-listen i{animation:none}}
