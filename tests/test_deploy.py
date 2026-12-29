@@ -771,10 +771,11 @@ class Deploy(unittest.TestCase):
         self.commit("suite")
         out = self.ok("web", "dispatch", "--accord", "--dry-run")
         self.assertEqual([ln for ln in out.splitlines() if " → " in ln][-1].split()[0], self.CORE)
+        before = self.age(self.CORE)  # the date the backup keeps
         _, done = self.copies("web", "dispatch", "--accord")
         self.assertEqual((len(done), done[-1]), (5, ("install", self.CORE)))
         name = self.state()["dispatch"]["sauvegarde"]
-        before = self.age(self.CORE)
+        self.assertEqual((self.root / "deploy-backup" / name / self.CORE).stat().st_mtime_ns, before)
         out, done = self.copies("rollback", name, "--accord")
         self.assertEqual((len(done), done[-1]), (5, ("install", self.CORE)))
         self.assertGreater(self.stamp(self.CORE), before)  # dated now, not the date of the backup
