@@ -27,6 +27,8 @@ At the real end of the sentence (plus the delay of the loudspeaker, 0.5 s at mos
 | `speak_reply_pause` of silence after somebody spoke | End of the dictation, review window |
 | Esc, click on the sign "Listening", "Cancel" of the console | Closed, nothing kept |
 | Before a voice is heard: any click, any key, page hidden | Closed, nothing kept: the user answers by hand |
+| Text typed or pasted, even after a voice was heard | Closed, nothing kept |
+| Send after a voice was heard | End of the dictation, review window: unlike an ordinary dictation, never sent without it |
 | Page hidden after a voice was heard | End of the dictation |
 | Noise transcribed to nothing | The review closes by itself |
 

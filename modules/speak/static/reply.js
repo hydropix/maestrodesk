@@ -105,7 +105,8 @@ function MaestroReply(desk) {
     }, EVERY);
   }
 
-  addEventListener('input', () => { typed = Date.now(); }, { passive: true, capture: true });
+  // Text written by hand wins, even once a voice was heard (it may be somebody else's)
+  addEventListener('input', () => { typed = Date.now(); drop(); }, { passive: true, capture: true });
   addEventListener('keydown', (e) => {
     if (!cur) return;
     if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); drop(); } else if (!cur.heard && !MUTE.test(e.key)) drop(); // answers by hand

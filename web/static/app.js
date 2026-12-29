@@ -5773,7 +5773,8 @@ $('#composer').addEventListener('submit', async (e) => {
   e.preventDefault();
   if (hearing && !hearing.heard) listenDrop(hearing); // nothing said: the text typed is sent as usual
   // During dictation: Send (button or Enter) stops the mic and sends the transcription without a pop-up
-  if (rec && CX === consoleTarget) { audioCtx(); rec.direct = true; rec.recorder.stop(); return; }
+  // (opened without a click, listen: a voice nearby may have been taken for the answer, so it always goes through the review)
+  if (rec && CX === consoleTarget) { audioCtx(); rec.direct = !rec.auto; rec.recorder.stop(); return; }
   if (dictDirect && CX === consoleTarget) return toast(i18n.t('ui.dictee_en_cours_de_transcription_elle'));
   const text = msgEl.value, wasDictated = dictPrefix, fixes = dictFixes;
   msgEl.value = ''; autosize();
@@ -6044,7 +6045,7 @@ function micState(st, title) {
   if (c === consoleTarget) micHint(st === 'rec');
   if (!b) return;
   // While listening, the send button sends without rereading: red ring and bubble; original title restored afterwards
-  if (st === 'rec') { b.dataset.rec = '1'; if (b.dataset.t0 == null) b.dataset.t0 = b.title; b.title = i18n.t('ui.envoyer_sans_relire_la_dictee_part'); }
+  if (st === 'rec' && !hearing) { b.dataset.rec = '1'; if (b.dataset.t0 == null) b.dataset.t0 = b.title; b.title = i18n.t('ui.envoyer_sans_relire_la_dictee_part'); }
   else { delete b.dataset.rec; if (b.dataset.t0 != null) { b.title = b.dataset.t0; delete b.dataset.t0; } }
 }
 // Phone, open mic: "Listening" + duration between Cancel and Finish (CSS under html.phone only);

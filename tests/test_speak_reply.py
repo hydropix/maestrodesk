@@ -114,6 +114,10 @@ console.log(JSON.stringify(out));""", page=True)
 console.log(JSON.stringify([h, kept, R.listening, log]));""", page=True)
         self.assertEqual(got, [True, True, False, ["finish"]])
 
+    def test_text_typed_wins_over_a_voice(self):
+        got = self.js("await ready(); open(); go(500); sound = voice(-24); go(800); const h = R.heard; on.input(); console.log(JSON.stringify([h, R.listening, log]));", page=True)
+        self.assertEqual(got, [True, False, ["drop"]])
+
     def test_refusals(self):
         got = self.js("""const out = {};
 out.unknown = open(); await ready();

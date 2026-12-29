@@ -899,6 +899,16 @@ class Browser(unittest.TestCase):
         self.assertTrue(b.js(self.CLOSED))
         self.assertEqual(b.js("[__sent, msgEl.value, pending.length]"), [1, "Brouillon", 0])  # read again before it is sent
 
+    def test_send_after_a_voice_goes_to_the_review(self):
+        b = self.asked()
+        b.wait(f"{self.LISTENS} && mic.dataset.state === 'rec'", 5)
+        time.sleep(0.6)
+        b.js("__speak(5)")
+        b.wait("!!document.querySelector('.speak-listen.heard')", 3)
+        b.js("document.getElementById('composer').requestSubmit()")
+        b.wait("!dpEl.hidden && dpIn.value === 'La version B.'", 4)
+        self.assertEqual(b.js("[__sent, msgEl.value, pending.length]"), [1, "Brouillon", 0])
+
     def test_noise_transcribed_to_nothing_leaves_no_trace(self):
         b = self.asked()
         b.js("__text = ''")
