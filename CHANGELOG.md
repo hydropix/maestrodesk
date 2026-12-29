@@ -243,6 +243,9 @@ once releases start.
 
 ### Fixed
 
+- Workers resuming after a cut identify their leftover processes by name and PID, and are told never to print full command lines: such
+  a list could copy a token into a journal. **Upgrading**: deploy `dispatch` (prompts); an instance that replaces `recovery_rule`
+  changes its own text.
 - Decision card: "Retry" copies again at once instead of repeating for a minute the failure kept by the host; "Loading…" during the
   first copy of a video; the name and the button of an HTML board no longer cover the top of its page.
 - Module `speak`: the outline of the header buttons ("Pending", "To do", "n to decide", menu) stays inside their edge: it no longer

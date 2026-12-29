@@ -99,7 +99,7 @@ Quota: this task runs on the priority account of the {{user}} ({{now}}, at launc
 {{account}}: quota unknown
 
 <!-- slot: recovery_rule -->
-Recovery after a cut: your previous task {{task_id}} {{why}}. First of all, check whether processes that YOU launched in this session (tests, builds, servers, monitors…) are still running and stop only those, identifying them by their command line; touch no other process. Then redo in the foreground what was not verified, without relying on a result you did not see.
+Recovery after a cut: your previous task {{task_id}} {{why}}. First of all, check whether processes that YOU launched in this session (tests, builds, servers, monitors…) are still running and stop only those, identifying them by their name and PID (if needed the start time or the folder); never print full command lines, they may contain a secret; touch no other process. Then redo in the foreground what was not verified, without relying on a result you did not see.
 
 <!-- slot: recovery_cause -->
 was interrupted ({{cause}})
