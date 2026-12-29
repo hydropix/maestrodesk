@@ -8,6 +8,9 @@ once releases start.
 
 ### Added
 
+- Module `speak`: `SPEAK_SPEED` in `env/speak.env` (0.8 to 1.5, default 1.0: nothing changes), speed of the voice for "Listen" and
+  the announcements, same pitch. **Upgrading**: deploy `modules` and `units` together (the unit starts a new file of the module),
+  restart `maestro-speak` only. See [modules/speak/README.md](modules/speak/README.md#speed).
 - Phone: the menu is a dashboard that fits on one screen: counters (to decide, to do, running, to read), tools three per line,
   theme and notifications. A finished report no longer opens a window: it goes to "To read", and is archived once opened or after
   12 h; a failure stays until it is opened. New screens "To read" / History and "Open documents", with a way back to the menu. The

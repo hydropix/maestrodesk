@@ -120,6 +120,7 @@ restart `maestro-web`, then remove the folder `~/.local/share/maestro-speak`.
 | `speak_words` | `config.json` | `{}` | Pronunciations, `{written: said}`. Whole words, longest first; an entry with a capital letter only matches as written. Read again at each reading |
 | `speak_lang` | `config.json` | `fr` | Language of the text preparation: that of the installed model |
 | `SPEAK_VOICE` | `env/speak.env` | `paul` | `anna`, `azelma`, `charles`, `eponine`, `eve`, `fantine`, `george`, `jane`, `mary`, `michael`, `paul`, `vera`. After a change: `install.sh`, then restart `maestro-speak` |
+| `SPEAK_SPEED` | `env/speak.env` | `1.0` | [Speed](#speed) of the voice, 0.8 to 1.5, decimal point. After a change: restart `maestro-speak` only |
 | `SPEAK_PORT` | `env/speak.env` | `8742` | Port on 127.0.0.1; then also `MAESTRO_SPEAK_URL=http://127.0.0.1:<port>` in `env/web.env` (loopback only, any other address is refused) |
 
 ```json
@@ -130,6 +131,18 @@ restart `maestro-web`, then remove the folder `~/.local/share/maestro-speak`.
 ```
 
 A pronunciation is written as a French reader would say it; adjust by ear.
+
+### Speed
+
+`SPEAK_SPEED=1.05` to `1.10` is slightly faster. It applies to "Listen" and to the announcements; the pitch of the voice does not
+move. The pause between two sentences (0.12 s) is not changed.
+
+| Point | Detail |
+|---|---|
+| Why not the engine | Pocket TTS v4.0.1 has no speed setting, neither at start nor per sentence |
+| At `1.0` | `speak_serve.py` replaces itself with the engine: same process, same port, same sound as without it |
+| Otherwise | The engine listens on a free loopback port; `speak_serve.py` (Python standard library) listens on `SPEAK_PORT` and shortens the sound while it streams: it skips whole periods of the voice under a 12 ms crossfade, the rest is copied as it is. About 15 ms of computing per second of sound |
+| Wrong value | Not a number, `1,05`, out of range: 1.0, and a warning in the journal (`journalctl --user -t maestro-speak`) |
 
 ## What is read
 
@@ -157,14 +170,14 @@ sentence, 2 sentences computed at the same time for all browsers (then 429 after
 | `announce.py` | Which announcement may be said now, by which screen: pure logic, in memory. `Announcer(sources, quiet, desk, compose)`: a source is a function returning `[{id, at, text, about}]` (`chosen` in `web.py`: comments of the Producer); `desk` is the `Watch` |
 | `watch.py` | What the desk announces by itself: compares the snapshots of `Reader` (`web.py`, background thread), names, grouped sentence; pure logic, in memory |
 | Announcement | Each poll of a switched-on screen carries `X-Maestro-Speak` (`<screen>;<seconds since last use>;<0, 1 busy, - off>`, then `;all` at the level "everything"); `/api/state` `speak` names the sentence and the screen; that screen gets the sound with `POST /api/m/speak/announce` (410 for anybody else); `/leave` when the page closes. Then [screen.md](screen.md) |
-| `maestro-speak.service` | User service, `pocket-tts serve` on 127.0.0.1:8742: int8 weights, one thread, `Nice=10`, 768 MB at most. No access control of its own: any process of the host can ask it to speak |
+| `maestro-speak.service` | User service, `speak_serve.py` ([speed](#speed)) then `pocket-tts serve` on 127.0.0.1:8742: int8 weights, one thread, `Nice=10`, 768 MB at most. No access control of its own: any process of the host can ask it to speak |
 
 Privacy: no text is written on disk. The requests logged by `maestro-web` carry no text; the output of `maestro-speak` is
 discarded, because the engine writes the start of some sentences in its warnings.
 
 ## Troubleshooting
 
-`maestro-speak` leaves nothing in the journal. To see why it does not start:
+`maestro-speak` leaves nothing in the journal but the warning about [`SPEAK_SPEED`](#speed). To see why it does not start:
 
 ```sh
 systemctl --user stop maestro-speak && cd ~/.local/share/maestro-speak
@@ -192,6 +205,8 @@ The other voices of the model are not offered: some forbid commercial use.
 
 The tests use a fake voice service. With the real one, on a real host:
 
+- `SPEAK_SPEED`: how it sounds by ear, and the service under systemd. Measured with the real engine and the voice `michael` outside
+  systemd (2026-12-29): duration divided by the speed, same pitch, same time to the first sound;
 - complete run of `install.sh`, start of the service with the local configuration, memory, time to the first sound;
 - how it sounds: pauses between sentences, short sentences, long ones cut at a comma, acronyms, names;
 - "Stop" through a reverse proxy, real computing stopped;
