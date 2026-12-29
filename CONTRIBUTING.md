@@ -128,8 +128,9 @@ tests (`alice`, `host`, `proj-a`, `example.com`). Check your diff before you pus
 
 ### Merging (maintainer)
 
-A merge made by GitHub writes the e-mail address of the account in a public commit, unless another one is given.
-Give the `noreply` address, one command at a time:
+GitHub writes the account's e-mail address in public commits: the merge, and the trial merge it makes for each open
+pull request (`refs/pull/<n>/merge`), where no option replaces it. Turn on *Settings › Emails › Keep my email addresses
+private* on the account first. Then merge with the `noreply` address, one command at a time:
 
 ```sh
 gh pr checks <n> --watch --required
