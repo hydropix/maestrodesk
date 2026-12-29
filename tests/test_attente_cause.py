@@ -183,7 +183,7 @@ class Lists(unittest.TestCase):
             const read = (row) => { const e = row.querySelector('.row-why'), m = row.querySelector('small, .t2');
               return { why: e && e.textContent, cut: !!e && cut(e, row), meta: m.textContent, metaCut: cut(m, row) }; };
             const res = { hist: {}, card: {} };
-            for (const t of T) res.hist[t.id] = read(hist.el.querySelector(`[data-open-task="${t.id}"]`));
+            for (const t of T) res.hist[t.id] = read(hist.el.querySelector(`[data-open-task="${t.id}"],[data-ph-rep="${t.id}"]`));
             if (isPhone()) { phStack.length = 0; phRender(true); } // back to the conversation
             renderChat(true);
             for (const t of T) res.card[t.id] = read(chatEl.querySelector(`[data-task="${t.id}"]`));

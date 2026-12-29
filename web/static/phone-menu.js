@@ -27,7 +27,7 @@ function phInTick() {
   if (first) phIn.since = old;
   const kept = phIn.ko.filter((x) => !tasksRead.has(x.id) && phKo(rows.get(x.id) || x)), have = new Set(kept.map((x) => x.id));
   const add = [...rows.values()].filter((t) => phKo(t) && !tasksRead.has(t.id) && !have.has(t.id) && phEnd(t) > phIn.since)
-    .map((t) => ({ id: t.id, title: taskTitle(t), project: t.project, machine: t.machine, state: t.state, end: Math.round(phEnd(t)) }));
+    .map((t) => ({ id: t.id, title: taskTitle(t), project: t.project, machine: t.machine, state: t.state, cause: t.cause || '', end: Math.round(phEnd(t)) }));
   const moved = add.length > 0 || kept.length !== phIn.ko.length;
   if (moved) phIn.ko = [...kept, ...add].sort((a, b) => a.end - b.end).slice(-PH_KO_MAX);
   phIn.since = Math.max(phIn.since, old); // goes out with the next save
@@ -61,17 +61,17 @@ function phReportsLeft() {
 
 // ---------- rows ----------
 const phWhen = (s) => (phNow() - s < READ_AFTER || new Date(s * 1000).toDateString() === new Date().toDateString() ? hhmm(new Date(s * 1000).toISOString()) : dayMonth(s * 1000));
-const phRow = (attr, title, sub, when, tag = '', cls = '') => `<button type="button" class="ph-line${cls}" ${attr}><span class="ph-line-t"><b>${esc(title)}</b>` +
-  `<small>${tag}${esc(sub)}</small></span><span class="ph-line-h">${when}</span></button>`;
+const phRow = (attr, title, sub, when, tag = '', cls = '', why = '') => `<button type="button" class="ph-line${cls}" ${attr}><span class="ph-line-t"><b>${esc(title)}</b>` +
+  `${why}<small>${tag}${esc(sub)}</small></span><span class="ph-line-h">${when}</span></button>`;
 const phKoLbl = (t) => (t.state === 'failed' ? i18n.t('ui.echec_2') : i18n.t('ui.interrompue_c1'));
 const phTag = (label, sub, cls) => `<em class="${cls}">${esc(label)}</em>${sub ? ' · ' : ''}`;
 const phSec = (title, rows, none, act = '') => `<div class="ph-sec"><h3>${esc(title)}${rows.length ? ` <span>${rows.length}</span>` : ''}</h3>${act}</div>` +
   (rows.length ? `<div class="ph-lines">${rows.join('')}</div>` : `<div class="ph-none">${esc(none)}</div>`);
 function phTaskRow(t) {
-  const ko = phKo(t), k = stateKey(t), attr = phUnread(t) ? `data-ph-rep="${esc(t.id)}"` : `data-open-task="${esc(t.id)}"`;
+  const ko = phKo(t), k = stateKey(t), why = whyHtml(t.cause || waitNote(t)), attr = phUnread(t) ? `data-ph-rep="${esc(t.id)}"` : `data-open-task="${esc(t.id)}"`;
   const tag = ko ? phTag(phKoLbl(t), t.project, 'ko')
-    : k === 'done' || k === 'running' ? '' : phTag((STATES[k] || STATES.running)[0].toLowerCase(), t.project, k === 'blocked' || k === 'needs_input' ? 'sig' : '');
-  return phRow(attr, taskTitle(t), t.project || '', phOver(t) || t.end || t.ended_ago != null ? phWhen(phEnd(t)) : tm(esc(dur(t.duration || 0))), tag);
+    : k === 'done' || k === 'running' || why ? '' : phTag((STATES[k] || STATES.running)[0].toLowerCase(), t.project, k === 'blocked' || k === 'needs_input' ? 'sig' : '');
+  return phRow(attr, taskTitle(t), t.project || '', phOver(t) || t.end || t.ended_ago != null ? phWhen(phEnd(t)) : tm(esc(dur(t.duration || 0))), tag, '', why);
 }
 
 // ---------- "To read" / History (window `hist`, phone rendering) ----------

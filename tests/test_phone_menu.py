@@ -29,6 +29,7 @@ let peekId = null;
 const MOD = { tools: new Set() }, STATES = { running: ['EN COURS'], queued: ['EN ATTENTE'], done: ['FINI'], cancelled: ['ANNULÉE'] };
 const i18n = { t: (k, n) => k.slice(3) + (n ?? ''), many: (n) => n > 1 }, esc = String, tm = (s) => s, dur = (s) => s + 's';
 const taskTitle = (t) => t.title || t.id, stateKey = (t) => t.state, hhmm = () => 'HH:MM', dayMonth = () => 'JJ mois', relLbl = () => 'joint', machShort = (m) => m;
+const whyHtml = (w) => (w ? `<span class="row-why">${w}</span>` : ''), waitNote = (t) => t.queued || '';
 const phTitle = (id) => wins[id].name || id;
 const save = () => { saves++; }, phNotify = (id) => notes.push(id), closeWin = (id) => { closed.push(id); objs.delete(id); delete wins[id]; };
 const task = (id, state, h, o = {}) => ({ id, state, title: 'T ' + id, project: 'beta', machine: 'pc1', ended_ago: state === 'running' ? null : h * H, age: h * H + 60, duration: 60, ...o });
@@ -105,13 +106,13 @@ console.log(JSON.stringify([notes, saves, Object.keys(wins)]));""")
 
     def test_every_task_in_one_section(self):
         got = self.js("""
-D.tasks = [task('run', 'running', 0), task('queue', 'queued', 0), task('q', 'needs_input', 1), task('qa', 'needs_input', 1, { answered: true }), task('a', 'done', 1), task('ko', 'failed', 1), task('old', 'done', 20), task('x', 'cancelled', 1)];
+D.tasks = [task('run', 'running', 0), task('queue', 'queued', 0), task('q', 'needs_input', 1), task('qa', 'needs_input', 1, { answered: true }), task('a', 'done', 1), task('ko', 'failed', 1, { cause: 'PC injoignable' }), task('old', 'done', 20), task('x', 'cancelled', 1)];
 phInTick();
 const html = phHistHtml(), arch = html.slice(html.indexOf('<details'));
 phHistAt = 'run'; const run = phHistHtml();
 console.log(JSON.stringify([count(html, 'ph_a_lire'), count(html, 'en_cours_5'), count(html, 'questions'), (arch.match(/ph-line"/g) || []).length, (html.match(/ph-line"/g) || []).length,
   (html.match(/data-ph-rep/g) || []).length, html.indexOf('ph_a_lire') < html.indexOf('en_cours_5'), run.indexOf('en_cours_5') < run.indexOf('ph_a_lire'),
-  html.includes('<small><em class="ko">echec_2</em> · beta</small>'), html.includes('data-ph-read')]));""")
+  html.includes('<span class="row-why">PC injoignable</span><small><em class="ko">echec_2</em> · beta</small>'), html.includes('data-ph-read')]));""")
         self.assertEqual(got, ["2", "2", "1", 3, 8, 2, True, True, True, True])
 
     def test_documents(self):

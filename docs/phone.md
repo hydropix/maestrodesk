@@ -45,7 +45,7 @@ The read marks of the phone and of the PCs are separate, as their layouts are.
 | "Open documents" (`ph-docs`, `phDocsHtml`) | Open tasks, Files (documents, images, galleries), Others (meetings, discussions, asides, post-its, mind maps, windows of modules), most recent first |
 
 One line per item: title cut on one line, project below, time on the right (day when older than 12 h and not today); "failed" or
-"interrupted" in red before the project. Date of a window: when it was opened (`wins[id].at`, phone only), else the end of its task
+"interrupted" in red before the project; why the task failed or waits, when the desk knows it, on lines of its own, never cut. Date of a window: when it was opened (`wins[id].at`, phone only), else the end of its task
 or the day of its attachment.
 
 ## Not verified
