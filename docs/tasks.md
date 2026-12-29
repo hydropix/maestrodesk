@@ -61,7 +61,8 @@ strings, not translated; see the i18n page.
   protect the lead's own context, delegate reading and collecting to `collecte` and well-defined code batches to
   `execution`, model per the subagent's work through `model_rule`, condensed return; a `Subagents:` line in the
   report; agents, default model and delegation signals: [sub-agents](subagents.md)); foreground; `FILE:`; hygiene
-  (below).
+  (below). Options and their pictures: slot `choice_rule`, [decision card](decision-card.md), which also describes the one message
+  sent back when a question does not follow it.
 - A worker that leaves processes behind after the report gets `leftover` (`[processes left on the PC]`); they are
   not killed blindly.
 

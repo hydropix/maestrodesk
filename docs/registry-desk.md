@@ -10,7 +10,7 @@ What the desk makes of a question, its options and its pictures (letters correct
 
 ## Registry fields read by the desk
 
-Written by the Producer (`~/maestro/open-loops.json`, format: [architecture](architecture.md#data-on-the-host)),
+Written by the Producer, or by dispatch at its request ([card filed from the task](decision-card.md#card-filed-from-the-task)) (`~/maestro/open-loops.json`, format: [architecture](architecture.md#data-on-the-host)),
 read-only for the desk. All optional; an item without them shows as before.
 
 | Field | Read as (`open_loops.open_items`) | Desk |

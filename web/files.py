@@ -385,6 +385,11 @@ class Cache:
             self.fails.pop(key, None)
             return dest
 
+    def forget(self, task_id, n):
+        """« Retry » of the desk: a copy that failed less than FAIL_TTL ago is tried again at once."""
+        if re.fullmatch(r"\d{1,3}", n or ""):
+            self.fails.pop((task_id, int(n)), None)
+
     def clean(self, force=False):
         """Copies of the tasks' files (folders TASK_DIR): deletes what has not been used for CACHE_DAYS, then the oldest
         beyond the quota. Everything else under root (Producer's documents, modules, box copies) is never touched.

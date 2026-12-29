@@ -9,6 +9,7 @@ const BV = (() => {
   const st = new Map();   // section id → what the user is doing on this question (S)
   const fail = new Map(); // address of a picture that did not come → reason
   const came = new Set(); // addresses already loaded once
+  const ready = new Set(); // videos already shown by the player once
   const size = new Map(); // address → proportion read from the picture itself (not known by the server yet)
   let saveT = 0;
 
@@ -132,6 +133,8 @@ const BV = (() => {
     return th === 'none' ? '<span class="bv-m bv-dark"></span>'
       : `<img class="bv-m vt-img" alt="${esc(alt)}" loading="lazy" draggable="false" data-vsrc="${u}" data-u="${u}" src="${typeof th === 'string' ? th : u + '&thumb=1'}">`;
   }
+  // Not on screen yet (first copy from the PC…): the picture, the thumbnail of a video, or the video itself once played
+  const waits = (v, play) => { const u = url(v); return play ? !ready.has(u) : !came.has(u) && !(vid(v) && vthumbs.get(u) === 'none'); };
   // Empty frame: name, then why there is nothing to see
   function empty(title, v, mark) {
     const u = url(v), why = fail.get(u);
@@ -151,7 +154,7 @@ const BV = (() => {
     const play = ok && vid(v) && x.play;
     const all = views.map((y) => m.opts.map((p) => { const z = y.of.get(p.key), on = y === w && p.key === cur && !play; return `<span class="bv-cell${on ? ' on' : ''}"${y === w ? '' : ' hidden'}>${there(z) && !fail.has(url(z)) ? pic(z, name(p, z.caption)) : ''}</span>`; }).join('')).join('');
     return `<div class="bv-stage${play ? ' playing' : ''}" ${box(x, 'v', m.opts.flatMap((p) => p.views))}>
-      <span class="bv-wait"${ok && !vid(v) && !came.has(u) ? '' : ' hidden'}>${i18n.t('ui.chargement')}</span>${all}
+      <span class="bv-wait"${ok && waits(v, play) ? '' : ' hidden'}>${i18n.t('ui.chargement')}</span>${all}
       ${play ? `<video class="bv-vid" controls loop playsinline data-of="${esc(s.id)}" src="${u}"></video>` : ''}
       ${ok ? (vid(v) && !play ? playBtn(title, 'data-bv-play') : '') + over(title, 'v', i18n.t('ui.agrandir')) : empty(name(o), v, !o.views.length && o.mark)}</div>`;
   }
@@ -162,7 +165,8 @@ const BV = (() => {
     const html = HTML_EXT.has(v.ext) && v.task;
     const body = html ? `<iframe class="bv-frame" sandbox="" loading="lazy" title="${esc(title)}" referrerpolicy="no-referrer" src="${u}&view=1"></iframe>`
       : v.kind === 'other' ? `<span class="bv-empty"><b>${esc(v.name || title)}</b></span>` : pic(v, title);
-    return `<div class="bv-stage${html ? ' bv-html' : ''}${cls}" ${box(x, zoom, pair)}>${body}${vid(v) ? playBtn(title, `data-bv-zoom="${zoom}"`) : ''}${over(title, zoom, text)}</div>`;
+    const wait = `<span class="bv-wait"${html || v.kind === 'other' || !waits(v) ? ' hidden' : ''}>${i18n.t('ui.chargement')}</span>`;
+    return `<div class="bv-stage${html ? ' bv-html' : ''}${cls}" ${box(x, zoom, pair)}>${wait}${body}${vid(v) ? playBtn(title, `data-bv-zoom="${zoom}"`) : ''}${over(title, zoom, text)}</div>`;
   }
   // Pictures opened by "Enlarge" (viewer of the desk, never a tab): the same view of every option, before with after…
   function zoomList(s, m, x, id, a) {
@@ -279,7 +283,7 @@ const BV = (() => {
     if (d.bvView != null) { hold(root, s); x.view = d.bvView; return show(); }
     if ('bvPlay' in d) { x.play = true; x.paused = false; return show(); }
     if ('bvFiles' in d) { x.files = !x.files; return show(); }
-    if (d.bvRetry != null) { fail.delete(d.bvRetry); return show(); }
+    if (d.bvRetry != null) { retry(b, d.bvRetry); return true; }
     if ('bvOther' in d) { const f = root.querySelector('.q-reply'), i = f.querySelector('input'); if (i.value.trim() || fpList(i.id).length) f.requestSubmit(); else i.focus({ preventScroll: true }); return true; }
     if ('other' in d) {
       x.open = !x.open; show();
@@ -307,6 +311,27 @@ const BV = (() => {
     if (again) { setTimeout(() => { el.bvAsk = false; if (el.isConnected && (el.dataset.u || el.getAttribute('src')) === u) { el.src = u; if (el.tagName === 'VIDEO') el.play().catch(() => {}); } }, RETRY_MS); return; }
     el.bvAsk = false; fail.set(u, why); qRender();
   }
+  // "Retry": the host forgets the failure it keeps for a minute, then the picture is asked again
+  async function retry(b, u) {
+    if (b.disabled) return;
+    b.disabled = true; b.textContent = i18n.t('ui.chargement');
+    let why = '';
+    try {
+      const r = await fetch(u + '&check=1&retry=1', { cache: 'no-store' }), d = await r.json().catch(() => ({}));
+      if (!r.ok) why = d.error || i18n.t('ui.erreur_0', r.status);
+    } catch (err) { why = err.message; }
+    b.disabled = false; b.textContent = i18n.t('ui.bv_reessayer');
+    if (why) fail.set(u, why); else { fail.delete(u); came.delete(u); ready.delete(u); vthumbs.delete(u); vtWhy.delete(u); }
+    qRender();
+  }
+  // Video without a thumbnail: file not retrieved = its reason and "Retry"; otherwise unreadable here, dark frame with its button
+  async function noThumb(u) {
+    try {
+      const r = await fetch(u + '&check=1', { cache: 'no-store' }), d = await r.json().catch(() => ({}));
+      if (!r.ok) fail.set(u, d.error || i18n.t('ui.erreur_0', r.status));
+    } catch { /* desk not reachable: next render */ }
+    qRender();
+  }
   function init() {
     load();
     document.addEventListener('load', (e) => {
@@ -314,6 +339,10 @@ const BV = (() => {
       const first = !came.has(u) || !size.has(u);
       came.add(u); if (el.naturalWidth) size.set(u, el.naturalWidth / el.naturalHeight);
       if (first && !el.closest('.bv-th')) qRender();
+    }, true);
+    document.addEventListener('loadeddata', (e) => {
+      const u = e.target.classList?.contains('bv-vid') && e.target.getAttribute('src');
+      if (u && !ready.has(u)) { ready.add(u); qRender(); }
     }, true);
     document.addEventListener('error', (e) => {
       const c = e.target.classList; if (!c) return;
@@ -335,5 +364,5 @@ const BV = (() => {
       flush();
     });
   }
-  return { init, S, save, flush, drop, typed, pull, after, hold, html, head, reply, media, more, banner, markText, model, isPlain, chosen, viewsOf, annexes, click, st };
+  return { init, noThumb, S, save, flush, drop, typed, pull, after, hold, html, head, reply, media, more, banner, markText, model, isPlain, chosen, viewsOf, annexes, click, st };
 })();

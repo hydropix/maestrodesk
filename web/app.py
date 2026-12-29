@@ -842,6 +842,20 @@ def task_dirs():
     return sorted((d for d in dispatch.TASKS.iterdir() if (d / "meta.json").exists()), reverse=True)
 
 
+def _answers(d, meta, st=None):
+    """Tasks whose question no longer waits because of this one: its parent; a report sent back to its lead for the format of its
+    card (`card_return`) only while the send-back stands in for it (dispatch.card_holds): otherwise its card is shown again."""
+    back, parent = meta.get("card_return"), meta.get("parent")
+    res = {parent} if parent and parent != back else set()
+    if back:
+        try:
+            if dispatch.card_holds(d, meta, st or dispatch.state_of(d)):
+                res.add(back)
+        except (OSError, ValueError):
+            pass
+    return res
+
+
 def list_tasks(limit=40, dirs=None):
     rows, answered = [], set()
     now = time.time()
@@ -850,9 +864,9 @@ def list_tasks(limit=40, dirs=None):
             meta, st = dispatch.read_meta(d), dispatch.state_of(d)
         except (OSError, json.JSONDecodeError):
             continue
-        if meta.get("parent"):
-            answered.add(meta["parent"])
-        rows.append(task_row(d, meta, st, now))
+        mine = _answers(d, meta, st)
+        answered |= mine
+        rows.append({**task_row(d, meta, st, now), "answers": sorted(mine)})
     for r in rows:
         r["answered"] = r["id"] in answered or bool(r.get("dismissed"))
     return rows
@@ -862,7 +876,7 @@ def list_tasks(limit=40, dirs=None):
 # up to MACHINE_HIST per machine. Machine and parent of a folder do not change (cache without end);
 # the row of a finished task is kept as long as its files do not move (out.json can weigh MBs).
 MACHINE_HIST = 20
-_DIR_INFO = {}   # folder name -> (machine, parent)
+_DIR_INFO = {}   # folder name -> (machine, parent, card_return)
 _OLD_ROWS = {}   # folder name -> (file signature, row without durations, started, ended)
 
 
@@ -870,7 +884,7 @@ def _dir_info(d):
     info = _DIR_INFO.get(d.name)
     if info is None:
         meta = dispatch.read_meta(d)
-        info = _DIR_INFO[d.name] = (meta.get("machine"), meta.get("parent"))
+        info = _DIR_INFO[d.name] = (meta.get("machine"), meta.get("parent"), meta.get("card_return"))
     return info
 
 
@@ -908,16 +922,14 @@ def older_tasks(tasks, dirs, limit=40, per=MACHINE_HIST):
     count, parents, picked = {}, set(), []
     for t in tasks:
         count[t["machine"]] = count.get(t["machine"], 0) + 1
-        if t.get("parent"):
-            parents.add(t["parent"])
+        parents |= set(t.get("answers") or ())
     now = time.time()
     for d in dirs[limit:]:
         try:
-            machine, parent = _dir_info(d)
+            machine, parent, back = _dir_info(d)
+            parents |= _answers(d, dispatch.read_meta(d) if back else {"parent": parent})
         except (OSError, json.JSONDecodeError):
             continue
-        if parent:
-            parents.add(parent)
         if count.get(machine, 0) >= per:
             continue
         try:
@@ -1489,7 +1501,7 @@ def todo_step(data):
     return TODO.tick(str(it.get("id")), data.get("i"), data.get("done") is not False, steps, ids)
 
 
-def loop_image(iid, i):
+def loop_image(iid, i, retry=False):
     """Picture of option i of the registry item iid -> (entry, local path), resolved on the server only (the path never
     reaches the browser): "h:<relative>" = file of the host under ~/.dispatch/files; otherwise a path cited by the
     report of the item's task (FICHIER: lines, same allow-list as /api/file), copied from its PC. FileError otherwise."""
@@ -1526,6 +1538,8 @@ def loop_image(iid, i):
         n = next((e["n"] for e in files.task_extract(out, meta) if e["path"].lower() == want), None)
         if n is None:
             raise files.FileError(404, i18n.t("srv.image_hors_des_fichiers_cites_par_la"))
+        if retry:
+            FILE_CACHE.forget(task, str(n))
         entry, local = task_file_wait(task, str(n))
     if entry.get("ext") not in files.IMAGES:
         raise files.FileError(415, i18n.t("srv.pas_une_image"))
@@ -2702,6 +2716,8 @@ class Handler(BaseHTTPRequestHandler):
         q = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
         if q.get("thumb"):
             return self._thumb_get(q.get("task", [""])[0], q.get("n", [""])[0])
+        if q.get("retry"):
+            FILE_CACHE.forget(q.get("task", [""])[0], q.get("n", [""])[0])
         try:
             entry, local = task_file_wait(q.get("task", [""])[0], q.get("n", [""])[0])
             size = local.stat().st_size
@@ -2715,13 +2731,13 @@ class Handler(BaseHTTPRequestHandler):
         self._send_file(local, entry, view=bool(q.get("view")) and entry["ext"] in files.HTML_VIEW)
 
     def _loop_image(self):
-        """GET /api/loop/image?id=<registry id>&i=<option index>[&thumb=1][&check=1]: picture of an option of a decision.
+        """GET /api/loop/image?id=<registry id>&i=<option index>[&thumb=1][&check=1][&retry=1]: picture of an option of a decision.
         thumb=1: the same file (no image thumbnail on the host; the browser scales it down)."""
         if self.headers.get("Sec-Fetch-Site") not in (None, "same-origin", "none"):
             return self._json(403, {"error": i18n.t("srv.origine_refusee")})
         q = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
         try:
-            entry, local = loop_image(q.get("id", [""])[0], q.get("i", [""])[0])
+            entry, local = loop_image(q.get("id", [""])[0], q.get("i", [""])[0], retry=bool(q.get("retry")))
             size = local.stat().st_size
         except files.FileError as e:
             return self._json(e.code, {"error": str(e), **({"copying": True} if e.code == 202 else {})})

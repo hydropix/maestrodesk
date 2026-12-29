@@ -81,8 +81,10 @@ class Slots(Base):
             self.assertIsNone(FRENCH.search(text), f"{k}: {FRENCH.search(text)}")
 
     def test_brief_keeps_board_letters_rule(self):
-        for lg, want in (("en", "the board's letters and order"), ("fr", "les lettres et l'ordre de la planche")):
-            self.assertIn(want, prompts.render("worker_brief", lg=lg))
+        for lg, want in (("en", ("a single board, 'FILE board ABC: <path>', with the letters of the options", "never moved to A")),
+                         ("fr", ("une seule planche, 'FICHIER planche ABC: <chemin>', avec les lettres des options", "jamais déplacée en A"))):
+            for w in want:
+                self.assertIn(w, prompts.render("worker_brief", lg=lg))
 
     def test_worker_lang_overrides_lang(self):
         self.config({"lang": "fr", "worker_lang": "en"})

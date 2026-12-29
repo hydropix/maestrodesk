@@ -60,6 +60,7 @@ CARDS = {
     "uncaptioned": ("Quel cadre ?\n" + TWO, "FICHIER A: {d}/a1.png\nFICHIER B: {d}/b1.png\nFICHIER: {d}/extra.png"),
     "norec": ("Quel contour ?\n" + TWO, "FICHIER A: {d}/a1.png\nFICHIER B: {d}/b1.png"),
     "clips": ("Quelle allure ?\nA : Lente — posée (recommandé)\nB : Vive — rapide", "FICHIER A: {d}/slow.mp4\nFICHIER B: {d}/fast.mp4"),
+    "html": ("Quelle grille ?\nA : Large — aérée\nB : Serrée — dense", "FICHIER planche AB: {d}/board.html"),
     "order": ("Quel ordre ?\nB : Ensuite — plus tard\nA : Maintenant — tout de suite", ""),
 }
 
@@ -70,6 +71,7 @@ def make_cards(s, names):
     out.mkdir()
     for i, n in enumerate(("a1", "a2", "b1", "b2", "board", "before", "after", "extra")):
         png(out / f"{n}.png", (40 + i * 25, 120, 220 - i * 20))
+    (out / "board.html").write_text("<h1>A B</h1>", encoding="utf-8")
     s.home.mkdir(parents=True, exist_ok=True)
     (s.home / "config.json").write_text(json.dumps({
         "machines": {"pc1": {"host": "local", "shell": "posix", "claude": "true", "transport": "local", "place": "Labo"}},
@@ -164,6 +166,36 @@ out.push(BV.chosen(n)); BV.S(n).pick = 'B'; out.push(BV.chosen(n)); BV.S(n).open
 
 
 @unittest.skipUnless(tl.VENV_PY.exists(), "venv de dispatch absent")
+class RetryTest(unittest.TestCase):
+    """« Retry » on the host: the failure kept for a minute is forgotten, for that file only."""
+    def test_failure_forgotten(self):
+        try:
+            import core  # noqa: F401  (fcntl: Linux)
+        except ImportError:
+            self.skipTest("Linux only")
+        sys.path.insert(0, str(ROOT / "web"))
+        import files
+        calls = []
+
+        def run(*a, **k):
+            calls.append(1)
+            raise OSError("PC off")
+        with tempfile.TemporaryDirectory() as tmp:
+            cache, entry, pc = files.Cache(tmp), {"path": "C:\\a.png", "name": "a.png", "ext": "png"}, {"host": "pc", "shell": "cmd"}
+
+            def ask():
+                with self.assertRaises(files.FileError):
+                    cache.get("t", 0, entry, pc, run=run)
+                return len(calls)
+            first = ask()
+            self.assertGreater(first, 0)
+            self.assertEqual(ask(), first)  # kept
+            cache.forget("t", "0")
+            self.assertGreater(ask(), first)
+            for n in ("", None, "x", "7"):
+                cache.forget("t", n)
+
+
 class FixtureTest(unittest.TestCase):
     """The FILE lines of the fixtures make the cards the browser tests expect."""
 
@@ -183,7 +215,7 @@ class FixtureTest(unittest.TestCase):
     def test_kinds(self):
         self.assertEqual({n: c["model"] for n, c in self.cards.items()},
                          {"clips": "views", "views": "views", "choice": "choice", "board": "board", "result": "result", "missing": "views",
-                          "uncaptioned": "views", "norec": "views", "order": "choice"})
+                          "uncaptioned": "views", "norec": "views", "order": "choice", "html": "board"})
 
     def test_pictures_and_marks(self):
         a, b, c = self.cards["views"]["options"]
@@ -505,6 +537,83 @@ class TestVue(unittest.TestCase):
         time.sleep(0.5)
         self.assertTrue(self.one(vid, "e.paused"))
         self.assertEqual(self.sent(), [])
+        self.assertEqual(b.js("window.__errs"), [])
+
+    def test_planche_html(self):
+        """The name and the button of an HTML board are above its page, never on it."""
+        self.start("html")
+        self.load()
+        self.pick("html")
+        frame, stage = self.rect(f"{PANE} .bv-frame"), self.rect(f"{PANE} .bv-stage")
+        for sel in (".bv-cap", ".bv-zoom"):
+            r = self.rect(f"{PANE} .bv-html {sel}")
+            self.assertGreaterEqual(r["y"], stage["y"])
+            self.assertLessEqual(r["b"], frame["y"])
+        self.assertAlmostEqual(frame["b"], stage["b"], delta=1)
+        self.shot("vue-planche-html-pc.png")
+
+    def test_reessayer(self):
+        """The host is asked to forget its failure, then the picture is shown."""
+        self.start("norec")
+        b = self.b
+        a1 = Path(self.s.tmp.name) / "pc" / "a1.png"
+        good = a1.read_bytes()
+        a1.write_bytes(b"not a picture")
+        self.load()
+        b.js("(() => { const f = window.fetch; window.__asked = []; window.fetch = (u, o) => { window.__asked.push(String(u)); return f(u, o); }; })()")
+        self.pick("norec")
+        btn = f"{PANE} [data-bv-retry]"
+        b.wait(f"!!document.querySelector({json.dumps(btn)})", 25)
+        a1.write_bytes(good)
+        self.click(btn)
+        b.wait(f"!document.querySelector({json.dumps(btn)})", 10)
+        self.loaded(PANE)
+        self.assertEqual(self.q(f"{PANE} .bv-cell.on img", "e.naturalWidth"), [320])
+        self.assertEqual(len([u for u in b.js("window.__asked") if "retry=1" in u]), 1)
+        self.assertEqual(b.js("window.__errs"), [])
+
+    def test_video_en_cours_de_copie(self):
+        """First copy from the PC still running (fake ssh, scp held by a file): "Loading…", then the thumbnail; the 202 answered
+        meanwhile is never taken for an unreadable video."""
+        self.start("clips")
+        b, root = self.b, Path(self.s.tmp.name)
+        clip = base64.b64decode(b.js(GEN + "('video/mp4;codecs=avc1')"))
+        for n in ("slow.mp4", "fast.mp4"):
+            (root / "pc" / n).write_bytes(clip)
+        (root / "bin").mkdir()
+        for name, body in (("ssh", 'for x; do :; done; exec sh -c "$x"'),
+                           ("scp", f'while [ ! -e "{root}/go" ]; do sleep 0.1; done; for x; do p=$q; q=$x; done; exec cp "{root}/pc/$(basename "$p" | tr -d "\'")" "$q"')):
+            (root / "bin" / name).write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+            (root / "bin" / name).chmod(0o755)
+        cfg = json.loads((self.s.home / "config.json").read_text(encoding="utf-8"))
+        cfg["machines"]["pc1"] = {"host": "pc1", "shell": "posix", "claude": "true", "place": "Labo"}
+        (self.s.home / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
+        # Same desk, the 202 after 0.3 s instead of 50 s
+        app = ROOT / "web" / "app.py"
+        self.s.proc.terminate()
+        self.s.proc.wait(10)
+        boot = ("import sys; p = sys.argv[1]; sys.path.insert(0, p.rsplit('/', 1)[0]); sys.argv = [p]; s = open(p, encoding='utf-8').read();"
+                " assert 'COPY_WAIT = 50 ' in s; __file__ = p; exec(compile(s.replace('COPY_WAIT = 50 ', 'COPY_WAIT = 0.3 '), p, 'exec'))")
+        self.s.proc = subprocess.Popen([str(tl.VENV_PY), "-c", boot, str(app)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                       env={**self.s.env, "PATH": f"{root / 'bin'}:{os.environ['PATH']}"})
+        self.assertTrue(td.wait_desk(self.s.base))
+        self.load()
+        row = f"[data-obj='ad'] [data-ad-sel='t:{self.ids['clips']}']"  # not pick(): it waits for the pictures
+        b.wait(f"!!document.querySelector({json.dumps(row)})", 25)
+        self.click(row)
+        wait, img = f"{PANE} .bv-stage > .bv-wait", f"{PANE} .bv-cell.on img"
+        b.wait(f"!!document.querySelector({json.dumps(img)})", 15)
+        # the browser reads the video itself (no ffmpeg on the host, or its answer cut by a proxy): 202, asked again
+        b.js(f"window.__st = []; (() => {{ const f = vthumbStatus; vthumbStatus = async (u) => {{ const s = await f(u); window.__st.push(s); return s; }};"
+             f" const u = document.querySelector({json.dumps(img)}).dataset.u; vthumbs.set(u, vthumbMake(u)); }})()")
+        b.wait("window.__st.length > 1", 20)
+        self.assertEqual(b.js("[...new Set(window.__st)]"), [202])
+        self.assertEqual(self.one(wait, "[e.hidden, e.textContent]"), [False, "Chargement…"])
+        self.assertEqual(self.q(f"{PANE} .bv-dark, {PANE} [data-bv-retry]", "1"), [])
+        self.shot("vue-video-copie-pc.png")
+        (root / "go").touch()
+        self.loaded(PANE)
+        self.assertEqual(self.q(f"{PANE} .bv-dark", "1"), [])
         self.assertEqual(b.js("window.__errs"), [])
 
     def test_agrandir(self):

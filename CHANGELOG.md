@@ -8,6 +8,12 @@ once releases start.
 
 ### Added
 
+- Decision cards, written by the leads: the workers are told the format of a question with choices and of its pictures. A report
+  that does not follow it is sent back to its lead once, with the exact list; refused by a freeze, the quota or the cost guard, or
+  still wrong afterwards, the card is shown as it is and can always be answered. The Producer files a question from its task,
+  `extra(name="decision")`, without copying options nor pictures. **Upgrading**: deploy `dispatch` and `web` together, restart
+  `maestro-web` and `maestro-events`, then render the Producer prompt; no Reconnect. Sessions started before are never sent back.
+  See [docs/decision-card.md](docs/decision-card.md#sent-back-to-the-lead).
 - Module `speak`: what an announcement is about is shown while it is said and until it is looked at: outline on the window and the
   item, or on the button that leads there, and one banner that opens it; also on the phone, also for the ids of
   `<!-- say <ids>: … -->`. Nothing opens nor moves by itself. A question filed in the registry is announced under its new name
@@ -237,6 +243,8 @@ once releases start.
 
 ### Fixed
 
+- Decision card: "Retry" copies again at once instead of repeating for a minute the failure kept by the host; "Loading…" during the
+  first copy of a video; the name and the button of an HTML board no longer cover the top of its page.
 - Module `speak`: the outline of the header buttons ("Pending", "To do", "n to decide", menu) stays inside their edge: it no longer
   touches "n running", and the phone banner no longer covers it, upright or on its side. **Upgrading**: deploy `modules`.
 - A question whose options are written "B : …" then "A : …" shows its real buttons, with their letters, instead of Yes / No.
