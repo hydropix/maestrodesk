@@ -105,6 +105,37 @@ what is `NEW` and what is out of `ORDER` inside a block. Exit code 1 = something
 wiring of the new file should be there. Not seen: the order of whole functions and of statements at column 0, blank lines.
 On a Windows clone, run it with Windows Python (it calls `git`).
 
+## Style
+
+- Python standard library where possible. The Producer's MCP server pins `mcp<2`.
+- Settings go through the table in `dispatch/settings.py`; do not read a new `MAESTRO_*` variable from several places.
+- Optional features that do not belong to the core go in a module ([docs/modules.md](docs/modules.md)).
+- Windows scripts (`.ps1`) are UTF-8 with a BOM, so that Windows PowerShell 5.1 reads accented text correctly.
+  A script that must be executable is marked in git: `git update-index --chmod=+x <file>`.
+- Keep the diff focused: no drive-by reformatting, no unrelated renames.
+
+## Documentation
+
+A change of behaviour, path, port, service, setting, security rule or procedure updates the documentation in the
+same commit: [README](README.md), [architecture](docs/architecture.md), [modules](docs/modules.md),
+[configuration](docs/configuration.md), [install](docs/install.md), [tasks](docs/tasks.md),
+[quota](docs/quota.md), [events](docs/events.md), [deploy](docs/deploy.md), [pitfalls](docs/pitfalls.md),
+this file and [SECURITY](SECURITY.md). State each fact in one place and link to it from elsewhere. A failure that
+cost real time gets a line in [pitfalls](docs/pitfalls.md): the symptom, then the method that works.
+
+## Translations (i18n)
+
+The engine and the desk speak French and English. To add or change a text:
+
+1. add the key to **both** `i18n/fr.json` and `i18n/en.json`, in the same position (the catalogues have the same
+   keys in the same order);
+2. use it with `i18n.t("key", ...)` on the server side; desk strings use the `ui.*` and `html.*` keys;
+3. run `tests/run.sh rapide i18n_catalogues i18n_ui`.
+
+Protocol markers that the code and the prompts read (`QUESTION:`, `FILE:`, `WAIT:`, ...) have one form per
+language in the `MARKERS` table of `dispatch/i18n.py`; readers accept every form, writers use the `lang` one
+(see [docs/i18n.md](docs/i18n.md#protocol-markers)). Add a new marker there, never as a literal in a reader.
+
 ## Data and secrets
 
 Never commit tokens, passwords, private keys, host names, addresses, account settings, or personal data (names,
