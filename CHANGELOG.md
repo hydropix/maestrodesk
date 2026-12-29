@@ -202,8 +202,8 @@ once releases start.
   unchanged. **Upgrading**: deploy `web`, restart `maestro-web`, reload the pages.
 - Engine: `dispatch/core.py` can be made of several files, reloaded together without a Reconnect; first part
   `dispatch/remote_cmd.py`. `deploy.sh` copies `core.py` last, at the deployment and at the rollback, and refreshes its date when
-  only a part changed. **Upgrading**: deploy `dispatch`, restart `maestro-web` and `maestro-events`; with `maestro update`, run
-  `touch ~/dispatch/core.py` afterwards. See [docs/architecture.md](docs/architecture.md#parts-of-corepy).
+  only a part changed. **Upgrading**: deploy `dispatch`, restart `maestro-web` and `maestro-events`. See
+  [docs/architecture.md](docs/architecture.md#parts-of-corepy).
 - Clean stop: on a restart, the desk waits up to 60 s for the launches in progress (follow-up of a task, meetings, discussions,
   messages) and refuses new ones with a message; `maestro-events` ends its step and writes its state before it quits. No more
   worker running without its record, notification sent twice, or text left in the Producer's input area.
@@ -265,6 +265,10 @@ once releases start.
 
 ### Fixed
 
+- `maestro update` and `install.sh`: a change in a part of `dispatch/core.py` is loaded by the running MCP server. `core.py` is
+  copied last, and its date is refreshed when one of its parts is newer, also after an installation that was cut; nothing changed
+  = no reload. **Upgrading**: nothing to do by hand, the update that brings this already does it. See
+  [docs/deploy.md](docs/deploy.md#parts-of-corepy).
 - Desk: windows opened on their own and not touched still count towards the automatic box after a reload. Each reload used to start
   the count again and leave 4 more windows open. **Upgrading**: deploy `web`, reload the pages.
 - Module `presence`: a PC that joins a VPN going out through the other place no longer counts at once as a move of the user. A move

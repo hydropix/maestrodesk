@@ -1,5 +1,6 @@
 """Parts of core.py (`_part`, docs/architecture.md#parts-of-corepy) loaded by the real server.py on a copy of dispatch/:
-part changed then core.py touched, failing part, core.py arrived before its part, live siblings.
+part changed then core.py touched, failing part, core.py arrived before its part, live siblings; then the same server
+on a folder updated by the real `maestro engine --install` (class Install).
 Run: ~/dispatch/.venv/bin/python -m unittest tests.test_core_parts (Linux: fcntl; mcp for server.py)."""
 import os, sys  # noqa: E401
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -7,6 +8,7 @@ import contextlib
 import importlib.util
 import io
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -21,8 +23,8 @@ HAS_MCP = importlib.util.find_spec("mcp") is not None
 WIN = {"shell": "cmd"}
 
 
-@unittest.skipUnless(HAS_MCP and sys.platform != "win32", "server.py needs mcp (dispatch venv) and Linux")
-class Parts(unittest.TestCase):
+class Served(unittest.TestCase):
+    """A copy of dispatch/ (self.engine) and the server.py of that copy."""
     def setUp(self):
         self.engine = Path(tempfile.mkdtemp(dir=TMP.name)) / "dispatch"
         shutil.copytree(ROOT / "dispatch", self.engine, ignore=shutil.ignore_patterns("__pycache__"))
@@ -67,6 +69,9 @@ class Parts(unittest.TestCase):
         self.assertEqual(text.count(old), 1, old)
         p.write_text(text.replace(old, new), encoding="utf-8")
 
+
+@unittest.skipUnless(HAS_MCP and sys.platform != "win32", "server.py needs mcp (dispatch venv) and Linux")
+class Parts(Served):
     def test_every_name_is_still_in_core(self):
         core = self.start()
         for name in ("TASK_MARK", "STOP_TIMEOUT", "MARK_OK", "STOP_PS", "STOP_SH", "stop_marks", "stop_command", "parse_stop",
@@ -172,6 +177,123 @@ class Parts(unittest.TestCase):
         self.touch()
         self.assertEqual(self.call()[1], "")
         self.assertEqual(sys.modules["remote_cmd"].guard, "mine")
+
+
+@unittest.skipUnless(HAS_MCP and sys.platform != "win32", "server.py needs mcp (dispatch venv) and Linux")
+class Install(Served):
+    """`maestro engine --install` (install.sh, `maestro update`) under a running server.py: docs/install.md."""
+    CALL = '\n_part("remote_cmd")\n'
+
+    def setUp(self):
+        super().setUp()
+        self.home, self.clone = self.engine.parent, Path(tempfile.mkdtemp(dir=TMP.name))
+        for d in ("bin", "dispatch", "prompts", "i18n"):
+            shutil.copytree(ROOT / d, self.clone / d, ignore=shutil.ignore_patterns("__pycache__"))
+        (self.home / "maestro").mkdir()
+        (self.home / "maestro" / "CLAUDE.md").write_text("mine\n", encoding="utf-8")  # not generated
+        self.addCleanup(sys.modules.pop, "part_new", None)
+        self.install()
+        for i, p in enumerate(sorted(self.engine.glob("*.py"))):  # installed long ago, core.py last
+            at = 1_700_000_000 + (100 if p.name == "core.py" else i)
+            os.utime(p, (at, at))
+
+    def install(self, ok=True):
+        env = {**os.environ, "HOME": str(self.home)}
+        env.pop("MAESTRO_ENGINE", None)
+        r = subprocess.run([sys.executable, str(self.clone / "bin" / "maestro"), "engine", "--install"], env=env,
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode == 0, ok, r.stdout + r.stderr)
+        return r.stdout
+
+    def upstream(self, name, old, new):
+        p = self.clone / "dispatch" / name
+        text = p.read_text(encoding="utf-8") if p.exists() else ""
+        self.assertIn(old, text)
+        p.write_text(text.replace(old, new, 1) if old else text + new, encoding="utf-8")
+
+    def cut_at(self, name):
+        """The next install stops when it reaches this file, as if killed there; returns what lifts it."""
+        d = self.engine / f"{name}.maestro-new"
+        d.mkdir()
+        return d.rmdir
+
+    def date(self):
+        return (self.engine / "core.py").stat().st_mtime_ns
+
+    def new_mark(self):
+        self.upstream("remote_cmd.py", 'TASK_MARK = "MAESTRO_TASK"', 'TASK_MARK = "MAESTRO_MARK"')
+
+    def test_part_changed_alone(self):
+        old, content = self.start(), (self.engine / "core.py").read_bytes()
+        self.new_mark()
+        out = self.install()
+        core, warn = self.call()
+        self.assertEqual((core.TASK_MARK, warn), ("MAESTRO_MARK", ""))
+        self.assertIsNot(core, old)
+        self.assertIn("core.py: date refreshed", out)
+        self.assertEqual((self.engine / "core.py").read_bytes(), content)
+        at = self.date()  # once is enough
+        self.assertNotIn("date refreshed", self.install())
+        self.assertEqual(self.date(), at)
+
+    def test_core_dated_in_the_future(self):
+        """The clock was ahead at the last install: the copied part is older than core.py."""
+        at = self.engine.stat().st_mtime + 86400
+        os.utime(self.engine / "core.py", (at, at))
+        self.start()
+        self.new_mark()
+        self.install()
+        self.assertEqual(self.call()[0].TASK_MARK, "MAESTRO_MARK")
+
+    def test_nothing_to_reload(self):
+        """Same version again, or another file of dispatch/: core.py is left alone."""
+        old, at = self.start(), self.date()
+        self.assertIn("engine: 0 file(s) copied", self.install())
+        self.upstream("wait-any.sh", "", "\n# changed\n")
+        self.assertIn("engine: 1 file(s) copied", self.install())
+        self.assertEqual(self.date(), at)
+        self.assertIs(self.call()[0], old)
+
+    def test_core_and_its_new_part_cut_before_the_part(self):
+        """core.py never arrives before what it needs: the old version stays, without a warning, until the next install."""
+        old = self.start()
+        self.upstream("core.py", self.CALL, self.CALL + '_part("part_new")\nfrom part_new import NEW\n')
+        self.upstream("part_new.py", "", "NEW = 1\n")
+        lift = self.cut_at("part_new.py")
+        self.install(ok=False)
+        core, warn = self.call()
+        self.assertEqual(warn, "")
+        self.assertIs(core, old)
+        lift()
+        self.install()
+        core, warn = self.call()
+        self.assertEqual((core.NEW, warn), (1, ""))
+
+    def test_core_is_the_last_file(self):
+        """Everything else is in place when core.py arrives: siblings, prompts and texts too."""
+        self.upstream("core.py", "", "\n# changed\n")
+        for p in ("dispatch/settings.py", "prompts/worker/en.md", "i18n/fr.json"):
+            with (self.clone / p).open("a", encoding="utf-8") as fh:
+                fh.write("\n")
+        self.cut_at("core.py")
+        self.install(ok=False)
+        for p, dst in (("dispatch/settings.py", "settings.py"), ("prompts/worker/en.md", "prompts/worker/en.md"),
+                       ("i18n/fr.json", "i18n/fr.json")):
+            self.assertEqual((self.engine / dst).read_bytes(), (self.clone / p).read_bytes(), p)
+
+    def test_cut_between_the_part_and_the_date(self):
+        """The part is in place, core.py not dated yet: the next install has no part to copy and must still do it."""
+        old = self.start()
+        self.new_mark()
+        self.upstream("zz.txt", "", "a file after the part\n")
+        lift = self.cut_at("zz.txt")
+        self.install(ok=False)
+        self.assertIn("MAESTRO_MARK", (self.engine / "remote_cmd.py").read_text(encoding="utf-8"))
+        self.assertIs(self.call()[0], old)
+        lift()
+        self.install()
+        core, warn = self.call()
+        self.assertEqual((core.TASK_MARK, warn), ("MAESTRO_MARK", ""))
 
 
 if __name__ == "__main__":

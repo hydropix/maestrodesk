@@ -236,7 +236,7 @@ cache. Last lines: `tail -n 5 ~/.dispatch/web/web-memory.jsonl`.
 
 | Rule | Why |
 |---|---|
-| Each run of `core.py` runs its parts again, in the order of the calls. If a part fails, all of them go back to their previous version and the previous `core.py` stays in service | `server.py` only watches `core.py`: a part changed alone is loaded once `core.py` changes too, or its date (`deploy.sh` does it: [deploy](deploy.md#parts-of-corepy)) |
+| Each run of `core.py` runs its parts again, in the order of the calls. If a part fails, all of them go back to their previous version and the previous `core.py` stays in service | `server.py` only watches `core.py`: a part changed alone is loaded once `core.py` changes too, or its date (`deploy.sh` and `maestro engine --install` do it: [deploy](deploy.md#parts-of-corepy)) |
 | `core.py` imports again by name everything that left it, private names included | `core.X` and `server.X` keep working for the desk, `events.py` and the tests |
 | A part never imports `core`; another part, only at its top, after its `_part` call | One version of everything per run |
 | A part imports the reloaded siblings (`settings`, `i18n`…: `SIBLING_DEPS`) as `import x`, at its top | `_part` replaces them by the live handles; `from x import y` would keep the old `y` |

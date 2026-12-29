@@ -217,7 +217,7 @@ def import_directions(trees, exceptions):
 # ---------- parts of core.py (docs/architecture.md, « Parts of core.py ») ----------
 
 CORE = "dispatch/core.py"
-PART_CALL = re.compile(r'^(?:[A-Za-z_]+ = )?_part\("([A-Za-z0-9_]+)"\)', re.M)  # same pattern as core_parts() of deploy.sh
+PART_CALL = re.compile(r'^(?:[A-Za-z_]+ = )?_part\("([A-Za-z0-9_]+)"\)', re.M)  # as in deploy.sh and bin/maestro
 
 
 def python_names(files):
@@ -539,6 +539,8 @@ class Violations(unittest.TestCase):
         self.assertEqual(python_names({"dispatch/a.py": "", "web/b.py": "", "modules/m/a.py": ""}), [])
 
     def test_core_parts(self):
+        self.assertIn(PART_CALL.pattern, (ROOT / "bin/maestro").read_text(encoding="utf-8"))  # refresh_core()
+
         def f(call, part="", other=""):
             files = {CORE: f'SIBLING_DEPS = {{"i18n": ("settings",)}}\n{call}\n_part("b")\n', "dispatch/a.py": part,
                      "dispatch/b.py": other}

@@ -61,7 +61,9 @@ The MCP server only watches `core.py` and remembers a failed load until `core.py
 | Rollback that puts back a `core.py` with parts | Dated now instead of its old date, which the server may have loaded with other parts |
 | Steps printed | A part counts as `core.py` |
 
-`maestro update` (`maestro engine --install`) does neither yet: [pitfalls](pitfalls.md#host-and-systemd).
+`maestro engine --install` (`install.sh`, `maestro update`) also copies `core.py` last, after everything else. It then dates it
+now when it has copied a part, or when an installed part is newer than it (line "date refreshed"): running it again completes an
+installation cut before that step. Nothing changed = date kept, no reload.
 
 ## Refusals
 
@@ -160,7 +162,7 @@ units and do survive. A task killed this way becomes `failed` about a minute lat
 ## Not verified
 
 - Parts of `core.py` reloaded by the MCP server of a real installation (tested with `server.py` on a copy of `dispatch/` and
-  with `deploy.sh` on a temporary installation, 2026-12-29).
+  with `deploy.sh` and `maestro engine --install` on temporary installations, 2026-12-29).
 - [Stop of the services](#stop-of-the-services) under a real systemd, and during a launch over SSH (tested with real
   processes, a real SIGTERM and a local launch made slow, `tests/test_arret_propre.py`, 2026-12-29).
 - Legacy detection against the real previous installation (tested with dated fake files and a fake

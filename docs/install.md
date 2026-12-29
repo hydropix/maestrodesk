@@ -98,9 +98,10 @@ System mode: `maestro update` pulls and prints the rest, to run as root: `sudo .
 
 The installer does not restart a unit that is already running: without the restart, the desk and the events watcher
 keep the old code in memory until the next reboot. `dispatch/core.py` needs no restart (reloaded on the next tool
-call), but the update does not reload a changed [part](architecture.md#parts-of-corepy) of it by itself: run
-`touch ~/dispatch/core.py` once the update is done. The `maestro` unit (the Producer) is never restarted by the update: restarting it interrupts the Producer's
-conversation, so do it only when it is idle and only if a change needs it.
+call, with its [parts](deploy.md#parts-of-corepy)). The `maestro` unit (the Producer) is never restarted by the update:
+restarting it interrupts the Producer's conversation, so do it only when it is idle and only if a change needs it.
+
+Installation cut before its end (`maestro update` then says "already up to date"): run `./install.sh` again, then the restart above.
 
 | Changed upstream | Action |
 |---|---|
