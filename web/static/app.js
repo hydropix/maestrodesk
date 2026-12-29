@@ -6085,9 +6085,9 @@ async function dictate(blob, auto) {
   try {
     const r = await fetch('/api/m/voice/dictate', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-Maestro': '1' }, body: await toPcm16k(blob) });
     const d = await r.json().catch(() => ({}));
+    if (auto && r.status === 422 && job === dp.job) return dpClose(); // no word heard, opened without a click: a noise leaves no trace
     if (!r.ok) throw Object.assign(new Error(d.error || i18n.t('ui.erreur_ze', r.status)), { status: r.status });
     if (job !== dp.job) return; // rejected during transcription
-    if (auto && !(d.text || '').trim()) return dpClose(); // opened without a click: a noise leaves no trace
     // {said}: the text as received, carried with the fixes up to /api/send, where the Director's retouches are learnt (voice module, dictee.learn)
     dpFill(d.text, d.message.slice(0, d.message.length - d.text.length) || '[voice] ', (d.fixes || []).concat(d.text ? [{ said: d.text }] : []));
     beep('send');
@@ -6439,6 +6439,9 @@ function listenDrop(a) {
   if (rec?.auto === a) { rec.cancelled = true; rec.recorder.stop(); rec.close(); } else listenEnd(a);
   micState('idle');
 }
+phoneMQ.addEventListener?.('change', () => { // phone layout: not offered there (listen); what was said goes to the review
+  if (hearing && isPhone()) { if (hearing.heard) rec?.recorder.stop(); else listenDrop(hearing); }
+});
 // Click on a mic (console or meeting): starts a dictation for that target, or ends the one in progress
 function micClick(target) {
   if (hearing && !hearing.heard && target === consoleTarget) return listenDrop(hearing);

@@ -864,14 +864,14 @@ class Browser(unittest.TestCase):
         window.__speak = (s) => { for (let t = 0; t < s; t += 0.1) g.gain.setValueAtTime(Math.round(t * 10) % 2 ? 0.3 : 0.12, c.currentTime + t); g.gain.setValueAtTime(0.0005, c.currentTime + s); };
         return d.stream; };
       const f = window.fetch;
-      window.fetch = async (u, o) => { if (u === '/api/m/voice/dictate') { __sent++; return new Response(JSON.stringify({ text: __text, message: '[voice] ' + __text, fixes: [] })); }
+      window.fetch = async (u, o) => { if (u === '/api/m/voice/dictate') { __sent++; if (__text === null) return f(u, o); return new Response(JSON.stringify({ text: __text, message: '[voice] ' + __text, fixes: [] })); }
         const r = await f(u, o); if (u !== '/api/state') return r; const d = await r.json(); d.voice = true; return new Response(JSON.stringify(d), { headers: r.headers }); }; })()"""
     LISTENS = "Maestro.modules.get('speak').reply.listening"
     CLOSED = f"!{LISTENS} && !rec && mic.dataset.state === 'idle' && document.querySelector('.speak-listen').hidden && __tracks.every((t) => t.readyState === 'ended')"
 
-    def asked(self, text="On publie la version A ou B ?", **settings):
+    def asked(self, text="On publie la version A ou B ?", env=None, **settings):
         """Voice on, draft in the field, question said, microphone open."""
-        b = self.voice_on(modules="speak,voice", settings=settings)
+        b = self.voice_on(modules="speak,voice", settings=settings, env=env)
         b.js(self.MIC)
         b.js("poll()")
         b.wait("D.voice === true", 10)
@@ -910,13 +910,58 @@ class Browser(unittest.TestCase):
         self.assertEqual(b.js("[__sent, msgEl.value, pending.length]"), [1, "Brouillon", 0])
 
     def test_noise_transcribed_to_nothing_leaves_no_trace(self):
-        b = self.asked()
-        b.js("__text = ''")
+        """Real route of the module voice, behind a dictation service that hears no word; an ordinary dictation still says so."""
+        class Deaf(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"]))
+                body = json.dumps({"text": "[…]", "duration": 1.0, "seconds": 0.1, "applied": {}, "fixes": []}).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+        stt = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Deaf)
+        threading.Thread(target=stt.serve_forever, daemon=True).start()
+        self.addCleanup(stt.server_close)
+        self.addCleanup(stt.shutdown)
+        b = self.asked(env={"MAESTRO_STT_URL": f"http://127.0.0.1:{stt.server_port}"})
+        b.js("""(() => { __text = null; window.__signs = []; const f = window.fetch;
+          window.fetch = async (u, o) => { const r = await f(u, o); if (u === '/api/m/voice/dictate') __signs.push(r.status); return r; };
+          window.toast = (t) => __signs.push(t); const b = window.beep; window.beep = (k) => { __signs.push(k); b(k); }; })()""")
         b.wait(f"{self.LISTENS} && mic.dataset.state === 'rec'", 5)
         time.sleep(0.6)
         b.js("__speak(1)")
-        b.wait("__sent === 1 && dpEl.hidden && mic.dataset.state === 'idle'", 8)
-        self.assertEqual(b.js("msgEl.value"), "Brouillon")
+        b.wait("__signs.includes(422) && dpEl.hidden && mic.dataset.state === 'idle'", 8)
+        self.assertEqual(b.js("[__signs.filter((x) => x !== 'start'), msgEl.value]"), [[422], "Brouillon"])
+        b.js("__signs = []; micClick(consoleTarget)")
+        b.wait("mic.dataset.state === 'rec'", 5)
+        time.sleep(0.5)
+        b.js("micClick(consoleTarget)")
+        b.wait("__signs.length >= 4 && mic.dataset.state === 'idle'", 8)
+        self.assertEqual(b.js("[__signs, dpEl.hidden]"), [["start", 422, "cancel", "Dictée : rien entendu"], True])
+
+    def test_narrowed_to_the_phone_layout(self):
+        """The microphone closes; the banner keeps its height, even with the sign still there."""
+        for spoken in (False, True):
+            with self.subTest(spoken=spoken):
+                b = self.asked(speak_reply_wait=20)
+                b.wait(f"{self.LISTENS} && mic.dataset.state === 'rec'", 5)
+                if spoken:
+                    time.sleep(0.6)
+                    b.js("__speak(5)")
+                    b.wait("!!document.querySelector('.speak-listen.heard')", 3)
+                b.screen(700, 950)
+                b.wait(f"isPhone() && {self.LISTENS} === false && __tracks.every((t) => t.readyState === 'ended')", 3)
+                if spoken:
+                    b.wait("!dpEl.hidden && dpIn.value === 'La version B.'", 8)
+                else:
+                    self.assertEqual(b.js(f"[{self.CLOSED}, __sent]"), [True, 0])
+                b.wait("!!document.querySelector('.said:not([hidden])')", 5)
+                h = b.js("(() => { const s = document.querySelector('.speak-listen'); s.hidden = false; const h = document.querySelector('.said').getBoundingClientRect().height; s.hidden = true; return h; })()")
+                self.assertTrue(20 < h < 200, h)
+                b.js("localStorage.removeItem('speak-voice')")
 
     def test_closed_by_escape_click_and_mic(self):
         for how in ("escape", "sign", "mic", "elsewhere", "typing"):
