@@ -130,7 +130,7 @@ tests (`alice`, `host`, `proj-a`, `example.com`). Check your diff before you pus
 
 GitHub writes the account's e-mail address in public commits: the merge, and the trial merge it makes for each open
 pull request (`refs/pull/<n>/merge`), where no option replaces it. Turn on *Settings › Emails › Keep my email addresses
-private* on the account first; check it with `git fetch origin refs/pull/<n>/merge` and
+private* on the account first, and leave *Public email* empty in the profile; check it with `git fetch origin refs/pull/<n>/merge` and
 `git log -1 --format=%ae FETCH_HEAD`. Then merge with the `noreply` address, one command at a time:
 
 ```sh
