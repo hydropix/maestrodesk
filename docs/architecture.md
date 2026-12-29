@@ -144,6 +144,7 @@ are relative to the service user's home.
 | `.dispatch/engine.json` | Installed engine version: `commit`, `describe`, `branch`, `repo` (GitHub only), `at` (mode 600) — [update-check](update-check.md) | `maestro engine --install` |
 | `.dispatch/web/update.json` (fallback `.dispatch/files/update.json`) | Last answer of the update check (new commits on GitHub), keyed on (repo, commit, branch) | `web/update_check.py` |
 | `.dispatch/web/desk.json` (fallback `.dispatch/files/desk.json`), `.dispatch/desk.jsonl` | Queue of the Producer's commands to the desk (`{version, seq, cmds:[{id, at, ttl, action, kind, target, urgent, status, by}]}`, TTL 15 min) and journal of its actions on the desk (never purged) — [desk-tools](desk-tools.md) | `web/desk.py` (`POST /api/desk/*`); dispatch (`desk_log`) |
+| `.dispatch/web/web-memory.jsonl` (fallback `.dispatch/files/`) | Memory of the desk service every 10 min, 7 days ([memory record](#memory-record)) | `web/memlog.py` |
 | `.dispatch/uploads/AAAA-MM-JJ/` | Files the Director attaches to messages (mode 700, 30 days, 1 GB; fields that take them: [attachments](attachments.md)) | `web/uploads.py` |
 | `.dispatch/push/` | Web Push keys (`vapid.pem`, mode 600) and `subscriptions.json` | `webpush.py` |
 | `.dispatch/outputs/<task_id>/` | Files delivered by a task (`FILE:`), purged after 14 days | workers, `hygiene.py` |
@@ -170,6 +171,21 @@ more. An earlier version left some behind, sometimes the last copy of a document
 | Proof | `boxfiles/aside.json` `{at, copies}`, written once every link is checked (same inode); journal line « copies set aside » |
 | Failure | No `aside.json`: nothing is deleted in that folder, journal line « nothing deleted », tried again at each change of a box and at each start |
 | Life | Never purged, served or counted in the 2 GB quota of the copies. Delete `aside/` by hand once checked and **keep `aside.json`** (without it, the present copies are set aside again) |
+
+### Memory record
+
+`web-memory.jsonl` (`web/memlog.py`): one line at the start of `maestro-web`, then every 10 min, 1008 lines at most. Numbers only.
+Linux only: elsewhere, no thread and no file.
+
+| Field | Meaning |
+|---|---|
+| `at`, `up` | UTC date; seconds since the start of the service |
+| `anon_kb`, `file_kb`, `threads` | `RssAnon`, `RssFile`, `Threads` of `/proc/self/status` |
+| `blocks` | Live Python blocks (`sys.getallocatedblocks`) |
+| `caches` | Entries per cache (`app.memory_probes`); `out_cache_bytes` in bytes; `null` = not readable |
+
+Reading: `anon_kb` grows while `blocks` and `caches` are flat = memory freed but kept by malloc; `blocks` grows with a cache = that
+cache. Last lines: `tail -n 5 ~/.dispatch/web/web-memory.jsonl`.
 
 ## Repository
 
@@ -211,6 +227,8 @@ more. An earlier version left some behind, sometimes the last copy of a document
 
 ## Not verified
 
+- Memory of `maestro-web` (2026-12-29): the growth was reproduced and reduced on made-up data only; the effect on a real
+  installation is to be read in the [memory record](#memory-record) after a few hours.
 - Floor right click after the removal of the pen (2026-12-16): `rcBegin` / `rcEnd` in `app.js` (menu on release
   without moving, no menu after a drag, no browser menu) and the edited `test_boites` step 8 / `test_plan` have not run
   in a browser (Chromium not allowed on the dev PC); run them on the host.

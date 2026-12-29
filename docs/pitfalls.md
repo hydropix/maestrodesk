@@ -103,6 +103,7 @@ building and running MaestroDesk; they are generic and carry no dates, machines 
 | A new state folder under the data folder is not purged or kept as intended | `files/`: only folders named like a task id are purged (`files.TASK_DIR`), so never name a state or document folder like one. A cleaner lists what it may delete, never what it must keep |
 | A file written by a task on the host is missing from the desk | The web unit has `PrivateTmp=yes`: write deliverables in the task's own output folder, and check them through the API, not with a shell `ls` |
 | A long-running Python service grows to its `MemoryMax` | Check `memory.stat` of the cgroup (`anon` vs `file`) and `smaps` before calling it a leak. Read a file that grows by blocks from the end and only the appended part |
+| `anon` grows although no Python object is kept (`malloc_trim(0)` gives a large part back) | One thread per request = one malloc arena per thread, each keeping what its largest request freed. Read files line by line (`web/lines.py`), never whole then split; `MALLOC_ARENA_MAX=2` in the unit. Bench on the same made-up load: 219–259 MB, 135 MB line by line, 94 MB with both |
 | Dictation service slower than the same code run by hand | `CPUQuota` ≈ 100 % × threads, and idle threads throttled by it: measure the average CPU and set `CPUQuota` ≥ 2 × threads |
 
 ## Desk server (Python)

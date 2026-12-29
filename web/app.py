@@ -52,6 +52,8 @@ import answered  # noqa: E402  (decisions answered, shared by every browser: ans
 import todo  # noqa: E402  (steps of the things to do ticked by the Director, shared by every browser: todo.json)
 import fiches  # noqa: E402  (card identity: a document delivered several times = a single card)
 import agenda  # noqa: E402  (upcoming deadlines of the clock: quota resets, dated registry, timers)
+import lines  # noqa: E402  (complete lines of a growing file, one at a time)
+import memlog  # noqa: E402  (memory record of this service, docs/architecture.md#memory-record)
 import journal  # noqa: E402  (consolidated journal: view computed at read time from the traces, re-read live)
 import chats  # noqa: E402  (free discussions: disposable isolated sessions on the host)
 import modules  # noqa: E402  (optional modules: discovery, activation; dispatch/modules.py)
@@ -460,16 +462,13 @@ class Transcript:
 
     def _ingest(self, path, offset=0):
         """Reads the complete lines of `path` from `offset`; returns the new position."""
-        with path.open("rb") as f:
-            f.seek(offset)
-            data = f.read()
-        end = data.rfind(b"\n") + 1  # read only complete lines
-        for line in data[:end].splitlines():
+        new = lines.Lines(path, offset)
+        for line in new:
             try:
                 self._add(json.loads(line))
             except (json.JSONDecodeError, AttributeError, TypeError):
                 continue
-        return offset + end
+        return new.offset
 
     def _new_session(self, ts):
         if self.items and self.items[-1]["k"] == "session":
@@ -1331,11 +1330,8 @@ class QuotaScan:
                     continue
                 entry = self.seen.setdefault(r["id"], [0, None, None])
                 if size > entry[0]:
-                    with out.open("rb") as f:
-                        f.seek(entry[0])
-                        chunk = f.read(size - entry[0])
-                    end = chunk.rfind(b"\n") + 1  # line being written: re-read on the next pass
-                    for line in chunk[:end].splitlines():
+                    new = lines.Lines(out, entry[0])
+                    for line in new:
                         if b'"rate_limit_event"' in line:
                             try:
                                 q = dispatch.quota_of(json.loads(line))
@@ -1343,7 +1339,7 @@ class QuotaScan:
                                 q = None
                             if q:
                                 entry[1], entry[2] = q, mtime
-                    entry[0] += end
+                    entry[0] = new.offset
                 if entry[1] and (r["machine"] not in res or entry[2] > res[r["machine"]]["at"]):
                     res[r["machine"]] = {**entry[1], "at": entry[2]}
         return res
@@ -3206,6 +3202,20 @@ class _ThisModule:
 MODULES = modhost.Host(_ThisModule()).load(dispatch.load_config())
 
 
+def memory_probes():
+    """{name: function -> number of entries} of the main caches, for memlog.py. Reads the journal already built, never
+    journal_obj() (which would build it)."""
+    def jr(fn):
+        return lambda: fn(_JOURNAL["obj"]) if _JOURNAL["obj"] is not None else 0
+    return {"journal_tasks": jr(lambda j: len(j._tasks)), "journal_files": jr(lambda j: len(j._tr)),
+            "journal_messages": jr(lambda j: sum(len(v[2]) for v in list(j._tr.values()))), "journal_events": jr(lambda j: len(j._all[1])),
+            "chat_items": lambda: len(TRANSCRIPT.items), "docs": lambda: len(DOCS.cache), "titles": lambda: len(TITLES),
+            "dir_info": lambda: len(_DIR_INFO), "old_rows": lambda: len(_OLD_ROWS), "quota_seen": lambda: len(QUOTAS.seen),
+            "copying": lambda: len(COPYING), "out_cache": lambda: len(dispatch._OUT_CACHE),
+            "out_cache_bytes": lambda: sum(len(v[3] or b"") for v in list(dispatch._OUT_CACHE.values())),
+            "usage_cache": lambda: len(dispatch._USAGE_CACHE), "denial_cache": lambda: len(dispatch._DENIAL_CACHE)}
+
+
 def stop(signum, frame):
     """SIGTERM: lets the ongoing sends to Maestro (STOP_SENDS s at most) and the keys of a session cleanup
     (STOP_RESET s at most) finish, then quits. Nothing new starts. Beyond that: _recover at the next startup."""
@@ -3239,6 +3249,7 @@ def main():
     if RESET_MODE != "off" or RESET.recovering:
         threading.Thread(target=reset_loop, daemon=True).start()
     threading.Thread(target=meetings_loop, daemon=True).start()
+    memlog.Recorder.beside(LAYOUT.paths, memory_probes()).start()
     MODULES.start()  # background loops of the modules (ticket refresh...)
     LAYOUT.migrate()  # cards put back on their canonical key, backup first
     keep_sync(BOXES.files())  # missing copies of the filed files (PC off at filing time...)

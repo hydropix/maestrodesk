@@ -26,6 +26,8 @@ Environment=MAESTRO_WEB_PORT=8740
 # Session reset (/clear after a handoff note): off | manual | auto.
 Environment=MAESTRO_SESSION_RESET=off
 @voice@Environment=MAESTRO_STT_URL=http://127.0.0.1:8741
+# One thread per request: without a limit, glibc gives them up to 8 arenas per core, each keeping what its largest request freed.
+Environment=MALLOC_ARENA_MAX=2
 EnvironmentFile=-@INSTANCE@/env/web.env
 # Bind addresses other than loopback (Tailscale, a Docker bridge…) may come up after boot: wait for them.
 ExecStartPre=/bin/sh -c 'i=0; for a in $$(echo "$$MAESTRO_WEB_BIND" | tr , " "); do case $$a in 127.*|0.0.0.0|::|::1|localhost) continue;; esac; until ip -o addr show 2>/dev/null | grep -qwF "$$a"; do i=$$((i + 1)); [ $$i -ge 90 ] && exit 1; sleep 2; done; done'

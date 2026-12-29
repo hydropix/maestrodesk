@@ -8,6 +8,8 @@ once releases start.
 
 ### Added
 
+- Memory record of the desk: `web-memory.jsonl`, every 10 min, 7 days, numbers only. See
+  [docs/architecture.md](docs/architecture.md#memory-record).
 - Decision cards, written by the leads: the workers are told the format of a question with choices and of its pictures. A report
   that does not follow it is sent back to its lead once, with the exact list; refused by a freeze, the quota or the cost guard, or
   still wrong afterwards, the card is shown as it is and can always be answered. The Producer files a question from its task,
@@ -243,6 +245,9 @@ once releases start.
 
 ### Fixed
 
+- Memory of `maestro-web`: the journal, the conversation and the quota readings no longer load whole files, and the unit limits the
+  malloc arenas (`MALLOC_ARENA_MAX=2`). On made-up data, 219–259 MB become 94 MB. **Upgrading**: deploy `web`, install the
+  new unit (`daemon-reload`), restart `maestro-web`.
 - Decision card: "Retry" copies again at once instead of repeating for a minute the failure kept by the host; "Loading…" during the
   first copy of a video; the name and the button of an HTML board no longer cover the top of its page.
 - Module `speak`: the outline of the header buttons ("Pending", "To do", "n to decide", menu) stays inside their edge: it no longer

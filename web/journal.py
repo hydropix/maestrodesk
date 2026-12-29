@@ -25,6 +25,7 @@ _DISPATCH = _os.environ.get("DISPATCH_CODE") or _os.path.join(_os.path.dirname(_
 if _DISPATCH not in _sys.path:
     _sys.path.insert(0, _DISPATCH)
 import i18n  # noqa: E402
+import lines  # noqa: E402  (web/lines.py)
 
 EVENTS_TTL = 15          # s: full re-read at most every 15 s (the desk re-reads every 60 s)
 JOURNALD_TTL = 60        # s: journalctl relaunched at most once a minute
@@ -101,7 +102,7 @@ class Journal:
         self.lock = threading.Lock()
         self._tasks = {}      # folder name -> (signature, row)
         self._meet = {}       # folder -> (signature, event)
-        self._tr = {}         # transcript -> (inode, offset, remainder, events)
+        self._tr = {}         # transcript -> (inode, offset of the first line not read in full, events)
         self._jd = {}         # journald source -> (instant, events)
         self._all = (0, [], {})
 
@@ -550,18 +551,14 @@ class Journal:
                 st = f.stat()
             except OSError:
                 continue
-            ino, off, rest, got = self._tr.get(f, (st.st_ino, 0, b"", []))
+            ino, off, got = self._tr.get(f, (st.st_ino, 0, []))
             if ino != st.st_ino or st.st_size < off:
-                off, rest, got = 0, b"", []
+                off, got = 0, []
             if st.st_size > off:
-                with f.open("rb") as fh:
-                    fh.seek(off)
-                    data = rest + fh.read()
-                    off = fh.tell()
-                lines = data.split(b"\n")
-                rest = lines.pop()
-                got = got + self._parse_lines(lines)
-            self._tr[f] = (st.st_ino, off, rest, got)
+                read = lines.Lines(f, off)
+                got = got + self._parse_lines(read)
+                off = read.offset
+            self._tr[f] = (st.st_ino, off, got)
             ev += got
         for k in set(self._tr) - alive:
             del self._tr[k]
