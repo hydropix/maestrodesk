@@ -12,7 +12,8 @@ Every 15 s, this service only re-reads the files already written by dispatch and
 It never writes the registry: its state goes in ~/.dispatch/events/ (state.json, events.jsonl, alive).
 
   events.py            loop (maestro-events service)
-  events.py --check    evaluates once and prints each subscription (nothing sent, nothing written)
+  events.py --check    evaluates once and prints each subscription (nothing sent, nothing written);
+                       the address of the desk comes from the setting of the service (service_env)
 """
 import argparse
 import datetime as dt
@@ -21,6 +22,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -433,7 +435,7 @@ def ev_absent(a, w):
     need = duration(a[0])
     p = w.presence()
     if not p:
-        return None, i18n.t("evt.bureau_injoignable_presence_du_director_")
+        return None, i18n.t("evt.bureau_injoignable_presence_du_director_") if BUREAU else i18n.t("evt.bureau_non_configure_presence")
     last = p.get("last_user", p.get("last_human"))
     if not last:
         return None, i18n.t("evt.aucun_message_du_director_connu_du")
@@ -692,6 +694,51 @@ def pane_state():
     typed = tmuxscreen.input_text("\n".join(lines)) or ""
     working = any("esc to interrupt" in ln for ln in plain[-12:])
     return {"alive": True, "working": working, "input": typed, "menu": tmuxscreen.menu_hint("\n".join(lines))}
+
+
+SERVICE_KEYS = ("MAESTRO_EVENTS_BUREAU", "MAESTRO_EVENTS_BUREAU_HOST", "MAESTRO_WEB_TOKEN", "MAESTRO_INSTANCE")
+
+
+def service_env():
+    """SERVICE_KEYS as the maestro-events service receives them: `Environment=` of its user unit and drop-ins, then its
+    `EnvironmentFile=` (which wins). Without a unit: env/events.env of the instance. Files read as text, never run;
+    the values may be secret: do not print them."""
+    unit = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "systemd/user/maestro-events.service"
+    env, files = {}, []
+
+    def pairs(path):
+        try:
+            text = Path(path).read_text(encoding="utf-8")
+        except (OSError, ValueError):
+            return
+        for line in text.splitlines():
+            key, eq, val = (x.strip() for x in line.partition("="))
+            if eq and not key.startswith(("#", ";")):
+                yield key, val
+
+    for conf in (unit, *sorted(unit.with_name(unit.name + ".d").glob("*.conf"))):
+        for key, val in pairs(conf):
+            if key == "EnvironmentFile":  # an empty value resets the list, as in systemd
+                files = [*files, val.removeprefix("-")] if val else []
+            elif key == "Environment":
+                try:
+                    env = {**env, **dict(p.split("=", 1) for p in shlex.split(val) if "=" in p)} if val else {}
+                except ValueError:  # unbalanced quote
+                    pass
+    for path in files or [modules.instance_dir() / "env/events.env"]:
+        for key, val in pairs(path):
+            env[key] = val[1:-1] if len(val) > 1 and val[0] == val[-1] and val[0] in "\"'" else val
+    return {k: env[k] for k in SERVICE_KEYS if k in env}
+
+
+def use_service_env():
+    """--check from a terminal: address, Host header and token of the desk as the service has them. A variable already
+    set in the environment, even empty, is kept."""
+    global BUREAU, BUREAU_HOST
+    for k, v in service_env().items():
+        os.environ.setdefault(k, v)
+    BUREAU = os.environ.get("MAESTRO_EVENTS_BUREAU", "").rstrip("/")
+    BUREAU_HOST = os.environ.get("MAESTRO_EVENTS_BUREAU_HOST", BUREAU_HOST)
 
 
 def bureau_headers():
@@ -1477,6 +1524,7 @@ def run():
 
 def show():
     """--check: state of each subscription, without writing or sending anything."""
+    use_service_env()
     state = json.loads(json.dumps(load_json(STATE, {}) or {}))
     reg = load_json(LOOPS, {}) or {}
     items = reg.get("items") or []

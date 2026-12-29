@@ -1,7 +1,8 @@
 # Events: `when` subscriptions and the `maestro-events` service
 
 Parent: [architecture](architecture.md). Related: [modules](modules.md) · [quota](quota.md) · [tasks](tasks.md).
-Code: `dispatch/events.py`, `units/maestro-events.service.in`. Tests: `tests/test_events.py`.
+Code: `dispatch/events.py`, `units/maestro-events.service.in`. Tests: `tests/test_events.py`,
+`tests/test_events_check.py` (`--check`).
 
 An item of the registry `~/maestro/open-loops.json` (`todo` or `open`) can carry a `when` condition (an item that
 carries one is never put to sleep; a closed item cited by a `loop <id> …` atom is not archived: [registry](registry.md)). The service
@@ -37,7 +38,7 @@ Changing `when`, `until`, `notify` or `repeat` rearms the subscription. An unrea
 | `loop <id> closed` | Item `<id>` is `done` or `dropped` (chains promises; unchanged). The explanation names the real status ("fait" / "abandonné"). |
 | `loop <id> done` / `loop <id> dropped` | Item `<id>` has exactly that status. `done` never fires on an abandon; `dropped` is for a follow-up planned for the abandon. |
 | `session start` | At the next start, resume, compaction or clear of the Producer's session. Always false for the watcher: the `SessionStart` hook lists such items at the top until they are done. |
-| `absent <duration>` | The owner has sent no message for that long (automatic messages do not count; unknown if the desk is unreachable). |
+| `absent <duration>` | The owner has sent no message for that long (automatic messages do not count; unknown if the desk is unreachable or its address not configured). |
 | `director at <place>` / `director on <device>` | Provided by the optional `presence` module; false while the module is disabled. |
 
 Three-valued logic: stale (`metrics.json` over 180 s, quota over 45 min) or missing data is **unknown**, and an
@@ -50,7 +51,8 @@ Three-valued logic: stale (`metrics.json` over 180 s, quota over 45 min) or miss
 |---|---|
 | Unit | user service, `Restart=always` 30 s, stops for good after 10 starts in 15 min ([failure alerts](install.md#failure-alerts); also when another instance holds the lock), `Nice=10`, `MemoryMax=128M`; a single instance (`flock` on `events/service.lock`). |
 | Command | `events.py`; `events.py --check` prints the state of each subscription, the queue, the quota level of each account and the availability of the Producer, writing and sending nothing. |
-| Settings | `MAESTRO_EVENTS_SEND` (`off`: nothing pasted, events kept queued), `MAESTRO_EVENTS_INTERVAL` (15), `_GATHER` (30), `_MAX_WAKES` (6), `_QUIET` (30). |
+| Address of the desk with `--check` | Run by hand, it reads the address, Host header, token and instance folder where the service has them: `Environment=` of the user unit and its drop-ins, then its `EnvironmentFile=` (`env/events.env`). A variable already set, even empty, wins. "Desk address not configured": none found; "desk unreachable": the address does not answer, or refuses. |
+| Settings | `MAESTRO_EVENTS_BUREAU` (address of the desk; `http://127.0.0.1:8740` in the unit), `MAESTRO_EVENTS_BUREAU_HOST` (Host header sent to it), `MAESTRO_EVENTS_SEND` (`off`: nothing pasted, events kept queued), `MAESTRO_EVENTS_INTERVAL` (15), `_GATHER` (30), `_MAX_WAKES` (6), `_QUIET` (30). |
 | Files (`~/.dispatch/events/`) | `state.json` (subscriptions, pending, wakes, quota alerts), `events.jsonl` (journal, 2000 lines), `alive`, `send.lock` (shared with the desk). |
 | Registry | Never written; unreadable (mid-write) means the last readable version is used. |
 | Other duties | Starts queued tasks ([quota](quota.md#queue)); re-sends unread injected messages of a finished task as a follow-up, in its own unit ([tasks](tasks.md#injecting-a-message-into-a-running-task)); closes a task whose launcher died ([tasks](tasks.md#lost-launcher)); fails a running task whose machine stopped answering, and marks its return ([tasks](tasks.md#unreachable-machine)); Web Push alerts of quota levels ([quota](quota.md#alerts-and-hard-limit)) and of budget projections ([quota-budget](quota-budget.md#alerts)). |

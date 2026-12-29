@@ -243,6 +243,9 @@ once releases start.
 
 ### Fixed
 
+- `events.py --check` run from a terminal reads the address of the desk in the setting of the `maestro-events` service, instead of
+  saying "desk unreachable"; without any address it says "desk address not configured". **Upgrading**: deploy `dispatch` and
+  `modules` together, restart `maestro-events` and `maestro-web`. See [docs/events.md](docs/events.md#service).
 - Workers resuming after a cut identify their leftover processes by name and PID, and are told never to print full command lines: such
   a list could copy a token into a journal. **Upgrading**: deploy `dispatch` (prompts); an instance that replaces `recovery_rule`
   changes its own text.
