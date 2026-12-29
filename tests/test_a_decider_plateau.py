@@ -14,13 +14,14 @@ from pathlib import Path
 
 import test_layout as tl  # noqa: E402
 import test_decisions as td  # noqa: E402  (Server, loop, FAKE_SEND)
+from desk_src import desk_js  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 
 
 class WiringTest(unittest.TestCase):
     """Without a browser: hit block in the window, sized on the tray, under the content, never inert."""
-    APP = (HERE.parent / "web" / "static" / "app.js").read_text(encoding="utf-8")
+    APP = desk_js()
     CSS = (HERE.parent / "web" / "static" / "app.css").read_text(encoding="utf-8")
 
     def test_rim_in_window(self):

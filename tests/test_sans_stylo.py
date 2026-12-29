@@ -10,6 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 import test_layout as tl  # noqa: E402  (WebServer)
+from desk_src import desk_js  # noqa: E402
 
 
 @unittest.skipUnless(tl.VENV_PY.exists(), "venv de dispatch absent")
@@ -43,9 +44,13 @@ class Api(unittest.TestCase):
 class Page(unittest.TestCase):
     def test_no_pen_left(self):
         self.assertFalse((ROOT / "web" / "ink.py").exists())
-        js = (ROOT / "web" / "static" / "app.js").read_text(encoding="utf-8")
+        js = desk_js()
         html = (ROOT / "web" / "static" / "index.html").read_text(encoding="utf-8")
         css = (ROOT / "web" / "static" / "app.css").read_text(encoding="utf-8")
+        # landmarks: the absences below are not checked on an empty or wrong text
+        self.assertIn("function floorMenuOpen(", js)
+        self.assertIn('id="c-todo"', html)
+        self.assertIn(".adwin.ad-tray>.ad-rim{", css)
         for needle in ("/api/ink", "inkBegin", "ink_rev", "ink-clear"):
             self.assertNotIn(needle, js)
         self.assertNotIn('id="ink', html)

@@ -20,6 +20,7 @@ from pathlib import Path
 import test_layout as tl  # noqa: E402
 import test_decisions as td  # noqa: E402  (Server, loop, make_task, FAKE_SEND)
 from test_chantiers import PNG  # noqa: E402  (1 x 1 picture)
+from desk_src import desk_js  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 SHOTS = os.environ.get("MAESTRO_SHOTS")
@@ -102,12 +103,12 @@ class ServerTest(unittest.TestCase):
 
 class WiringTest(unittest.TestCase):
     """Without a browser: strip wired into the description of a card and of a chantier block, bounds, texts."""
-    APP = (HERE.parent / "web" / "static" / "app.js").read_text(encoding="utf-8")
+    APP = desk_js()
     CSS = (HERE.parent / "web" / "static" / "app.css").read_text(encoding="utf-8")
 
     def test_wired(self):
         app = self.APP
-        self.assertEqual(app.count("dvHtml(...s.dv)"), 2)  # secHtml (several questions) + adBlockHtml (chantier); card alone: decision-view.js
+        self.assertEqual(app.count("dvHtml(...s.dv)"), 3)  # secHtml (several questions), adBlockHtml (chantier), card alone (decision-view.js)
         self.assertIn("dv: [l.task_id || ''", app)
         self.assertIn("secs[0].dv = [t.id, '']", app)
         self.assertIn("DV_MAX = 8", app)

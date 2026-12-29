@@ -11,6 +11,8 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from desk_src import desk_files  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 DIR = ROOT / "i18n"
@@ -19,7 +21,7 @@ PARAM = re.compile(r"\{\d+\}")
 
 
 STATIC = ROOT / "web" / "static"
-DESK_JS = ("app.js", "mindmap-ui.js", "decision-view.js", "layout.js", "horloge.js", "theme.js", "i18n.js")
+DESK_JS = (*desk_files(), "mindmap-ui.js")  # mindmap.js: no text of its own
 JS_CALL = re.compile(r"""\b(?:i18n|desk)\.t\(\s*'([\w.]+)'""")
 HTML_SLOT = re.compile(r"\{\{([\w.]+)\}\}")
 

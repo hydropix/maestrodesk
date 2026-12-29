@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 ROOT = Path(__file__).resolve().parent.parent
 from tests.producer_prompt import HAS_INSTANCE, mark_instance_skip, producer_text  # noqa: E402
+from desk_src import desk_js  # noqa: E402
 TMP = tempfile.TemporaryDirectory(prefix="model-effort-test-")
 os.environ["DISPATCH_HOME"] = TMP.name
 spec = importlib.util.spec_from_file_location("core_model_effort", ROOT / "dispatch" / "core.py")
@@ -583,7 +584,7 @@ except ImportError:
 @unittest.skipUnless(tl and tl.CHROMIUM, "Chromium absent")
 class LabelJs(unittest.TestCase):
     def test_libelle(self):
-        js = (ROOT / "web" / "static" / "app.js").read_text(encoding="utf-8")
+        js = desk_js()
         fn = re.search(r"^function modelLabel\(d\) \{.*?^\}", js, re.S | re.M).group(0)
         # i18n.js stand-in (lot 10b): the function alone, with the French texts of the catalogue
         fr = json.loads((ROOT / "i18n" / "fr.json").read_text(encoding="utf-8"))

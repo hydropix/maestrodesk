@@ -18,6 +18,7 @@ STATIC = ROOT / "web" / "static"
 LOD_JS = STATIC / "lod.js"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_layout import CHROMIUM  # noqa: E402  (common source, rapide mode)
+from desk_src import desk_js  # noqa: E402
 
 # Walk of the scale: each value starts from the level reached by the previous one
 WALK = [(1, 0), (0.4, 0), (0.34, 0), (0.33, 0), (0.32, 1), (0.36, 1), (0.369, 1), (0.37, 0), (0.3, 1), (0.2, 1),
@@ -49,7 +50,7 @@ class TestLodStatique(unittest.TestCase):
         # Windows keep their real content at every zoom (Director 2026-12-18): no face, no tile, nothing hidden
         self.assertNotIn("lod-face", css)
         self.assertNotRegex(css, r"\.lod-[12][^{]*\.win")
-        app = (STATIC / "app.js").read_text(encoding="utf-8")
+        app = desk_js()
         self.assertIn("lodLevel(V.z, lod)", app)
 
 

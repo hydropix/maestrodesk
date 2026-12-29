@@ -23,6 +23,7 @@ import test_boites as tb  # noqa: E402
 import test_suggestion as ts  # noqa: E402
 import test_video as tv  # noqa: E402
 import files as F  # noqa: E402
+from desk_src import desk_js  # noqa: E402
 
 SHOTS = os.environ.get("MAESTRO_SHOTS")
 
@@ -52,7 +53,7 @@ class TestTypes(unittest.TestCase):
 
     def test_app_js_mirror(self):
         """app.js AUDIO_EXT lists the same extensions as files.AUDIOS."""
-        js = (Path(__file__).resolve().parent.parent / "web" / "static" / "app.js").read_text(encoding="utf-8")
+        js = desk_js()
         line = next(x for x in js.splitlines() if x.startswith("const AUDIO_EXT = new Set(["))
         exts = set(line.split("[", 1)[1].split("]", 1)[0].replace("'", "").replace(" ", "").split(","))
         self.assertEqual(exts, F.AUDIOS)

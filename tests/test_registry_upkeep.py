@@ -24,6 +24,8 @@ os.environ.update({"DISPATCH_HOME": str(T / "dispatch"), "MAESTRO_OPEN_LOOPS": s
 (T / "dispatch/tasks").mkdir(parents=True)
 (T / "maestro").mkdir()
 sys.path.insert(0, str(ROOT / "dispatch"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from desk_src import desk_js  # noqa: E402
 for m in ("core", "registry_upkeep", "memory_watch"):
     sys.modules.pop(m, None)
 R = importlib.import_module("registry_upkeep")
@@ -596,7 +598,7 @@ class JournalDesk(unittest.TestCase):
 
 class Wiring(unittest.TestCase):
     def test_desk_wiring(self):
-        js = (ROOT / "web" / "static" / "app.js").read_text(encoding="utf-8")
+        js = desk_js()
         for needle in ("['courbe', i18n.t('ui.courbe')]", "['dormant', i18n.t('ui.en_sommeil')", "memCurveHtml(d.courbe)",
                        "it.dormant_at && i18n.t('ui.en_sommeil_depuis_le_c1'"):
             self.assertIn(needle, js)

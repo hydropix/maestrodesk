@@ -2,15 +2,19 @@
 at) and modules/speak/static/said.js (banner, outline, looked at), in node with a small fake page. The real page: test_speak_watch.
 Run: python -m unittest tests.test_speak_said"""
 import json
+import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from desk_src import desk_js  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-APP = (ROOT / "web" / "static" / "app.js").read_text(encoding="utf-8")
-FIND = APP[APP.index("function deskFind(ref) {"):APP.index("\nconst DESK = {")]
+APP = desk_js()
+FIND = re.search(r"^function deskFind\(ref\) \{.*?^\}\n", APP, re.M | re.S).group(0)
 SAID = (ROOT / "modules" / "speak" / "static" / "said.js").read_text(encoding="utf-8")
 
 PAGE = r"""

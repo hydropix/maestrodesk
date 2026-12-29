@@ -33,11 +33,11 @@ from pathlib import Path
 
 import test_layout as tl  # noqa: E402
 import test_decisions as td  # noqa: E402  (Server, make_task)
+from desk_src import desk_js  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "web" / "static"
 UI_JS = STATIC / "mindmap-ui.js"
-APP_JS = STATIC / "app.js"
 SHOTS = os.environ.get("MAESTRO_SHOTS")
 LIVE = "#world .mmap-scene:not(.mmap-leave)"  # the open map (a folded one fades out for 200 ms)
 
@@ -71,7 +71,7 @@ class Static(unittest.TestCase):
         self.assertNotRegex(js, r"['\". ]mm-(console|q|mat|obj|view)\b", "classes de la mini-carte")
 
     def test_app_hooks(self):
-        app = APP_JS.read_text(encoding="utf-8")
+        app = desk_js()
         self.assertLess(app.index("MMUI.init();"), app.index("for (const [id, w] of Object.entries(wins)) {\n  try { restoreWin(id, w); }"),
                         "câblage avant la restauration des fenêtres")
         self.assertRegex(app, r"CORE_TYPES = new Set\(\[[^\]]*'mindmap'")
@@ -101,7 +101,7 @@ class Static(unittest.TestCase):
 
     def test_texts(self):
         cat = {n: json.loads((ROOT / "i18n" / f"{n}.json").read_text(encoding="utf-8")) for n in ("fr", "en")}
-        used = set(re.findall(r"i18n\.t\('(ui\.mm_\w+)'", UI_JS.read_text(encoding="utf-8") + APP_JS.read_text(encoding="utf-8")))
+        used = set(re.findall(r"i18n\.t\('(ui\.mm_\w+)'", UI_JS.read_text(encoding="utf-8") + desk_js()))
         self.assertTrue(used)
         for n in ("fr", "en"):
             self.assertEqual(sorted(k for k in used if k not in cat[n]), [], f"clés absentes de {n}.json")

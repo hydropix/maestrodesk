@@ -20,6 +20,8 @@ import textwrap
 import time
 import unittest
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from desk_src import desk_js  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 DISPATCH = ROOT / "dispatch"
@@ -382,7 +384,7 @@ class Desk(unittest.TestCase):
     """i18n.js as served (markers of the page) and the reader regexes of app.js, run in node, both languages."""
 
     def test_regex_du_bureau(self):
-        app_js = (ROOT / "web/static/app.js").read_text(encoding="utf-8")
+        app_js = desk_js()
         lines = [re.search(rf"^const {n} = .*$", app_js, re.M).group(0) for n in ("PIECE_LINE", "FILE_LINE")]
         for lang in ("fr", "en"):
             js = engine('import app\nout("js", app.render_page("i18n.js").decode())', MAESTRO_LANG=lang)["js"]

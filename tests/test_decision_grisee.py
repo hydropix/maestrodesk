@@ -5,11 +5,14 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 import unittest
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from desk_src import desk_js  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-JS = (ROOT / "web" / "static" / "app.js").read_text(encoding="utf-8")
+JS = desk_js()
 NODE = shutil.which("node")
 
 

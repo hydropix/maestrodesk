@@ -9,6 +9,7 @@ import importlib.util  # noqa: E402
 import tempfile  # noqa: E402
 import unittest  # noqa: E402
 from pathlib import Path  # noqa: E402
+from desk_src import desk_js  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 TMP = tempfile.TemporaryDirectory(prefix="obsolete-test-")
@@ -202,7 +203,7 @@ class DeskStatic(unittest.TestCase):
         self.assertIn(".toast{position:fixed;", css)
 
     def test_choix_sans_projet_obsolete(self):
-        js = (ROOT / "web" / "static" / "app.js").read_text(encoding="utf-8")
+        js = desk_js()
         self.assertIn("const liveProjects = (m) => (m?.projects || []).filter((p) => !p.obsolete);", js)
         self.assertIn("liveProjects((D?.machines || []).find((x) => x.name === machine))", js)  # machineProjects
         self.assertIn("flatMap((x) => liveProjects(x).map(", js)  # meeting form

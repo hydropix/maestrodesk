@@ -4,11 +4,14 @@ desk files are caught (viewer #lb), no PDF in a frame on a touch screen (card + 
 opens a tab or a separate window but the ones to outside sites, the viewer has its document area, the PDF window is large.
 Run: ~/dispatch/.venv/bin/python -m unittest tests.test_fichier_dans_app"""
 import re
+import sys
 import unittest
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from desk_src import desk_js  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-JS = (ROOT / "web" / "static" / "app.js").read_text(encoding="utf-8")
+JS = desk_js()
 HTML = (ROOT / "web" / "static" / "index.html").read_text(encoding="utf-8")
 
 

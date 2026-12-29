@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "web"))
 import test_layout as tl  # noqa: E402  (WebServer)
 import desk  # noqa: E402
+from desk_src import desk_js  # noqa: E402
 
 TMP = tempfile.TemporaryDirectory(prefix="desk2-test-")
 HOME = Path(TMP.name) / "dispatch"
@@ -154,7 +155,7 @@ class Api(unittest.TestCase):
 
 class Wiring(unittest.TestCase):
     def test_client_and_tools_are_wired(self):
-        js = (ROOT / "web" / "static" / "app.js").read_text(encoding="utf-8")
+        js = desk_js()
         for needle in ("pollStep(deskTick)", "/api/desk/ack", "D?.desk?.pending", "'desk'])"):
             self.assertIn(needle, js)
         for n in ("desk_show", "desk_close", "desk_status"):

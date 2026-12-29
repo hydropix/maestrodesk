@@ -27,10 +27,11 @@ from test_video import GEN  # noqa: E402  (clip recorded by the browser itself)
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "dispatch"))
 import decision_card as dc  # noqa: E402  (pure: the cards given to node)
+from desk_src import desk_js  # noqa: E402
 
 SHOTS = os.environ.get("MAESTRO_SHOTS")
 NODE = shutil.which("node")
-APP = (ROOT / "web" / "static" / "app.js").read_text(encoding="utf-8")
+APP = desk_js()
 VIEW = (ROOT / "web" / "static" / "decision-view.js").read_text(encoding="utf-8")
 
 
