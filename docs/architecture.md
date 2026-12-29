@@ -200,6 +200,7 @@ cache. Last lines: `tail -n 5 ~/.dispatch/web/web-memory.jsonl`.
 | `dispatch/events.py` | Watcher of `when` subscriptions (service `maestro-events`) | `~/dispatch/` |
 | `dispatch/guard.py`, `producer_watch.py` | Tools and files refused to tasks, frames of outside texts; watch on the Producer's instructions ([guards](guards.md)) | `~/dispatch/` |
 | `dispatch/registry_upkeep.py`, `memory_watch.py` | Daily, no tokens: archive closed registry items, put forgotten decisions to sleep; watch the always-read memory ([registry](registry.md)) | `~/dispatch/` |
+| `web/page.py`, `web/task_titles.py` | Served page with its texts (`index.html`, `i18n.js`: [i18n](i18n.md#desk)); title of a task read from its prompt. `web/app.py` imports their names again | `~/web/` |
 | `web/app.py` `producer_model` | Model on the Producer's card: last reply of the transcript or last `/model` (`model_set`), API errors (`<synthetic>`) and sub-agents ignored; hidden when the tmux session (`session_created`) is newer than that line (restart, maybe on another model), until the next reply: nothing in the transcript gives the model earlier. Not verified: a real restart of the Producer, `/model` in the interactive screen (format read from `claude -p`) | `~/web/` |
 | `dispatch/tmuxscreen.py` | Reads the Producer's tmux screen: Claude Code menu left open ([menu left open](#menu-left-open)), text of the input area ([session cleanup](session-cleanup.md#rules-for-the-keys)) | `~/dispatch/` |
 | `dispatch/hygiene.py`, `hygiene_win.ps1` | Weekly purge and disk report, on the host and on PCs | `~/dispatch/` |
@@ -275,6 +276,8 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
 | Reading of the Producer's conversation | `web/app.py` | `class Transcript` |
 | Sending to the Producer, tmux keys | `web/app.py`, `dispatch/tmuxscreen.py` | `def send_to_maestro(` |
 | Session cleanup | `web/app.py` | `class SessionReset` |
+| Texts put into the served page | `web/page.py` | `def render_page(`, `def page_texts(` |
+| Title of a task on the desk | `web/task_titles.py` | `def task_title(`, `def guess_title(` |
 | Sign-in, allowed origins | `web/auth.py` | |
 | File served by the desk (new page script) | `web/app.py`, `web/static/index.html` | `STATIC_FILES`, `<script src=` |
 | Boxes, post-its, mind maps: data | `web/boxes.py`, `web/postits.py`, `web/mindmaps.py` | |

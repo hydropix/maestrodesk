@@ -206,6 +206,8 @@ once releases start.
 
 ### Changed
 
+- Desk: the rendering of the served page moves from `app.py` to `web/page.py`, the title of a task to
+  `web/task_titles.py`, unchanged. **Upgrading**: deploy `web`, restart `maestro-web`.
 - Engine: the Producer's tools on the web desk (windows, post-its, mind maps) move from `core.py` to its part
   `dispatch/desk_tools.py`, unchanged. **Upgrading**: deploy `dispatch`, restart `maestro-web` and `maestro-events`.
 - Engine: the reading of a worker's permission refusals moves from `core.py` to its part `dispatch/denials.py`, unchanged.

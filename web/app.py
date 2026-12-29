@@ -72,6 +72,11 @@ try:
 except ImportError:  # dispatch not deployed yet: empty tab, desk intact
     memory_watch = None
 import prompts  # noqa: E402  (prompts/desk/<lang>.md)
+from page import (STATIC, _I18N_SLOT, _LOCALES, _PAGE_CACHE, _PLACEHOLDER, _page_escape, page_texts,  # noqa: E402,F401
+                  render_page)
+from task_titles import (DIRECT_SUFFIX, OLD_DIRECT_SUFFIXES, PREAMBLE, QUOTE, TASK_SPLIT, TITLE_MAX, TITLES,  # noqa: E402,F401
+                         USER_ALIASES, USER_LABEL, USER_QUOTE, USER_TITLE, _NAMES_ALT, _TITLE_ALT, _clean, _persona_alt,
+                         _sentences, _shorten, guess_title, task_title)
 
 FILE_CACHE = files.Cache(dispatch.HOME / "files")
 CARDS = cards.Cards(dispatch, FILE_CACHE)
@@ -165,7 +170,6 @@ def boxes_get():
 
 
 TRANSCRIPTS = Path(os.environ.get("MAESTRO_TRANSCRIPTS", HOME / ".claude/projects/-home-maestro-maestro"))
-STATIC = Path(__file__).parent / "static"
 # Listen addresses, comma-separated (e.g. Tailscale IP + gateway of the Docker network
 # through which the Cloudflare tunnel arrives)
 BINDS = [b.strip() for b in os.environ.get("MAESTRO_WEB_BIND", "127.0.0.1").split(",") if b.strip()]
@@ -216,57 +220,6 @@ STATIC_FILES = {
     "/jetbrains-mono.woff2": ("jetbrains-mono.woff2", "font/woff2"),
     "/space-grotesk.woff2": ("space-grotesk.woff2", "font/woff2"),
 }
-# Texts of the page (docs/i18n.md#desk): index.html carries {{key}} placeholders rendered here in the
-# `lang` language; /i18n.js = web/static/i18n.js with the ui.* / html.* texts (fr overlaid with `lang`) put in place.
-_PAGE_CACHE: dict = {}
-_PLACEHOLDER = re.compile(r"\{\{([\w.]+)\}\}")
-_I18N_SLOT = "/*I18N_DATA*/null"
-_LOCALES = {"fr": "fr-FR", "en": "en-GB"}
-
-
-def page_texts(lang: str) -> dict:
-    """ui.* and html.* texts in `lang`, a key missing there taken from fr (same fallback as i18n.t); persona
-    ({user}, {assistant}, {USER}, {ASSISTANT}: settings user_title / assistant_title) filled in, `{n}` left."""
-    out = {k: v for k, v in i18n.catalogue(i18n.FALLBACK).items() if k.startswith(("ui.", "html."))}
-    if lang != i18n.FALLBACK:
-        out.update({k: v for k, v in i18n.catalogue(lang).items() if k in out})
-    pers = i18n.persona()
-    return {k: i18n.with_persona(v, pers) if "{" in v else v for k, v in out.items()}
-
-
-def _page_escape(s: str) -> str:
-    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;").replace("\n", "&#10;")
-
-
-def render_page(name: str) -> bytes:
-    """index.html with its placeholders filled, or i18n.js with its data; cached per language and file dates."""
-    lang = i18n.lang()
-    src = STATIC / name
-    stamp = (lang, i18n.strict(), tuple(i18n.persona().values()), dispatch.settings.get("worker_lang"), src.stat().st_mtime,
-             *(p.stat().st_mtime for p in sorted(i18n.catalogue_dir().glob("*.json"))))
-    hit = _PAGE_CACHE.get(name)
-    if hit and hit[0] == stamp:
-        return hit[1]
-    texts = page_texts(lang)
-    text = src.read_text(encoding="utf-8")
-    if name == "i18n.js":
-        data = {"lang": lang, "locale": _LOCALES.get(lang, lang), "strict": i18n.strict(), "texts": texts,
-                "markers": i18n.page_markers()}
-        text = text.replace(_I18N_SLOT, json.dumps(data, ensure_ascii=False), 1)
-    else:
-        def fill(m):
-            k = m.group(1)
-            if k == "lang":
-                return _page_escape(lang)
-            if k not in texts and i18n.strict():
-                raise KeyError(f"i18n: unknown key {k!r} in {name}")
-            return _page_escape(texts.get(k, k))
-        text = _PLACEHOLDER.sub(fill, text)
-    body = text.encode("utf-8")
-    _PAGE_CACHE[name] = (stamp, body)
-    return body
-
-
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
        "font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; "
        "base-uri 'none'; form-action 'none'")
@@ -282,7 +235,6 @@ REFUSAL_WRAP = re.compile(r"</?tool_use_error>|^\s*(?:Error executing tool \S+:|
 # follow_up injected into the running task (dispatch.slip_reply, both languages): no new task, the card shows the message
 SLIPPED = re.compile(r"Message glissé dans la tâche (\S+) en cours|Tâche (\S+) en cours, lancée avant les messages glissés"
                      r"|Message injected into running task (\S+)|Task (\S+) is running, launched before injected messages")
-TASK_SPLIT = re.compile(r"(?:Tâche :|Task:)\n")  # separates the task instruction in prompt.txt (TASK_LABEL, in both languages)
 RC_URL = re.compile(r"https://claude\.ai/code/session_[A-Za-z0-9]+")
 NOISE = re.compile(r"^<\d+;\d+;\d+[Mm]")  # stray mouse sequence in the terminal
 # Long or multi-line paste: Claude Code shows it as "[Pasted text #n]" but writes it in full
@@ -673,104 +625,6 @@ TRANSCRIPT = Transcript()
 
 def question_of(out):
     return dispatch.question_of((out or {}).get("result"))
-
-
-# ---------- title of a task ----------
-# Maestro opens each prompt with "# <short title>". Otherwise: title of the parent task (follow-up),
-# or quote "..." from the Director, or first sentence describing the work (preambles ignored).
-TITLE_MAX = 60
-QUOTE = re.compile(r"«\s*(.+?)\s*»", re.S)
-PREAMBLE = re.compile(
-    r"^(d'autres|une autre|plusieurs autres?) (tâches?|sessions?)\b"
-    r"|^(lecture seule|ne (touche|pousse|merge|déploie|fais|modifie|lance)|fais tout ton travail|crée ton propre worktree"
-    r"|travaille (dans|en)|personne ne regarde|tu es lancé)\b"
-    r"|^git |^\(rappel"
-    r"|^(merci|bon travail|parfait|très bien|bravo|super|ok|d'accord)\b[\s.!,]*$"
-    r"|^(contexte|à faire|contraintes?|consignes?)\b"
-    r"|^tâche\s*:?$", re.I)
-def _persona_alt(words):
-    """Regex alternation of persona words, first letter in either case ("Director" -> [Dd]irector)."""
-    return "|".join(f"[{w[0].upper()}{w[0].lower()}]{re.escape(w[1:])}" for w in dict.fromkeys(words) if w)
-
-
-USER_TITLE = dispatch.settings.get("user_title")  # persona (settings user_title, user_aliases)
-USER_ALIASES = [a for a in dispatch.settings.get("user_aliases") if isinstance(a, str) and a]
-_TITLE_ALT = _persona_alt([USER_TITLE])
-_NAMES_ALT = _persona_alt(USER_ALIASES)
-# "Demande du Director :", "Sujet, demandé par le Director :" (aliases: old tasks)
-USER_LABEL = re.compile(r"^[^:«]{0,40}\b(?:" + _persona_alt([USER_TITLE, *USER_ALIASES]) + r")\b[^:«]{0,25}:\s+")
-# "le Director demande : « ... »" (alias without article)
-USER_QUOTE = re.compile(r"\b(?:" + (_NAMES_ALT + "|" if _NAMES_ALT else "") + r"[Ll]e (?:" + _TITLE_ALT + r"))\b"
-                        r"[^«.:]{0,45}:\s*«\s*(.{15,}?)\s*»", re.S)
-TITLES = {}  # id -> title (the prompt of a task does not change)
-
-
-def _clean(s):
-    s = re.sub(r"^\s*(?:[-*•]|\d+[.)])\s+", "", s)
-    s = s.replace("**", "").replace("`", "").replace("’", "'")
-    return " ".join(s.split()).strip()
-
-
-def _shorten(s):
-    s = s.strip(" .:;,")
-    s = s[:1].upper() + s[1:]
-    if len(s) <= TITLE_MAX:
-        return s
-    cut = s[:TITLE_MAX - 1]
-    i = cut.rfind(" ")
-    return (cut[:i] if i >= 40 else cut).rstrip(" ,;:—-") + "…"
-
-
-def _sentences(text):
-    """Sentences that may describe the work (preambles, context, code and subheadings discarded)."""
-    for line in text.splitlines():
-        line = _clean(line)
-        if not line or line[0] in "{[$~<" or re.match(r"(?:contexte|context)\b", line, re.I):  # context: paragraph skipped
-            continue
-        quotes = []  # quotes are not split into sentences
-        masked = QUOTE.sub(lambda m: quotes.append(m.group(1)) or f"\x00{len(quotes) - 1}\x00", line)
-        for sent in re.split(r"(?<=[.!?])\s+", masked):
-            sent = re.sub(r"\x00(\d+)\x00", lambda m: f"« {quotes[int(m.group(1))]} »", sent).strip()
-            if len(sent) >= 8 and not PREAMBLE.search(sent) and not sent.endswith(":"):
-                yield sent
-
-
-def guess_title(text):
-    """Readable title taken from the prompt, without an LLM: Director's quote, otherwise "Demande du Director : ...",
-    otherwise first sentence describing the work."""
-    sents = list(_sentences(text))
-    for s in sents:
-        m = USER_QUOTE.search(s)
-        if m:
-            return _shorten(m.group(1))
-    for s in sents:
-        if USER_LABEL.match(s):
-            return _shorten(USER_LABEL.sub("", s))
-    if sents:
-        q = next((q for q in QUOTE.findall(sents[0]) if len(q) >= 15), None)
-        return _shorten(q or sents[0])
-    return ""
-
-
-def task_title(d, meta):
-    tid = meta.get("task_id", d.name)
-    if tid not in TITLES:
-        try:
-            text = TASK_SPLIT.split((d / "prompt.txt").read_text(encoding="utf-8", errors="replace"), 1)[-1]
-        except OSError:
-            text = meta.get("prompt_preview", "")
-        first = next((l.strip() for l in text.splitlines() if l.strip()), "")
-        first = next((first.removesuffix(s) for s in (DIRECT_SUFFIX, *OLD_DIRECT_SUFFIXES) if first.endswith(s)), first)  # direct message: same title as the task, flagged separately
-        title = _shorten(_clean(first[2:])) if first.startswith("# ") else ""
-        parent = meta.get("parent")
-        if not title and parent and re.fullmatch(r"[\w-]{1,64}", parent):
-            try:
-                pd = dispatch.task_dir(parent)
-                title = task_title(pd, dispatch.read_meta(pd))
-            except (ValueError, OSError, json.JSONDecodeError):
-                pass
-        TITLES[tid] = title or guess_title(text) or meta.get("project", tid)
-    return TITLES[tid]
 
 
 def task_row(d, meta, st, now):
@@ -1218,10 +1072,6 @@ def ask_task(task_id, question):
             ASKED[task_id] = time.time()
 
 
-DIRECT_SUFFIX = i18n.marker("direct")  # "(message direct du Director)" / "(direct message from the Director)"
-OLD_DIRECT_SUFFIXES = (*(s for s in i18n.forms("direct") if s != DIRECT_SUFFIX),  # autre langue
-                       *(f" (message direct {'de' if a[:1].isupper() else 'du'} {a})"  # tasks from before 2026-12-08
-                         for a in USER_ALIASES))
 FOLLOW_STATES = ("done", "needs_input", "failed", "interrupted")
 FOLLOW_LOCK = threading.Lock()
 
