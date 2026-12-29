@@ -258,7 +258,8 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
 | Dictation in the fields | `web/static/app.js` | `---------- dictation` |
 | "To decide" | `web/static/app.js`, `web/static/decision-view.js`, `dispatch/decision_card.py` | `---------- TO DECIDE` |
 | Mind map window | `web/static/mindmap-ui.js`, `web/static/mindmap.js` | |
-| Phone layout | `web/static/app.js`, `web/static/app.css` | `---------- phone` |
+| Phone layout: conversation, panels | `web/static/app.js`, `web/static/app.css` | `---------- phone` |
+| Phone: menu, reports to read, open documents ([phone](phone.md)) | `web/static/phone-menu.js`, `web/static/phone-menu.css` | `function phMenuHtml(`, `const phUnread` |
 | Layout of the desk, kept on the host | `web/static/layout.js`, `web/layout.py` | |
 | Optional module | `dispatch/modules.py`, `web/modhost.py` | |
 | Installation, deployment | `bin/maestro`, `install.sh`, `deploy.sh` | |

@@ -8,6 +8,11 @@ once releases start.
 
 ### Added
 
+- Phone: the menu is a dashboard that fits on one screen: counters (to decide, to do, running, to read), tools three per line,
+  theme and notifications. A finished report no longer opens a window: it goes to "To read", and is archived once opened or after
+  12 h; a failure stays until it is opened. New screens "To read" / History and "Open documents", with a way back to the menu. The
+  reports left open on a phone are sorted the same way at the first load, none is deleted. **Upgrading**: deploy `web`, restart
+  `maestro-web`, reload the phone. See [docs/phone.md](docs/phone.md).
 - Memory record of the desk: `web-memory.jsonl`, every 10 min, 7 days, numbers only. See
   [docs/architecture.md](docs/architecture.md#memory-record).
 - Decision cards, written by the leads: the workers are told the format of a question with choices and of its pictures. A report

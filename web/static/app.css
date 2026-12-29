@@ -1190,7 +1190,6 @@ html.phone .tip{z-index:45}
 .ph-body .win-bar{padding:0 2px 10px}
 .ph-body .win-x{display:none}
 .ph-body>#o-questions{padding:0} /* same margin as the other panels (PC, Memory) */
-.ph-body .hist-it .rpile-t b,.ph-body .hist-it .rpile-t small{white-space:normal}
 .ph-body .win-body{border-radius:14px}
 .ph-body .win-md{padding:16px 16px 24px;font-size:16px}
 .ph-body .win-md h1{font-size:24px}.ph-body .win-md h2{font-size:20px}
@@ -1213,8 +1212,6 @@ html.phone .tip{z-index:45}
 .ph-mbar{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .ph-mbar>span{font:700 12px 'JetBrains Mono',monospace;letter-spacing:.12em;text-transform:uppercase;opacity:.7}
 .ph-mclose{display:inline-flex;align-items:center;gap:7px;height:44px;padding:0 16px;border-radius:14px;font-weight:700}
-.ph-quota{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:2px 6px 12px}
-.ph-quota .m-q{display:flex;flex-wrap:wrap;gap:6px}
 .ph-it{display:flex;align-items:center;gap:14px;width:100%;min-height:56px;padding:8px 12px;border:0;border-radius:14px;background:none;color:var(--txt-h);font:500 16px Inter,sans-serif;text-align:left;cursor:pointer}
 .ph-it:active,.ph-it:focus-visible{background:var(--grip-h);outline:none}
 .ph-it>svg{flex:none;color:var(--lbl)}
@@ -1224,8 +1221,6 @@ html.phone .tip{z-index:45}
 .ph-n.v{background:var(--sig-tint);color:var(--sig-t)}
 .ph-n.o{background:color-mix(in srgb,var(--o) 22%,transparent);color:var(--o3)}
 .ph-sep{margin:10px 12px 4px;font-size:10px}
-.ph-it .att-ico{min-width:38px}
-.ph-it.unseen .att-ico{box-shadow:0 0 0 2px var(--o),0 0 10px var(--o)}
 .ph-row{display:flex;gap:10px;padding:10px 4px 0;margin-top:8px;border-top:1px solid var(--divider)}
 .ph-row .key{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;height:48px;font-size:14px}
 .ph-row .key svg{flex:none}

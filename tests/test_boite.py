@@ -291,22 +291,24 @@ class TestBoite(unittest.TestCase):
         self.assertEqual(sorted(b.js("wins.box.items.map((it) => it.id)")), sorted(ids))
 
     def test_telephone(self):
+        """Phone: reports go to "To read" (test_phone_menu); the other cards placed on their own still fill the box from the 5th."""
         b = self.browser(390, 844, mobile=True)
-        for i in range(6):
-            self.arrive(b, project=f"p{i}")
-        b.wait(f"{BOX_COUNT} === 2", 15)  # the first 4 placed, the next ones in the box
-        self.assertIn("Boîte", b.js("document.getElementById('ph-note').textContent") + b.js("phTitle('box')"))
+        self.arrive(b)
+        b.js("for (let i = 1; i <= 6; i++) { const f = {rel: `2026-12-08/note-${i}.txt`, name: `note-${i}.txt`, ext: 'txt', kind: 'text'}; autoOpen({k: 'file', f, at: Date.now()}, () => openWin(f, false, true)); }")
+        b.wait(f"{BOX_COUNT} === 2", 15)
+        self.assertEqual(b.js(REPORTS), 0)
+        self.assertIn("Boîte", b.js("phTitle('box')"))
         b.js("phOpen('box')")
         b.settle()
         self.assertTrue(b.js("document.getElementById('ph-body').contains(objs.get('box'))"))
         self.shot(b, "boite-telephone.png")
-        key = b.js("wins.box.items[0].id")
+        key = b.js("boxWin(wins.box.items[0])")
         x, y, w, h = self.rect(b, ".fbox .fcard")
         b.page("Input.dispatchTouchEvent", type="touchStart", touchPoints=[{"x": x + w / 2, "y": y + 25}])
         b.page("Input.dispatchTouchEvent", type="touchEnd", touchPoints=[])
-        b.wait(f"objs.has('r:{key}')", 5)
+        b.wait(f"objs.has({json.dumps(key)})", 5)
         self.assertEqual(b.js(BOX_COUNT), 1)
-        self.assertEqual(b.js("phStack.at(-1)"), f"r:{key}")
+        self.assertEqual(b.js("phStack.at(-1)"), key)
         self.assertEqual(b.js("window.__errs"), [])
 
     WAVES = "(() => { if (window.__waves) return; window.__waves = []; const w = wave; wave = (id) => { window.__waves.push(id); return w(id); }; })()"

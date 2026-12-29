@@ -111,7 +111,7 @@ runs `document.execCommand('copy')` inside the click (user gesture) and fills th
 
 `applyView` (`MMUI.view`), `isMach`, `deskKey` / `deskShow` / `deskTick` (close waits), `mbFiche` (`m:`), `closeWin` (`MMUI.closed`), × (`MMUI.close`), `boxKind`
 (`m:`), `boxWin`, `boxFill`, `boxTabOf`, `boxOpenIt`, `boxItemOf`, floor menu (`data-fm=mm`, `.fm-mm`), `CORE_TYPES` +
-`restoreWin`, `MMUI.init()`, `pollStep(MMUI.poll)`, `phTitle`, phone list (icon `ui.mm_ico`, subtitle), `WIN_ICO.mm`.
+`restoreWin`, `MMUI.init()`, `pollStep(MMUI.poll)`, `phTitle`, phone list "Open documents", `WIN_ICO.mm`.
 
 ## Upgrading
 

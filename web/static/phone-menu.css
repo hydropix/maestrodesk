@@ -1,0 +1,57 @@
+/* Maestro — phone: menu (dashboard), "To read" / History, open documents (phone-menu.js, docs/phone.md).
+   Loaded after app.css, whose variables it uses. The whole menu fits in 360 × 780 without scrolling. */
+.ph-quota{padding:0 6px 10px;font:500 13px Inter,sans-serif;color:var(--txt2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph-quota b{font-weight:600;color:var(--txt-h)}
+.ph-quota b.crit{color:var(--r3)}
+
+/* Counters: one recessed screen, four equal parts */
+.ph-counts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-radius:16px;background:var(--scr-bg);box-shadow:var(--scr-sh)}
+.ph-count{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;min-height:72px;padding:12px 2px 10px;border:0;border-radius:16px;background:none;color:var(--txt-h);cursor:pointer}
+.ph-count+.ph-count{border-left:1px solid var(--divider);border-radius:0}
+.ph-count:last-child{border-radius:0 16px 16px 0}
+.ph-count b{font:600 28px/1 'Space Grotesk',sans-serif;font-variant-numeric:tabular-nums}
+.ph-count span{max-width:100%;font:500 12.5px/1.2 Inter,sans-serif;color:var(--txt2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph-count.sig b{color:var(--sig-t)}
+.ph-count.zero b{color:var(--txt3);font-weight:500}
+
+/* Tools: keys, three per line */
+.ph-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}
+.ph-tile{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;min-height:82px;padding:8px 4px;border:0;border-radius:14px;background:var(--key-bg);box-shadow:var(--key-sh);color:var(--key-txt);cursor:pointer}
+.ph-tile svg{flex:none;margin-bottom:4px;color:var(--ico)}
+.ph-tile b,.ph-tile small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ph-tile b{font:600 13px/1.25 Inter,sans-serif}
+.ph-tile small{font:500 11.5px/1.25 Inter,sans-serif;color:var(--txt2)}
+.ph-tile .ph-n{position:absolute;top:6px;right:6px;min-width:22px;height:22px;padding:0 6px;font-size:12px}
+.ph-tile:active{background:var(--key-bg-h);box-shadow:var(--key-sh-a)}
+.ph-count:active{background:var(--grip-h)}
+:is(.ph-count,.ph-tile,.ph-line):focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.ph-menu-in>.ph-row{margin-top:14px;padding:12px 0 0}
+
+/* Lists: section title, then one line per task or file */
+.ph-sec{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;margin-top:14px;padding:0 4px}
+.ph-sec:first-child{margin-top:0}
+.ph-sec h3,.ph-arch>summary{margin:0;font:600 16px Inter,sans-serif;color:var(--txt-h)}
+:is(.ph-sec h3,.ph-arch>summary) span{margin-left:4px;font-weight:500;color:var(--txt2)}
+.ph-sec .key{height:40px;padding:0 14px;font-size:14px}
+.ph-lines{overflow:hidden;border-radius:14px;background:var(--row-bg);box-shadow:inset 0 0 0 1px var(--row-rim)}
+.ph-line{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;padding:8px 12px;border:0;background:none;color:var(--txt-h);text-align:left;cursor:pointer}
+.ph-line+.ph-line{border-top:1px solid var(--divider)}
+.ph-line:active{background:var(--grip-h)}
+.ph-line-t{flex:1;min-width:0}
+.ph-line-t b,.ph-line-t small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ph-line-t b{font:500 15px/1.35 Inter,sans-serif}
+.ph-line-t small{margin-top:1px;font:500 13px/1.35 Inter,sans-serif;color:var(--txt2)}
+.ph-line-t em{font-style:normal}
+.ph-line-t em.ko{color:var(--r3);font-weight:600}
+.ph-line-t em.sig{color:var(--sig-t);font-weight:600}
+.ph-line-h{flex:none;font:500 13px Inter,sans-serif;font-variant-numeric:tabular-nums;color:var(--txt2)}
+.ph-line.unseen b::before{content:'';display:inline-block;width:8px;height:8px;margin-right:7px;border-radius:50%;background:var(--o)}
+.ph-none{padding:4px 4px 8px;font:500 14px Inter,sans-serif;color:var(--txt2)}
+.ph-arch{margin-top:14px}
+.ph-arch>summary{display:flex;align-items:center;min-height:44px;padding:0 4px;cursor:pointer;list-style:none}
+.ph-arch>summary::-webkit-details-marker{display:none}
+.ph-arch>summary::after{content:'';width:8px;height:8px;margin:-4px 6px 0 auto;border:solid var(--txt2);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.ph-arch:not([open])>summary::after{margin-top:0;transform:rotate(-45deg)}
+/* History on the phone: the bar of the panel already carries its title */
+html.phone .ph-body .hwin .win-bar{display:none}
+html.phone .ph-body .hwin .hist-body{display:block;padding:0 0 calc(20px + var(--sab));border-radius:0;background:none;box-shadow:none}
