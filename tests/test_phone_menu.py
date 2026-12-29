@@ -183,10 +183,9 @@ class Phone(unittest.TestCase):
         for theme in ("dark", "light"):
             b = self.browser(360, 780, mobile=True, theme=theme)
             b.js("PH_ICON.probe = PH_ICON.docs; for (const label of ['Billets', 'Messagerie']) MOD.menu.push({ id: label, label, icon: 'probe', module: 'x', click() { window.__mod = label; } });"
-                 "D.maestro_quota ||= null; upd.data = { available: true, latest: 'abc', behind: 3, commits: [] }")
+                 "{ const f = quotaParts, h = phMenuHtml; phMenuHtml = () => { quotaParts = () => ({ five: {}, week: {}, p5: 13, p7: 42 }); try { return h(); } finally { quotaParts = f; } }; } upd.data = { available: true, latest: 'abc', behind: 3, commits: [] }")
             self.tap(b, "#ph-menu-btn")
             b.wait(f"!{MENU}.hidden && !!document.querySelector('[data-ph=upd]')")
-            b.js("(() => { const f = quotaParts; quotaParts = () => ({ five: {}, week: {}, p5: 13, p7: 42 }); phMenuOpen(); quotaParts = f; })()")
             self.assertEqual(b.js("document.querySelector('.ph-quota').textContent"), "Quota du Producer : 5 h 13 % · 7 j 42 %")
             self.shot(b, f"phone-menu-{theme}.png")
             self.assertLessEqual(b.js("(() => { const e = document.getElementById('ph-menu-in'); return e.scrollHeight - e.clientHeight; })()"), 0)
@@ -195,15 +194,15 @@ class Phone(unittest.TestCase):
             self.assertEqual(b.js("[...document.querySelectorAll('.ph-tile')].map((e) => e.dataset.ph)"),
                              ["pc", "hist", "jr", "talks", "mem", "ph-docs", "pis", "pi-new", "ph-boxes", "mod:Billets", "mod:Messagerie", "upd"])
             self.assertEqual(b.js("new Set([...document.querySelectorAll('.ph-tile')].map((e) => Math.round(e.getBoundingClientRect().left))).size"), 3)
-            cut = "[...document.querySelectorAll('.ph-count span,.ph-tile b,.ph-tile small,.ph-row .key,.ph-quota')].filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent)"
-            self.assertEqual([x for x in b.js(cut) if "commits" not in x], [])
+            cut = "[...document.querySelectorAll('.ph-count span,.ph-tile b,.ph-tile small,.ph-row .key,.ph-quota')].filter((e) => e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight + 1).map((e) => e.textContent)"
+            self.assertEqual(b.js(cut), [])
             self.assertEqual(b.js("[...document.querySelectorAll('.ph-row [data-ph]')].map((e) => e.dataset.ph)"), ["theme", "push"])
             self.tap(b, "[data-ph='mod:Billets']")
             self.assertEqual(b.js("[window.__mod, document.getElementById('ph-menu').hidden]"), ["Billets", True])
             self.assertEqual(b.js("window.__errs.concat(window.__pollErrs)"), [])
 
     def test_report_to_read_then_archived(self):
-        b = self.browser(360, 780, mobile=True)
+        b = self.browser(360, 780, mobile=True, theme="dark")
         ids = [self.arrive(b, project=f"p{i}", title=f"Une tâche au titre assez long pour être coupé sur une seule ligne {i}") for i in range(6)]
         ko = self.arrive(b, project="gamma", fail=True)
         self.assertEqual(b.js("[Object.keys(wins).filter((k) => k.startsWith('r:') || k === 'box').length, document.getElementById('ph-note').hidden, document.querySelector('.ph-dot').hidden]"), [0, False, False])
