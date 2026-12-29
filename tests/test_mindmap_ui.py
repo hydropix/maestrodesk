@@ -72,7 +72,7 @@ class Static(unittest.TestCase):
 
     def test_app_hooks(self):
         app = desk_js()
-        self.assertLess(app.index("MMUI.init();"), app.index("for (const [id, w] of Object.entries(wins)) {\n  try { restoreWin(id, w); }"),
+        self.assertLess(app.index("MMUI.init();"), app.index("for (const [id, w] of Object.entries(wins)) {\n  try { restoreWin(id, w);"),
                         "câblage avant la restauration des fenêtres")
         self.assertRegex(app, r"CORE_TYPES = new Set\(\[[^\]]*'mindmap'")
         self.assertIn("else if (w.type === 'mindmap')", app)

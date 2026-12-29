@@ -51,4 +51,4 @@ or the day of its attachment.
 ## Not verified
 
 - On a real phone: back gesture, touch, installed app, notch, text enlarged by the system.
-- `test_boites.TestBoitesBureau.test_telephone`: skipped by the CI (touch drag), its path through "Boxes" has not run.
+- `test_boites.TestBoitesNavigateur.test_telephone`: skipped by the CI (touch drag), its path through "Boxes" has not run.
