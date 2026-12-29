@@ -1,17 +1,18 @@
-# Quick suite on every pull request and on main; full suite (browser tests included) on main and by hand.
+# Quick suite on every pushed branch and on pull requests of forks; full suite (browser tests included) on main and by hand.
+# main only takes a commit whose `quick` is green on that exact commit (CONTRIBUTING.md, "Landing on main").
 # The dev PC runs only `tests/run.sh rapide` (no Chromium there); the job `suite` is the browser gate.
 name: tests
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: ['**']
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  # A new push on a pull request cancels the previous run; on main every commit keeps its own run.
-  group: tests-${{ github.event_name }}-${{ github.event_name == 'push' && github.sha || github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'push' }}
+  # A new push on a branch cancels its previous run; on main every commit keeps its own run.
+  group: tests-${{ github.event_name }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   # Required by the protection of main under this exact name: never rename it, nor give it an `if` or a path filter.
   quick:
@@ -39,7 +40,7 @@ jobs:
           PYTHONUNBUFFERED: "1"
         run: bash tests/run.sh rapide -j 4
   suite:
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
     # The browser suite is split in 4 shards, 2 modules at a time,
     # otherwise Chromium timing tests time out under load.
     runs-on: ubuntu-24.04

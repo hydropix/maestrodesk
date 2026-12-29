@@ -1,9 +1,8 @@
 # Contributing
 
-Thank you for your interest. MaestroDesk is a small project and **the maintainer decides every merge**. GitHub
-enforces the rest on the default branch: a pull request, a green `quick` check, no direct push, no forced push, for
-administrators too. No approving review is required by GitHub: there is one maintainer, who cannot approve their own
-pull requests.
+Thank you for your interest. MaestroDesk is a small project and **the maintainer decides everything that lands on
+`main`**. GitHub enforces the rest, for administrators too: `main` only takes a commit whose `quick` check is green on
+that exact commit, and refuses forced pushes and deletion.
 
 - Open an issue first for anything beyond a small fix: use the **Idea** form for a feature, the **Bug report** form
   for a defect. We agree on the approach before you write code.
@@ -70,44 +69,14 @@ each behaviour you change.
 
 [`tests.yml`](.github/workflows/tests.yml) runs on GitHub's machines, with a read-only token and no secret:
 
-| Event | Jobs | Blocks a merge |
+| Event | Jobs | Needed to land on `main` |
 |---|---|---|
-| Pull request, each push on its branch | `quick`: `tests/run.sh rapide`, search for keys and tokens | Yes |
-| Merge into `main` | `quick`, and `suite`: full suite with a browser, in 4 parts | No: read the result after the merge |
-| By hand: `gh workflow run tests.yml --ref <branch>` | `quick` and `suite` | No: do it before merging a change to the desk |
+| Push on any branch | `quick`: `tests/run.sh rapide`, search for keys and tokens | Yes, on the exact commit |
+| Push on `main` | `quick`, and `suite`: full suite with a browser, in 4 parts | No: read the result afterwards |
+| By hand: `gh workflow run tests.yml --ref <branch>` | `quick` and `suite` | No: do it before landing a change to the desk |
+| Pull request from a fork | `quick` | See [below](#pull-requests-from-a-fork-maintainer) |
 
 The first pull request of a new contributor waits for the maintainer to allow the run.
-
-## Style
-
-- Python standard library where possible. The Producer's MCP server pins `mcp<2`.
-- Settings go through the table in `dispatch/settings.py`; do not read a new `MAESTRO_*` variable from several places.
-- Optional features that do not belong to the core go in a module ([docs/modules.md](docs/modules.md)).
-- Windows scripts (`.ps1`) are UTF-8 with a BOM, so that Windows PowerShell 5.1 reads accented text correctly.
-  A script that must be executable is marked in git: `git update-index --chmod=+x <file>`.
-- Keep the diff focused: no drive-by reformatting, no unrelated renames.
-
-## Documentation
-
-A change of behaviour, path, port, service, setting, security rule or procedure updates the documentation in the
-same commit: [README](README.md), [architecture](docs/architecture.md), [modules](docs/modules.md),
-[configuration](docs/configuration.md), [install](docs/install.md), [tasks](docs/tasks.md),
-[quota](docs/quota.md), [events](docs/events.md), [deploy](docs/deploy.md), [pitfalls](docs/pitfalls.md),
-this file and [SECURITY](SECURITY.md). State each fact in one place and link to it from elsewhere. A failure that
-cost real time gets a line in [pitfalls](docs/pitfalls.md): the symptom, then the method that works.
-
-## Translations (i18n)
-
-The engine and the desk speak French and English. To add or change a text:
-
-1. add the key to **both** `i18n/fr.json` and `i18n/en.json`, in the same position (the catalogues have the same
-   keys in the same order);
-2. use it with `i18n.t("key", ...)` on the server side; desk strings use the `ui.*` and `html.*` keys;
-3. run `tests/run.sh rapide i18n_catalogues i18n_ui`.
-
-Protocol markers that the code and the prompts read (`QUESTION:`, `FILE:`, `WAIT:`, ...) have one form per
-language in the `MARKERS` table of `dispatch/i18n.py`; readers accept every form, writers use the `lang` one
-(see [docs/i18n.md](docs/i18n.md#protocol-markers)). Add a new marker there, never as a literal in a reader.
 
 ## Data and secrets
 
@@ -121,25 +90,52 @@ tests (`alice`, `host`, `proj-a`, `example.com`). Check your diff before you pus
 - Write the commit message in plain English: what changed and why. One topic per commit when you can.
 - One topic per pull request. Fill in the template: what and why, tests run, documentation, i18n, no personal data.
 - Keep your branch up to date with the default branch; resolve conversations before asking for the final review.
-- Merging (maintainer): see [below](#merging-maintainer).
+- Contributors work from a fork with a pull request; the maintainer lands it by hand, and GitHub then shows it as merged.
 - The maintainer may ask for changes or decline a feature that is not generic enough; that is not a judgement on
   your installation, only on what the engine should carry.
 - By contributing, you agree that your contribution is licensed under the Apache License 2.0 ([LICENSE](LICENSE)).
 
-### Merging (maintainer)
+### Landing on main
 
-GitHub writes the account's e-mail address in public commits: the merge, and the trial merge it makes for each open
-pull request (`refs/pull/<n>/merge`), where no option replaces it. Turn on *Settings › Emails › Keep my email addresses
-private* on the account first, and leave *Public email* empty in the profile; check it with `git fetch origin refs/pull/<n>/merge` and
-`git log -1 --format=%ae FETCH_HEAD`. Then merge with the `noreply` address, one command at a time:
+For whoever has write access. **Do not open a pull request from a branch of this repository, and never use the merge or
+"Update branch" button**: GitHub signs the commits it makes for an account, even the trial merge of a pull request that
+is only open, with the e-mail address of that account ([pitfalls](docs/pitfalls.md#git)).
+
+Set the `noreply` address once per clone: the first command prints it.
 
 ```sh
-gh pr checks <n> --watch --required
 gh api user --jq '"\(.id)+\(.login)@users.noreply.github.com"'
-gh pr merge <n> --merge --match-head-commit <sha> --author-email <address printed above>
+git config user.email <address printed above>
 ```
 
-- Merge commits only: no squash, no rebase, no button of the web page.
-- After the merge, `git log -1 --format='%ae %ce' origin/main` shows only `noreply` addresses. Then wait for the
-  full suite: `gh run list --branch main --limit 1`, `gh run watch <id> --exit-status`.
-- Do not merge locally: `main` accepts pull requests only.
+Then, on your branch, one command at a time:
+
+```sh
+git fetch origin
+git merge origin/main                                             # "Already up to date" is fine
+git log --format='%ae %ce' origin/main..HEAD                      # only noreply addresses
+git push origin HEAD
+gh run list --workflow tests.yml --commit <full sha of HEAD>      # id of the run; repeat if still empty
+gh run watch <id> --exit-status                                   # quick must be green
+git push origin HEAD:main
+```
+
+- `main` moved in the meantime (`non-fast-forward` or `fetch first`): start again at `git fetch`. The merge makes a new
+  commit, which needs its own green `quick`. Never force.
+- `Required status check "quick" is expected`: `quick` is not finished, or not green, on this exact commit. A commit
+  added after the green one has to be pushed and tested too.
+- Afterwards, wait for the full suite on `main` (`gh run list --branch main --limit 1`, `gh run watch <id> --exit-status`),
+  then delete the branch (`git push origin --delete <branch>`).
+
+### Pull requests from a fork (maintainer)
+
+Pull requests from outside stay welcome. The merge button must not be used: land them by hand, with the author's commits
+unchanged. Read the diff first, `.github/` and `tests/` above all: the check runs the files of the pull request.
+
+```sh
+git fetch origin pull/<n>/head
+git switch -c land-<n> FETCH_HEAD
+```
+
+Continue as in [Landing on main](#landing-on-main); the address check then concerns only your own commits. GitHub marks
+the pull request as merged when its commits reach `main`.

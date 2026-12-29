@@ -77,8 +77,8 @@ the **engine** with Claude Code. The Producer's own role is `prompts/producer.md
 - Restart the desk with `./deploy.sh web --restart` (sudo is only inside the script, see
   [docs/deploy.md](docs/deploy.md#restarting-the-desk-from-a-worker)); never run `systemctl` or `sudo` by hand.
 - Several sessions on `web/` in parallel: deploy only when all have finished.
-- Do not push to the default branch (GitHub refuses it): every change goes through a pull request with a green `quick`
-  check, merged on the maintainer's decision as in [CONTRIBUTING.md](CONTRIBUTING.md#merging-maintainer).
+- Never open a pull request from a branch of this repository. A change lands on the default branch on the maintainer's
+  decision, once `quick` is green on the exact commit: [CONTRIBUTING.md](CONTRIBUTING.md#landing-on-main).
 - Commands the human must run (logins, one-time codes, `sudo`): name the machine and the account, step by step.
   Claude Code logins are done by the human.
 - Network, DNS and reverse-proxy configuration are outside this repository; document only what the engine expects.

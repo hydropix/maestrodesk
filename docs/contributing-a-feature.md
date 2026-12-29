@@ -56,8 +56,8 @@ You can still publish such a module in your own repository: the module API is st
 5. **Document and translate.** Update [modules](modules.md) (list of shipped modules), [configuration](configuration.md)
    (new settings), and the other pages your change touches; add the texts to both catalogues.
 6. **Open the pull request** from a branch of your fork, with the template filled in and the issue linked.
-7. **Review.** The maintainer reviews and may ask for changes; the merge happens on their decision, once the
-   `quick` check is green ([CONTRIBUTING](../CONTRIBUTING.md#on-github)).
+7. **Review.** The maintainer reviews and may ask for changes; they land it by hand on their decision, once
+   the `quick` check is green ([CONTRIBUTING](../CONTRIBUTING.md#pull-requests-from-a-fork-maintainer)).
 
 If the module on your installation moves into the engine, remove your private copy from
 `$MAESTRO_INSTANCE/modules/` once you run the engine's version: a module with the same `id` found later in the
