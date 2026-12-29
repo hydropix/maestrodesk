@@ -15,4 +15,4 @@
 - [ ] No token, password, key, host name or personal data in the diff or in the test data.
 - [ ] I read [CONTRIBUTING.md](../CONTRIBUTING.md) and I agree my contribution is licensed under Apache-2.0.
 
-The maintainer's approval is required to merge.
+The `quick` check must be green, and the maintainer decides the merge.

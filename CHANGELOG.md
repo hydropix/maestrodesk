@@ -191,6 +191,8 @@ once releases start.
 
 ### Changed
 
+- Tests on GitHub run by themselves again: quick suite on every pull request, quick and full suites on every merge into `main`.
+  `main` accepts only pull requests whose `quick` check is green. See [CONTRIBUTING.md](CONTRIBUTING.md#on-github).
 - Failure alerts (`ON_FAILURE`): `maestro-events`, `maestro-hygiene` and `maestro-dictee` have one too, and a service in a crash
   loop sends a single alert, when systemd gives up (`RestartMode=direct`, systemd 254 or later; ignored before).
   `maestro-events` now gives up after 10 starts in 15 minutes instead of restarting for ever. **Upgrading**: the alert unit

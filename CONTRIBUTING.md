@@ -1,8 +1,9 @@
 # Contributing
 
-Thank you for your interest. MaestroDesk is a small project and **every change is reviewed and approved by the
-maintainer** before it is merged: nothing reaches the default branch without that approval (pull request,
-one approval, review by the code owners listed in `.github/CODEOWNERS`).
+Thank you for your interest. MaestroDesk is a small project and **the maintainer decides every merge**. GitHub
+enforces the rest on the default branch: a pull request, a green `quick` check, no direct push, no forced push, for
+administrators too. No approving review is required by GitHub: there is one maintainer, who cannot approve their own
+pull requests.
 
 - Open an issue first for anything beyond a small fix: use the **Idea** form for a feature, the **Bug report** form
   for a defect. We agree on the approach before you write code.
@@ -65,6 +66,18 @@ MAESTRO_ENGINE=<engine> bash <engine>/tests/isolated.sh ~/dispatch/.venv/bin/pyt
 A test that needs a fake worker uses the fakes of `tests/`, never a real PC or a real account. Add a test for
 each behaviour you change.
 
+### On GitHub
+
+[`tests.yml`](.github/workflows/tests.yml) runs on GitHub's machines, with a read-only token and no secret:
+
+| Event | Jobs | Blocks a merge |
+|---|---|---|
+| Pull request, each push on its branch | `quick`: `tests/run.sh rapide`, search for keys and tokens | Yes |
+| Merge into `main` | `quick`, and `suite`: full suite with a browser, in 4 parts | No: read the result after the merge |
+| By hand: `gh workflow run tests.yml --ref <branch>` | `quick` and `suite` | No: do it before merging a change to the desk |
+
+The first pull request of a new contributor waits for the maintainer to allow the run.
+
 ## Style
 
 - Python standard library where possible. The Producer's MCP server pins `mcp<2`.
@@ -108,6 +121,23 @@ tests (`alice`, `host`, `proj-a`, `example.com`). Check your diff before you pus
 - Write the commit message in plain English: what changed and why. One topic per commit when you can.
 - One topic per pull request. Fill in the template: what and why, tests run, documentation, i18n, no personal data.
 - Keep your branch up to date with the default branch; resolve conversations before asking for the final review.
+- Merging (maintainer): see [below](#merging-maintainer).
 - The maintainer may ask for changes or decline a feature that is not generic enough; that is not a judgement on
   your installation, only on what the engine should carry.
 - By contributing, you agree that your contribution is licensed under the Apache License 2.0 ([LICENSE](LICENSE)).
+
+### Merging (maintainer)
+
+A merge made by GitHub writes the e-mail address of the account in a public commit, unless another one is given.
+Give the `noreply` address, one command at a time:
+
+```sh
+gh pr checks <n> --watch --required
+gh api user --jq '"\(.id)+\(.login)@users.noreply.github.com"'
+gh pr merge <n> --merge --match-head-commit <sha> --author-email <address printed above>
+```
+
+- Merge commits only: no squash, no rebase, no button of the web page.
+- After the merge, `git log -1 --format='%ae %ce' origin/main` shows only `noreply` addresses. Then wait for the
+  full suite: `gh run list --branch main --limit 1`, `gh run watch <id> --exit-status`.
+- Do not merge locally: `main` accepts pull requests only.

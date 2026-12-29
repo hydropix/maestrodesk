@@ -80,7 +80,7 @@ anything is sent (a failed copy sends nothing: 503 unreachable, 502 odd answer; 
 ## Not verified
 
 - `tests/test_coller_images.py` and the shared `pjHtml` / `clipFiles` (console, discussion) have not run in a
-  browser (no Chromium on the development PC, CI paused): to run on the host before the deploy.
+  browser on the development PC (no Chromium): the full suite on GitHub runs them.
 - A real Ctrl+V of a screenshot (system clipboard) in the "To do" fields, and the strip on a phone.
 - A real copy to a PC (ssh / `scp -s` upload to `/C:/…` on Windows OpenSSH, posix PC), and the lead actually reading
   the image: in a task (permission mode `auto`) and in a meeting (`--add-dir` of `pj-<date>`).

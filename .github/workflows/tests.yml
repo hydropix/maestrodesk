@@ -1,18 +1,46 @@
-# Full test suite (tests/run.sh, browser tests included) on manual runs.
-# The dev PC runs only `tests/run.sh rapide` (no Chromium there); this job is the browser gate.
+# Quick suite on every pull request and on main; full suite (browser tests included) on main and by hand.
+# The dev PC runs only `tests/run.sh rapide` (no Chromium there); the job `suite` is the browser gate.
 name: tests
-# Paused until 2027-01-01 (free Actions minutes used up, Director's decision 2026-12-12): manual runs only.
-# Meanwhile the merge gate is the full suite run locally in WSL. Restore `push: [main]` then.
 on:
+  pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: tests-${{ github.ref }}
-  cancel-in-progress: true
+  # A new push on a pull request cancels the previous run; on main every commit keeps its own run.
+  group: tests-${{ github.event_name }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 jobs:
+  # Required by the protection of main under this exact name: never rename it, nor give it an `if` or a path filter.
+  quick:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: System packages (tmux)
+        run: sudo apt-get update -q && sudo apt-get install -y -q tmux
+      - name: Dispatch venv at ~/dispatch/.venv
+        run: |
+          python3 -m venv "$HOME/dispatch/.venv"
+          "$HOME/dispatch/.venv/bin/pip" install -q "mcp<2" cryptography
+      # test_discussions.Isolation needs unprivileged user namespaces, blocked by AppArmor on Ubuntu 24.04.
+      - name: Allow user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - name: Leak check (generic patterns)
+        run: |
+          pat='-----BEGIN [A-Z ]*PRIVATE KEY-----|sk-ant-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}'
+          if git grep -nIE "$pat" -- . ':!.github/workflows/tests.yml'; then echo "::error::possible private data in the tree"; exit 1; fi
+      - name: Quick suite (no browser)
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: bash tests/run.sh rapide -j 4
   suite:
-    # Private-repo runners have 2 vCPU: the browser suite is split in 4 shards, 2 modules at a time,
+    if: github.event_name != 'pull_request'
+    # The browser suite is split in 4 shards, 2 modules at a time,
     # otherwise Chromium timing tests time out under load.
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -22,6 +50,8 @@ jobs:
         shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: System packages (tmux)
         run: sudo apt-get update -q && sudo apt-get install -y -q tmux
       # 1. tests/run.sh expects the dispatch venv exactly at $HOME/dispatch/.venv (mcp<2: v2 breaks FastMCP).
