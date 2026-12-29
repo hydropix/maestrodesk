@@ -254,7 +254,7 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
   in a browser (Chromium not allowed on the dev PC); run them on the host.
 - Menu left open (2026-12-15): footer read on a real screen for a tool page of `/mcp` only; other menus (`/config`,
   `/model`, permission prompt) are untested. The desk banner has never run in a browser (`test_menu_ouvert.Bandeau`
-  needs Chromium; CI paused). The session clean-up waiting before `/clear` is tested with fakes only.
+  needs Chromium). The session clean-up waiting before `/clear` is tested with fakes only.
 - Large files (2026-12-12): a real copy of about 500 MB from a Windows PC through a reverse proxy (202, then the player
   resumes in a real browser), real `scp` throughput against `COPY_TIMEOUT`; large images and PDFs have no automatic retry.
 - Files opened in the installed app (2026-12-13): PDF window and viewer, discussion links in the app on
