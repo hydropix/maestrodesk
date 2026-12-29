@@ -163,6 +163,7 @@ building and running MaestroDesk; they are generic and carry no dates, machines 
 
 | Symptom | Method |
 |---|---|
+| The account's private e-mail address appears in public commits although every local commit uses `noreply` | GitHub signs the merges it makes, and the trial merge of any open pull request (`refs/pull/<n>/merge`), with the account's address; hiding it in the account settings changed nothing here (2026-12-29). Open no pull request from the repository itself: push the tested commit ([CONTRIBUTING](../CONTRIBUTING.md#landing-on-main)) |
 | `git stash` then `git stash pop` in one worktree takes the stash of another session working on the same repository | The stash list is shared by all worktrees of a repository. Never `git stash` with parallel worktrees: compare with a detached throwaway worktree (`git worktree add --detach <dir> main`) |
 | A merge is committed with conflict markers because the output of `git merge` was filtered by `tail` | After a merge: `git diff --name-only --diff-filter=U`, then `git grep -n "^<<<<<<<"` before committing. Do not filter the output of `git merge` |
 | A file installed from `main` is reported "not on main" by `deploy.sh`: its version exists only in a merge commit (two branches changed the same file), and `git log --raw` shows no diff for merges | `git log -m --raw` (diff of a merge against each parent); count a merge once |

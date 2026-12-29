@@ -1,8 +1,8 @@
 # Contributing
 
-Thank you for your interest. MaestroDesk is a small project and **every change is reviewed and approved by the
-maintainer** before it is merged: nothing reaches the default branch without that approval (pull request,
-one approval, review by the code owners listed in `.github/CODEOWNERS`).
+Thank you for your interest. MaestroDesk is a small project and **the maintainer decides everything that lands on
+`main`**. GitHub enforces the rest, for administrators too: `main` only takes a commit whose `quick` check is green on
+that exact commit, and refuses forced pushes and deletion.
 
 - Open an issue first for anything beyond a small fix: use the **Idea** form for a feature, the **Bug report** form
   for a defect. We agree on the approach before you write code.
@@ -65,36 +65,45 @@ MAESTRO_ENGINE=<engine> bash <engine>/tests/isolated.sh ~/dispatch/.venv/bin/pyt
 A test that needs a fake worker uses the fakes of `tests/`, never a real PC or a real account. Add a test for
 each behaviour you change.
 
-## Style
+### On GitHub
 
-- Python standard library where possible. The Producer's MCP server pins `mcp<2`.
-- Settings go through the table in `dispatch/settings.py`; do not read a new `MAESTRO_*` variable from several places.
-- Optional features that do not belong to the core go in a module ([docs/modules.md](docs/modules.md)).
-- Windows scripts (`.ps1`) are UTF-8 with a BOM, so that Windows PowerShell 5.1 reads accented text correctly.
-  A script that must be executable is marked in git: `git update-index --chmod=+x <file>`.
-- Keep the diff focused: no drive-by reformatting, no unrelated renames.
+[`tests.yml`](.github/workflows/tests.yml) runs on GitHub's machines, with a read-only token and no secret:
 
-## Documentation
+| Event | Jobs | Needed to land on `main` |
+|---|---|---|
+| Push on any branch | `quick`: `tests/run.sh rapide`, search for keys and tokens | Yes, on the exact commit |
+| Push on `main` | `quick`, and `suite`: full suite with a browser, in 4 parts | No: read the result afterwards |
+| By hand: `gh workflow run tests.yml --ref <branch>` | `quick` and `suite` | No: do it before landing a change to the desk |
+| Pull request from a fork | `quick` | See [below](#pull-requests-from-a-fork-maintainer) |
 
-A change of behaviour, path, port, service, setting, security rule or procedure updates the documentation in the
-same commit: [README](README.md), [architecture](docs/architecture.md), [modules](docs/modules.md),
-[configuration](docs/configuration.md), [install](docs/install.md), [tasks](docs/tasks.md),
-[quota](docs/quota.md), [events](docs/events.md), [deploy](docs/deploy.md), [pitfalls](docs/pitfalls.md),
-this file and [SECURITY](SECURITY.md). State each fact in one place and link to it from elsewhere. A failure that
-cost real time gets a line in [pitfalls](docs/pitfalls.md): the symptom, then the method that works.
+The first pull request of a new contributor waits for the maintainer to allow the run.
 
-## Translations (i18n)
+## Shape of the code
 
-The engine and the desk speak French and English. To add or change a text:
+`tests/test_structure.py` (part of `rapide`, about 1 s) fails with the thing to do when one of these is broken:
 
-1. add the key to **both** `i18n/fr.json` and `i18n/en.json`, in the same position (the catalogues have the same
-   keys in the same order);
-2. use it with `i18n.t("key", ...)` on the server side; desk strings use the `ui.*` and `html.*` keys;
-3. run `tests/run.sh rapide i18n_catalogues i18n_ui`.
+| Rule | Limit | Exceptions, in the test |
+|---|---|---|
+| Size of a code file (outside `tests/`) | 800 lines | `FILES`: ceiling = size + 2 %, with the reason; lower it when code leaves the file |
+| Size of a Python function | 80 lines, 30 branches | `FUNCTIONS`; its row follows the function when it moves |
+| A part never imports the file it was taken from | no `core` nor `server` in `dispatch/*.py`, no `app` in `web/*.py` | `IMPORT_EXCEPTIONS`: programs of their own |
+| Page scripts (`web/static/`, `modules/*/static/`) share one scope | a top-level name is declared once | none |
+| A script of `web/static/` has its tag in `index.html` | | `app.js` (added by `layout.js`), `sw.js` |
+| Table [Where to change what](docs/architecture.md#where-to-change-what) | files and words exist | none |
 
-Protocol markers that the code and the prompts read (`QUESTION:`, `FILE:`, `WAIT:`, ...) have one form per
-language in the `MARKERS` table of `dispatch/i18n.py`; readers accept every form, writers use the `lang` one
-(see [docs/i18n.md](docs/i18n.md#protocol-markers)). Add a new marker there, never as a literal in a reader.
+Raising a ceiling is allowed when the code really belongs there: write the reason on the row.
+
+**Moving code**: move it unchanged in one commit, change it in another, and prove the move:
+
+```sh
+python3 tests/check_move.py origin/main          # origin/main against the files on disk, new files included
+python3 tests/check_move.py <commit>~1 <commit>  # a commit
+```
+
+It compares all the lines of `web/static/*.js`, `dispatch/*.py` and `web/*.py`, wherever they are, and lists what is `GONE`,
+what is `NEW` and what is out of `ORDER` inside a block. Exit code 1 = something to read: only the header, the imports and the
+wiring of the new file should be there. Not seen: the order of whole functions and of statements at column 0, blank lines.
+On a Windows clone, run it with Windows Python (it calls `git`).
 
 ## Data and secrets
 
@@ -108,6 +117,53 @@ tests (`alice`, `host`, `proj-a`, `example.com`). Check your diff before you pus
 - Write the commit message in plain English: what changed and why. One topic per commit when you can.
 - One topic per pull request. Fill in the template: what and why, tests run, documentation, i18n, no personal data.
 - Keep your branch up to date with the default branch; resolve conversations before asking for the final review.
+- Contributors work from a fork with a pull request; the maintainer lands it by hand, and GitHub then shows it as merged.
 - The maintainer may ask for changes or decline a feature that is not generic enough; that is not a judgement on
   your installation, only on what the engine should carry.
 - By contributing, you agree that your contribution is licensed under the Apache License 2.0 ([LICENSE](LICENSE)).
+
+### Landing on main
+
+For whoever has write access. **Do not open a pull request from a branch of this repository, and never use the merge or
+"Update branch" button**: GitHub signs the commits it makes for an account, even the trial merge of a pull request that
+is only open, with the e-mail address of that account ([pitfalls](docs/pitfalls.md#git)).
+
+Set the `noreply` address once per clone: the first command prints it.
+
+```sh
+gh api user --jq '"\(.id)+\(.login)@users.noreply.github.com"'
+git config user.email <address printed above>
+```
+
+Then, on your branch, one command at a time:
+
+```sh
+git fetch origin
+git merge origin/main                                             # "Already up to date" is fine
+git log --format='%ae %ce' origin/main..HEAD                      # only noreply addresses
+git push origin HEAD
+gh run list --workflow tests.yml --commit <full sha of HEAD>      # id of the run; repeat if still empty
+gh run watch <id> --exit-status                                   # quick must be green
+git push origin HEAD:main
+```
+
+- `main` moved in the meantime (`non-fast-forward` or `fetch first`): start again at `git fetch`. The merge makes a new
+  commit, which needs its own green `quick`. Never force.
+- `Required status check "quick" is expected`: `quick` is not finished, or not green, on this exact commit. A commit
+  added after the green one has to be pushed and tested too. Only a commit with exactly the same files as a tested one
+  passes without its own run (seen on 2026-12-29).
+- Afterwards, wait for the full suite on `main` (`gh run list --branch main --limit 1`, `gh run watch <id> --exit-status`),
+  then delete the branch (`git push origin --delete <branch>`).
+
+### Pull requests from a fork (maintainer)
+
+Pull requests from outside stay welcome. The merge button must not be used: land them by hand, with the author's commits
+unchanged. Read the diff first, `.github/` and `tests/` above all: the check runs the files of the pull request.
+
+```sh
+git fetch origin pull/<n>/head
+git switch -c land-<n> FETCH_HEAD
+```
+
+Continue as in [Landing on main](#landing-on-main); the address check then concerns only your own commits. GitHub marks
+the pull request as merged when its commits reach `main`.

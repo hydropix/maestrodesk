@@ -99,7 +99,7 @@ Quota : cette tâche tourne sur le compte prioritaire du {{user}} ({{now}}, au l
 {{account}} : quota inconnu
 
 <!-- slot: recovery_rule -->
-Reprise après coupure : ta tâche précédente {{task_id}} {{why}}. Avant toute chose, vérifie si des processus que TU as lancés dans cette session (tests, builds, serveurs, moniteurs…) tournent encore et arrête uniquement ceux-là, en les identifiant par leur ligne de commande ; ne touche à aucun autre processus. Puis refais au premier plan ce qui n'a pas été vérifié, sans te fier à un résultat que tu n'as pas vu.
+Reprise après coupure : ta tâche précédente {{task_id}} {{why}}. Avant toute chose, vérifie si des processus que TU as lancés dans cette session (tests, builds, serveurs, moniteurs…) tournent encore et arrête uniquement ceux-là, en les identifiant par leur nom et leur PID (au besoin l'heure de début ou le dossier) ; n'affiche jamais les lignes de commande complètes, elles peuvent contenir un secret ; ne touche à aucun autre processus. Puis refais au premier plan ce qui n'a pas été vérifié, sans te fier à un résultat que tu n'as pas vu.
 
 <!-- slot: recovery_cause -->
 a été interrompue ({{cause}})

@@ -35,12 +35,14 @@ def register(api):
 
     def evaluate(a, w):
         """Place / device / machine the Director last used the desk from (docs/modules.md#shipped-modules).
-        Unknown, or no activity within the duration (default 30 min) -> false; desk unreachable -> unknown."""
+        Unknown, or no activity within the duration (default 30 min) -> false; desk unreachable or
+        address not configured -> unknown."""
         what, val = a[0].lower(), a[1].lower()
         fresh = ev.duration(a[2] or ev.SEEN)
         p = w.presence()
         if not p:
-            return None, i18n.t("m_presence.bureau_injoignable_lieu_du_director_inco")
+            return None, (i18n.t("m_presence.bureau_injoignable_lieu_du_director_inco") if ev.BUREAU
+                          else i18n.t("m_presence.bureau_non_configure_lieu"))
         where = p.get("where")
         if not isinstance(where, dict) or where.get("age") is None:
             return False, i18n.t("m_presence.lieu_du_director_inconnu_aucune_activite")

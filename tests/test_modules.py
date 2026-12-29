@@ -261,7 +261,7 @@ class EventsAtoms(unittest.TestCase):
         self.assertIn("presence", why)
         kind, (value, why) = self.run_events("presence")
         self.assertEqual(kind, "director")
-        self.assertIsNone(value)  # desk unreachable (MAESTRO_EVENTS_BUREAU empty): unknown
+        self.assertIsNone(value)  # address of the desk not configured (MAESTRO_EVENTS_BUREAU empty): unknown
 
 
 if __name__ == "__main__":

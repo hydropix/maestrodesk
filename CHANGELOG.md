@@ -193,6 +193,9 @@ once releases start.
 
 ### Changed
 
+- Tests on GitHub run by themselves again: quick suite on every pushed branch and on pull requests of forks, full suite on
+  `main`. `main` only takes a commit whose `quick` check is green on that exact commit, without a pull request. See
+  [CONTRIBUTING.md](CONTRIBUTING.md#landing-on-main).
 - Failure alerts (`ON_FAILURE`): `maestro-events`, `maestro-hygiene` and `maestro-dictee` have one too, and a service in a crash
   loop sends a single alert, when systemd gives up (`RestartMode=direct`, systemd 254 or later; ignored before).
   `maestro-events` now gives up after 10 starts in 15 minutes instead of restarting for ever. **Upgrading**: the alert unit
@@ -253,6 +256,12 @@ once releases start.
 - Memory of `maestro-web`: the journal, the conversation and the quota readings no longer load whole files, and the unit limits the
   malloc arenas (`MALLOC_ARENA_MAX=2`). On made-up data, 219–259 MB become 94 MB. **Upgrading**: deploy `web`, install the
   new unit (`daemon-reload`), restart `maestro-web`.
+- `events.py --check` run from a terminal reads the address of the desk in the setting of the `maestro-events` service, instead of
+  saying "desk unreachable"; without any address it says "desk address not configured". **Upgrading**: deploy `dispatch` and
+  `modules` together, restart `maestro-events` and `maestro-web`. See [docs/events.md](docs/events.md#service).
+- Workers resuming after a cut identify their leftover processes by name and PID, and are told never to print full command lines: such
+  a list could copy a token into a journal. **Upgrading**: deploy `dispatch` (prompts); an instance that replaces `recovery_rule`
+  changes its own text.
 - Decision card: "Retry" copies again at once instead of repeating for a minute the failure kept by the host; "Loading…" during the
   first copy of a video; the name and the button of an HTML board no longer cover the top of its page.
 - Module `speak`: the outline of the header buttons ("Pending", "To do", "n to decide", menu) stays inside their edge: it no longer

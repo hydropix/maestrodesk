@@ -275,6 +275,15 @@ class DeuxSuitesEnFile(Base):
         rule = core.recovery_rule({"task_id": a}, "").strip()
         self.assertIn(rule, (TASKS / b / "prompt.txt").read_text(encoding="utf-8"))
 
+    def test_reprise_sans_ligne_de_commande(self):
+        """Processes are identified by name and PID: a list of command lines once copied a token into a journal."""
+        for lang, by, never in (("fr", "par leur nom et leur PID", "n'affiche jamais les lignes de commande complètes"),
+                                ("en", "by their name and PID", "never print full command lines")):
+            text = (ROOT / "prompts/worker" / f"{lang}.md").read_text(encoding="utf-8")
+            rule = text.split("<!-- slot: recovery_rule -->")[1].split("<!-- slot:")[0]
+            self.assertIn(by, rule)
+            self.assertIn(never, rule)
+
     def test_tache_illisible_ignoree(self):
         self.queue()
         state = core.state_of
