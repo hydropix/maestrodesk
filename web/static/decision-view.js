@@ -347,7 +347,7 @@ const BV = (() => {
     document.addEventListener('error', (e) => {
       const c = e.target.classList; if (!c) return;
       if (c.contains('bv-vid')) lost(e.target, e.target.getAttribute('src'));
-      else if (c.contains('bv-m') && !c.contains('vt-img')) lost(e.target, e.target.dataset.u); // vt-img: vthumbFail (app.js)
+      else if (c.contains('bv-m') && !c.contains('vt-img')) lost(e.target, e.target.dataset.u); // vt-img: vthumbFail (desk-media.js)
     }, true);
     document.addEventListener('loadedmetadata', (e) => {
       const v = e.target, at = v.bvAt; if (!v.classList?.contains('bv-vid')) return;

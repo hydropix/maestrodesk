@@ -811,11 +811,43 @@ class Deploy(unittest.TestCase):
         self.assertGreater(self.stamp(self.CORE), before)
         # another file of dispatch: core.py is left alone
         self.ok("dispatch", "--accord")
+        for n in self.parts():
+            self.age(f"dispatch/{n}.py", 7200)
         self.append("dispatch/wait-any.sh")
         self.commit("autre")
         before = self.age(self.CORE)
         self.assertNotIn("date refreshed", self.ok("dispatch", "--accord"))
         self.assertEqual(self.stamp(self.CORE), before)
+
+    def test_copie_coupee_avant_la_date(self):
+        """Copy cut after a part and before the date of core.py: the next run dates it, with something left to copy or not;
+        never without the dispatch group."""
+        self.ok("web", "dispatch", "--accord")
+        for f in (None, "dispatch/wait-any.sh"):
+            if f:
+                self.append(f)
+                self.commit("reste")
+            before = self.age(self.CORE)  # the parts are now newer
+            self.assertNotIn("date refreshed", self.ok("web", "--sans-dispatch"))
+            self.assertIn("(dry run)", self.ok("dispatch", "--accord", "--dry-run"))
+            self.assertEqual(self.stamp(self.CORE), before)
+            out = self.ok("dispatch", "--accord")
+            self.assertIn("Copied 1 file(s)" if f else "nothing to copy", out)
+            self.assertIn("date refreshed", out)
+            if not f:
+                self.assertIn("maestro-events: systemctl", out)
+            self.assertGreater(self.stamp(self.CORE), before)
+            before = self.stamp(self.CORE)
+            self.assertNotIn("date refreshed", self.ok("dispatch", "--accord"))
+            self.assertEqual(self.stamp(self.CORE), before)
+
+    def test_fichiers_recharges_nommes(self):
+        """The line on the hot reload names every file that asks for it."""
+        text = DEPLOY.read_text(encoding="utf-8")
+        files = re.search(r"^ +(dispatch/core\.py\S*)\) hot=1", text, re.M)[1].split("|")
+        line = next(x for x in text.splitlines() if "((hot)) && say" in x)
+        self.assertGreater(len(files), 5)
+        self.assertEqual([f for f in files if f.removeprefix("dispatch/") not in line], [])
 
     def parts(self):
         """The parts of core.py, in the order of their _part calls."""

@@ -57,7 +57,7 @@ The MCP server only watches `core.py` and remembers a failed load until `core.py
 | Step | What the script does |
 |---|---|
 | Copy and rollback | `dispatch/core.py` last, after the parts, the siblings and the texts. A rollback deletes the files added by the deployment after that |
-| A part changed, not `core.py` | The installed `core.py` gets the date of now (line "date refreshed"; its content does not change) |
+| A part changed, not `core.py`; or a part newer than it (copy cut before this step), even with nothing left to copy | The installed `core.py` gets the date of now (line "date refreshed"; its content does not change) |
 | Rollback that puts back a `core.py` with parts | Dated now instead of its old date, which the server may have loaded with other parts |
 | Steps printed | A part counts as `core.py` |
 

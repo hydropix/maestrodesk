@@ -15,7 +15,7 @@ Keywords in capitals only; the words after `FILE` / `FICHIER` in any case, both 
 
 | Line | Meaning |
 |---|---|
-| `A : <label> — <consequence> (recommended)` | option (`(recommandé)`); `(not tried)` / `(non essayé)`, `(no picture)` / `(sans image)` = without a picture, on purpose |
+| `A : <label> — <consequence> (recommended)` | option (`(recommandé)`, or a sentence `Recommendation: A`, `I recommend A`, `Recommandation : A`, `Je recommande A`); `(not tried)` / `(non essayé)`, `(no picture)` / `(sans image)` = without a picture, on purpose |
 | `FILE A: <path> \| <view>` | view of option A: picture or video the desk plays in place, 3 per option (`MAX_VIEWS`) |
 | `FILE board ABC: <path>` (`planche`) | one picture for several options, letters in the order they are drawn |
 | `FILE before: <path>`, `FILE after: <path>` (`avant`, `après`) | result to validate |

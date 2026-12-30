@@ -31,7 +31,7 @@ def _P(*a, **kw) -> str:
 # WRAPPER), `inbox.lock`, `inbox.read` (read times), `inbox.closed` (mailbox closed), `after.jsonl` (nothing:
 # trace of messages that cannot be sent, earlier task or closed mailbox), `slips.jsonl` (one injected message per line:
 # id, at, by, text, via inbox|after, n = mailbox line, relay|desk = the user's own request), `slips_sent.json`
-# (id → relaunch task). Header: `slip_wrap` (the Producer or dispatch), `slip_wrap_user` when the message carries the
+# (id → relaunch task), `slips_sending.json` (relaunch being sent: see _sent_before). Header: `slip_wrap` (the Producer or dispatch), `slip_wrap_user` when the message carries the
 # user's request (Producer's `follow_up(relay=True)`, or written on the desk): the worker's permission classifier
 # must see it as the user's (frictions of 2026-12-19: injected instructions refused as "not wanted").
 
@@ -222,6 +222,45 @@ def late_slips(d: Path) -> list[dict]:
     return [s for s in slips_of(d) if s["state"] == "late"]
 
 
+SENDING = "slips_sending.json"  # {ids, text, at}: written just before a relaunch, removed once it is in slips_sent.json
+
+
+def _delivered(d: Path, text: str, since: float) -> str | None:
+    """Task that holds `text` (whole relaunch) in its prompt or its mailbox, written after `since`; not the task folder d.
+    A folder whose launch failed before the worker started (neither meta.json nor out.json) does not count."""
+    quoted = json.dumps(text, ensure_ascii=False)[1:-1]
+    for o in sorted(TASKS.iterdir()):
+        if o == d or not ((o / "meta.json").exists() or (o / "out.json").exists()):
+            continue
+        for name, want in (("prompt.txt", text), ("inbox.jsonl", quoted), ("after.jsonl", quoted)):
+            try:
+                if (o / name).stat().st_mtime >= since - 2 and want in (o / name).read_text(encoding="utf-8", errors="replace"):
+                    return o.name
+            except OSError:
+                continue
+    return None
+
+
+def _sent_before(d: Path) -> None:
+    """A relaunch cut between the launch and its record (process killed, end of the launch not known) is recorded now when the
+    message did leave: otherwise it would be sent twice."""
+    try:
+        s = json.loads((d / SENDING).read_text(encoding="utf-8"))
+        ids, text, at = list(s["ids"]), str(s["text"]), float(s["at"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return
+    to = _delivered(d, text, at)
+    if to:
+        _mark_sent(d, ids, to)
+        (d / SENDING).unlink(missing_ok=True)
+
+
+def _sending(d: Path, ids: list[str], text: str) -> None:
+    tmp = d / f".slips_sending.{os.getpid()}.tmp"
+    tmp.write_text(json.dumps({"ids": ids, "text": text.strip(), "at": time.time()}, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, d / SENDING)
+
+
 def slip_flush(task_id: str, _follow) -> str | None:
     """Injected messages never read from a finished (not cancelled) task: a follow_up of the same session (or injected
     into the continuation already running). Called by maestro-events. Returns the follow_up text, None if nothing to do;
@@ -229,19 +268,24 @@ def slip_flush(task_id: str, _follow) -> str | None:
     d = task_dir(task_id)
     if state_of(d) in ("running", "queued", "cancelled"):
         return None
+    _sent_before(d)
     late = late_slips(d)
     if not late:
         return None
+    ids = [s["id"] for s in late]
     by = f" {i18n.t('srv.et')} ".join(sorted({s.get("by") or i18n.t("core.le_producer") for s in late}))
     msg = SLIP_LATE + "\n\n---\n\n".join(slip_text(s) for s in late)  # each message keeps its own header
     live = live_task(task_id)
+    _sending(d, ids, msg)
     if live and live != task_id:
         r = slip(live, msg, by=by)  # outer header: dispatch's relaunch, the Producer variant (claims nothing)
-        _mark_sent(d, [s["id"] for s in late], live)
+        _mark_sent(d, ids, live)
+        (d / SENDING).unlink(missing_ok=True)
         return slip_reply(r)
     text, new = _follow(task_id, msg, extra={"slip_followup": task_id})
     if new:
-        _mark_sent(d, [s["id"] for s in late], new)
+        _mark_sent(d, ids, new)
+        (d / SENDING).unlink(missing_ok=True)
     return text
 
 

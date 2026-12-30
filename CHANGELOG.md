@@ -330,6 +330,20 @@ once releases start.
 
 ### Fixed
 
+- Unread injected messages: a relaunch cut just after it left (process killed, end of the launch not known) is no longer sent a
+  second time. See [docs/tasks.md](docs/tasks.md#injecting-a-message-into-a-running-task). A task id already taken in the same
+  second is drawn again instead of making the launch fail. **Upgrading**: deploy `dispatch`, restart `maestro-web` and `maestro-events`.
+- Session cleanup: on a busy machine, the handoff note could be seen as out of date for one round. **Upgrading**: restart `maestro-web`.
+- Questions: a recommendation written in English in a sentence ("Recommendation: B", "My recommendation is B", "I recommend B")
+  marks its option, like the French ones; only "(recommended)" did. **Upgrading**: deploy `dispatch` and `web` together, restart
+  `maestro-web` and `maestro-events`, reload the pages.
+- Title of a task without a "# title" line: a heading of its text ("## …") is no longer taken as the title, and "The Director asks:
+  « … »" gives the quote without its marks. **Upgrading**: restart `maestro-web`.
+- Description of the tool `desk_show`: `mindmap` is listed. **Upgrading**: Reconnect the `dispatch` MCP server.
+- `maestro update` resumes an update that was cut before its end instead of answering "already up to date": installation, restart of
+  the services and CHANGELOG lines since the version before it. See [docs/install.md](docs/install.md#24-updating).
+- `deploy.sh`: run again after a copy that was cut, it refreshes the date of `core.py` when one of its parts is newer, so the new
+  part is loaded, even with nothing left to copy. The list of hot-reloaded files names `decision_card.py`.
 - Clock of the desk: a promise whose time window is open now (`hours 0-6`, at 3 am) stays at the left edge of the thread. It
   disappeared during its window. Display only. **Upgrading**: deploy `web`, reload the pages.
 - Module `speak`, microphone after a question: a noise taken for a voice leaves no message nor sound, and a window narrowed to the

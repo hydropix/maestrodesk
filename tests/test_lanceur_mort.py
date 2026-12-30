@@ -132,6 +132,16 @@ class Settle(Base):
         d = new_task(lines=(INIT, TURN, RESULT), result_seen=time.time() - OLD)
         self.assertEqual(core.state_of(d), "done")
 
+    def test_result_final_recent_attend(self):
+        """The worker has GRACE + 5 s after its `result` to finish by itself before the task is closed."""
+        d = new_task(lines=(INIT, TURN, RESULT), age=0)
+        self.assertEqual(core.state_of(d), "running")
+        self.assertFalse((d / "exit").exists())
+        t = time.time() - core.GRACE - 6
+        os.utime(d / "out.json", (t, t))
+        core.write_meta(d, {**core.read_meta(d), "result_seen": t})
+        self.assertEqual(core.state_of(d), "done")
+
     def test_sortie_recente_attend(self):
         d = new_task(age=5)  # ssh orphaned by its launcher, still writing
         core.state_of(d)
@@ -214,16 +224,18 @@ class Settle(Base):
         core.write_meta(d, {**core.read_meta(d), **core.launcher_id(p.pid)})
         self.assertEqual(core.state_of(d), "running")
         self.assertFalse((d / "launcher_gone").exists())
+
+        def group():
+            r = subprocess.run(["ps", "-eo", "pgid=,stat=,args="], capture_output=True, text=True).stdout.splitlines()
+            return [x for x in r if x.split()[0] == str(p.pid) and "Z" not in x.split()[1]]
+        self.assertTrue(wait_for(lambda: any("sleep 300" in x and "sh -c" not in x for x in group())), "worker démarré")
         p.kill()  # the launcher alone: its feed and its worker survive it, in its group
         wait_for(lambda: " Z " in Path(f"/proc/{p.pid}/stat").read_text())
+        self.assertTrue(any("sleep 300" in x for x in group()), "le worker survit à son lanceur")
         core.state_of(d)
         os.utime(d / "out.json", (time.time() - OLD,) * 2)
         grace_over(d)
         self.assertEqual(core.state_of(d), "failed")
-
-        def group():
-            r = subprocess.run(["ps", "-eo", "pgid=,stat="], capture_output=True, text=True).stdout.splitlines()
-            return [x for x in r if x.split()[0] == str(p.pid) and "Z" not in x.split()[1]]
         self.assertTrue(wait_for(lambda: not group()), "le reste du groupe est arrêté")
 
 

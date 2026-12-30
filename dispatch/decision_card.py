@@ -31,17 +31,22 @@ TEXTS = {
     "no_caption": "card.no_caption",
 }
 
-# ---------- options written in a question: same rules as splitOptions / parseQuestion / optOf of app.js
+# ---------- options written in a question: same rules as parseQuestion / optOf of decision-parse.js, splitOptions of desk-md.js
 # (tests/test_decision_card.py plays the same questions through both) ----------
 OPT_LINE = re.compile(r"^\s*(?:[-*•]\s+)?\**([A-H]|[1-9])\**\s?[):]\**\s+(\S.*)$")
 _RECO = r"[Rr]ecommand[ée]e?"
-REC_MARK = re.compile(rf"\s*[(\[]\s*(?:option\s+)?(?:{_RECO}|[Mm]a recommandation|[Rr]ecommended|[Cc]onseill[ée]e?)\s*[)\]]"
-                      rf"|\s+[—–-]\s+(?:{_RECO}|[Rr]ecommended|[Mm]a recommandation)\s*$")
-REC_REF = re.compile(rf"(?:[Rr]ecommandation|{_RECO}|[Mm]a recommandation|[Jj]e recommande|[Jj]e conseille)\s*(?:est\s*)?:?\s*"
-                     r"(?:l[’']option\s*)?\(?\**([A-H1-9])\b")
-REC_TAIL = re.compile(rf"[.;,]?\s+((?:[Mm]a recommandation|[Jj]e recommande|[Jj]e conseille|[Rr]ecommandation|{_RECO})\s*:?\s*\(?\**[A-H1-9]\b.*)$")
-REC_LINE = re.compile(r"^\s*[-*•>]?\s*\**(?:[Mm]a )?[Rr]ecommandation\**\s*:\s*\**\s*(\S.*)$")
-REC_SENT = re.compile(r"([.!?])\s+(?:[Mm]a )?[Rr]ecommandation\s*:\s*(\S.*)$")
+REC_MARK = re.compile(rf"\s*[(\[]\s*(?:option\s+)?(?:{_RECO}|[Mm]a recommandation|[Mm]y recommendation|[Rr]ecommended|[Cc]onseill[ée]e?)\s*[)\]]"
+                      rf"|\s+[—–-]\s+(?:{_RECO}|[Rr]ecommended|[Mm]a recommandation|[Mm]y recommendation)\s*$")
+_REC_FR = rf"(?:[Rr]ecommandation|{_RECO}|[Mm]a recommandation|[Jj]e recommande|[Jj]e conseille)"
+# In English "A" is also a word, and a number counts things ("Recommendation: A new layout", "I recommend 2 passes"): not an option
+_REC_NOT = r"(?!\(?\**(?:A|[1-9])\s+(?!(?:because|since|as|for|if|unless|then|and|or|but|is|now|first|with)\b)[a-z])"
+_REC_EN = (r"(?:[Rr]ecommendation\**\s*(?:is\b|:)|I(?:[’']d| would)? recommend\b:?|[Rr]ecommended(?: option)?\**\s*(?:is\b|:))\**\s*"
+           r"(?:option\s+)?" + _REC_NOT)
+REC_REF = re.compile(rf"(?:{_REC_FR}\s*(?:est\s*)?:?\s*(?:l[’']option\s*)?|{_REC_EN})\(?\**([A-H1-9])\b")
+REC_TAIL = re.compile(rf"[.;,]?\s+((?:{_REC_FR}\s*:?\s*|(?:[Mm]y )?{_REC_EN})\(?\**[A-H1-9]\b.*)$")
+REC_LINE = re.compile(r"^\s*[-*•>]?\s*\**(?:(?:[Mm]a )?[Rr]ecommandation\**\s*:\s*\**\s*"
+                      rf"|(?:[Mm]y )?[Rr]ecommendation\**\s*:\s*\**\s*{_REC_NOT})(\S.*)$")
+REC_SENT = re.compile(rf"([.!?])\s+(?:(?:[Mm]a )?[Rr]ecommandation\s*:\s*|(?:[Mm]y )?[Rr]ecommendation\s*:\s*{_REC_NOT})(\S.*)$")
 REC_KEY = re.compile(r"^\s*\**\(?([A-H])\b(?![’'])")
 SPLIT = (re.compile(r"^(.+?)\s+[—–]\s+(.+)$", re.S), re.compile(r"^(.+?)\s+-\s+(.+)$", re.S))
 # Letter written at the start of a label: "A — Red", "A · Red", "A : Red" (noKey of app.js)

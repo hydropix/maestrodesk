@@ -31,8 +31,8 @@ _TITLE_ALT = _persona_alt([USER_TITLE])
 _NAMES_ALT = _persona_alt(USER_ALIASES)
 # "Demande du Director :", "Sujet, demandé par le Director :" (aliases: old tasks)
 USER_LABEL = re.compile(r"^[^:«]{0,40}\b(?:" + _persona_alt([USER_TITLE, *USER_ALIASES]) + r")\b[^:«]{0,25}:\s+")
-# "le Director demande : « ... »" (alias without article)
-USER_QUOTE = re.compile(r"\b(?:" + (_NAMES_ALT + "|" if _NAMES_ALT else "") + r"[Ll]e (?:" + _TITLE_ALT + r"))\b"
+# "le Director demande : « ... »", "The Director asks: « ... »" (alias without article)
+USER_QUOTE = re.compile(r"\b(?:" + (_NAMES_ALT + "|" if _NAMES_ALT else "") + r"[Ll]e (?:" + _TITLE_ALT + r")|[Tt]he (?:" + _TITLE_ALT + r"))\b"
                         r"[^«.:]{0,45}:\s*«\s*(.{15,}?)\s*»", re.S)
 TITLES = {}  # id -> title (the prompt of a task does not change)
 
@@ -56,6 +56,8 @@ def _shorten(s):
 def _sentences(text):
     """Sentences that may describe the work (preambles, context, code and subheadings discarded)."""
     for line in text.splitlines():
+        if re.match(r"\s*#{1,6}\s", line):
+            continue
         line = _clean(line)
         if not line or line[0] in "{[$~<" or re.match(r"(?:contexte|context)\b", line, re.I):  # context: paragraph skipped
             continue
@@ -77,7 +79,7 @@ def guess_title(text):
             return _shorten(m.group(1))
     for s in sents:
         if USER_LABEL.match(s):
-            return _shorten(USER_LABEL.sub("", s))
+            return _shorten(re.sub(r"^«\s*([^«»]+?)\s*»$", r"\1", USER_LABEL.sub("", s).rstrip(" .")))
     if sents:
         q = next((q for q in QUOTE.findall(sents[0]) if len(q) >= 15), None)
         return _shorten(q or sents[0])

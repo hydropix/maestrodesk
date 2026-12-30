@@ -774,12 +774,63 @@ def check_prompt(h: Path, inst: Path, regen: bool) -> None:
     print(f"regenerated {claude_md}: read at the Producer's next session start (/clear or restart when idle)")
 
 
+def update_mark(h: Path) -> Path:
+    """~/.dispatch/update-pending.json {from: commit before the update}: there from before the pull until the services are restarted.
+    engine.json says nothing of that: it is written before the end of the installation."""
+    return h / ".dispatch" / "update-pending.json"
+
+
+def update_pending(h: Path) -> str:
+    """Commit an update that did not reach its end started from ('' when there is none). Mark unreadable: the current commit."""
+    p = update_mark(h)
+    if not p.exists():
+        return ""
+    try:
+        old = str(json.loads(p.read_text(encoding="utf-8"))["from"])
+    except (OSError, ValueError, KeyError, TypeError):
+        old = ""
+    known = re.fullmatch(r"[0-9a-f]{40,64}", old) and git("cat-file", "-e", old + "^{commit}").returncode == 0
+    return old if known else git("rev-parse", "HEAD").stdout.strip()
+
+
+def mark_update(h: Path, old: str) -> None:
+    p = update_mark(h)
+    p.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_text(json.dumps({"from": old, "at": int(time.time())}) + "\n", encoding="utf-8")
+    tmp.chmod(0o600)
+    tmp.replace(p)
+
+
+def install_and_restart(a, h: Path, inst: Path, conf: dict) -> bool:
+    """Second phase in user mode: install.sh, then the services; the mark goes once both are done. False: install.sh failed."""
+    print("\n== install.sh")
+    sys.stdout.flush()
+    r = subprocess.run(["bash", str(ENGINE / "install.sh"), *a.install_args], env={**os.environ, "MAESTRO_INSTANCE": str(inst)})
+    if r.returncode:
+        print(f"maestro update: install.sh failed (exit {r.returncode}); services not restarted. "
+              "Once the cause is fixed: maestro update resumes it", file=sys.stderr)
+        return False
+    units = [*RESTART_UNITS, *(f"maestro-{m}" for m, k in MODULE_UNITS.items() if conf.get(k) == "on")]
+    if a.no_restart:
+        print(f"not restarted (--no-restart): systemctl --user restart {' '.join(units)}")
+    else:
+        s = run(["systemctl", "--user", "try-restart", *units], timeout=120)
+        if s.returncode:
+            print(f"restart failed (maestro update tries again): {(s.stderr or s.stdout).strip()}")
+            return True
+        print(f"restarted (if running): {' '.join(units)}")
+    update_mark(h).unlink(missing_ok=True)
+    return True
+
+
 def cmd_update(a) -> int:
     inst = instance_dir(a.instance)
     conf = read_conf(inst)
     h = home()
     if a.after:  # second phase, run by the updated bin/maestro
         old = a.after
+        mark_update(h, old)  # already there, unless the first phase was an older version
     else:
         if not (ENGINE / ".git").exists():
             raise SystemExit(f"maestro update: {ENGINE} is not a git clone")
@@ -793,24 +844,32 @@ def cmd_update(a) -> int:
         if f.returncode:
             raise SystemExit(f"maestro update: git fetch failed: {(f.stderr or f.stdout).strip()}")
         behind = git("rev-list", "--count", "HEAD..@{upstream}").stdout.strip() or "0"
+        pending = update_pending(h)
         if a.check:
             print(f"available: {behind} new commit(s)")
+            if pending:
+                print("the last update did not reach its end: maestro update resumes it")
             if behind != "0":
                 print_changelog(changelog_lines(old, "@{upstream}"))
                 for n in update_notes(old, "@{upstream}", conf):
                     print(f"  - {n}")
                 print("update with: maestro update")
             return 0
-        if behind == "0":
+        if behind == "0" and not pending:
             print("already up to date")
             check_prompt(h, inst, a.regen_prompt)
             return 0
+        if pending:
+            print("the last update did not reach its end: resumed")
+        mark_update(h, pending or old)
         p = git("pull", "--ff-only", "--quiet", timeout=120)
         if p.returncode:
+            if not pending:
+                update_mark(h).unlink(missing_ok=True)  # nothing changed
             raise SystemExit(f"maestro update: git pull --ff-only failed: {(p.stderr or p.stdout).strip()}")
         # The rest runs with the new code (install steps or checks may have changed)
         args = [sys.executable, str(ENGINE / "bin" / "maestro"), *(["--instance", a.instance] if a.instance else []),
-                "update", "--after", old, *(["--regen-prompt"] if a.regen_prompt else []),
+                "update", "--after", pending or old, *(["--regen-prompt"] if a.regen_prompt else []),
                 *(["--no-restart"] if a.no_restart else []), "--", *a.install_args]
         sys.stdout.flush()
         os.execv(sys.executable, args)
@@ -818,25 +877,15 @@ def cmd_update(a) -> int:
     print(f"updated: {old[:12]} -> {git('describe', '--tags', '--always').stdout.strip()}")
     news, notes = changelog_lines(old, new), update_notes(old, new, conf)
     if conf.get("MODE") == "system":
+        update_mark(h).unlink(missing_ok=True)  # the rest is not done by this command
         svc = conf.get("SERVICE_USER") or "maestro"
         print("\nSystem mode: finish as root:\n"
               f"  cd {ENGINE} && sudo ./install.sh --system\n"
               f"  sudo systemctl try-restart maestro-web && sudo systemctl --user -M {svc}@ try-restart maestro-events\n"
               f"then compare the Producer prompt as {svc}: python3 ~/dispatch/prompts.py producer | diff ~/maestro/CLAUDE.md -")
     else:
-        print("\n== install.sh")
-        sys.stdout.flush()
-        r = subprocess.run(["bash", str(ENGINE / "install.sh"), *a.install_args], env={**os.environ, "MAESTRO_INSTANCE": str(inst)})
-        if r.returncode:
-            print(f"maestro update: install.sh failed (exit {r.returncode}); services not restarted", file=sys.stderr)
+        if not install_and_restart(a, h, inst, conf):
             return 1
-        units = [*RESTART_UNITS, *(f"maestro-{m}" for m, k in MODULE_UNITS.items() if conf.get(k) == "on")]
-        if a.no_restart:
-            print(f"not restarted (--no-restart): systemctl --user restart {' '.join(units)}")
-        else:
-            s = run(["systemctl", "--user", "try-restart", *units], timeout=120)
-            print(f"restarted (if running): {' '.join(units)}" if s.returncode == 0
-                  else f"restart failed: {(s.stderr or s.stdout).strip()}")
         check_prompt(h, inst, a.regen_prompt)
     print_changelog(news)
     if notes:

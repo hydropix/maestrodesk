@@ -316,6 +316,32 @@ class TestSeuils(Base):
         self.assertIsNone(self.reset.step)
 
 
+class TestHorloge(Base):
+    def test_dates_et_non_ages(self):
+        """Dates of the transcript and of the note compared as such: a slow machine between two readings of the clock changes nothing."""
+        real = self.app.time
+
+        class Slow:  # every reading of the clock is 50 ms later than the one before
+            def __init__(self):
+                self.late = 0.0
+
+            def __getattr__(self, name):
+                return getattr(real, name)
+
+            def time(self):
+                self.late += 0.05
+                return real.time() + self.late
+        self.app.HANDOFF.write_text("note", encoding="utf-8")
+        t = real.time() - 5
+        os.utime(self.app.HANDOFF, (t, t))
+        at = lambda s: dt.datetime.fromtimestamp(t + s, dt.timezone.utc).isoformat()
+        self.app.time = Slow()
+        self.addCleanup(setattr, self.app, "time", real)
+        self.assertFalse(self.app.note_stale({"last_prompt": at(-0.01)}))
+        self.assertTrue(self.app.note_stale({"last_prompt": at(0.01)}))
+        self.assertFalse(self.app.note_stale({"last_prompt": None}))
+
+
 class TestUserDAbord(Base):
     def start(self):
         self.user_msg("salut", age=300)

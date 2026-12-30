@@ -338,6 +338,41 @@ class Cycle(unittest.TestCase):
             core.meeting_conclude(mid)
         self.assertNotIn(mid, core.meetings())
 
+    def test_arret_du_tour_arrete_le_worker(self):
+        m = core.meeting_open("proj", "Arrêt", by="maestro")
+        mid, d = m["id"], core.MEETINGS / m["id"]
+        wait_for(lambda: core.turn_state(d / "t01") == "done")
+        core.meeting_say(mid, "réponse LENT")
+        stat = Path(f"/proc/{core.read_meta(d / 't02')['pid']}/stat")
+
+        def gone():
+            try:
+                return " Z " in stat.read_text()
+            except OSError:
+                return True
+        self.assertFalse(gone())
+        core.meeting_stop(mid)
+        wait_for(gone, timeout=2)
+
+    def test_controles_au_tour_suivant(self):
+        """PC turned off, or hard limit of the Producer's account, between two turns: refused, nothing launched."""
+        m = core.meeting_open("proj", "Contrôles", by="maestro")
+        mid, d = m["id"], core.MEETINGS / m["id"]
+        wait_for(lambda: core.turn_state(d / "t01") == "done")
+        g = core.meeting_say.__globals__["launch_turn"].__globals__
+
+        def refuse(*a):
+            raise ValueError("refusé")
+        for name in ("reach_check", "survival_block"):
+            orig, g[name] = g[name], refuse
+            try:
+                with self.assertRaisesRegex(ValueError, "refusé", msg=name):
+                    core.meeting_say(mid, "suite")
+            finally:
+                g[name] = orig
+            self.assertFalse((d / "t02").exists(), name)
+            self.assertEqual(len(core.read_meeting(d)["turns"]), 1, name)
+
     def test_archives(self):
         m = core.meeting_open("proj", "À archiver", by="bureau")
         mid, d = m["id"], core.MEETINGS / m["id"]

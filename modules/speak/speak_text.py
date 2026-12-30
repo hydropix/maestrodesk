@@ -15,7 +15,7 @@ MAX_SENTENCE = 160    # the engine may skip words beyond about 50 tokens
 MIN_SENTENCE = 25     # shorter: said with the next one (a very short text is badly pronounced)
 MAX_WORDS = 500       # entries of the pronunciation list
 
-FENCE = re.compile(r"```[^\n]*\n?")  # same split as md() in web/static/app.js
+FENCE = re.compile(r"```[^\n]*\n?")  # same split as md() in web/static/desk-md.js
 COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.S)
 RULE = re.compile(r"\s*(?:-{3,}|\*{3,}|_{3,})\s*")
 ITEM = re.compile(r"\s*(?:[-*•+]|\d{1,3}[.)])\s+")

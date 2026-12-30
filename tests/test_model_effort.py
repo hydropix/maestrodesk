@@ -54,6 +54,22 @@ class Launch(unittest.TestCase):
     def remote(self):
         return FakePopen.calls[-1][-1].replace('"', "")  # remote command passed to ssh (cmd: arguments in quotes)
 
+    def test_identifiant_deja_pris(self):
+        """An id already taken is drawn again: the launch does not fail on the folder of another task."""
+        g = core.new_task_id.__globals__
+        class Drawn:
+            def __init__(self, h):
+                self.hex = h
+        draws = iter(["aaaa1111", "aaaa2222", "bbbb3333"])
+        orig = g["uuid"], g["time"]
+        g["uuid"] = type("U", (), {"uuid4": staticmethod(lambda: Drawn(next(draws)))})
+        g["time"] = type("T", (), {"strftime": staticmethod(lambda f: "1230-101112-")})
+        try:
+            (core.TASKS / "1230-101112-aaaa").mkdir(parents=True)
+            self.assertEqual(core.new_task_id(), "1230-101112-bbbb")
+        finally:
+            g["uuid"], g["time"] = orig
+
     def test_defaut_inchange(self):
         out = core.run_task("p", "lis le code")
         self.assertNotIn("--model", self.remote())
