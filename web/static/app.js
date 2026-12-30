@@ -1288,7 +1288,6 @@ function closeWin(id, quiet) { // quiet: no saving (the caller takes care of it)
   kind?.close?.(id);
   if (id.startsWith('t:')) taskWins.delete(id.slice(2));
   if (id.startsWith('mt:')) meetWins.delete(id.slice(3));
-  if (id === TALKS_ID) { talkList.el = null; talkList.sig = ''; }
   if (id.startsWith(TALK_PFX)) { const t = talkWins.get(id.slice(TALK_PFX.length)); t?.pieces.forEach((p) => p.url && URL.revokeObjectURL(p.url)); talkWins.delete(id.slice(TALK_PFX.length)); }
   const mt = MOD.types[wins[id]?.type]; // window of a module: its own cleanup
   let later = null; // promise of the module: element hidden, then removed once it settles (3 s at most)
@@ -2726,7 +2725,7 @@ document.addEventListener('keydown', (e) => { // after the viewer, the dictation
 // Windows open before the reload (the file comes from the homelab cache, otherwise re-copied)
 // Restoration: an invalid entry of the layout (shared between PCs) is forgotten instead of stopping the script
 // CORE_TYPES: kinds of the core that are not in WIN_KINDS (desk-ui.js)
-const CORE_TYPES = new Set(['aside', 'task', 'report', 'box', 'pile', 'mbox', 'meeting', 'talks', 'talk', 'decision', 'decide', 'todo', 'gal', 'update', 'note', 'pis', 'mindmap']);
+const CORE_TYPES = new Set(['aside', 'task', 'report', 'box', 'pile', 'mbox', 'meeting', 'talk', 'decision', 'decide', 'todo', 'gal', 'update', 'note', 'pis', 'mindmap']);
 function restoreWin(id, w) {
   const k = WIN_KINDS[w.type]; if (k) { k.restore(id, w); return; }
   if (w.type && !CORE_TYPES.has(w.type)) { MOD.parked.push(id); return; } // module window: reopened once its script ran (modLoad)
@@ -2734,7 +2733,6 @@ function restoreWin(id, w) {
   else if (w.type === 'report') openReportWin(w.task, true); else if (w.type === 'box' || w.type === 'pile') openBoxWin(true, false, id);
   else if (w.type === 'mbox') { /* Director box: built at the first /api/boxes (mbSync) */ }
   else if (w.type === 'meeting') { if (w.meeting) openMeetWin(w.meeting, true); else { delete wins[id]; delete pos[id]; } }
-  else if (w.type === 'talks') openTalksWin(true);
   else if (w.type === 'talk') { if (w.talk) openTalkWin(w.talk, true); else { delete wins[id]; delete pos[id]; } }
   else if (w.type === 'decision') { delete wins[id]; delete pos[id]; order = order.filter((o) => o !== id); layMigrated = true; } // window of one decision (before the "To decide" window): removed, never shown
   else if (w.type === 'decide') { if (isPhone()) { delete wins[id]; delete pos[id]; } else openDecWin(null, true); } // rebuilt now, emptied / closed at the 1st poll if nothing is pending
@@ -4653,7 +4651,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { si
 // the history: the phone's back returns to the previous panel, then to the conversation.
 const phSheet = $('#ph-sheet'), phBody = $('#ph-body'), phMenu = $('#ph-menu'), phMenuIn = $('#ph-menu-in'), phNote = $('#ph-note'), phQ = $('#ph-q');
 const phStack = []; // 'questions', 'pc', MEM_ID, HIST_ID, or a window id (f:…, u:…, t:…)
-const PH_TITLES = { questions: i18n.t('html.a_decider'), pc: 'PC', [TALKS_ID]: i18n.t('ui.discussions'), [AF_ID]: i18n.t('ui.af_a_faire'), [UPD_ID]: i18n.t('ui.maj_titre'), [PIS_ID]: i18n.t('ui.pi_liste'),
+const PH_TITLES = { questions: i18n.t('html.a_decider'), pc: 'PC', [AF_ID]: i18n.t('ui.af_a_faire'), [UPD_ID]: i18n.t('ui.maj_titre'), [PIS_ID]: i18n.t('ui.pi_liste'),
   ...Object.fromEntries(Object.values(WIN_KINDS).filter((k) => k.tool).map((k) => [k.id, k.title])) }; // + tool windows of modules
 let phMenuSig = '';
 // Short title for the panel bar (the window already shows its name); long: full name
@@ -4722,7 +4720,7 @@ function phRender(move) {
       phBody.classList.toggle('fill', isWin || id === 'decision'); phBody.classList.toggle('ph-dec', id === 'decision');
       if (id === 'questions' || id === 'decision') { const a = document.activeElement; if (phBody.contains(a)) a.blur(); if (D) renderQuestions(); }
       winKind(id)?.panel?.();
-      $('#ph-close').hidden = !isWin || id === AF_ID || MOD.tools.has(id) || id === TALKS_ID || !!winKind(id)?.stay || id === PIS_ID || id.startsWith(MB_PFX);
+      $('#ph-close').hidden = !isWin || id === AF_ID || MOD.tools.has(id) || !!winKind(id)?.stay || id === PIS_ID || id.startsWith(MB_PFX);
       $('#ph-file').hidden = !boxStorable(id) || id === peekId;
       $('#ph-pin').hidden = id !== peekId;
       $('#ph-sheet').classList.toggle('peek', id === peekId);

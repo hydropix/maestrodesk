@@ -22,6 +22,12 @@ const talkIco = (k, s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 24 
 const TALK_BUB = '<svg class="mt-snd-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + WIN_ICO.talk + '</svg>';
 const talkWins = new Map(); // id -> {el, data, sig, busy, at, sending, pendingText, pendingFiles, pieces, lost}
 const talkList = { el: null, sig: '', gone: new Map(), ask: null }; // gone: id -> {title, timer, done} (pending deletion); ask: id whose deletion is being confirmed
+WIN_KINDS.talks = {
+  id: TALKS_ID, title: i18n.t('ui.discussions'), icon: 'talk', tool: true, stay: true,
+  open: () => openTalksWin(), restore: () => openTalksWin(true),
+  close: () => { talkList.el = null; talkList.sig = ''; },
+  tile: { at: 40, show: () => Array.isArray(D?.talks), sub: () => { const n = D.talks.filter((t) => t.busy).length; return n ? i18n.t('ui.en_cours_4', n) : ''; } },
+};
 const talkById = (id) => (D?.talks || []).find((t) => t.id === id);
 const talkTs = (s) => Date.parse(String(s || '').replace(' ', 'T')) / 1000;
 const talkNow = () => (typeof D?.now === 'number' ? D.now : Date.now() / 1000);
@@ -46,7 +52,7 @@ function openTalksWin(restore) {
   el.className = 'dev obj win wtool dlist';
   el.setAttribute('aria-label', i18n.t('html.discussions_libres'));
   el.style.width = w + 'px'; el.style.height = h + 'px';
-  el.innerHTML = `<div class="win-bar">${winTile('talk')}
+  el.innerHTML = `<div class="win-bar">${winTile(WIN_KINDS.talks.icon)}
     <div class="win-t"><div class="win-name">${i18n.t('ui.discussions')}</div><div class="lbl dl-sub">${i18n.t('ui.claude_sur_le_homelab_sans_les')}</div></div>
     <button type="button" class="key win-btn dl-new" title="${i18n.t('ui.nouvelle_discussion_libre_avec_claude_op')}">${i18n.t('ui.nouvelle')}</button>${MIN_BTN}<button type="button" class="key win-btn win-x" aria-label="${i18n.t('ui.fermer')}" title="${i18n.t('ui.fermer')}">×</button></div>
     <div class="win-body dl-list" data-scroll><div class="win-msg">${i18n.t('ui.chargement')}</div></div>

@@ -106,7 +106,7 @@ const PH_DOCS = 'ph-docs', PH_BOXES = 'ph-boxes', PH_LISTS = new Set([PH_DOCS, P
 const phList = { el: null, id: '', html: '' };
 // Windows left open that are contents: no tool window, no box, no "To decide"
 function phDocs() {
-  const tool = new Set([TALKS_ID, AF_ID, UPD_ID, PIS_ID]), kept = (k) => !k || !(k.tool || k.docs === false);
+  const tool = new Set([AF_ID, UPD_ID, PIS_ID]), kept = (k) => !k || !(k.tool || k.docs === false);
   return Object.entries(wins).filter(([id, w]) => objs.has(id) && kept(WIN_KINDS[w.type]) && !tool.has(id) && !MOD.tools.has(id) && !['decision', 'decide', 'mbox', 'box'].includes(w.type));
 }
 function phDocsHtml() {
@@ -140,7 +140,7 @@ function phTiles(rows, tile) {
   return [...rows, ...own].sort((a, b) => a[0] - b[0]).map((r) => r[1]).join('');
 }
 function phMenuHtml() {
-  const run = phTasks().filter(phRunning).length, busy = (D?.machines || []).filter((m) => m.running).length, talks = Array.isArray(D?.talks) ? D.talks : null;
+  const run = phTasks().filter(phRunning).length, busy = (D?.machines || []).filter((m) => m.running).length;
   const docs = phDocs().length, Q = D ? quotaParts(D.maestro_quota, i18n.t('ui.du_producer')) : {};
   const pct = (label, p) => `${label} <b${p > CRIT ? ' class="crit"' : ''}>${p} %</b>`;
   const quota = Q.five ? pct('5 h', Q.p5) + (Q.week ? ' · ' + pct(i18n.t('ui.ph_7j'), Q.p7) : '') : i18n.t('ui.pas_encore_releve');
@@ -153,7 +153,6 @@ function phMenuHtml() {
       `${count('run', run, i18n.t('ui.en_cours_5'))}${count('unread', phUnreads().length, i18n.t('ui.ph_a_lire'))}</div>` +
     '<div class="ph-tiles">' + phTiles([
     [10, tile('pc', 'pc', 'PC', busy ? i18n.t('ui.ph_au_travail', busy) : '')],
-    [40, talks ? tile(TALKS_ID, 'talk', i18n.t('ui.discussions'), talks.some((t) => t.busy) ? i18n.t('ui.en_cours_4', talks.filter((t) => t.busy).length) : '') : ''],
     [60, tile(PH_DOCS, 'docs', i18n.t('ui.ph_documents'), docs ? (i18n.many(docs) ? i18n.t('ui.ph_n_ouverts', docs) : i18n.t('ui.ph_n_ouvert', docs)) : '')],
     [70, D?.postits_rev != null ? tile(PIS_ID, 'note', i18n.t('ui.pi_liste')) + tile('pi-new', 'note_new', i18n.t('ui.pi_nouveau')) : ''],
     [80, tile(PH_BOXES, 'box', i18n.t('ui.boites_2'))],
@@ -177,7 +176,6 @@ function phAct(a) {
     else if (a === AF_ID) openTodoWin();
     else if (a === UPD_ID) openUpdWin();
     else if (kind) kind.open();
-    else if (a === TALKS_ID) openTalksWin();
     else if (a === PIS_ID) openPisWin();
     else if (a === 'pi-new') piNewAtView();
     else if (a === 'box-new') mbNewAtView();
