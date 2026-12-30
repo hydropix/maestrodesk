@@ -183,15 +183,18 @@ core_last() {
   paths=(${rest[@]+"${rest[@]}"} ${last[@]+"${last[@]}"})
 }
 
-# Paths copied (or to copy, dry=1): the installed core.py is dated now if one of its parts is among them, or itself (a
-# rollback keeps the dates: the MCP server may have loaded that date with other parts)
+# Paths copied (or to copy, dry=1), dispatch group only: the installed core.py is dated now if one of its parts is among them
+# or newer than it (copy cut before this step), or itself (a rollback keeps the dates: the MCP server may have loaded that
+# date with other parts). TOUCHED=1: dated because of a part.
 core_touch() {
+  TOUCHED=0
   local f core=$ROOT/dispatch/core.py parts
   parts=$(core_parts "$core")
   [[ -n $parts ]] || return 0
   if [[ " $* " == *" dispatch/core.py "* ]]; then ((dry)) || touch -- "$core"; return 0; fi
   for f in $parts; do
-    [[ " $* " == *" $f "* ]] || continue
+    [[ " $* " == *" $f "* || $ROOT/$f -nt $core ]] || continue
+    TOUCHED=1
     ((dry)) || touch -- "$core"
     say "dispatch/core.py: date refreshed, one of its parts changes$( ((dry)) && printf ' (dry run)')"; return 0
   done
@@ -676,7 +679,7 @@ after_steps() {  # repository paths copied; $PARTS = parts of core.py; $RESTARTE
   fi
   ((inst)) && say "  voice: run the installation again: cd ~/voice && sh install.sh"
   ((voice)) && say "  maestro-voice: sudo -n /usr/bin/systemctl restart maestro-voice.service"
-  ((hot)) && say "  core.py${PARTS:+ (and its parts: ${PARTS//dispatch\//})}, settings.py, prompts.py, i18n.py, filepaths.py, pushfiles.py, guard.py: hot-reloaded at the next tool call; check there is no \"new version in error\" warning"
+  ((hot)) && say "  core.py${PARTS:+ (and its parts: ${PARTS//dispatch\//})}, settings.py, prompts.py, i18n.py, filepaths.py, pushfiles.py, guard.py, decision_card.py: hot-reloaded at the next tool call; check there is no \"new version in error\" warning"
   ((ev)) && say "  maestro-events: systemctl --user restart maestro-events (check: ~/dispatch/.venv/bin/python ~/dispatch/events.py --check)"
   ((rc)) && say "  server.py: Reconnect dispatch (/mcp in tmux) — tell the Producer / the Director"
   ((hook)) && say "  hook: nothing, read again at the next SessionStart"
@@ -788,8 +791,11 @@ deploy() {
   fi
   if ((${#todo[@]} == 0 && ${#aside[@]} == 0 && !dry)); then
     say "Already up to date (${groups[*]}): nothing to copy."
+    TOUCHED=0 RESTARTED=0
+    if [[ $sel == *" dispatch "* ]]; then core_touch; fi
     write_engine
-    if ((restart)); then restart_web || true; fi
+    if ((restart)); then restart_web && RESTARTED=1; fi
+    if ((TOUCHED)); then after_steps dispatch/core.py; fi  # the copy that was cut did not print them
     return 0
   fi
 
@@ -804,17 +810,21 @@ deploy() {
 
   local label
   label=$(g rev-parse --short HEAD)
-  if ((dry)) && ((${#todo[@]} + ${#aside[@]} == 0)); then say "Dry run: already up to date (${groups[*]}), nothing to copy."; return 0; fi
+  if ((dry)) && ((${#todo[@]} + ${#aside[@]} == 0)); then
+    say "Dry run: already up to date (${groups[*]}), nothing to copy."
+    if [[ $sel == *" dispatch "* ]]; then core_touch; fi
+    return 0
+  fi
   if ((dry)); then
     say "Dry run: would copy ${#todo[@]} file(s):"
     for f in ${todo[@]+"${todo[@]}"}; do classify "$f"; say "  $f → $(short "$DEST") ($MODE)"; done
-    core_touch ${todo[@]+"${todo[@]}"}
+    if [[ $sel == *" dispatch "* ]]; then core_touch ${todo[@]+"${todo[@]}"}; fi
     for f in ${aside[@]+"${aside[@]}"}; do say "  would set aside $f (legacy) into the backup"; done
     after_steps ${todo[@]+"${todo[@]}"} ${aside[@]+"${aside[@]}"}
     return 0
   fi
   install_files "$label" ${todo[@]+"${todo[@]}"}
-  core_touch ${COPIED[@]+"${COPIED[@]}"}
+  if [[ $sel == *" dispatch "* ]]; then core_touch ${COPIED[@]+"${COPIED[@]}"}; fi
   record "$label" "$branch" ${COPIED[@]+"${COPIED[@]}"}
   watch_accept ${COPIED[@]+"${COPIED[@]}"}
   write_engine
@@ -876,7 +886,7 @@ rollback() {
   if ((dry)); then
     say "Dry run: would reinstall from $name:"
     for f in "${files[@]}"; do classify "$f"; say "  $f → $(short "$DEST") ($MODE)"; done
-    core_touch "${files[@]}"
+    if [[ $groups == *" dispatch "* ]]; then core_touch "${files[@]}"; fi
     for rel in "${gone[@]}"; do say "  would delete $(short "$ROOT/$rel") (missing before this deployment)"; done
     return 0
   fi
@@ -890,7 +900,7 @@ rollback() {
   done
   printf '{"source": "retour %s", "nouveaux": []}\n' "$name" >"$b/DEPLOY-INFO.json"
   for f in "${files[@]}"; do classify "$f"; install -D -p -m "$MODE" "$STAGE/src/$f" "$DEST"; done  # -p: dates kept (legacy cutoff)
-  core_touch "${files[@]}"
+  if [[ $groups == *" dispatch "* ]]; then core_touch "${files[@]}"; fi
   for rel in "${gone[@]}"; do rm -f -- "${ROOT:?}/$rel"; done
   prune_backups
   record "retour $name" "-" "${all[@]}"

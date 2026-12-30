@@ -319,6 +319,10 @@ once releases start.
 
 ### Fixed
 
+- `maestro update` resumes an update that was cut before its end instead of answering "already up to date": installation, restart of
+  the services and CHANGELOG lines since the version before it. See [docs/install.md](docs/install.md#24-updating).
+- `deploy.sh`: run again after a copy that was cut, it refreshes the date of `core.py` when one of its parts is newer, so the new
+  part is loaded, even with nothing left to copy. The list of hot-reloaded files names `decision_card.py`.
 - Clock of the desk: a promise whose time window is open now (`hours 0-6`, at 3 am) stays at the left edge of the thread. It
   disappeared during its window. Display only. **Upgrading**: deploy `web`, reload the pages.
 - Module `speak`, microphone after a question: a noise taken for a voice leaves no message nor sound, and a window narrowed to the

@@ -101,7 +101,9 @@ keep the old code in memory until the next reboot. `dispatch/core.py` needs no r
 call, with its [parts](deploy.md#parts-of-corepy)). The `maestro` unit (the Producer) is never restarted by the update:
 restarting it interrupts the Producer's conversation, so do it only when it is idle and only if a change needs it.
 
-Installation cut before its end (`maestro update` then says "already up to date"): run `./install.sh` again, then the restart above.
+Update cut before its end (installation or restart failed, connection lost): run `maestro update` again, it resumes even when git has
+nothing new. The mark is `~/.dispatch/update-pending.json` (commit before the update), written before the pull and removed after the
+restart; not kept in system mode, whose end is done by hand.
 
 | Changed upstream | Action |
 |---|---|

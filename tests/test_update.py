@@ -160,6 +160,40 @@ class Update(unittest.TestCase):
             f.write("local edit\n")
         self.assertIn("local changes", self.update(code=1))
 
+    def test_cut_then_resumed(self):
+        """Installation cut before its end: the next `maestro update` takes it up again, although git has nothing new."""
+        mark = self.home / ".dispatch/update-pending.json"
+        v1 = self.git(self.clone, "rev-parse", "HEAD").strip()
+        self.upstream_change()
+        real = (self.up / "install.sh").read_text(encoding="utf-8")
+        (self.up / "install.sh").write_text("#!/usr/bin/env bash\nexit 3\n", encoding="utf-8")  # cut before any copy
+        self.git(self.up, "commit", "-q", "-am", "v2 cut")
+        self.assertIn("install.sh failed (exit 3)", self.update(code=1))
+        self.assertEqual(json.loads(mark.read_text(encoding="utf-8"))["from"], v1)
+        self.assertEqual(mark.stat().st_mode & 0o777, 0o600)
+        self.assertIn("did not reach its end", self.update("--check"))
+        # the cause goes away without a new commit
+        self.git(self.clone, "update-index", "--assume-unchanged", "install.sh")
+        (self.clone / "install.sh").write_text(real, encoding="utf-8")
+        self.log.write_text("")
+        out = self.update()
+        self.assertNotIn("already up to date", out)
+        self.assertIn("resumed", out)
+        self.assertIn(NEW_CHANGELOG_LINE, out)  # since the version before the update that was cut
+        self.assertIn("Reconnect the MCP server", out)
+        self.assertIn(NEW_PROMPT_LINE, (self.home / "dispatch/prompts/producer.md").read_text(encoding="utf-8"))
+        self.assertIn("systemctl --user try-restart maestro-web maestro-events", self.systemctl_calls())
+        self.assertFalse(mark.exists())
+        self.assertIn("already up to date", self.update())
+        # unreadable mark: resumed too; a pull that fails leaves no mark of its own
+        mark.write_text("{", encoding="utf-8")
+        self.assertIn("resumed", self.update())
+        self.assertFalse(mark.exists())
+        self.git(self.clone, "commit", "-q", "--allow-empty", "-m", "local")
+        self.git(self.up, "commit", "-q", "--allow-empty", "-m", "v3")
+        self.assertIn("pull --ff-only failed", self.update(code=1))
+        self.assertFalse(mark.exists())
+
 
 if __name__ == "__main__":
     unittest.main()
