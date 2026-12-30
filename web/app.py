@@ -1383,6 +1383,11 @@ class Handler(BaseHTTPRequestHandler):
         self._headers(code, "application/json; charset=utf-8", len(body))
         self.wfile.write(body)
 
+    def _answer(self, res):
+        """Result of a function of ROUTES."""
+        if res is not SENT:
+            self._json(200, res)
+
     def _host_ok(self):
         if self.headers.get("Host") in HOSTS:
             return True
@@ -1601,53 +1606,12 @@ class Handler(BaseHTTPRequestHandler):
         if MODULES.handle(self, "GET"):
             return
         path = self.path.split("?", 1)[0]
-        if path == "/api/file":
-            return self._file()
-        if path == "/api/upload":
-            return self._upload_get()
-        if path == "/api/loop/image":
-            return self._loop_image()
+        if raw := find_route(RAW_ROUTES, "GET", path):
+            return raw(self)
         try:
-            if path == "/api/state":
-                note_typing(self.headers.get("X-Maestro-Typing"))
-                MODULES.poll(self)
-                return self._json(200, state())
-            if path == "/api/presence":
-                return self._json(200, presence())
-            if path == "/api/agenda":
-                return self._json(200, agenda_now())
-            if path == "/api/update":
+            if route := find_route(ROUTES, "GET", path):
                 q = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
-                return self._json(200, UPDATE.status(refresh=q.get("refresh", [""])[0] == "1"))
-            if path == "/api/push/key":
-                return self._json(200, {"key": webpush.public_key()})
-            if path == "/api/memory":
-                return self._json(200, maestro_memory())
-            if path == "/api/journal":
-                q = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
-                return self._json(200, journal_obj().get(q.get("day", [""])[0], q.get("q", [""])[0]))
-            if path == "/api/modules":
-                return self._json(200, MODULES.public())
-            if path == "/api/desk":
-                return self._json(200, DESK.public())
-            if path == "/api/boxes":
-                return self._json(200, boxes_get())
-            if path == "/api/postits":
-                return self._json(200, POSTITS.get())
-            if path == "/api/mindmaps":
-                q = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
-                return self._json(200, MINDMAPS.get(q["id"][0] if q.get("id") else None))
-            if path == "/api/layout":
-                q = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
-                return self._json(200, LAYOUT.get(q.get("c", [""])[0]))
-            if path.startswith("/api/task/"):
-                return self._json(200, task_detail(path.rsplit("/", 1)[1]))
-            if path.startswith("/api/meeting/"):
-                return self._json(200, dispatch.meeting_detail(path.rsplit("/", 1)[1]))
-            if path == "/api/talk/file":
-                return self._talk_file()
-            if path.startswith("/api/talk/"):
-                return self._json(200, TALKS.detail(path.rsplit("/", 1)[1]))
+                return self._answer(route({k: v[0] for k, v in q.items()}, self))
         except (layout.LayoutError, boxes.BoxError, desk.DeskError, postits.PostitError, mindmaps.MindmapError) as e:
             return self._json(e.code, {"error": str(e), **getattr(e, "extra", {})})
         except ValueError as e:
@@ -1671,92 +1635,23 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(403, {"error": i18n.t("srv.origine_refusee")})
         if MODULES.handle(self, "POST"):
             return
-        if self.path == "/api/upload":
-            return self._upload_post()
-        if self.path.split("?", 1)[0] == "/api/file/thumb":
-            return self._thumb_post()
+        if raw := find_route(RAW_ROUTES, "POST", self.path):
+            return raw(self)
         with inflight() if launches(self.path) else contextlib.nullcontext():
             return self._post()
 
     def _post(self):
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            limit = mindmaps.MAX_BODY if self.path == "/api/mindmaps" else layout.MAX_BYTES + 1024 if self.path in ("/api/layout", "/api/boxes", "/api/postits") else MAX_MESSAGE * 4
-            if length > limit:
+            if length > BODY_MAX.get(self.path, MAX_MESSAGE * 4):
                 raise ValueError(i18n.t("srv.message_trop_long"))
             data = json.loads(self.rfile.read(length) or b"{}")
             if launches(self.path):  # body read first: closing on an unread body could lose the reply
                 refuse_if_stopping()
-            if self.path == "/api/task/ask":
-                return self._json(200, ask_task(str(data.get("id", "")), str(data.get("question", ""))))
-            if self.path == "/api/layout":
-                lay = data.get("layout")
-                if isinstance(lay, dict):
-                    lay.pop("ink", None)  # tab left on code older than the removal of the pen: its strokes are dropped
-                return self._json(200, LAYOUT.put(str(data.get("c", "")), lay, base=data.get("base"), force=data.get("force") is True))
-            if self.path == "/api/desk/push":
-                return self._json(200, desk_push(self, data))
-            if self.path == "/api/decision/answered":
-                return self._json(200, decision_answered(data))
-            if self.path == "/api/todo/step":
-                return self._json(200, todo_step(data))
-            if self.path == "/api/desk/ack":
-                return self._json(200, DESK.ack(str(data.get("id", "")), str(data.get("status", "")), str(data.get("client", ""))))
-            if self.path == "/api/boxes":
-                BOXES.change(data.get("ops"))
-                return self._json(200, {"ok": True, **boxes_get()})
-            if self.path == "/api/postits":
-                return self._json(200, POSTITS.change(data.get("ops")))
-            if self.path == "/api/mindmaps":
-                return self._json(200, MINDMAPS.change(data.get("ops")))
-            if self.path.startswith("/api/meeting/"):
-                return self._json(200, meeting_post(self.path.rsplit("/", 1)[1], data))
-            if self.path.startswith("/api/talk/"):
-                return self._json(200, talk_post(self.path.rsplit("/", 1)[1], data))
-            if self.path == "/api/task/dismiss":
-                return self._json(200, dismiss_task(str(data.get("id", "")), str(data.get("note", ""))))
-            if self.path == "/api/task/follow-up":
-                return self._json(200, {"ok": True, **direct_follow_up(str(data.get("id", "")), str(data.get("text", "")), data.get("attachments") or [])})
-            if self.path == "/api/send":
-                text = str(data.get("text", "")).replace("\r\n", "\n").strip()
-                if not text or len(text) > MAX_MESSAGE:
-                    raise ValueError(i18n.t("core.message_vide_ou_trop_long"))
-                # Notes of the modules for Maestro, hidden from the Director (voice: dictation fixes, presence: place)
-                notes, undo = MODULES.send_notes(text, data, self)
-                try:  # external: parts of the text the user did not write (option label, ticket title), framed (docs/guards.md)
-                    hand_over("\n\n".join([guard.mark(text, data.get("external")), *notes]), data)
-                except Exception:
-                    for back in undo:
-                        back()  # not delivered: e.g. the place mention goes again with the next message
-                    raise
-            elif self.path == "/api/send/check":
-                return self._json(200, {"seen": seen_since(str(data.get("text", "")).replace("\r\n", "\n").strip(),
-                                                           float(data.get("age", 0)))})
-            elif self.path == "/api/interrupt":
-                interrupt_maestro()
-            elif self.path == "/api/menu/close":
-                left = close_menu()
-                return self._json(200, {"ok": left is None, "menu": left})
-            elif self.path == "/api/session/reset":
-                if data.get("action") == "cancel":
-                    RESET.cancel()
-                else:
-                    RESET.request("user")
-                return self._json(200, {"ok": True, "session": RESET.public()})
-            elif self.path == "/api/machine":
-                rename_machine(str(data.get("name", "")), str(data.get("place", "")))
-            elif self.path == "/api/push/subscribe":
-                sub = webpush.add(data.get("subscription") or {}, str(data.get("label", "")))
-                code = webpush.send(sub, {"title": "Maestro", "body": i18n.t("srv.notifications_activees_sur_cet_appareil"),
-                                          "tag": "push-test", "url": "/"}, ttl=600)
-                if code in (404, 410):  # subscription refused outright by the push service: we do not keep it
-                    webpush.remove(sub["endpoint"])
-                return self._json(200, {"ok": True, "test": code})
-            elif self.path == "/api/push/unsubscribe":
-                webpush.remove(str(data.get("endpoint", "")))
-            else:
+            route = find_route(ROUTES, "POST", self.path)
+            if not route:
                 return self._json(404, {"error": i18n.t("srv.introuvable")})
-            self._json(200, {"ok": True})
+            self._answer(route(data, self))
         except (layout.LayoutError, boxes.BoxError, desk.DeskError, answered.AnsweredError, todo.TodoError,
                 postits.PostitError, mindmaps.MindmapError, files.FileError, uploads.UploadError) as e:
             self._json(e.code, {"error": str(e), **getattr(e, "extra", {})})
@@ -1866,6 +1761,163 @@ def meeting_post(action, data):
     else:
         raise ValueError(i18n.t("srv.action_inconnue"))
     return {"ok": True, "meeting": dispatch.meeting_summary(dispatch.meeting_dir(m["id"]))}
+
+
+# ---------- routes ----------
+# (method, path) -> function. A new route: one line in ROUTES and its function (and one line in tests/test_routes.py). The
+# checks come before, in do_GET and do_POST: host, sign-in, origin of a POST; then the routes of the modules. Paths:
+#   - ending with "/": serves everything below; _last() gives the last level;
+#   - GET: compared without the parameters. POST: compared with them, so a parameter makes it unknown, unless the path ends with "?".
+# The names are looked up at each call, never here: a test may replace them on this file.
+
+SENT = object()  # returned by a function that has written the answer itself
+BODY_MAX = {"/api/mindmaps": mindmaps.MAX_BODY,  # bytes of the body of a POST; the others: MAX_MESSAGE * 4
+            **dict.fromkeys(("/api/layout", "/api/boxes", "/api/postits"), layout.MAX_BYTES + 1024)}
+
+
+def _last(path):
+    return path.rsplit("/", 1)[1]
+
+
+def find_route(table, method, path):
+    """Function of a table for this path, or None: the exact path first, then the one that serves everything below it."""
+    exact = table.get((method, path)) or table.get((method, path.split("?", 1)[0] + "?"))
+    return exact or next((fn for (m, p), fn in table.items() if m == method and p.endswith("/") and path.startswith(p)), None)
+
+
+def state_get(handler):
+    note_typing(handler.headers.get("X-Maestro-Typing"))
+    MODULES.poll(handler)
+    return state()
+
+
+def talk_file_get(handler):
+    handler._talk_file()
+    return SENT
+
+
+def layout_post(data):
+    lay = data.get("layout")
+    if isinstance(lay, dict):
+        lay.pop("ink", None)  # tab left on code older than the removal of the pen: its strokes are dropped
+    return LAYOUT.put(str(data.get("c", "")), lay, base=data.get("base"), force=data.get("force") is True)
+
+
+def boxes_post(data):
+    BOXES.change(data.get("ops"))
+    return {"ok": True, **boxes_get()}
+
+
+def follow_up_post(data):
+    return {"ok": True, **direct_follow_up(str(data.get("id", "")), str(data.get("text", "")), data.get("attachments") or [])}
+
+
+def send_post(data, handler):
+    text = str(data.get("text", "")).replace("\r\n", "\n").strip()
+    if not text or len(text) > MAX_MESSAGE:
+        raise ValueError(i18n.t("core.message_vide_ou_trop_long"))
+    # Notes of the modules for Maestro, hidden from the Director (voice: dictation fixes, presence: place)
+    notes, undo = MODULES.send_notes(text, data, handler)
+    try:  # external: parts of the text the user did not write (option label, ticket title), framed (docs/guards.md)
+        hand_over("\n\n".join([guard.mark(text, data.get("external")), *notes]), data)
+    except Exception:
+        for back in undo:
+            back()  # not delivered: e.g. the place mention goes again with the next message
+        raise
+    return {"ok": True}
+
+
+def send_check_post(data):
+    return {"seen": seen_since(str(data.get("text", "")).replace("\r\n", "\n").strip(), float(data.get("age", 0)))}
+
+
+def interrupt_post():
+    interrupt_maestro()
+    return {"ok": True}
+
+
+def menu_close_post():
+    left = close_menu()
+    return {"ok": left is None, "menu": left}
+
+
+def session_reset_post(data):
+    if data.get("action") == "cancel":
+        RESET.cancel()
+    else:
+        RESET.request("user")
+    return {"ok": True, "session": RESET.public()}
+
+
+def machine_post(data):
+    rename_machine(str(data.get("name", "")), str(data.get("place", "")))
+    return {"ok": True}
+
+
+def push_subscribe_post(data):
+    sub = webpush.add(data.get("subscription") or {}, str(data.get("label", "")))
+    code = webpush.send(sub, {"title": "Maestro", "body": i18n.t("srv.notifications_activees_sur_cet_appareil"),
+                              "tag": "push-test", "url": "/"}, ttl=600)
+    if code in (404, 410):  # subscription refused outright by the push service: we do not keep it
+        webpush.remove(sub["endpoint"])
+    return {"ok": True, "test": code}
+
+
+def push_unsubscribe_post(data):
+    webpush.remove(str(data.get("endpoint", "")))
+    return {"ok": True}
+
+
+# fn(handler): reads the request and writes the answer itself, errors included (files, attachments)
+RAW_ROUTES = {
+    ("GET", "/api/file"): lambda h: h._file(),
+    ("GET", "/api/upload"): lambda h: h._upload_get(),
+    ("GET", "/api/loop/image"): lambda h: h._loop_image(),
+    ("POST", "/api/upload"): lambda h: h._upload_post(),
+    ("POST", "/api/file/thumb?"): lambda h: h._thumb_post(),
+}
+# fn(data, handler) -> object sent as JSON, or SENT. data: parameters of a GET (first value of each), JSON body of a POST.
+# Errors: do_GET and _post. A POST that starts a worker or writes to a session also goes to launches()
+ROUTES = {
+    ("GET", "/api/state"): lambda d, h: state_get(h),
+    ("GET", "/api/presence"): lambda d, h: presence(),
+    ("GET", "/api/agenda"): lambda d, h: agenda_now(),
+    ("GET", "/api/update"): lambda d, h: UPDATE.status(refresh=d.get("refresh") == "1"),
+    ("GET", "/api/push/key"): lambda d, h: {"key": webpush.public_key()},
+    ("GET", "/api/memory"): lambda d, h: maestro_memory(),
+    ("GET", "/api/journal"): lambda d, h: journal_obj().get(d.get("day", ""), d.get("q", "")),
+    ("GET", "/api/modules"): lambda d, h: MODULES.public(),
+    ("GET", "/api/desk"): lambda d, h: DESK.public(),
+    ("GET", "/api/boxes"): lambda d, h: boxes_get(),
+    ("GET", "/api/postits"): lambda d, h: POSTITS.get(),
+    ("GET", "/api/mindmaps"): lambda d, h: MINDMAPS.get(d.get("id")),
+    ("GET", "/api/layout"): lambda d, h: LAYOUT.get(d.get("c", "")),
+    ("GET", "/api/task/"): lambda d, h: task_detail(_last(h.path.split("?", 1)[0])),
+    ("GET", "/api/meeting/"): lambda d, h: dispatch.meeting_detail(_last(h.path.split("?", 1)[0])),
+    ("GET", "/api/talk/file"): lambda d, h: talk_file_get(h),
+    ("GET", "/api/talk/"): lambda d, h: TALKS.detail(_last(h.path.split("?", 1)[0])),
+    ("POST", "/api/task/ask"): lambda d, h: ask_task(str(d.get("id", "")), str(d.get("question", ""))),
+    ("POST", "/api/task/dismiss"): lambda d, h: dismiss_task(str(d.get("id", "")), str(d.get("note", ""))),
+    ("POST", "/api/task/follow-up"): lambda d, h: follow_up_post(d),
+    ("POST", "/api/layout"): lambda d, h: layout_post(d),
+    ("POST", "/api/desk/push"): lambda d, h: desk_push(h, d),
+    ("POST", "/api/desk/ack"): lambda d, h: DESK.ack(str(d.get("id", "")), str(d.get("status", "")), str(d.get("client", ""))),
+    ("POST", "/api/decision/answered"): lambda d, h: decision_answered(d),
+    ("POST", "/api/todo/step"): lambda d, h: todo_step(d),
+    ("POST", "/api/boxes"): lambda d, h: boxes_post(d),
+    ("POST", "/api/postits"): lambda d, h: POSTITS.change(d.get("ops")),
+    ("POST", "/api/mindmaps"): lambda d, h: MINDMAPS.change(d.get("ops")),
+    ("POST", "/api/meeting/"): lambda d, h: meeting_post(_last(h.path), d),
+    ("POST", "/api/talk/"): lambda d, h: talk_post(_last(h.path), d),
+    ("POST", "/api/send"): lambda d, h: send_post(d, h),
+    ("POST", "/api/send/check"): lambda d, h: send_check_post(d),
+    ("POST", "/api/interrupt"): lambda d, h: interrupt_post(),
+    ("POST", "/api/menu/close"): lambda d, h: menu_close_post(),
+    ("POST", "/api/session/reset"): lambda d, h: session_reset_post(d),
+    ("POST", "/api/machine"): lambda d, h: machine_post(d),
+    ("POST", "/api/push/subscribe"): lambda d, h: push_subscribe_post(d),
+    ("POST", "/api/push/unsubscribe"): lambda d, h: push_unsubscribe_post(d),
+}
 
 
 class _ThisModule:

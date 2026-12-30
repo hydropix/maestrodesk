@@ -304,7 +304,8 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
 | Setting | `dispatch/settings.py` | |
 | Text or protocol marker | `i18n/en.json`, `i18n/fr.json`, `dispatch/i18n.py` | `MARKERS` |
 | `when` conditions, waking the Producer | `dispatch/events.py` | |
-| Route of the desk API | `web/app.py` | `def do_GET(`, `def _post(` |
+| Route of the desk API | `web/app.py`, `tests/test_routes.py` | `ROUTES = {`, `RAW_ROUTES = {`, `CASES = {` |
+| Errors of the routes, checks before them (host, sign-in, origin) | `web/app.py` | `def do_GET(`, `def do_POST(`, `def _post(` |
 | Content of `/api/state` | `web/app.py` | `def state(` |
 | Data of the PC cards, latest quota of each account, renaming a machine | `web/machines_view.py` | `def machines(`, `class QuotaScan`, `def quotas(`, `def rename_machine(` |
 | Row of a task in the lists, history per PC, data of the task window, file cited by a report | `web/task_view.py` | `def task_row(`, `def older_tasks(`, `def task_detail(`, `def task_file(` |
