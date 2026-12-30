@@ -26,7 +26,7 @@ def link_lost(d: Path, meta: dict) -> bool:
 
 
 def release(d: Path) -> dict | None:
-    """Stops the lost worker of the task folder d (its marks only) and verifies it: {"task", "stopped": processes}.
+    """Stops the lost worker of the task folder d (its marks only) and verifies it: {"task", "machine", "stopped": processes}.
     None = nothing to do. ValueError = not verified, nothing may be relaunched. One process at a time: whoever waited
     reads that the stop is done and never repeats it, or it would hit the continuation that has just started."""
     if not link_lost(d, read_meta(d)):
@@ -40,7 +40,7 @@ def release(d: Path) -> dict | None:
         write_meta(d, {**read_meta(d), "remote_stop": meta.get("remote_stop") or {}})
     if not ok:
         raise ValueError(i18n.t("core.relance_refusee_ancien_worker", d.name, detail))
-    return {"task": d.name, "stopped": (meta.get("remote_stop") or {}).get("found", 0)}
+    return {"task": d.name, "machine": meta.get("machine"), "stopped": (meta.get("remote_stop") or {}).get("found", 0)}
 
 
 def _folder(cfg: dict, project: str | None) -> tuple | None:
@@ -87,6 +87,5 @@ def release_before(projects: list[str], session: str | None = None) -> list[dict
 
 def released_note(meta: dict) -> str:
     """Sentence of the answer of run_task / follow_up, with a leading space; "" without any."""
-    machine = meta.get("machine")
-    return "".join(" " + (i18n.t("core.ancien_worker_arrete", r["task"], machine, r["stopped"]) if r["stopped"]
-                          else i18n.t("core.ancien_worker_absent", r["task"], machine)) for r in meta.get("released") or [])
+    return "".join(" " + (i18n.t("core.ancien_worker_arrete", r["task"], r["machine"], r["stopped"]) if r["stopped"]
+                          else i18n.t("core.ancien_worker_absent", r["task"], r["machine"])) for r in meta.get("released") or [])

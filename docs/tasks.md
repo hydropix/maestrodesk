@@ -251,7 +251,7 @@ queue, resumption after the hard limit, relaunch of an unread message; and `laun
 | Task concerned (`link_lost`) | Finished less than 7 days ago (`LOST_WATCH`), worker not on the host, and `ssh_lost`, `meta.unreachable`, `meta.launcher_lost`, or a cancellation (hard limit included) whose stop was not verified. Not a task that only left processes after its report (`leftover` alone) |
 | `follow_up`, resumptions | The last task started on the same session, no other |
 | New task (`run_task`) | Every such task of the same folder on the same machine (and of the original project when a twin takes over): nothing tells which one it replaces, and none can report any more |
-| Stop | `stop_remote`: marks of that task only (`MAESTRO_TASK=<id>`, session id). Result in `meta.remote_stop`; once verified, never done again (`stop.lock` in the task folder), or it would hit the continuation, which has the same session |
+| Stop | `stop_remote`: marks of that task only (`MAESTRO_TASK=<id>`, session id). Result in `meta.remote_stop`; once verified, never done again (`stop.lock` in the task folder), or it would hit the continuation, which has the same session. A lost session reopened by hand on the PC (`claude --resume <id>`) carries the same id: it is stopped too |
 | Verified | `released` in the `meta.json` of the new task; the answer of `run_task` / `follow_up` says which worker was stopped |
 | Not verified | `ValueError` "REFUSED, nothing launched": no worker starts. An unread message is tried again every 120 s; a queued task fails with this text and wakes the Producer |
 

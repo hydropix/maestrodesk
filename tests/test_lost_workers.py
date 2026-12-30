@@ -150,8 +150,11 @@ class Which(Base):
 
     def test_twin(self):
         t = self.task()
-        core.launch("twin", "x", extra={"rerouted_from": "p"})
+        route = {"action": "reroute", "project": "twin", "why": "w", "note": "", "account": "a", "twin_account": "b"}
+        with mock.patch.object(core, "quota_route", lambda *a, **k: route):
+            text = core.run_task("p", "x")
         self.assertEqual(self.stops, [("pc-alias", t)])
+        self.assertIn("was stopped first on pc (3", text, "the PC of the old worker, not the one of the new task")
 
 
 class Refused(Base):
@@ -205,7 +208,7 @@ class Together(Base):
         [x.start() for x in ths]
         [x.join() for x in ths]
         self.assertEqual(self.stopped(), [t])
-        self.assertEqual([r for r in res if r], [{"task": t, "stopped": 3}])
+        self.assertEqual([r for r in res if r], [{"task": t, "machine": "pc", "stopped": 3}])
 
 
 class Return(Base):
