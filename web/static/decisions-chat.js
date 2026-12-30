@@ -247,7 +247,7 @@ async function qSend(text, ids, c, fixes, inp = false) { // inp: answer field, i
   // this send answers the whole card: it leaves "To decide" at once (decLeave), back on failure
   const leave = c && c.secs.every((s) => qDone(s) || ids.some(([id]) => id === s.id)) ? [c.key] : [];
   if (leave.length) decLeave(leave);
-  if (!await send(text, inp, fixes, extAns(c?.secs || [], ids), true, true)) { if (leave.length) decBack(leave); return false; }
+  if (!await send(text, inp, fixes, extAns(c?.secs || [], ids), true, c ? [[c.key, c.dsig]] : [])) { if (leave.length) decBack(leave); return false; }
   for (const [id, a] of ids) { const s = c?.secs.find((x) => x.id === id); qAnswered.set(id, { a, sig: s ? qSig(s) : '' }); qPicks.delete(id); BV.drop(id); }
   if (c && c.secs.every((s) => qDone(s))) decAnswered(c);
   for (const k of leave) decSending.delete(k);

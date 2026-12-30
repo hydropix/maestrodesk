@@ -4,7 +4,7 @@
 // Announcements: a short sentence chosen by the Producer, or what the desk sees by itself (blocks, failures, questions, long
 // tasks…), said without a click on the one screen the server names (/api/state `speak`). Muted by default; the level is
 // chosen per browser (mute, important, everything); never on a phone. What they are about is shown by said.js; the microphone
-// that opens after a question is in reply.js.
+// that opens after a question is in reply.js, what becomes of the answer in talk.js.
 Maestro.modules.define('speak', (desk) => {
   const GAP = 0.12; // s between two sentences
   const more = new Map(); // message -> first sentence of what is left to read
@@ -93,11 +93,11 @@ Maestro.modules.define('speak', (desk) => {
     return (m.state === 'open' || m.state === 'concluding') && desk.objs.has(id) && !desk.wins[id]?.min && desk.isVisible(id);
   });
   const media = () => [...document.querySelectorAll('video, audio')].some((m) => !m.paused && !m.muted);
-  const busy = () => desk.micOpen() || !!cur || meeting() || media();
+  const busy = () => desk.micOpen() || !!cur || talk.active || meeting() || media();
 
   if (typeof MaestroSaid === 'function') MaestroSaid(desk, () => !MaestroLayout.readonly && (desk.isPhone() || on)); // a phone never speaks: it shows
   const reply = MaestroReply(desk); // microphone after a question
-  let owed = null; // {spec, at}: question said while another announcement was already due: the microphone waits for the last one
+  const talk = MaestroTalk(desk, reply, async (path, body) => (await voice(path, body)).whole, () => { if (cur && cur.item === null) stop(); }); // what becomes of the answer
   desk.icon(VOICE, '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="sv-on" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11"/><path class="sv-off" d="M16 9.5l5 5M21 9.5l-5 5"/>');
   desk.button({ id: VOICE, icon: VOICE, label: desk.t('ui.speak_voix'), visible: can, click: () => menu(box.hidden) });
   const btn = document.getElementById(VOICE);
@@ -149,44 +149,40 @@ Maestro.modules.define('speak', (desk) => {
     }
     draw();
   }
-  async function announce(id) {
-    const r = cur = { item: null, play: newId(), abort: new AbortController(), src: [] };
-    let asks = null, whole = false; // whole: said up to its end, neither cut nor failed
-    reply.prepare();
+  // One sentence computed by the server, said now: {status, spec: header of a question, whole: up to its end, neither cut nor failed}
+  async function voice(path, body, answered = () => {}) {
+    const r = cur = { item: null, play: newId(), abort: new AbortController(), src: [] }, out = { status: 0, spec: null, whole: false };
     try {
-      const a = await fetch(desk.api + '/announce', { method: 'POST', cache: 'no-store', signal: r.abort.signal, headers: { 'Content-Type': 'application/json', 'X-Maestro': '1' }, body: JSON.stringify({ id, screen, play: r.play }) });
-      if (a.status !== 410) desk.poll(); // the banner comes with the voice, also when the voice fails
-      if (!a.ok) { // 410: said elsewhere or out of date; the text stays in the thread
+      const a = await fetch(desk.api + path, { method: 'POST', cache: 'no-store', signal: r.abort.signal, headers: { 'Content-Type': 'application/json', 'X-Maestro': '1' }, body: JSON.stringify({ ...body, play: r.play }) });
+      out.status = a.status;
+      answered(a.status);
+      if (!a.ok) {
         if (a.status !== 410) console.warn('speak: announcement', a.status);
-        else if (asked === id) asked = null; // put off meanwhile: may be offered again
-        return;
+        return out;
       }
-      asks = a.headers.get('X-Maestro-Reply');
+      out.spec = a.headers.get('X-Maestro-Reply');
       const buffer = await ctx.decodeAudioData(await a.arrayBuffer());
-      if (cur !== r) return;
+      if (cur !== r) return out;
       const s = ctx.createBufferSource();
       s.buffer = buffer; s.connect(ctx.destination);
       r.src = [s];
       await new Promise((ok) => { s.onended = ok; s.start(); });
-      if (cur !== r) return;
+      if (cur !== r) return out;
       const lag = Math.min(ctx.outputLatency || 0, 0.5); // still in the loudspeaker (Bluetooth)
-      if (asks && lag) await new Promise((ok) => { setTimeout(ok, lag * 1000); });
-      whole = cur === r;
+      if (lag && (out.spec || path === '/talk')) await new Promise((ok) => { setTimeout(ok, lag * 1000); });
+      out.whole = cur === r;
     } catch (e) {
       if (cur === r) console.warn('speak: announcement', e);
     } finally {
       if (cur === r) cur = null;
-      answer(whole, asks);
     }
+    return out;
   }
-  function answer(whole, asks) {
-    if (asks) owed = { spec: asks, at: Date.now() };
-    if (!whole || !owed || Date.now() - owed.at > 30000) { owed = null; return; }
-    const next = desk.D?.speak;
-    if (next && next.screen === screen && next.id !== asked) return; // another one follows
-    const { spec } = owed;
-    owed = null;
-    reply.ask(spec);
+  async function announce(id) {
+    reply.prepare();
+    const a = await voice('/announce', { id, screen }, (status) => { if (status !== 410) desk.poll(); }); // the banner comes with the voice, also when the voice fails
+    if (a.status === 410 && asked === id) asked = null; // said elsewhere or put off meanwhile: may be offered again
+    if (a.whole && a.spec) talk.start(a.spec); // the microphone opens after a question to answer out loud, never after anything else
   }
   // Each poll tells the server that this screen may speak, since when it is unused, and whether it must wait
   desk.onPoll(({ idle }) => {
@@ -221,9 +217,9 @@ Maestro.modules.define('speak', (desk) => {
     for (const id of more.keys()) if (!ids.has(id)) more.delete(id);
   });
   addEventListener('pagehide', () => {
-    stop();
+    talk.cancel(); stop();
     if (told) fetch(desk.api + '/leave', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', 'X-Maestro': '1' }, body: JSON.stringify({ screen }) }).catch(() => {});
     told = false;
   });
-  return { stop, screen, reply, get announcing() { return !!cur && cur.item === null; }, get playing() { return cur?.item || null; }, get ctx() { return ctx; } };
+  return { stop, screen, reply, talk, get announcing() { return !!cur && cur.item === null; }, get playing() { return cur?.item || null; }, get ctx() { return ctx; } };
 });

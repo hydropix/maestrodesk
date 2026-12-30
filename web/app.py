@@ -89,7 +89,7 @@ from transcript import CHAT_LIMIT, COMPACT_DROP, Transcript, iso_age, iso_epoch 
 from transcript_text import (COMPACT_PREFIX, EVENT_TAGS, FIX_NOTE, HANDOFF_TAG, HANDOFF_TAGS, HIDDEN, INTERRUPTED,  # noqa: E402,F401
                              LAUNCHED, MEETING_ID, MEETING_TAGS, MODEL_SET, NOISE, NOT_USER_TAGS, PASTED, QUEUED,
                              RC_URL, REFUSAL_WRAP, SAY, SAY_MAX, SLIPPED, SUGGEST, SUGGEST_MAX, WHERE, derived_from,
-                             mid_turn_prompt, model_set, same_message, split_say, split_suggestion, tech_kind,
+                             mid_turn_prompt, model_set, same_message, say_asks, split_say, split_suggestion, tech_kind,
                              unpaste, _flatten)
 
 import producer_tmux  # noqa: E402  (the Producer's terminal)
@@ -175,6 +175,7 @@ DESK = desk.Store.beside(LAYOUT.paths)
 ANSWERED = answered.Store.beside(LAYOUT.paths)
 # Their answers, handed to the Producer one per turn (docs/answer-queue.md)
 ANSWERS = answer_queue.Queue.beside(LAYOUT.paths)
+ANSWER_LOCK = threading.RLock()  # one answer per card: checked, queued (and marked by the module speak) in one go
 # Steps of the things to do (registry `kind: "action"`) ticked by the Director, the same on PC and phone
 TODO = todo.Store.beside(LAYOUT.paths)
 BOXES = boxes.Store.beside(LAYOUT.paths, on_change=keep_sync, canon=DOCS.canon, fix=lambda d: fiches.fix_boxes(d, DOCS.canon))
@@ -445,7 +446,11 @@ def queue_answer(text):
 def hand_over(text, data):
     """Message of /api/send: at once, except the answer to a decision card (`answer`), which waits for its turn."""
     if data.get("answer") is True:
-        queue_answer(text)
+        with ANSWER_LOCK:
+            for x in data.get("cards") or []:  # [{key, sig}] shown by a page that does not know yet of an answer given elsewhere
+                if ANSWERED.status(str(x.get("key")), x.get("sig"))[0]:
+                    raise ValueError(i18n.t("srv.deja_repondu"))
+            queue_answer(text)
     else:
         send_to_maestro(text)
 
