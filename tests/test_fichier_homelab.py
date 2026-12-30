@@ -122,10 +122,10 @@ class TestBureau(unittest.TestCase):
         b.wait("(D.chat || []).some((i) => i.k === 'maestro' && i.files)", 20)
         fl = b.js("D.chat.find((i) => i.k === 'maestro' && i.files).files")
         self.assertEqual([f["rel"] for f in fl], ["h:message-gpp-fishmodifiers.md"], "seul le document sous files/, hors modules")
-        # .md opened by itself, once, labeled "homelab"
+        # .md opened by itself, once, labeled "hôte" (html.hote)
         b.wait("!!document.querySelector('.win-doc .win-md h1')", 20)
         self.assertIn("Modificateurs de poissons", b.js("document.querySelector('.win-doc .win-md').textContent"))
-        self.assertIn("homelab", b.js("document.querySelector('.win-doc .win-t .lbl').textContent"))
+        self.assertIn("hôte", b.js("document.querySelector('.win-doc .win-t .lbl').textContent"))
         self.assertEqual(b.js("document.querySelectorAll('.atts .att').length"), 1, "pièce jointe sous le message")
         # route: read only, never outside the folder
         st, body = self.get("/api/upload?f=" + urllib.parse.quote("h:message-gpp-fishmodifiers.md"))

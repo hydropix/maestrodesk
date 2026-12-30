@@ -260,7 +260,8 @@ if [[ -n $waiting ]]; then
 else
   running=1  # a Producer that stops does so in the first seconds, after systemd has said "started"
   for _ in 1 2 3 4 5 6; do
-    mb status | grep -q 'Producer session: running' || { running=0; break; }
+    status=$(mb status)  # not through a pipe: grep -q leaves at the first match, and pipefail would call that a failure
+    [[ $status == *'Producer session: running'* ]] || { running=0; break; }
     sleep 1
   done
   if ((running)); then say "  1. The Producer is running (maestro status)"

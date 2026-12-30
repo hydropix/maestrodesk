@@ -1079,7 +1079,7 @@
  "health.tout_est_en_ordre": "Tout est en ordre.",
  "health.maestro_homelab_connexion_valable_jusqu_": "Maestro (hôte) : connexion valable jusqu'au {0} ({1} j)",
  "health.connexion_valable_jusqu_au_j": ", connexion valable jusqu'au {0} ({1} j)",
- "health.maestro_homelab_reconnecter_ssh_t_homela": "Maestro (hôte) : reconnecter (sur l’hôte, avec l’utilisateur du Producer : claude auth login, puis redémarrer le service maestro) — expire le {0}",
+ "health.maestro_homelab_reconnecter_ssh_t_homela": "Maestro (hôte) : reconnecter (sur l’hôte, avec l’utilisateur du {assistant} : claude auth login, puis redémarrer le service maestro) — expire le {0}",
  "health.injoignable_eteint_non_verifie": "{0} : injoignable (éteint ?) — non vérifié",
  "health.reponse_illisible_de_claude": "{0} : réponse illisible de claude ({1})",
  "health.erreur_lancer_claude_auth_login_sur": "{0} : ERREUR « {1} » — lancer « claude auth login » sur ce PC",
