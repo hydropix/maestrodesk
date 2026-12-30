@@ -115,13 +115,12 @@ async function toPcm16k(blob) {
   for (let i = 0; i < x.length; i++) pcm[i] = Math.max(-1, Math.min(1, x[i])) * 32767;
   return pcm.buffer;
 }
-async function dictate(blob, auto) {
+async function dictate(blob) {
   micState('busy', i18n.t('ui.transcription'));
   const job = dpOpen(); // pop-up right away ("Transcription…"), Validate active when the text arrives
   try {
     const r = await fetch('/api/m/voice/dictate', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-Maestro': '1' }, body: await toPcm16k(blob) });
     const d = await r.json().catch(() => ({}));
-    if (auto && r.status === 422 && job === dp.job) return dpClose(); // no word heard, opened without a click: a noise leaves no trace
     if (!r.ok) throw Object.assign(new Error(d.error || i18n.t('ui.erreur_ze', r.status)), { status: r.status });
     if (job !== dp.job) return; // rejected during transcription
     // {said}: the text as received, carried with the fixes up to /api/send, where the Director's retouches are learnt (voice module, dictee.learn)
@@ -134,6 +133,19 @@ async function dictate(blob, auto) {
     if (isPhone() && CX === consoleTarget && (!e.status || e.status >= 500)) { voiceErr = i18n.t('ui.dictee_en_panne_touche_ici_pour', e.message); renderVoice(); }
     else toast(i18n.t('ui.dictee_msg_ze', e.message));
   } finally { micState('idle'); }
+}
+// Dictation opened by a module (listen): the text goes to it, neither to the review nor to the field
+async function dictateFor(a, blob) {
+  micState('busy', i18n.t('ui.transcription'));
+  let d = null; // null: the service failed
+  try {
+    const r = await fetch('/api/m/voice/dictate', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-Maestro': '1' }, body: await toPcm16k(blob) });
+    d = await r.json().catch(() => ({}));
+    if (r.status === 422) d = { text: '' }; // no word heard
+    else if (!r.ok) throw new Error(d.error || i18n.t('ui.erreur_ze', r.status));
+  } catch (e) { d = null; toast(i18n.t('ui.dictee_msg_ze', e.message)); }
+  finally { micState('idle'); }
+  a.said(d);
 }
 // Stop by Send: no pop-up; text already typed + transcription, prefixed "[voice]", sent
 // as is (like Validate). Empty transcription or service failure: nothing is sent, toast.
@@ -411,8 +423,9 @@ async function startRec(auto = null) { // auto: listen()
   r.recorder.onstop = () => {
     if (r.closed) return; // listenDrop
     r.close();
-    if (r.cancelled || !r.chunks.length || (auto && !auto.heard)) return micState('idle');
-    (r.direct ? dictateDirect : dictate)(new Blob(r.chunks, { type: r.recorder.mimeType }), auto);
+    if (r.cancelled || !r.chunks.length || (auto && !auto.heard)) { micState('idle'); auto?.said(null); return; }
+    const blob = new Blob(r.chunks, { type: r.recorder.mimeType });
+    if (auto) dictateFor(auto, blob); else (r.direct ? dictateDirect : dictate)(blob);
   };
   r.timer = setTimeout(() => r.recorder.stop(), DICTATE_MAX_MS);
   r.recorder.start();
@@ -420,8 +433,8 @@ async function startRec(auto = null) { // auto: listen()
   auto?.open(stream, actx);
 }
 // Dictation of the console opened by a module without a click (desk.listen; module speak, after a spoken question): same recording,
-// same review, no sound: the module has its own. a: {open(stream, ctx): microphone open, end(): closed, heard: set by the module once somebody speaks; before that
-// nothing is transcribed}. Returns {drop(), finish()}, or null: not now (dictation, transcription or review in progress…). Never a message.
+// no review, no sound: the module has its own. a: {open(stream, ctx): microphone open, end(): closed, heard: set by the module once somebody speaks; before that
+// nothing is transcribed; said(d): once, after end: {text, fixes}, text '' when no word was understood, null: closed or failed}. Returns {drop(), finish()}, or null: not now (dictation, transcription or review in progress…). Never a message.
 function listen(a) {
   if (hearing || isPhone() || !modActive('voice') || !D?.voice || !navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return null;
   if (micOpen() || CX.mic.dataset.state === 'busy' || mic.dataset.state !== 'idle' || !dpEl.hidden || dictDirect || document.hidden || !audioCtx()) return null;
@@ -435,6 +448,7 @@ function listenDrop(a) {
   if (a.off) return;
   if (rec?.auto === a) { rec.cancelled = true; rec.recorder.stop(); rec.close(); } else listenEnd(a);
   micState('idle');
+  a.said(null);
 }
 // Click on a mic (console or meeting): starts a dictation for that target, or ends the one in progress
 function micClick(target) {

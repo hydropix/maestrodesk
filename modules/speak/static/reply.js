@@ -1,7 +1,7 @@
 'use strict';
-// Module speak (modules/speak/reply.md): the microphone opens after an announcement that asks something, and closes by itself.
-// Recording, transcription and review are those of the dictation (desk.listen, web/static/app.js); here: when it may open, whether
-// somebody speaks, the sounds and the sign. Tests: tests/test_speak_reply.py (node).
+// Module speak (modules/speak/reply.md): the microphone opens after a question to answer out loud, and closes by itself.
+// Recording and transcription are those of the dictation (desk.listen, web/static/dictation.js); here: when it may open, whether
+// somebody speaks, the sounds and the sign. What becomes of the words: talk.js. Tests: tests/test_speak_reply.py (node).
 
 // Is somebody speaking? One call per reading: (t in ms, level in dB, periodic sound or not) -> '' | 'heard' (once) | 'drop' (nobody) |
 // 'done' (end of the sentence). wait, pause: ms. opened(t): called once, when the microphone really gives something; plays the opening
@@ -98,12 +98,16 @@ function MaestroReply(desk) {
   sign.innerHTML = `<button type="button" title="${desk.esc(desk.t('ui.speak_ecoute_fermer'))}"><span class="sl-i" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg><i></i><i></i><i></i><i></i><i></i></span>`
     + `<span class="sl-t"><b></b><small>${desk.esc(desk.t('ui.speak_ecoute_echap'))}</small></span><span class="sl-n" aria-hidden="true"></span><span class="sl-bar" aria-hidden="true"></span></button>`;
   document.body.append(sign);
-  const said = sign.querySelector('b'), count = sign.querySelector('.sl-n');
+  const said = sign.querySelector('b'), hint = sign.querySelector('small'), count = sign.querySelector('.sl-n');
   sign.addEventListener('click', () => drop());
+  let told = ''; // sentence of the desk being said, shown with the same sign
+  function tell(text) { told = text; show(); }
   function show() {
-    sign.hidden = !cur?.ctx;
+    sign.hidden = !cur?.ctx && !told;
+    sign.classList.toggle('told', !cur?.ctx && !!told);
+    hint.textContent = desk.t(cur?.ctx || !told ? 'ui.speak_ecoute_echap' : 'ui.speak_reponse_annuler');
     sign.classList.toggle('heard', !!cur?.heard);
-    said.textContent = sign.hidden ? '' : desk.t(cur.heard ? 'ui.speak_ecoute_voix' : 'ui.speak_ecoute');
+    said.textContent = !cur?.ctx ? told : desk.t(cur.heard ? 'ui.speak_ecoute_voix' : 'ui.speak_ecoute');
   }
   // Time left (seconds until a voice is heard, bar then too: it empties during a silence), and level of the voice
   function gauge(left, all, db) {
@@ -114,11 +118,11 @@ function MaestroReply(desk) {
   }
   function drop() { cur?.close.drop(); }
 
-  // spec: "<wait>;<pause>" in seconds, given by the server with the sound of an announcement that asks something
-  function ask(spec) {
-    const [wait, pause] = String(spec).split(';').map((x) => Number(x) * 1000);
+  // wait, pause: ms; said(d): once, when it is over: {text, fixes}, or null (nobody spoke, closed, dictation out of order).
+  // false: it may not open now, `said` is not called
+  function ask(wait, pause, said) {
     if (!(wait > 0 && pause > 0) || cur || !may()) return false;
-    const a = { heard: false, ear: 0, timer: 0,
+    const a = { heard: false, ear: 0, timer: 0, said,
       open(stream, ctx) { if (cur === a) { guard(); listen(a, stream, ctx, wait, pause); } },
       end() { clearInterval(a.ear); clearTimeout(a.timer); a.unplug?.(); if (cur === a) { cur = null; show(); } if (a.ctx) maestroReplySound(a.ctx, 'close'); } };
     const guard = () => { clearTimeout(a.timer); a.timer = setTimeout(() => { if (!a.heard) a.close.drop(); }, wait + 5000); }; // whatever happens to the opening, then to the readings
@@ -169,5 +173,5 @@ function MaestroReply(desk) {
   });
   addEventListener('storage', (e) => { if (e.key === KEY) { read(e.newValue); draw(); if (!on) drop(); } });
   draw();
-  return { ask, prepare, drop, item: desk.active('voice') ? item : null, get listening() { return !!cur; }, get heard() { return !!cur?.heard; } };
+  return { ask, prepare, drop, tell, item: desk.active('voice') ? item : null, get listening() { return !!cur; }, get heard() { return !!cur?.heard; } };
 }

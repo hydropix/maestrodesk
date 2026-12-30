@@ -62,5 +62,9 @@ html.phone body:has(.ph-note:not([hidden])) .said{top:calc(var(--vvt,0px) + var(
 .speak-listen.heard svg,.speak-listen.heard .sl-n{display:none}
 .speak-listen.heard i{display:block}
 .speak-listen.heard .sl-bar{background:#fff}
+.speak-listen.told button{height:auto;min-height:92px;max-width:min(640px,calc(100vw - 48px));padding-block:14px;white-space:normal}
+.speak-listen.told b{font-size:18px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.speak-listen.told .sl-i{background:var(--sig-t);animation:none}
+.speak-listen.told .sl-n,.speak-listen.told .sl-bar{display:none}
 html:not(.phone) body:has(.speak-listen:not([hidden])) .said:not(.top){bottom:140px} /* the banner of the announcement stays readable above it */
 @media (prefers-reduced-motion:reduce){.speak-listen .sl-i{animation:none}.speak-listen .sl-bar{display:none}.speak-listen i{transform:scaleY(calc(.3 + .5*var(--k,1)));transition:none}} /* the seconds stay */

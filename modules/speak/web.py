@@ -1,13 +1,17 @@
 """Module speak, desk side: "Listen" on the Producer's replies and short announcements (announce.py), read by the local
 voice service (maestro-speak).
 
-The page only names a message and a sentence number: the text is read from the Producer's transcript, prepared here
+To read, the page only names a message and a sentence number (the only text it sends is the words heard, `hear`, which may
+be read back): the text comes from the Producer's transcript, prepared here
 (speak_text.py) and sent to a loopback address, nowhere else. It is never written nor logged: errors carry no text.
   POST /api/m/speak/plan {item}          -> {n, first, cut}: number of sentences, those of the first paragraph
   POST /api/m/speak/say {item, n, play}  -> WAV of sentence n; play = id of the reading, chosen by the page
   POST /api/m/speak/stop {play}          -> ends the reading: the voice service stops computing at once
   POST /api/m/speak/announce {id, screen, play} -> WAV of an announcement, given once; 410: not (or no longer) for this screen.
-                                          Header X-Maestro-Reply when it asks something (reply.md)
+                                          Header X-Maestro-Reply when it is a question to answer out loud (reply.md)
+  POST /api/m/speak/hear {talk, text, fixes} -> words heard, "" = none understood: {step, act: ask|send|end, lines, text}
+  POST /api/m/speak/talk {talk, step, n, play} -> WAV of sentence n of that step
+  POST /api/m/speak/answer {talk, step}  -> acknowledgement heard to its end: {sent: true}, or the step that says why nothing left
   POST /api/m/speak/leave {screen}       -> page closed: the next announcement does not wait for it
   POST /api/m/speak/seen {id}            -> announcement looked at or closed: no longer shown on any screen
   /api/state `speak`: {id, screen} of the announcement to say now and the only screen that may ask for it, else null
@@ -31,13 +35,16 @@ import urllib.parse
 import wave
 
 import announce
+import converse
 import speak_text
+import understand
 import watch
 _DISPATCH = os.environ.get("DISPATCH_CODE") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "dispatch")
 if _DISPATCH not in sys.path:
     sys.path.insert(0, _DISPATCH)
 import i18n  # noqa: E402
 import loops_reminder  # noqa: E402  (quiet hours of the notifications)
+import voice_cards  # noqa: E402
 
 app = None  # web/app.py (live view of its globals), set by register()
 URL = os.environ.get("MAESTRO_SPEAK_URL") or "http://127.0.0.1:8742"
@@ -53,9 +60,8 @@ HOLD = float(os.environ.get("MAESTRO_SPEAK_HOLD", str(watch.HOLD)))  # tests
 TASKS = 80             # most recent tasks looked at, plus the older ones still under way
 METRICS_FRESH = 180    # s: older readings of the PCs say nothing
 RECENT = 30            # messages of the thread looked at for an announcement
-REPLY = "X-Maestro-Reply"  # "<wait>;<pause>": the sentence asks something, seconds the microphone waits for a voice, then for its end
-ASKS = ("question", "decision")  # what the desk announces and that waits for an answer ("todo": something to do, not to answer)
-ASKED = re.compile(r"\?[\s»\"')]*(?=\s|$)")
+REPLY = "X-Maestro-Reply"  # "<wait>;<pause>;<talk>": to answer out loud, seconds the microphone waits for a voice, then for its end, dialogue
+HEAR_MAX = 60_000     # bytes of the words heard and their fixes
 PLAY = re.compile(r"[\w-]{8,40}", re.ASCII)
 
 LOCK = threading.Lock()
@@ -229,7 +235,7 @@ def chosen():
     for x in app.TRANSCRIPT.snapshot()["items"][-RECENT:]:
         said = x.get("say") if x.get("k") == "maestro" else None
         try:
-            out.append({"id": x["id"], "at": dt.datetime.fromisoformat(said["at"].replace("Z", "+00:00")).timestamp(), "text": said["text"], "about": said.get("about") or []})
+            out.append({"id": x["id"], "at": dt.datetime.fromisoformat(said["at"].replace("Z", "+00:00")).timestamp(), "text": said["text"], "about": said.get("about") or [], "ask": said.get("ask") is True})
         except (TypeError, KeyError, AttributeError, ValueError):  # no sentence, or no date
             continue
     return out
@@ -371,6 +377,21 @@ class Reader:
 READER, READING = Reader(), threading.Lock()
 
 
+def task_rows():
+    with READING:
+        return READER.tasks()
+
+
+class Port:
+    """The cards, once the desk is known (register)."""
+    def __getattr__(self, name):
+        return getattr(CARDS, name)
+
+
+CARDS = None
+TALKS = converse.Talks(Port(), lang=lambda: str(app.dispatch.settings.get("speak_lang")).lower())
+
+
 def scan():
     with READING:
         WATCH.scan(READER.snapshot(), time.time())
@@ -389,28 +410,55 @@ def look():
         app.STOPPING.wait(EVERY)
 
 
-def short(text):
-    """Whole sentences up to SAID characters; a first sentence that is too long is cut (speak_text.cut_long)."""
+def short(text, room=SAID):
+    """Whole sentences up to `room` characters; a first sentence that is too long is cut (speak_text.cut_long)."""
     out = ""
     for s in prepare(text)["sentences"]:
-        if out and len(out) + 1 + len(s) > SAID:
+        if out and len(out) + 1 + len(s) > room:
             break
         out = f"{out} {s}".strip()
     return out
 
 
-def reply_to(due, said):
-    """Header of a sentence that asks something: question or decision announced by the desk; for the Producer, a question mark in what
-    is really said (a question cut off by the length was not heard). Nothing otherwise, or with `speak_reply_wait` at 0."""
-    asks = any(e["kind"] in ASKS for e in due["events"]) if "events" in due else bool(ASKED.search(said))
+def lines_of(text):
+    """Sentences of a text of the dialogue, none left out nor shortened: what is confirmed must have been heard."""
+    lang = speak_text.language(str(app.dispatch.settings.get("speak_lang")).lower())
+    try:
+        words = speak_text.words_of(app.dispatch.settings.get("speak_words"))
+    except ValueError:
+        words = {}
+    return [speak_text.ended(s) for s in speak_text.sentences(speak_text.tidy(lang.normalise(speak_text.pronounce(text, words))))]
+
+
+def waits():
+    """(seconds without a voice, seconds of silence) of the microphone, or None: it stays closed."""
     get = app.dispatch.settings.get
     try:
         wait, pause = float(get("speak_reply_wait")), float(get("speak_reply_pause"))
     except (TypeError, ValueError):  # unreadable setting: the sentence is said, the microphone stays closed
-        return ()
-    if not asks or not wait > 0:
-        return ()
-    return ((REPLY, f"{min(max(wait, 1), 30):g};{min(max(pause, 0.5), 10):g}"),)
+        return None
+    return (min(max(wait, 1), 30), min(max(pause, 0.5), 10)) if wait > 0 else None
+
+
+def question_of(due):
+    """(text to say, headers) of an announcement. Only a sentence that its author marked as a question to answer out loud
+    (`say?`), about one open card, said whole, opens the microphone; the card that needs the screen is said to need it."""
+    text = short(due["text"])
+    if not text or not due.get("a", {}).get("ask") or not waits():
+        return text, ()
+    key = CARDS.find(due["a"].get("about") or [])
+    if not key:  # closed since, or no id: a sentence like any other
+        print("module speak: `say?` without one open question, microphone not opened", file=sys.stderr, flush=True)
+        return text, ()
+    whole = text == " ".join(prepare(due["text"])["sentences"])
+    card = CARDS.card(key)
+    may = whole and card and not CARDS.answered(key, card.sig) and not understand.needs_click(due["text"])
+    talk = TALKS.open(card, text) if may else None
+    if not talk:
+        end = text_of("m_speak.rep_ecran")
+        return f"{short(due['text'], SAID - len(end))} {end}", ()
+    wait, pause = waits()
+    return text, ((REPLY, f"{wait:g};{pause:g};{talk}"),)
 
 
 def _announce(handler):
@@ -426,11 +474,53 @@ def _announce(handler):
     except Exception:  # noqa: BLE001  (`look` reports it; the last good look stands)
         pass
     due = ANNOUNCER.take_due(aid, screen)
-    text = due and short(due["text"])
+    text, extra = question_of(due) if due else ("", ())
     if not text:
         raise Stopped
     ANNOUNCER.show(due)  # before the sound: still there when the voice fails
-    return in_turn(text, play, handler), reply_to(due, text)
+    return in_turn(text, play, handler), extra
+
+
+def talked(fn):
+    """Route of the dialogue: 410 when it is over or the page is late."""
+    def route(data, handler):
+        try:
+            return fn(data, handler)
+        except converse.Refused:
+            raise SpeakError(410, i18n.t("m_speak.arretee")) from None
+    return route
+
+
+@talked
+def hear(data, handler):
+    text, fixes = data.get("text"), data.get("fixes")
+    if not isinstance(text, str):
+        raise SpeakError(400, i18n.t("m_speak.demande"))
+    # what the dictation replaced, for the Producer; not the text received: nothing is learnt from the wording of the desk
+    fixes = [f for f in fixes if isinstance(f, dict) and "said" not in f] if isinstance(fixes, list) else []
+    return TALKS.hear(str(data.get("talk")), text, fixes)
+
+
+@talked
+def answer(data, handler):
+    return TALKS.send(str(data.get("talk")), data.get("step"), handler)
+
+
+def _talk(handler):
+    try:
+        data = body_of(handler)
+        talk, step, n, play = data["talk"], data["step"], data["n"], data["play"]
+        if not (isinstance(talk, str) and type(step) is int and type(n) is int and isinstance(play, str) and PLAY.fullmatch(play)):
+            raise ValueError
+    except (ValueError, KeyError, TypeError):
+        raise SpeakError(400, i18n.t("m_speak.demande")) from None
+    try:
+        text = TALKS.line(talk, step, n)
+    except converse.Refused:
+        text = None
+    if not text:
+        raise Stopped
+    return in_turn(text, play, handler)
 
 
 def leave(data, handler):
@@ -475,11 +565,15 @@ def stop(data, handler):
 
 
 def register(api):
-    global app
+    global app, CARDS
     app = api.app
+    CARDS = voice_cards.Cards(app, task_rows, text_of, lines_of)
     api.route("POST", "/api/m/speak/plan", plan, max_body=1000)
     api.route("POST", "/api/m/speak/say", functools.partial(sound, _say), raw=True)
     api.route("POST", "/api/m/speak/announce", functools.partial(sound, _announce), raw=True)
+    api.route("POST", "/api/m/speak/hear", hear, max_body=HEAR_MAX)
+    api.route("POST", "/api/m/speak/talk", functools.partial(sound, _talk), raw=True)
+    api.route("POST", "/api/m/speak/answer", answer, max_body=1000)
     api.route("POST", "/api/m/speak/leave", leave, max_body=1000)
     api.route("POST", "/api/m/speak/seen", seen, max_body=1000)
     api.on_poll(lambda handler: ANNOUNCER.report(handler.headers.get(announce.HEADER)))

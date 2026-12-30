@@ -478,23 +478,6 @@ class Announce(unittest.TestCase):
         self.assertEqual(self.v.texts, ["Le module douze est prêt."])
         self.assertIsNone(self.state((self.S1, 0, 0))["speak"])
 
-    def test_header_of_a_question(self):
-        """X-Maestro-Reply comes with the sound of a sentence that asks something, for the screen that says it only."""
-        def head(d, aid):
-            self.offered(aid, (self.S1, 0, 0), (self.S2, 9, 0))
-            req = urllib.request.Request(d.base + "/api/m/speak/announce", data=json.dumps({"id": aid, "screen": self.S1, "play": "annonce-0001"}).encode(),
-                                         headers={"Content-Type": "application/json", "X-Maestro": "1"})
-            with urllib.request.urlopen(req, timeout=30) as r:
-                return r.headers["X-Maestro-Reply"], r.read()[:4]
-        cut = "Une phrase assez longue pour prendre toute la place permise à une annonce, sans rien demander à personne ici, et qui continue encore un peu. " * 2
-        for settings, text, want in (({}, "Je publie la version A ou B ?", "3;1.5"), ({}, "On y va ? Dis-moi.", "3;1.5"), ({}, "La version est publiée.", None),
-                                     ({}, cut + "On publie ?", None),  # the question was not said
-                                     ({"speak_reply_wait": 6, "speak_reply_pause": 0.1}, "On y va ?", "6;0.5"), ({"speak_reply_wait": 0}, "On y va ?", None)):
-            d = self.serve(settings=settings)
-            self.state((self.S1, 0, 0), (self.S2, 9, 0))
-            d.add("n1", f"Texte. <!-- say: {text} -->")
-            self.assertEqual(head(d, "n1-0"), (want, b"RIFF"), text)
-
     def test_comment_alone_and_long(self):
         d = self.serve()
         self.state((self.S1, 0, 0))
@@ -576,7 +559,7 @@ BTN = "document.querySelector('#chat [data-item=\"m1-0\"] [data-msg-btn=\"speak:
 # Sources started and stopped by the page, and what happens when the microphone is asked
 SPY = """(() => { window.__on = 0; window.__max = 0; window.__n = 0; window.__log = [];
   const P = AudioBufferSourceNode.prototype, start = P.start, stop = P.stop;
-  P.start = function (...a) { if (this.buffer.length > 100) { __on++; __n++; __max = Math.max(__max, __on); const end = () => { if (!this.__e) { this.__e = 1; __on--; } }; this.addEventListener('ended', end); this.__end = end; } return start.apply(this, a); };
+  P.start = function (...a) { if (this.buffer.length > 100 && !(this.context instanceof OfflineAudioContext)) { __on++; __n++; __max = Math.max(__max, __on); const end = () => { if (!this.__e) { this.__e = 1; __on--; } }; this.addEventListener('ended', end); this.__end = end; } return start.apply(this, a); };
   P.stop = function (...a) { this.__end?.(); __log.push('stop'); return stop.apply(this, a); };
   navigator.mediaDevices.getUserMedia = async () => { __log.push('mic:' + __on); throw new Error('no mic'); };
 })()"""
@@ -878,16 +861,33 @@ class Browser(unittest.TestCase):
     READY = "!document.querySelector('.speak-listen').hidden && +document.querySelector('.speak-listen').style.getPropertyValue('--left') < 0.99"  # opening sound over: the wait has begun
     CLOSED = f"!{LISTENS} && !rec && mic.dataset.state === 'idle' && document.querySelector('.speak-listen').hidden && __tracks.every((t) => t.readyState === 'ended')"
 
-    def asked(self, text="On publie la version A ou B ?", env=None, **settings):
-        """Voice on, draft in the field, question said, microphone open."""
-        b = self.voice_on(modules="speak,voice", settings=settings, env=env)
+    CARD = {"id": "cadre", "status": "open", "project": "demo", "label": "Cadre du menu", "question": "On garde le cadre ?", "date": "2026-12-20"}
+
+    def asked(self, text="On garde le cadre du menu ?", env=None, card=None, voice=None, **settings):
+        """Voice on, draft in the field, question about an open card said, microphone open."""
+        b = self.voice_on(modules="speak,voice", settings=settings, env=env, **({"voice": voice} if voice else {}))
+        self.loops = Path(self.d.w.tmp.name) / "loops.json"
+        self.loops.write_text(json.dumps({"items": [{**self.CARD, **(card or {})}]}), encoding="utf-8")
         b.js(self.MIC)
         b.js("poll()")
         b.wait("D.voice === true", 10)
         b.js("msgEl.value = 'Brouillon'")
-        self.d.add("n1", f"Texte. <!-- say: {text} -->")
+        self.d.add("n1", f"Texte. <!-- say? cadre: {text} -->")
         b.wait("__n === 1 && __on === 0", 15)
         return b
+
+    def queued(self):
+        """Texts waiting for the Producer (none runs here)."""
+        f = Path(self.d.w.tmp.name) / "web" / "answer-queue.json"
+        return [x["text"] for x in json.loads(f.read_text(encoding="utf-8"))["items"]] if f.exists() else []
+
+    def speak_up(self, b, text, turn=1):
+        """The microphone opens for the `turn`th time, somebody says `text`."""
+        b.js(f"__text = {json.dumps(text)}")
+        b.wait(f"__asked === {turn} && {self.LISTENS} && mic.dataset.state === 'rec'", 10)
+        b.wait(self.READY, 5)
+        b.js("__speak(1)")
+        b.wait("!!document.querySelector('.speak-listen.heard')", 3)
 
     def test_question_opens_the_microphone_then_nobody_speaks(self):
         b = self.asked()
@@ -920,28 +920,60 @@ class Browser(unittest.TestCase):
         self.assertEqual(b.js("""(() => { const s = document.querySelector('.speak-listen'), c = (q) => getComputedStyle(s.querySelector(q)); s.hidden = false; s.classList.remove('heard');
           const r = [c('.sl-i').animationName, c('.sl-bar').display, c('.sl-n').display !== 'none']; s.hidden = true; return r; })()"""), ["none", "none", True])
 
-    def test_answer_goes_to_the_review(self):
-        b = self.asked()
-        b.wait(f"{self.LISTENS} && mic.dataset.state === 'rec'", 5)
-        b.wait(self.READY, 5)
-        b.js("__speak(1.2)")
-        b.wait("!!document.querySelector('.speak-listen.heard')", 3)
-        b.wait("!dpEl.hidden && dpIn.value === 'La version B.'", 8)
-        self.assertTrue(b.js(self.CLOSED))
-        self.assertEqual(b.js("[__sent, msgEl.value, pending.length]"), [1, "Brouillon", 0])  # read again before it is sent
+    TALK = "Maestro.modules.get('speak').talk"
 
-    def test_send_after_a_voice_goes_to_the_review(self):
+    def test_clear_answer_is_sent_without_a_window(self):
         b = self.asked()
-        b.wait(f"{self.LISTENS} && mic.dataset.state === 'rec'", 5)
-        b.wait(self.READY, 5)
-        b.js("__speak(5)")
-        b.wait("!!document.querySelector('.speak-listen.heard')", 3)
+        self.speak_up(b, "Oui.")
+        b.wait(f"__n === 2 && !{self.TALK}.active", 10)
+        self.assertEqual(self.v.texts[1:], ["Compris, c'est oui. Je transmets."])
+        self.assertEqual(self.queued(), ["[voice] Décision en attente cadre (demo) : Oui\n[réponse à voix haute, note du bureau : question posée « On garde le cadre du menu ? », mots entendus « Oui. », envoyés sans relecture]"])
+        self.assertEqual(b.js("[dpEl.hidden, msgEl.value, __asked, __errs.length, document.querySelector('.speak-listen').hidden]"), [True, "Brouillon", 1, 0, True])
+        b.wait("(D.open_loops || []).some((l) => l.id === 'cadre' && l.answered_at) && !decItems().some((c) => !decSent(c.key))", 8)  # out of "To decide"
+
+    def test_nuanced_answer_is_read_back_then_confirmed(self):
+        b = self.asked()
+        self.speak_up(b, "Oui, mais pas ce soir.")
+        b.wait("__n === 3", 10)
+        self.assertEqual(self.queued(), [])
+        self.speak_up(b, "Oui.", 2)
+        b.wait(f"__n === 4 && !{self.TALK}.active", 10)
+        self.assertEqual(self.v.texts[1:], ["J'ai compris : Oui, mais pas ce soir.", "Je transmets, oui ou non ?", "Compris, je transmets."])
+        self.assertIn("(demo) : Oui, mais pas ce soir.\n", self.queued()[0])
+
+    def test_acknowledgement_cancelled(self):
+        """Esc or a click while the desk says what it understood: nothing leaves."""
+        for how in ("escape", "click"):
+            with self.subTest(how):
+                b = self.asked(voice=Voice(seconds=1.2))
+                self.speak_up(b, "Oui.")
+                b.wait("__n === 2 && __on === 1 && document.querySelector('.speak-listen.told b')?.textContent.startsWith('Compris')", 10)
+                self.shot("accuse.png")
+                if how == "escape":
+                    b.page("Input.dispatchKeyEvent", type="keyDown", key="Escape", code="Escape")
+                else:
+                    self.click("#con-sub")
+                b.wait(f"!{self.TALK}.active && __on === 0 && document.querySelector('.speak-listen').hidden", 2)
+                time.sleep(2)
+                self.assertEqual((self.queued(), b.js("__errs.length")), ([], 0))
+                b.js("localStorage.removeItem('speak-voice')")
+
+    def test_confirmation_without_an_answer_sends_nothing(self):
+        b = self.asked()
+        self.speak_up(b, "Demain matin.")
+        b.wait(f"__asked === 2 && !{self.TALK}.active", 15)
+        self.assertEqual(self.queued(), [])
+
+    def test_send_after_a_voice_ends_the_answer(self):
+        """The draft of the field stays there."""
+        b = self.asked()
+        self.speak_up(b, "Non.")
         b.js("document.getElementById('composer').requestSubmit()")
-        b.wait("!dpEl.hidden && dpIn.value === 'La version B.'", 4)
-        self.assertEqual(b.js("[__sent, msgEl.value, pending.length]"), [1, "Brouillon", 0])
+        b.wait(f"__n === 2 && !{self.TALK}.active", 10)
+        self.assertEqual((b.js("[msgEl.value, pending.length]"), len(self.queued())), (["Brouillon", 0], 1))
 
-    def test_noise_transcribed_to_nothing_leaves_no_trace(self):
-        """Real route of the module voice, behind a dictation service that hears no word; an ordinary dictation still says so."""
+    def test_noise_transcribed_to_nothing(self):
+        """Real route of the module voice, behind a dictation service that hears no word: asked again once; an ordinary dictation says so."""
         class Deaf(http.server.BaseHTTPRequestHandler):
             def log_message(self, *a):
                 pass
@@ -964,9 +996,10 @@ class Browser(unittest.TestCase):
         b.wait(f"{self.LISTENS} && mic.dataset.state === 'rec'", 5)
         b.wait(self.READY, 5)
         b.js("__speak(1)")
-        b.wait("__signs.includes(422) && dpEl.hidden && mic.dataset.state === 'idle'", 8)
-        self.assertEqual(b.js("[__signs, msgEl.value]"), [[422], "Brouillon"])
-        b.js("__signs = []; micClick(consoleTarget)")
+        b.wait(f"__signs.includes(422) && __asked === 2 && {self.LISTENS}", 10)
+        self.assertEqual(b.js("[__signs, msgEl.value, dpEl.hidden]"), [[422], "Brouillon", True])
+        self.assertEqual(self.v.texts[1:], ["Je n'ai pas compris. Peux-tu répéter ta réponse ?"])
+        b.js(f"{self.TALK}.cancel(); __signs = []; micClick(consoleTarget)")
         b.wait("mic.dataset.state === 'rec'", 5)
         time.sleep(0.5)
         b.js("micClick(consoleTarget)")
@@ -985,10 +1018,8 @@ class Browser(unittest.TestCase):
                     b.wait("!!document.querySelector('.speak-listen.heard')", 3)
                 b.screen(700, 950)
                 b.wait(f"isPhone() && {self.LISTENS} === false && __tracks.every((t) => t.readyState === 'ended')", 3)
-                if spoken:
-                    b.wait("!dpEl.hidden && dpIn.value === 'La version B.'", 8)
-                else:
-                    self.assertEqual(b.js(f"[{self.CLOSED}, __sent]"), [True, 0])
+                b.wait(f"{self.CLOSED} && !{self.TALK}.active", 8)  # no voice on a phone: what was said is not sent
+                self.assertEqual((b.js("[__sent, dpEl.hidden]"), self.queued()), ([int(spoken), True], []))
                 b.wait("!!document.querySelector('.said:not([hidden])')", 5)
                 h = b.js("(() => { const s = document.querySelector('.speak-listen'); s.hidden = false; const h = document.querySelector('.said').getBoundingClientRect().height; s.hidden = true; return h; })()")
                 self.assertTrue(20 < h < 200, h)
@@ -1010,28 +1041,31 @@ class Browser(unittest.TestCase):
                 b.js("localStorage.removeItem('speak-voice')")
 
     def test_microphone_not_opened(self):
-        for why, js, text in (("information", "0", "La version est publiée."), ("permission", "__perm = 'prompt'", "On publie ?"),
-                              ("off", "Maestro.modules.get('speak').reply.item.click()", "On publie ?"),
-                              ("typing", "setInterval(() => msgEl.dispatchEvent(new Event('input', { bubbles: true })), 500)", "On publie ?")):
+        ask = "<!-- say? cadre: On garde le cadre ? -->"
+        for why, js, text in (("information", "0", "<!-- say cadre: On garde le cadre ? -->"), ("no card", "0", "<!-- say? autre: On garde le cadre ? -->"),
+                              ("permission", "__perm = 'prompt'", ask), ("off", "Maestro.modules.get('speak').reply.item.click()", ask),
+                              ("typing", "setInterval(() => msgEl.dispatchEvent(new Event('input', { bubbles: true })), 500)", ask)):
             with self.subTest(why):
                 b = self.voice_on(modules="speak,voice")
                 self.addCleanup(lambda b=b: b.js("localStorage.removeItem('speak-reply')"))
+                (Path(self.d.w.tmp.name) / "loops.json").write_text(json.dumps({"items": [self.CARD]}), encoding="utf-8")
                 b.js(self.MIC)
                 b.js("poll()")
                 b.wait("D.voice === true", 10)
                 b.js(js)
-                self.d.add("n1", f"Texte. <!-- say: {text} -->")
+                self.d.add("n1", "Texte. " + text)
                 b.wait("__n === 1 && __on === 0", 15)
                 time.sleep(1.5)
-                self.assertEqual(b.js(f"[__asked, {self.LISTENS}]"), [0, False])
+                self.assertEqual(b.js(f"[__asked, {self.LISTENS}, {self.TALK}.active]"), [0, False, False])
                 b.js("localStorage.removeItem('speak-voice')")
 
     def test_cut_announcement_opens_nothing(self):
         b = self.voice_on(modules="speak,voice", voice=Voice(seconds=20))
+        (Path(self.d.w.tmp.name) / "loops.json").write_text(json.dumps({"items": [self.CARD]}), encoding="utf-8")
         b.js(self.MIC)
         b.js("poll()")
         b.wait("D.voice === true", 10)
-        self.d.add("n1", "Texte. <!-- say: On publie ? -->")
+        self.d.add("n1", "Texte. <!-- say? cadre: On garde le cadre ? -->")
         b.wait("__on === 1", 15)
         self.click("#speak-voice")
         time.sleep(1.5)

@@ -91,7 +91,8 @@ def split_suggestion(text):
 
 # Sentence to say aloud (module speak): hidden `<!-- say: <sentence> -->`, removed from the displayed text; the last one
 # becomes the item's `say` {text, at, about}. `<!-- say <id> <id>: ... -->`: tasks or registry items it is about.
-SAY = re.compile(r"<!--\s*say((?:[\s,]+[\w-]{1,64}){0,10})\s*:(.*?)-->", re.S | re.I)
+# `<!-- say? <id>: ... -->`: question to answer out loud (`say.ask`); nothing else opens the microphone.
+SAY = re.compile(r"<!--\s*say(?:\s?\?)?((?:[\s,]+[\w-]{1,64}){0,10})\s*:(.*?)-->", re.S | re.I)
 SAY_MAX = 300
 
 
@@ -102,6 +103,14 @@ def split_say(text):
         return text, "", []
     ids, said = found[-1]
     return SAY.sub("", text).strip(), " ".join(said.split())[:SAY_MAX], re.findall(r"[\w-]+", ids)
+
+
+def say_asks(text):
+    """Is the sentence kept by split_say a question to answer out loud (`say?`)?"""
+    last = None
+    for last in SAY.finditer(text):
+        pass
+    return bool(last) and bool(re.match(r"<!--\s*say\s?\?", last[0], re.I))
 
 
 def unpaste(text):

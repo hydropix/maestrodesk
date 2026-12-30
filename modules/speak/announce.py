@@ -67,7 +67,7 @@ class Announcer:
         something, or that tells a newer change of the same task, is never an echo."""
         if self.desk and self.desk.answered_since(a):
             return True
-        return "?" not in a["text"] and any(now - at <= REPEAT and watch.covers(a, e) for at, e in self.told) \
+        return not a.get("ask") and "?" not in a["text"] and any(now - at <= REPEAT and watch.covers(a, e) for at, e in self.told) \
             and not any(watch.covers(a, e) for e in self.desk.pending())
 
     def _due(self):

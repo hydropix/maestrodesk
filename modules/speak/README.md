@@ -27,6 +27,8 @@ comment of its message; the desk removes it from the text (also with the module 
 `<!-- say <id> <id>: … -->` names the tasks (or registry items) the sentence is about, so that the desk does not say the same
 thing ([no repeat](#automatic-announcements)).
 
+`<!-- say? <id>: … -->` is a question to [answer out loud](#answer-out-loud): the only thing that opens the microphone.
+
 **Muted by default.** Button of the console (speaker, struck through while muted): a click cuts the sentence being said and opens
 the choice for this browser (`localStorage` `speak-voice`, shared by its tabs). No button and no announcement on a phone nor in
 read-only mode.
@@ -51,7 +53,8 @@ read-only mode.
 The browser holds the sound back until a click on the page (after a reload, for example): "Click to turn the voice back on"
 shows next to the button, and any click or key on the desk is enough. Meanwhile that screen is not chosen.
 
-The Producer has to be told: add to its prompt (instance `producer.md`) when to write the comment. Without it nothing is said.
+The Producer has to be told when to write the comment: [`prompts/producer.md`](../../prompts/producer.md), section 5, "Spoken
+sentence". An instance with its own `producer.md` takes the same text. Without it nothing is said.
 Update the desk before the prompt, otherwise the comment shows in the thread.
 
 ### Automatic announcements
@@ -75,7 +78,7 @@ The desk looks at the tasks, the registry and the PCs every 5 s (`watch.py`, no 
 | Once | One announcement per task and per state. What is already true when the desk starts is never said |
 | Grouped | What is due together makes one sentence, 140 characters at most: name when there is one, count otherwise ("3 tasks finished"). Order: blocks, failures, questions, PCs, conditions, starts, ends. What does not fit waits for the next one. An announcement waits up to 20 s when another change is about to be due |
 | Order with the Producer | Blocks, failures and questions, then the sentence of the Producer, then the rest |
-| No repeat | A sentence of the Producer written after the change hides it: by its ids, otherwise by the title of the task in the sentence, or the name of the project (except for a block, a failure or a question). The other way round, a sentence without a question mark is dropped when the desk said the same thing less than 5 min before |
+| No repeat | A sentence of the Producer written after the change hides it: by its ids, otherwise by the title of the task in the sentence, or the name of the project (except for a block, a failure or a question). The other way round, a sentence without a question mark (nor `say?`) is dropped when the desk said the same thing less than 5 min before |
 | Given up | 90 s, or 10 min for a block, a failure or a question while it still holds; the 3 min gap does not count |
 | Names | Title of the task or label of the item, 55 characters at most, otherwise name of the project, otherwise none. Never said: identifier, path, address, long number, anything about a password or a key. A title is only read aloud, whoever wrote it |
 | Language | That of the voice (`speak_lang`), texts `m_speak.dit_*` of `i18n/` |
@@ -90,8 +93,9 @@ window and the item or on what leads there, phone included. Nothing opens nor mo
 
 ## Answer out loud
 
-After an announcement that asks something, the microphone opens for the answer, and closes after 3 s if nobody speaks. The text goes
-through the review of the dictation, never sent by itself: [reply.md](reply.md).
+After a question that its author marked (`say?`), the microphone opens, and closes after 3 s if nobody speaks. A clear answer is
+sent at once, after a spoken acknowledgement; any other is read back and confirmed out loud: [reply.md](reply.md). An announcement
+of the desk only informs.
 
 ## Install
 
@@ -172,8 +176,9 @@ sentence, 2 sentences computed at the same time for all browsers (then 429 after
 | Part | Role |
 |---|---|
 | `static/speak.js` | Button (`desk.messageButton`), reading sentence by sentence: the next one is asked while the last one received waits |
-| `web.py` | `POST /api/m/speak/plan`, `/say`, `/stop`. The page sends the id of a message and a sentence number, never a text: the server reads the message in the transcript. Same access as the rest of the desk |
+| `web.py` | `POST /api/m/speak/plan`, `/say`, `/stop`. The page sends the id of a message and a sentence number: the server reads the message in the transcript. Same access as the rest of the desk |
 | `announce.py` | Which announcement may be said now, by which screen: pure logic, in memory. `Announcer(sources, quiet, desk, compose)`: a source is a function returning `[{id, at, text, about}]` (`chosen` in `web.py`: comments of the Producer); `desk` is the `Watch` |
+| `understand.py`, `converse.py`, `voice_cards.py`, `static/talk.js` | Answer to a spoken question: [reply.md](reply.md#how-it-works) |
 | `watch.py` | What the desk announces by itself: compares the snapshots of `Reader` (`web.py`, background thread), names, grouped sentence; pure logic, in memory |
 | Announcement | Each poll of a switched-on screen carries `X-Maestro-Speak` (`<screen>;<seconds since last use>;<0, 1 busy, - off>`, then `;all` at the level "everything"); `/api/state` `speak` names the sentence and the screen; that screen gets the sound with `POST /api/m/speak/announce` (410 for anybody else); `/leave` when the page closes. Then [screen.md](screen.md) |
 | `maestro-speak.service` | User service, `speak_serve.py` ([speed](#speed)) then `pocket-tts serve` on 127.0.0.1:8742: int8 weights, one thread, `Nice=10`, 768 MB at most. No access control of its own: any process of the host can ask it to speak |

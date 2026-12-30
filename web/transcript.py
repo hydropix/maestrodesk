@@ -9,7 +9,7 @@ import time
 import i18n
 import lines
 from transcript_text import (COMPACT_PREFIX, EVENT_TAGS, HANDOFF_TAGS, LAUNCHED, MEETING_ID, MEETING_TAGS, QUEUED, RC_URL,
-                             REFUSAL_WRAP, SLIPPED, derived_from, mid_turn_prompt, model_set, split_say, split_suggestion,
+                             REFUSAL_WRAP, SLIPPED, derived_from, mid_turn_prompt, model_set, say_asks, split_say, split_suggestion,
                              tech_kind, unpaste, _flatten)
 
 TRANSCRIPTS = None  # folder of the transcripts, set by app.py (MAESTRO_TRANSCRIPTS)
@@ -262,9 +262,10 @@ class Transcript:
 
     def _add_said(self, iid, text, ts):
         """Text of the Producer, without its hidden comments (suggestion, sentence to say)."""
+        ask = say_asks(text)
         text, say, about = split_say(text)
         text, sugg = split_suggestion(text)
-        extra = {**({"suggest": sugg} if sugg else {}), **({"say": {"text": say, "at": ts, "about": about}} if say else {})}
+        extra = {**({"suggest": sugg} if sugg else {}), **({"say": {"text": say, "at": ts, "about": about, **({"ask": True} if ask else {})}} if say else {})}
         if text:
             item = {"id": iid, "k": "maestro", "text": text, "ts": ts, **extra}
             self.items.append(item)

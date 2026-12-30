@@ -41,6 +41,7 @@ async function sentAfterAll(p) {
 // kept: the caller keeps the text where it was typed or chosen (answer card, "To do", suggestion): the failure message
 // does not say that it went back to the input box
 // answer: answer to a decision card, handed to the Producer once its turn is over, one at a time (docs/answer-queue.md)
+// answer: cards answered by this text, [[key, dsig]] (refused if one was answered elsewhere meanwhile)
 async function send(text, withPieces, fixes, external, kept, answer) {
   text = text.trim();
   const fid = withPieces instanceof Element ? withPieces.id : '', fld = fid ? () => { const i = fpEl(fid); if (i) fpRender(i); } : null;
@@ -55,7 +56,7 @@ async function send(text, withPieces, fixes, external, kept, answer) {
     }
     const p = { text, at: Date.now(), known: new Set(D ? D.chat.map((it) => it.id) : []), ok: false };
     pending.push(p); renderChat(true);
-    try { await post('/api/send', { text, ...(fixes?.length ? { fixes } : {}), ...(external?.length ? { external } : {}), ...(answer ? { answer: true } : {}) }); } catch (e) {
+    try { await post('/api/send', { text, ...(fixes?.length ? { fixes } : {}), ...(external?.length ? { external } : {}), ...(answer ? { answer: true, cards: answer.filter(([, sig]) => sig).map(([key, sig]) => ({ key, sig })) } : {}) }); } catch (e) {
       // Safe failure (refused, Maestro stopped, desk restarting): nothing was sent. Otherwise: verify
       let arrived = false;
       if (e.sent !== false) { p.checking = true; renderChat(true); arrived = await sentAfterAll(p); }

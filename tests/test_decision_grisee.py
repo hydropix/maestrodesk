@@ -67,7 +67,7 @@ class Grisee(unittest.TestCase):
     def test_echec_message(self):
         """Answer refused: the card comes back, so the message never says that the text is in the input box or the review."""
         self.assertEqual(self.play("row(); sendOk = false; await answer(); out.push(kept, view())"), [True, "ACTIVE"])
-        self.assertRegex(fn("adSend"), r"await send\(.*, true\)\) \{ decBack\(keys\)")
+        self.assertRegex(fn("adSend"), r"await send\(.*, true, go\.map\(.*\)\)\) \{ decBack\(keys\)")
         for lg in ("en", "fr"):
             t = json.loads((ROOT / "i18n" / f"{lg}.json").read_text(encoding="utf-8"))
             got = self.send_failures(t)

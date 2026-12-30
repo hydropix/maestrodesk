@@ -21,6 +21,7 @@ read-only for the desk. All optional; an item without them shows as before.
 | `steps` (with `kind: "action"`) | list of non-empty strings (30 max, 4000 characters each, `MAX_STEPS` / `MAX_STEP`; beyond, a notice replaces the step, or follows the 30th: never a cut command; one line: spaces folded; several lines: lines and indentation kept, line ends trimmed); ignored without `kind` | checklist "Steps" of the "To do" window, Markdown like the conversation (`code`, ``` block with copy button) |
 | `due` | text, 40 characters | shown in the meta line of a thing to do |
 | `options[i].image` | string ≤ 1000 characters → `has_image: true`; **the path never reaches the browser** | picture of the option ([image choice](#picture-of-an-option)) |
+| `irreversible` | true / absent, read by the module `speak` only, never sent to the browser | deletion, publication, sending to others: never [answered out loud](../modules/speak/reply.md#only-a-click), a click is needed |
 
 Fingerprint `dsig` (`answered.loop_sig`): unchanged by these fields (question, recommendation, option labels and
 descriptions, `recommended`), so the marks of `answered.json` stay valid when they appear.

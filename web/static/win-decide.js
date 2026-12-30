@@ -201,7 +201,7 @@ async function adSend(ch, reco) {
   const lines = go.map((c, i) => '· ' + c.secs[0].msg(ans[i]));
   const text = (i18n.many(go.length) ? i18n.t('ui.ad_lot', ch, go.length) : i18n.t('ui.ad_lot_1', ch)) + '\n' + lines.join('\n');
   decLeave(keys); // out of the window at once; the choices (adPick / adOther) are kept until the send succeeds
-  if (!await send(text, false, null, go.flatMap((c, i) => extAns(c.secs, [[c.secs[0].id, ans[i]]])), true, true)) { decBack(keys); return; }
+  if (!await send(text, false, null, go.flatMap((c, i) => extAns(c.secs, [[c.secs[0].id, ans[i]]])), true, go.map((c) => [c.key, c.dsig]))) { decBack(keys); return; }
   go.forEach((c, i) => {
     const s = c.secs[0];
     qAnswered.set(s.id, { a: ans[i], sig: qSig(s) });

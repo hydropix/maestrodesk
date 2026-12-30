@@ -74,6 +74,10 @@ class TestSplit(unittest.TestCase):
         self.assertEqual(s("Fini.\n\n<!-- say: Le module\n  est prêt. -->"), ("Fini.", "Le module est prêt.", []))
         self.assertEqual(s("A <!--SAY:un--> B <!-- say: deux -->"), ("A  B", "deux", []))
         self.assertEqual(s("Rien. <!-- essay: x -->"), ("Rien. <!-- essay: x -->", "", []))
+        self.assertEqual(s("Fini. <!-- say? cadre: On garde ? -->"), ("Fini.", "On garde ?", ["cadre"]))
+        for text, want in (("<!-- say? cadre: On garde ? -->", True), ("<!--SAY ? cadre: Oui ? -->", True), ("<!-- say cadre: On garde ? -->", False),
+                           ("<!-- say? a: Un ? --> <!-- say: deux -->", False), ("<!-- say: un --> <!-- say? a: deux ? -->", True), ("rien", False)):
+            self.assertEqual(self.app.say_asks(text), want, text)
         self.assertEqual(s("Fini. <!-- say 1227-101112-ab12, build-demo: Le module est prêt. -->"), ("Fini.", "Le module est prêt.", ["1227-101112-ab12", "build-demo"]))
         self.assertEqual(len(s("<!-- say: " + "x" * 900 + " -->")[1]), 300)
 

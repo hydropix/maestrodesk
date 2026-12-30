@@ -1,13 +1,10 @@
 """Module `speak`, microphone after a question (modules/speak/reply.md): modules/speak/static/reply.js in node with synthetic sounds and a
-small fake page (who speaks, when it opens, when it closes), and the question told by web.py. The real page: test_speak_module.
+small fake page (who speaks, when it opens, when it closes). What becomes of the answer: test_speak_answer. The real page: test_speak_module.
 Run: python -m unittest tests.test_speak_reply"""
-import importlib
 import json
 import shutil
 import subprocess
-import sys
 import tempfile
-import types
 import unittest
 from pathlib import Path
 
@@ -63,12 +60,14 @@ const ctx = { sampleRate: RATE, state: 'running', outputLatency: 0, get currentT
   createGain: () => ({ gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }),
   createMediaStreamSource: plug, createBiquadFilter: plug, createAnalyser: () => ({ ...plug(), getFloatTimeDomainData(b) { for (let i = 0; i < b.length; i++) b[i] = sound(now / 1000 + i / RATE) + rnd() * 0.001; } }) };
 const desk = { esc: String, t: (k) => k, active: () => true,
-  listen(a) { if (busy) return null; taken = a; const end = (x) => { if (taken === a) { taken = null; log.push(x); a.end(); } }; return { drop: () => end('drop'), finish: () => end('finish') }; } };
+  listen(a) { if (busy) return null; taken = a; const end = (x) => { if (taken === a) { taken = null; log.push(x); a.end(); a.said(x === 'finish' ? { text: 'oui' } : null); } }; return { drop: () => end('drop'), finish: () => end('finish') }; } };
 const R = MaestroReply(desk);
 const key = (k) => { const e = { key: k, used: false, preventDefault() { this.used = true; }, stopImmediatePropagation() {} }; on.keydown(e); return e.used; };
 const press = (ours) => on.pointerdown({ target: { closest: () => (ours ? {} : null) } });
 const ready = async () => { R.prepare(); await null; await null; await null; };
-const open = (spec = '3;1.5') => { const r = R.ask(spec); if (r) taken.open({}, ctx); return r; };
+const words = []; // given to the module, once per microphone
+const ask = (wait = 3000, pause = 1500) => R.ask(wait, pause, (d) => words.push(d && d.text));
+const open = (...a) => { const r = ask(...a); if (r) taken.open({}, ctx); return r; };
 """
 
 
@@ -143,12 +142,12 @@ console.log(JSON.stringify(out));""", page=True)
 
     def test_answer_is_finished_not_dropped(self):
         got = self.js("""await ready(); open(); go(500); sound = voice(-24); go(800); const h = R.heard, text = body.sign.querySelector('b').textContent; press(false); key('a'); const kept = R.listening; sound = () => 0; go(1800);
-console.log(JSON.stringify([h, text, kept, R.listening, log, played.slice(2)]));""", page=True)
-        self.assertEqual(got, [True, "ui.speak_ecoute_voix", True, False, ["finish"], [523, 349]])
+console.log(JSON.stringify([h, text, kept, R.listening, log, played.slice(2), words]));""", page=True)
+        self.assertEqual(got, [True, "ui.speak_ecoute_voix", True, False, ["finish"], [523, 349], ["oui"]])
 
     def test_text_typed_wins_over_a_voice(self):
-        got = self.js("await ready(); open(); go(500); sound = voice(-24); go(800); const h = R.heard; on.input(); console.log(JSON.stringify([h, R.listening, log]));", page=True)
-        self.assertEqual(got, [True, False, ["drop"]])
+        got = self.js("await ready(); open(); go(500); sound = voice(-24); go(800); const h = R.heard; on.input(); console.log(JSON.stringify([h, R.listening, log, words]));", page=True)
+        self.assertEqual(got, [True, False, ["drop"], [None]])
 
     def test_refusals(self):
         got = self.js("""const out = {};
@@ -160,11 +159,11 @@ on.input(); go(5000); out.typing = open(); go(4000);
 busy = true; out.busy = open(); busy = false;
 R.item.ev.click(); out.off = open(); out.stored = store['speak-reply']; out.checked = R.item.attr['aria-checked']; R.item.ev.click();
 on.storage({ key: 'speak-reply', newValue: '0' }); out.otherTab = open(); on.storage({ key: 'speak-reply', newValue: null });
-out.zero = open('0;1.5'); out.bad = open('x');
-out.yes = open(); out.twice = R.ask('3;1.5');
+out.zero = open(0); out.bad = open(NaN);
+out.yes = open(); out.twice = ask(); out.words = words;
 console.log(JSON.stringify(out));""", page=True)
         self.assertEqual(got, {**dict.fromkeys(("unknown", "prompt", "denied", "hidden", "map", "typing", "busy", "off", "otherTab", "zero", "bad", "twice"), False),
-                               "stored": "0", "checked": "false", "yes": True})
+                               "stored": "0", "checked": "false", "yes": True, "words": []})
 
     def test_no_permission_api(self):
         self.assertEqual(self.js("navigator.permissions.query = () => { throw new TypeError('microphone'); }; await ready(); console.log(open());", page=True), False)
@@ -180,40 +179,8 @@ console.log(JSON.stringify(out));""", page=True)
                                "sign": [False, None], "hidden": [False, None], "after": False})
 
     def test_microphone_that_never_opens(self):
-        got = self.js("await ready(); R.ask('3;1.5'); go(7500); const a = R.listening; go(1000); console.log(JSON.stringify([a, body.sign.hidden, R.listening, log, played]));", page=True)
+        got = self.js("await ready(); ask(); go(7500); const a = R.listening; go(1000); console.log(JSON.stringify([a, body.sign.hidden, R.listening, log, played]));", page=True)
         self.assertEqual(got, [True, True, False, ["drop"], []])  # not open: no sign, no sound
-
-
-class Question(unittest.TestCase):
-    """reply_to of modules/speak/web.py: what counts as a question."""
-
-    def setUp(self):
-        for d in ("modules/speak", "dispatch"):
-            sys.path.insert(0, str(ROOT / d))
-            self.addCleanup(sys.path.remove, str(ROOT / d))
-        try:
-            self.web = importlib.import_module("web")
-        except ImportError as e:  # Windows: loops_reminder needs fcntl
-            self.skipTest(str(e))
-        self.values = {"speak_reply_wait": 3, "speak_reply_pause": 1.5}
-        self.web.app = types.SimpleNamespace(dispatch=types.SimpleNamespace(settings=types.SimpleNamespace(get=self.values.get)))
-        self.addCleanup(setattr, self.web, "app", None)
-        self.addCleanup(sys.modules.pop, "web", None)
-
-    def test_kinds_of_the_desk(self):
-        asks = {k: bool(self.web.reply_to({"events": [{"kind": k}]}, "Phrase.")) for k in self.web.watch.ORDER}
-        self.assertEqual({k for k, v in asks.items() if v}, {"question", "decision"})
-        self.assertTrue(self.web.reply_to({"events": [{"kind": "failed"}, {"kind": "question"}]}, "Phrase."))
-
-    def test_sentence_of_the_producer(self):
-        for text, want in (("On publie ?", True), ("On publie ? Dis-moi.", True), ("Tu préfères « la rouge ? »", True), ("C'est prêt.", False), ("", False)):
-            self.assertEqual(bool(self.web.reply_to({"a": {}}, text)), want, text)
-
-    def test_settings(self):
-        for wait, pause, want in ((6, 2, "6;2"), (0.2, 0.1, "1;0.5"), (99, 99, "30;10"), (0, 1, None), (-1, 1, None), ("x", 1, None)):
-            self.values.update(speak_reply_wait=wait, speak_reply_pause=pause)
-            got = self.web.reply_to({"a": {}}, "Oui ?")
-            self.assertEqual(got[0][1] if got else None, want)
 
 
 if __name__ == "__main__":

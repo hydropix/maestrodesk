@@ -11,7 +11,8 @@ receives the next.
 
 | Message | Path |
 |---|---|
-| Answer to a card of "To decide", PC or phone (`qSend`), and the batch of a workstream, still **one** message (`adSend`) | `POST /api/send` with `answer: true` → queue |
+| Answer to a card of "To decide", PC or phone (`qSend`), and the batch of a workstream, still **one** message (`adSend`) | `POST /api/send` with `answer: true` → queue. `cards: [{key, sig}]`: refused (400, `sent: false`) when one of them already has an answer given elsewhere; `ANSWER_LOCK` |
+| Answer given out loud ([module `speak`](../modules/speak/reply.md)) | Same queue, same line, plus the note `[spoken answer, …]`; the module marks the card under the same lock |
 | Chat (typed or dictated), "To do" (done, dropped, question), quotes, message without the flag (older page) | At once, as before: it may join the turn in progress, and never waits behind the answers |
 
 `/api/send` replies once the answer is **on disk**, even with the Producer stopped; not writable = 503 `sent: false`, the card
