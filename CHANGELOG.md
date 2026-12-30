@@ -330,6 +330,8 @@ once releases start.
 
 ### Fixed
 
+- Desk, new installation: the very first message to the Producer arrived but was shown as not taken. **Upgrading**: deploy `web`,
+  restart `maestro-web`.
 - `install.sh` says at the end whether the Producer runs, instead of taking a start for a success. The start check never holds back a
   Producer when the check itself breaks. **Upgrading**: deploy `dispatch` before `units`.
 - Finishing touches of the installation: the texts of the desk and of the Producer say "the host" instead of "the homelab";

@@ -4,6 +4,7 @@ dispatch/tmuxscreen.py, `menu` of /api/state, sending refused (NotSent), POST /a
 is gone, banner + "Close the menu" button of the desk (headless Chromium). maestro-events: tests/test_events.py.
 app.py imported with fake paths (tests/test_nettoyage.py), tmux replaced by a simulation (subprocess.run).
 Run: ~/dispatch/.venv/bin/python -m unittest tests.test_menu_ouvert"""
+import json
 import os, sys  # noqa: E401
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lang_fr  # noqa: E402,F401  (French texts verified: MAESTRO_LANG=fr, tests/lang_fr.py)
@@ -130,6 +131,22 @@ class Bureau(unittest.TestCase):
             self.app.send_to_maestro("bonjour")
         self.assertIn("Fermer le menu", str(e.exception))
         self.assertEqual(s.pasted, [], "rien de collé dans le menu")
+
+    def test_premier_message_d_une_installation(self):
+        """The first message creates the transcript: nothing to compare with when it leaves, yet it is seen to arrive."""
+        s, a = self.screen(0), self.app
+        f = self.tmp / "transcripts" / "11111111-1111-1111-1111-111111111111.jsonl"
+        self.addCleanup(f.unlink, missing_ok=True)
+        self.assertIsNone(a.latest_transcript())
+        run = s.run
+
+        def enter(cmd, **kw):
+            if cmd[-1] == "Enter":
+                f.write_text(json.dumps({"type": "user", "message": {"role": "user", "content": "bonjour"}}) + "\n")
+            return run(cmd, **kw)
+        a.subprocess.run = enter
+        a.send_to_maestro("bonjour")  # raised "did not take the message"
+        self.assertEqual(s.keys.count("Enter"), 1)
 
     def test_clear_refuse_menu_ouvert(self):
         s = self.screen(1)  # session clean-up: /clear would be typed into the menu
