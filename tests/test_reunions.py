@@ -870,7 +870,7 @@ class Navigateur(unittest.TestCase):
 
     def test_entete_telephone_texte_petit(self):
         """Phone: project and machine on one line of small text (no chips), pill on the title line;
-        opened by real clicks (PC panel -> meeting row), dark and light themes."""
+        opened by real clicks (list of the PCs -> PC -> meeting row), dark and light themes."""
         from test_historique_pc import mouse
         b, w = self.b, self.w
         mid = w.call("/api/meeting/open", {"project": "proj", "subject": "Refonte de l’import des photos"})[1]["meeting"]["id"]
@@ -883,7 +883,10 @@ class Navigateur(unittest.TestCase):
             mouse(b, *at("#ph-menu-btn"))
             b.wait("!document.getElementById('ph-menu').hidden && !!document.querySelector('[data-ph=pc]')")
             mouse(b, *at("[data-ph=pc]"))
-            row = f'#ph-body .prow[data-meet="{mid}"]'
+            pc = '#ph-body .pcs-ln[data-pc="' + b.js(f"D.meetings.find((x) => x.id === '{mid}').machine") + '"]'
+            b.wait(f"!!document.querySelector('{pc}')")
+            mouse(b, *at(pc))
+            row = f'#ph-body [data-meet="{mid}"]'
             b.wait(f"!!document.querySelector('{row}')")
             b.js(f"document.querySelector('{row}').scrollIntoView({{block: 'center'}})")
             mouse(b, *at(row))

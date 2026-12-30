@@ -152,6 +152,7 @@ class TestFicheNavigateur(unittest.TestCase):
     def at(self, sel):
         """Visible center of the element, and checks that no other element covers it."""
         r = self.b.js(f"""(() => {{ const e = document.querySelector({json.dumps(sel)}); if (!e) return null;
+          if (e.closest('.m-low')) e.scrollIntoView({{ block: 'nearest' }}); // the card keeps its size: its lists scroll
           const r = e.getBoundingClientRect(), x = r.x + Math.min(r.width / 2, 40), y = r.y + r.height / 2;
           const hit = document.elementFromPoint(x, y); return [x, y, !!hit && e.contains(hit)]; }})()""")
         self.assertIsNotNone(r, sel)

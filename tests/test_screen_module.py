@@ -1857,7 +1857,7 @@ class Window(unittest.TestCase):
         self.b.page("Input.dispatchMouseEvent", type="mouseMoved", x=5, y=5)
         self.b.wait(f"document.querySelector('{self.BTN} .w').offsetWidth === 0", 5)
         # keyboard focus
-        self.b.js("document.querySelector('[data-obj=\"m:pc-a\"] .eng-btn').focus(); 1")
+        self.b.js("document.querySelector('[data-obj=\"m:pc-a\"] [data-pcs-back]').focus(); 1")  # the button before the header
         for ty in ("keyDown", "keyUp"):
             self.b.page("Input.dispatchKeyEvent", type=ty, key="Tab", code="Tab", windowsVirtualKeyCode=9)
         self.assertEqual(self.b.js(f"document.activeElement === document.querySelector('{self.BTN}')"), True)
