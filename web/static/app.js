@@ -1291,7 +1291,6 @@ function closeWin(id, quiet) { // quiet: no saving (the caller takes care of it)
   if (id.startsWith('a:')) asides.delete(id);
   if (id === AD_ID) { clearTimeout(ad.done?.timer); ad.el = null; ad.sig = ''; ad.lsig = ''; ad.done = null; ad.empty = 0; ad.emptyAt = 0; }
   if (id === AF_ID) { af.el = null; af.sig = ''; af.lsig = ''; af.ask = false; }
-  if (wins[id]?.type === 'note') piWins.delete(id);
   if (wins[id]?.type === 'mindmap') MMUI.closed(id); // unfolded: folded first, its save sent
   if ((kind?.memo || MEMO_IDS.includes(id)) && pos[id] && wins[id]) memo[id] = { x: pos[id][0], y: pos[id][1], w: wins[id].w, h: wins[id].h, s: [vp.clientWidth, vp.clientHeight] };
   untrack(id);
@@ -2722,7 +2721,7 @@ document.addEventListener('keydown', (e) => { // after the viewer, the dictation
 // Windows open before the reload (the file comes from the homelab cache, otherwise re-copied)
 // Restoration: an invalid entry of the layout (shared between PCs) is forgotten instead of stopping the script
 // Kinds of the core that are not in WIN_KINDS (docs/desk-layout.md#kinds-of-window): their lines are below
-const CORE_TYPES = new Set(['aside', 'box', 'pile', 'mbox', 'decision', 'decide', 'todo', 'gal', 'note', 'mindmap']);
+const CORE_TYPES = new Set(['aside', 'box', 'pile', 'mbox', 'decision', 'decide', 'todo', 'gal', 'mindmap']);
 function restoreWin(id, w) {
   const k = WIN_KINDS[w.type]; if (k) { k.restore(id, w); return; }
   if (w.type && !CORE_TYPES.has(w.type)) { MOD.parked.push(id); return; } // module window: reopened once its script ran (modLoad)
@@ -2733,7 +2732,6 @@ function restoreWin(id, w) {
   else if (w.type === 'decide') { if (isPhone()) { delete wins[id]; delete pos[id]; } else openDecWin(null, true); } // rebuilt now, emptied / closed at the 1st poll if nothing is pending
   else if (w.type === 'todo') openTodoWin(true);
   else if (w.type === 'gal') openGalWin({ id: w.msg, files: w.files }, true);
-  else if (w.type === 'note') { if (w.draft || !w.note) { delete wins[id]; delete pos[id]; } else openNoteWin(w.note, true); } // draft never created: forgotten; missing note: closed at the 1st read (piSync)
   else if (w.type === 'mindmap') { if (w.map) MMUI.openCard(w.map, true); else { delete wins[id]; delete pos[id]; } } // map gone: closed at the 1st read (MMUI sync)
   else openWin(w, true);
 }
@@ -4652,11 +4650,10 @@ function phTitle(id, long) {
   const w = wins[id];
   const k = WIN_KINDS[w?.type];
   if (long && k?.name) return k.name(w);
-  if (!long) return k?.title || { box: i18n.t('ui.boite_2'), mbox: i18n.t('ui.boite_2'), aside: i18n.t('ui.aparte_2'), gal: i18n.t('ui.gal_images'), note: i18n.t('ui.pi_kicker_court'), mindmap: i18n.t('ui.mm_kicker') }[w?.type] || MOD.types[w?.type]?.title || (MD_EXT.has(w?.ext) ? i18n.t('ui.document') : i18n.t('ui.fichier'));
+  if (!long) return k?.title || { box: i18n.t('ui.boite_2'), mbox: i18n.t('ui.boite_2'), aside: i18n.t('ui.aparte_2'), gal: i18n.t('ui.gal_images'), mindmap: i18n.t('ui.mm_kicker') }[w?.type] || MOD.types[w?.type]?.title || (MD_EXT.has(w?.ext) ? i18n.t('ui.document') : i18n.t('ui.fichier'));
   if (w?.type === 'box') return (i18n.t('ui.boite_3') + ' ') + boxTitle(w.items || []);
   if (w?.type === 'mbox') return mbBox(w.box)?.name || i18n.t('ui.boite_2');
   if (w?.type === 'gal') return i18n.t('ui.gal_images_n', (w.files || []).length);
-  if (w?.type === 'note') return w.draft ? i18n.t('ui.pi_nouveau') : piTitle(piNote(w.note));
   if (w?.type === 'mindmap') return MMUI.titleOf(MMUI.sum(w.map));
   return w?.name || '';
 }
