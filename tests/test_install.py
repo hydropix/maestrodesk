@@ -191,6 +191,34 @@ class Install(unittest.TestCase):
         for rel in ("web/app.py", ".dispatch/config.json", "maestro-instance/config.json"):
             self.assertTrue((self.home / rel).exists(), rel)
 
+    def test_missing_packages_listed_at_once(self):
+        few = self.tmp / "few"
+        few.mkdir()
+        for name in ("bash", "dirname", "uname", "git", "curl"):
+            (few / name).symlink_to(shutil.which(name))
+        (few / "systemctl").symlink_to(self.stubs / "systemctl")
+        self.env["PATH"] = str(few)
+        r = subprocess.run([shutil.which("bash"), str(INSTALL)], cwd=self.tmp, env=self.env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("sudo apt-get install tmux python3 openssh-client python3-venv)", r.stderr)
+
+    def test_claude_just_installed(self):
+        """Claude Code puts itself in ~/.local/bin, which Debian adds to PATH at the next login only: found all the same."""
+        local = self.home / ".local/bin"
+        local.mkdir(parents=True)
+        shutil.move(self.stubs / "claude", local / "claude")
+        out = self.install("--no-start")
+        self.assertNotIn("Claude Code not found", out)
+        self.assertTrue(any(c.startswith("claude mcp add") for c in self.calls()))
+        self.assertIn("which is not on the PATH of this terminal", out)
+        self.env["PATH"] = f"{local}:{self.env['PATH']}"
+        self.assertNotIn("not on the PATH", self.install("--no-start"))
+
+    def test_linger_refused_said_at_the_end(self):
+        (self.stubs / "loginctl").write_text("#!/bin/sh\nexit 1\n")
+        out = self.install("--no-start")
+        self.assertIn("sudo loginctl enable-linger", out[out.index("Next steps:"):])
+
     def test_unit_that_does_not_start(self):
         """A Producer that gave up (start limit) must not stop the installation: the rest runs with the new code."""
         (self.stubs / "enable-fails").touch()

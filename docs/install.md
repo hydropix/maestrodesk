@@ -8,13 +8,14 @@ and the files under `units/`, `instance-example/` and `modules/`.
 
 | Where | What |
 |---|---|
-| Host | Linux with systemd, `python3` 3.11+, `systemctl`, `tmux`, `curl`, `git`, `ssh`. Debian / Ubuntu: `sudo apt-get install tmux curl git openssh-client python3-venv` |
-| Host | Claude Code for the user who runs the Producer: `curl -fsSL https://claude.ai/install.sh \| bash` |
-| Host | `loginctl enable-linger` (done by the installer when it can; see §2.3) |
+| Host | Linux with systemd, `python3` 3.11+, `systemctl`, `tmux`, `curl`, `git`, `ssh`. Debian / Ubuntu: `sudo apt-get install git curl tmux openssh-client python3 python3-venv` |
+| Host | [Tailscale](https://tailscale.com/download/linux) on the same tailnet as the PCs, to reach them |
+| Host | Claude Code for the user who runs the Producer: `curl -fsSL https://claude.ai/install.sh \| bash`. It goes to `~/.local/bin`, as does the `maestro` command: put that folder on the `PATH` ([README](../README.md#quick-start)); `install.sh` finds it anyway |
+| Host | `sudo loginctl enable-linger $USER`: without it the services stop when you log out and do not start at boot. The installer tries, which is refused on some hosts, and says so on its last lines |
 | Each worker PC | Windows with PowerShell run as administrator, [Tailscale](https://tailscale.com) on the same tailnet as the host, Claude Code (`irm https://claude.ai/install.ps1 \| iex`, then `claude auth login`) |
 | Optional | Dictation (`--voice`): about 700 MB of model download |
 
-Tested: WSL Ubuntu 24.04 (systemd 255). TODO: list the host distributions tested on real hardware.
+Tested: WSL Ubuntu 24.04 (systemd 255), WSL Debian 13 (systemd 257). TODO: list the host distributions tested on real hardware.
 
 ## 2. Installing the host
 
@@ -55,7 +56,7 @@ The installer never writes sudoers rules.
 
 ### 2.3 What the installer does
 
-1. **Prerequisites**: checks the tools of §1. Missing Claude Code is a warning, not an error.
+1. **Prerequisites**: checks the tools of §1 and lists everything that is missing, with the command. Missing Claude Code is a warning, not an error.
 2. **Instance**: `maestro init`, then saves the choices in `<instance>/install.conf`.
 3. **Engine files**: `maestro engine --install` copies the code into the home folder: `~/web`, `~/voice`,
    `~/dispatch` (with the prompt templates `prompts/` in `~/dispatch/prompts`), the modules (`modules/<id>/`), and
@@ -68,7 +69,7 @@ The installer never writes sudoers rules.
 5. **MCP server** (before the units: a session only sees the servers declared when it starts): `claude mcp add --scope user dispatch
    -- ~/dispatch/.venv/bin/python ~/dispatch/server.py`, only if `claude mcp get dispatch` fails.
 6. **Units**: renders `units/*.in` with `install.conf`, installs and starts them. Linger is enabled for user units when
-   possible; otherwise the installer prints the command for an administrator.
+   possible; otherwise the installer ends with the command for an administrator.
    Past failures are cleared first (`reset-failed`: systemd refuses more than 5 starts in 15 min); a unit that still does not
    start is announced at the end and does not stop the installation.
    Units and timers are listed by `maestro units --list`.
@@ -185,21 +186,24 @@ The modes, their defaults and the threat model are described in [SECURITY](../SE
 
 ## 6. Worker PCs
 
-Run on each Windows PC, in PowerShell opened as administrator, from the clone (or a copy of `setup-worker.ps1`):
+Run on each Windows PC, in PowerShell opened as administrator, from the folder that holds `setup-worker.ps1` (a clone, or the file
+alone: [README](../README.md#quick-start)). `-ExecutionPolicy Bypass` is for this run only: Windows refuses scripts by default.
 
 ```powershell
-.\setup-worker.ps1 -MaestroKey .\maestro.pub
+powershell -ExecutionPolicy Bypass -File .\setup-worker.ps1 -MaestroKey "ssh-ed25519 AAAA... me@host"
 ```
 
-`-MaestroKey` is required: the public key of the host (`cat ~/.ssh/id_ed25519.pub` on the host), either as a `.pub`
-file or as the key line. A private key is refused. The script checks the key before any change.
+`-MaestroKey` is required: the public key of the host (`cat ~/.ssh/id_ed25519.pub` on the host), either as the key line, between
+quotes, or as the path of a `.pub` file. A private key is refused. The script checks the key before any change.
 
 The script:
 
 1. installs and starts OpenSSH Server (`sshd`, automatic start);
 2. adds the host's key to `C:\ProgramData\ssh\administrators_authorized_keys`. Whoever holds the matching private key
    gets an administrator shell on this PC: pass only the key of a host you control;
-3. limits inbound SSH (port 22) to the Tailscale range `100.64.0.0/10` (rule `Maestro-SSH-Tailnet`);
+3. limits inbound SSH (port 22) to the Tailscale range `100.64.0.0/10` (rule `Maestro-SSH-Tailnet`). Host and PC on another
+   network: add its range afterwards, e.g.
+   `Set-NetFirewallRule -Name Maestro-SSH-Tailnet -RemoteAddress 100.64.0.0/10,192.168.1.0/24`;
 4. checks that `claude` is installed.
 
 Then, on the host, as the user that runs the Producer:
@@ -248,14 +252,14 @@ Global option: `--instance DIR`. Environment: `MAESTRO_INSTANCE`.
 | `a service did not start` | `maestro doctor`: which one, and what to do. |
 | `start of the service was attempted too often` | More than 5 starts in 15 min, those by hand count (desk restarted after each change of `config.json`): `systemctl --user reset-failed maestro-web`, then `systemctl --user start maestro-web`. |
 | `Linux with systemd required` | The installer runs on Linux only. |
-| `missing: ...` | Install the listed tools (command given in the message). |
-| `python3 venv module missing` | `sudo apt-get install python3-venv`. |
+| `missing: ...` | Install the listed packages (command given in the message). |
+| `claude: command not found`, `maestro: command not found` | `~/.local/bin` is not on the `PATH` of this terminal: command at the end of `install.sh`. |
 | `Claude Code not found` | Install it, then re-run `./install.sh`. |
 | `run as the user who will own MaestroDesk (not root), or use --system` | User mode: run `./install.sh` without `sudo`, or install in system mode. |
 | `--system must run as root` | `sudo ./install.sh --system`. |
 | `this installation is in ... mode` | Use the saved mode, or `./install.sh --uninstall` first. |
 | `this clone is not readable by ...` | System mode: clone the repository where the service user can read it. |
-| `could not enable linger` | Ask an administrator to run `loginctl enable-linger <user>`. |
+| `the services stop when ... logs out` | `sudo loginctl enable-linger <user>`. |
 
 ## Failure alerts
 
@@ -279,7 +283,8 @@ when a service fails. MaestroDesk does not provide it.
 - An alert received from a real alert unit; `RestartMode=direct` on a version of systemd other than 255 (tried there with
   small test units: crash, clean exit, failed or timed-out `ExecStartPre`, `forking`).
 
-- Host distributions other than WSL Ubuntu 24.04 (systemd 255).
+- Host distributions other than WSL Ubuntu 24.04 (systemd 255) and WSL Debian 13 (systemd 257).
+- `setup-worker.ps1` on a new Windows PC, and the rule of §6 for another network than Tailscale.
 - `--voice` on a real host (the speech service still lives in `voice/`).
 - Worker registration step of §6.
 - `maestro update` in system mode and on a real host (tested with the fakes of `tests/test_update.py`).

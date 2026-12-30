@@ -16,7 +16,7 @@
   from the server) or the public key line itself ("<type> <base64> [comment]"). Required.
 
 .EXAMPLE
-  .\setup-worker.ps1 -MaestroKey .\maestro.pub
+  powershell -ExecutionPolicy Bypass -File .\setup-worker.ps1 -MaestroKey "ssh-ed25519 AAAA... me@host"
 #>
 param(
     [string]$MaestroKey

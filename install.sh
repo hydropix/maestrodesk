@@ -26,7 +26,7 @@ export LC_ALL=C.UTF-8
 
 ENGINE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 MAESTRO_BIN=$ENGINE/bin/maestro
-MODE='' SVC='' INSTANCE='' START=1 VENV=1 UNINSTALL=0 NOT_STARTED=0
+MODE='' SVC='' INSTANCE='' START=1 VENV=1 UNINSTALL=0 NOT_STARTED=0 PATH_ADDED=0 NO_LINGER=0
 CONF=()
 
 say() { printf '%s\n' "$*"; }
@@ -59,6 +59,14 @@ done
 
 # ---------- who owns the installation ----------
 [[ $(uname -s) == Linux ]] || die "Linux with systemd required"
+if ((!UNINSTALL)); then  # everything that is missing, in one go
+  command -v systemctl >/dev/null || die "systemctl not found: Linux with systemd required"
+  missing=()
+  for t in git curl tmux python3; do command -v "$t" >/dev/null || missing+=("$t"); done
+  command -v ssh >/dev/null || missing+=(openssh-client)
+  if ((VENV)) && ! python3 -c 'import venv, ensurepip' 2>/dev/null; then missing+=(python3-venv); fi
+  ((${#missing[@]})) && die "missing: ${missing[*]} (Debian/Ubuntu: sudo apt-get install ${missing[*]})"
+fi
 command -v python3 >/dev/null || die "python3 not found (3.11+ required)"
 python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' || die "python3 3.11+ required ($(python3 -V 2>&1))"
 
@@ -89,6 +97,11 @@ else
   ((EUID != 0)) || die "run as the user who will own MaestroDesk (not root), or use --system"
   SVC=$(id -un)
   OWNER_HOME=$HOME
+  # Claude Code and the maestro command are there; Debian adds this folder to PATH at the next login only
+  if [[ :$PATH: != *":$HOME/.local/bin:"* ]]; then
+    export PATH="$HOME/.local/bin:$PATH"
+    PATH_ADDED=1
+  fi
   as_owner() { "$@"; }
   sysctl_user() { systemctl --user "$@"; }
 fi
@@ -126,12 +139,6 @@ fi
 
 # ---------- prerequisites ----------
 step "Checking prerequisites ($MODE mode, owner $SVC, home $OWNER_HOME)"
-missing=()
-for t in systemctl tmux curl git ssh; do command -v "$t" >/dev/null || missing+=("$t"); done
-((${#missing[@]})) && die "missing: ${missing[*]} (Debian/Ubuntu: sudo apt-get install tmux curl git openssh-client)"
-if ((VENV)) && ! python3 -c 'import venv, ensurepip' 2>/dev/null; then
-  die "python3 venv module missing (Debian/Ubuntu: sudo apt-get install python3-venv)"
-fi
 HAVE_CLAUDE=1
 as_owner bash -c 'command -v claude' >/dev/null 2>&1 || {
   HAVE_CLAUDE=0
@@ -193,7 +200,7 @@ sys_en=$(names system enable) user_en=$(names user enable)
 if [[ -n $user_en ]]; then
   # Without linger, user services stop at logout and do not start at boot
   if [[ $(loginctl show-user "$SVC" -p Linger --value 2>/dev/null) != yes ]]; then
-    loginctl enable-linger "$SVC" || warn "could not enable linger: ask an administrator to run: loginctl enable-linger $SVC"
+    loginctl enable-linger "$SVC" || NO_LINGER=1
   fi
 fi
 now=(--now)
@@ -224,5 +231,11 @@ else
 fi
 say "  2. Edit $INSTANCE/config.json and $INSTANCE/env/*.env (desk address: env/web.env), then re-run install.sh"
 say "  3. maestro doctor   (full check: API, desk, worker PCs)"
+if ((PATH_ADDED)); then
+  say
+  say "The commands maestro and claude are in ~/.local/bin, which is not on the PATH of this terminal. Run:"
+  say "  echo 'export PATH=\"\$HOME/.local/bin:\$PATH\"' >> ~/.bashrc && . ~/.bashrc"
+fi
+((NO_LINGER)) && warn "the services stop when $SVC logs out and do not start at boot. To keep them: sudo loginctl enable-linger $SVC"
 ((NOT_STARTED)) && warn "a service did not start (message above); everything else is installed. maestro doctor says which one and what to do"
 exit 0

@@ -330,6 +330,9 @@ once releases start.
 
 ### Fixed
 
+- Installation by the README alone on a new Debian: the Quick start gives every command (packages, Claude Code, services kept after a
+  logout, SSH key, Windows script), `install.sh` lists all the missing packages at once, finds a Claude Code installed a minute before in
+  the same terminal, and ends with what is left to do (`PATH`, `enable-linger`).
 - A Producer that does not run is seen: `maestro doctor` ends with `FAIL` (it said `ok`), with the last screen and the commands to start
   it again, and the head of the desk says "stopped, see on the host". `install.sh` and `maestro update` no longer stop on a service that
   gave up: the other services get the new code. **Upgrading**: deploy `web` and `dispatch` (texts), restart `maestro-web`, reload the pages.

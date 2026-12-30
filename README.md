@@ -41,9 +41,20 @@ One Claude subscription is enough. [INTEGRATING.md](INTEGRATING.md) helps you, o
 
 ## Quick start
 
-Check the [requirements](#requirements) first: a Linux host with systemd, and Windows PCs on the same Tailscale network.
+Check the [requirements](#requirements) first: a Linux host with systemd, and Windows PCs on the same
+[Tailscale](https://tailscale.com/download) network as the host.
 
-**1. On the Linux host**, install, log in to Claude once, then start the Producer:
+**1. On the Linux host**, as an ordinary user (not root), prepare the system (Debian / Ubuntu), then install Claude Code:
+
+```sh
+sudo apt-get update
+sudo apt-get install git curl tmux openssh-client python3 python3-venv
+sudo loginctl enable-linger $USER     # the services keep running when you log out, and start at boot
+curl -fsSL https://claude.ai/install.sh | bash
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc && . ~/.bashrc
+```
+
+Install MaestroDesk, log in to Claude once, then start the Producer:
 
 ```sh
 git clone https://github.com/hydropix/maestrodesk.git ~/src/maestrodesk
@@ -56,13 +67,29 @@ maestro status             # "Producer session: running"
 
 The Producer does not start before the login; `maestro status` says what it is waiting for.
 
-**2. On each Windows PC**, with Claude Code installed and logged in, run this from an administrator PowerShell in a copy of
-the repository. `maestro.pub` is the **public** SSH key of the host (`~/.ssh/id_ed25519.pub`; create the key with
-`ssh-keygen -t ed25519` if there is none):
+**2. Still on the host**, show its **public** SSH key, one line to copy (no such file: create the key with `ssh-keygen -t ed25519`):
+
+```sh
+cat ~/.ssh/id_ed25519.pub
+```
+
+**On each Windows PC**, install Claude Code and log in, from an ordinary PowerShell:
 
 ```powershell
-.\setup-worker.ps1 -MaestroKey .\maestro.pub
+irm https://claude.ai/install.ps1 | iex
+claude auth login     # "claude" not found: open a new PowerShell first
 ```
+
+Then, from a PowerShell opened as administrator, with the line copied from the host between the quotes:
+
+```powershell
+cd $HOME
+irm https://raw.githubusercontent.com/hydropix/maestrodesk/main/setup-worker.ps1 -OutFile setup-worker.ps1
+powershell -ExecutionPolicy Bypass -File .\setup-worker.ps1 -MaestroKey "ssh-ed25519 AAAA... me@host"
+```
+
+It installs the SSH server of Windows and opens it to the Tailscale network only
+([another network](docs/install.md#6-worker-pcs)).
 
 **3. Back on the host**, add each PC to `~/.ssh/config`, with the Windows account that is logged in to Claude Code (it
 must be an administrator), then connect once with `ssh my-pc` to accept the key of the PC:
@@ -107,10 +134,11 @@ The full picture is in [docs/architecture.md](docs/architecture.md).
 
 ## Requirements
 
-- **Host**: Linux with systemd (tested on WSL Ubuntu 24.04, systemd 255), Python 3.11 or later, `tmux`,
-  `git`, `curl`, `ssh`, and Claude Code for the user who runs the Producer.
-- **Each worker PC**: Windows with OpenSSH Server, [Tailscale](https://tailscale.com) (or another network
-  path from the host), and Claude Code logged in for the Windows user that runs the workers.
+- **Host**: Linux with systemd (tested under WSL: Ubuntu 24.04, Debian 13), Python 3.11 or later with its `venv` module,
+  `tmux`, `git`, `curl`, `ssh`, [Tailscale](https://tailscale.com/download/linux) to reach the PCs, and Claude Code for the user
+  who runs the Producer.
+- **Each worker PC**: Windows with [Tailscale](https://tailscale.com/download/windows), OpenSSH Server (installed by
+  `setup-worker.ps1`), and Claude Code logged in for the Windows user that runs the workers.
 - **Accounts**: one Claude subscription is enough (log the same account in on the host and every PC); a second
   one adds headroom ([INTEGRATING.md](INTEGRATING.md#how-many-claude-accounts-one-is-enough)). Every user brings
   their own Claude accounts and subscriptions. MaestroDesk does not share,
