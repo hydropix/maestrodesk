@@ -1009,7 +1009,11 @@ def lost_connections(now):
 
 
 def resumed_by(tid, meta):
-    """Task that already resumes (or waits in the queue to resume) the session of `tid`, None otherwise."""
+    """Task that already resumes (or waits in the queue to resume) the session of `tid`, None otherwise. `tid` itself: its
+    worker was stopped for a relaunch (docs/tasks.md#old-worker-stopped-before-a-relaunch), nothing left to resume."""
+    stop = meta.get("remote_stop") or {}
+    if stop and not stop.get("error") and not stop.get("left"):
+        return tid
     session = meta.get("session_id")
     last = core.session_last(session)
     if last and last != tid:

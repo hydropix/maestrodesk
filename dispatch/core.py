@@ -192,12 +192,14 @@ from machine_state import (MAESTRO_DIR, METRICS, METRICS_FRESH, REACH_TIMEOUT, m
 _part("runner")
 from runner import (WORKER_ENV, BG_TOOLS, TASK_DENIED, _proc_stat, launcher_id, _on_host, GRACE,  # noqa: E402,F401
                     BG_WAIT, PENDING_WAIT, NOISE_WAIT, WRAPPER, LOCAL_PATH, NO_STDIO, user_bus_env, clean_env,
-                    wrapper_env, launch_local, launch_remote, stop_worker, remote_stop, stop_remote)
+                    wrapper_env, launch_local, SSH_ALIVE, launch_remote, stop_worker, remote_stop, stop_remote)
 _part("task_state")
 from task_state import (BG_DONE, NEW_TURN, CONTINUES, TRAILER, last_paragraph, scan_stream,  # noqa: E402,F401
                         interruption_cause, interruption_of, quota_of, _alive, _launcher_alive, LOST_GRACE,
                         launcher_lost, settle, state_of, SessionBusy, NotQueued, _LaunchLock, _in_queue, session_task,
                         session_last)
+_part("lost_workers")
+from lost_workers import (LOST_WATCH, link_lost, release, lost_workers, release_before, released_note)  # noqa: E402,F401
 _part("meeting_tools")
 from meeting_tools import (MEETINGS, MEETING_DENIED, MEETING_ALLOWED, MEETING_STATES,  # noqa: E402,F401
                            MEETING_TEXT_MAX, meeting_args, MEETING_BRIEF, MEETING_EXTRA, MEETING_ADDED, MEETING_START,
@@ -525,12 +527,16 @@ def launch(project: str, prompt: str, resume_session: str | None = None, parent:
     """task_id given = task of the quota queue (folder already created). attachments = host files under UPLOADS,
     copied to the PC before anything is written (docs/attachments.md#from-the-producer).
     SessionBusy / NotQueued: nothing launched, checked again right before the start.
-    Steps: _launch_checks, copy of the attachments, _launch_args, _launch_brief, _launch_start."""
+    Steps: _launch_checks, release_before, copy of the attachments, _launch_args, _launch_brief, _launch_start."""
     model, effort = check_model(model), check_effort(effort)  # before any effect (ssh, task folder)
     cfg = load_config()
     if project not in cfg["projects"]:
         raise ValueError(i18n.t("core.projet_inconnu_projets", project, ', '.join(cfg['projects']) or i18n.t("core.aucun")))
     mem = _launch_checks(cfg, project, loads_model)
+    # docs/tasks.md#old-worker-stopped-before-a-relaunch: ValueError if it is not verified, nothing launched
+    released = release_before([p for p in (project, (extra or {}).get("rerouted_from")) if p], resume_session)
+    if released:
+        extra = {**(extra or {}), "released": released}
     proj = cfg["projects"][project]
     machine = cfg["machines"][proj["machine"]]
     if loads_model or mem["state"] == "low":
@@ -1239,10 +1245,10 @@ def run_task(project: str, prompt: str, machine: str | None = None, model: str |
         twin = r["project"]
         meta = launch(twin, _reroute_prompt(cfg, project, twin) + prompt, model=model, effort=effort,
                       extra={"rerouted_from": project, "reroute_why": r["why"]}, attachments=pj, loads_model=loads_model)
-        return (i18n.t("core.tache_lancee_sur_compte_au_lieu", warn, meta['task_id'], meta['machine'], twin, r['twin_account'], cfg['projects'][project]['machine'], project, r['account'], r['why'], _settings(meta), r['note'] + memory_note(meta) + secret_note(cfg)))
+        return (i18n.t("core.tache_lancee_sur_compte_au_lieu", warn, meta['task_id'], meta['machine'], twin, r['twin_account'], cfg['projects'][project]['machine'], project, r['account'], r['why'], _settings(meta), r['note'] + released_note(meta) + memory_note(meta) + secret_note(cfg)))
     meta = launch(project, prompt, model=model, effort=effort, attachments=pj, loads_model=loads_model)
     return i18n.t("core.tache_lancee_sur", warn, meta['task_id'], meta['machine'], project, _settings(meta),
-                  r['note'] + memory_note(meta) + secret_note(cfg))
+                  r['note'] + released_note(meta) + memory_note(meta) + secret_note(cfg))
 
 
 run_task.__doc__ += RUN_DOC
@@ -1342,7 +1348,7 @@ def _follow(task_id: str, message: str, model: str | None = None, effort: str | 
         note = ""
     meta = resume(task_id, message, extra=extra, model=model, effort=effort, allow_high=allow_high,
                   attachments=attachments, loads_model=loads_model)
-    note += memory_note(meta) + secret_note(cfg)
+    note += released_note(meta) + memory_note(meta) + secret_note(cfg)
     return (i18n.t("core.tache_lancee_suite_de_meme_session", warn, meta['task_id'], task_id, _settings(meta), note, cache)
             + chain_note(meta["task_id"], cfg)), meta["task_id"]
 

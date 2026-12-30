@@ -13,6 +13,7 @@ import i18n
 import prompts
 from desk_tools import MEET_QUIET, bureau_call, desk_log, meeting_activity
 from machine_state import check_dir, metrics_of, reach_check, unreachable_error
+from lost_workers import release
 from runner import TASK_DENIED, launch_local, launch_remote, stop_remote, stop_worker
 from stream_out import read_output
 from task_state import interruption_of, state_of
@@ -166,6 +167,8 @@ def launch_turn(d: Path, m: dict, prompt: str, kind: str, text: str = "") -> dic
     machine = cfg["machines"][proj["machine"]]
     reach_check(cfg, m["project"])  # next turn of a meeting: PC turned off meanwhile → refusal
     survival_block(cfg, m["project"])  # hard limit of the Producer's account (survival mode)
+    if m["turns"]:  # its link was lost: stopped on the PC first (docs/tasks.md#old-worker-stopped-before-a-relaunch)
+        release(turn_dir(d, m["turns"][-1]["n"]))
     extra = extra_dirs(cfg, m)
     announced = m.setdefault("extra_announced", [])
     new = [x for x in extra if x[0] not in announced]

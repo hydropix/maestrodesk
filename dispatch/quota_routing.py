@@ -745,7 +745,7 @@ def survival_cut(cfg: dict, task_id: str, surv: dict) -> dict:
                   loads_model=bool(meta.get("loads_model")))
     if unread:
         _mark_sent(d, [s["id"] for s in unread], new)
-    meta = read_meta(d)
+    meta = {**{k: meta[k] for k in ("remote_stop",) if k in meta}, **read_meta(d)}  # result of stop_remote: kept
     meta["survival_cut"] = {**cut, "requeued": new}
     write_meta(d, meta)
     return {"task": task_id, "requeued": new, "stopped": ok, "detail": detail}

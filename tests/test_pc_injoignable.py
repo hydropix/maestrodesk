@@ -215,7 +215,7 @@ class Unreachable(Base):
 
 
 class ConnectionLost(Base):
-    """ssh ended by itself (about 90 s of silence): the launcher wrote `exit` 255 and `ssh_lost`, the task is already
+    """ssh ended by itself (7 to 8 min of silence): the launcher wrote `exit` 255 and `ssh_lost`, the task is already
     failed. maestro-events only watches for the return of the PC."""
 
     def lost(self, now, ago=60, **meta):

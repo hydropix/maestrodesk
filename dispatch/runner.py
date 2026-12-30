@@ -232,12 +232,17 @@ def launch_local(d: Path, task_id: str, cmd: list[str], cwd: str, wenv: dict | N
     return {**launcher_id(proc.pid), "local_fallback": reason}
 
 
+# ssh gives up after 7 to 8 min without an answer (docs/tasks.md#connection-lost): a cut of 5 min must pass, and after it
+# TCP may wait up to 2 min more before it sends again. 10 answers (about 5 min) lost cuts of 4 min in the tests.
+SSH_ALIVE = ["-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=15"]
+
+
 def launch_remote(d: Path, task_id: str, machine: dict, path: str, args: list[str], wenv: dict | None = None) -> dict:
     """Wrapper in a detached sh on the host, around the `ssh` that runs claude on the worker's machine. args = arguments
     of claude, path = its folder there. wenv = environment of claude: WORKER_ENV by default (turn of a meeting), a task
     adds the model of its sub-agents."""
     remote = remote_command(machine, path, args, {TASK_MARK: task_id, **(WORKER_ENV if wenv is None else wenv)})  # mark: stop_remote
-    cmd = ["ssh", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=30", machine["host"], remote]
+    cmd = ["ssh", "-o", "BatchMode=yes", *SSH_ALIVE, machine["host"], remote]
     proc = subprocess.Popen(["sh", "-c", WRAPPER, "sh", *cmd], cwd=d, start_new_session=True,
                             env={**os.environ, **wrapper_env(d)}, **NO_STDIO)
     return launcher_id(proc.pid)
