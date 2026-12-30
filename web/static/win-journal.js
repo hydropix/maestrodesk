@@ -97,7 +97,7 @@ function jrRow(e, grp, hideM) {
     `<span class="jr-rt">${mach}${e.c ? `<span class="jr-c">${jrMoney(e.c)}</span>` : ''}</span></div>`;
 }
 function jrKey(e, grp) {
-  if (grp === 'm') return e.m || (e.k === 'msg' ? i18n.t('html.producer') : JR_SYS.has(e.k) ? 'homelab' : i18n.t('html.producer'));
+  if (grp === 'm') return e.m || (e.k === 'msg' ? i18n.t('html.producer') : JR_SYS.has(e.k) ? i18n.t('html.hote') : i18n.t('html.producer'));
   if (e.k === 'msg') return '\u0001' + i18n.t('ui.conversation_groupe_c1');
   if (JR_SYS.has(e.k)) return '\u0002' + i18n.t('ui.systeme');
   return e.p || i18n.t('ui.sans_projet');

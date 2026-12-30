@@ -78,6 +78,14 @@ class ProducerStart(unittest.TestCase):
         self.assertEqual(needs(), "")
         self.assertEqual(ps.needs(self.home, {**self.env, "PATH": "/nonexistent"}), "")
 
+    def test_home_behind_a_link(self):
+        link = Path(str(self.home) + "-link")
+        link.symlink_to(self.home)
+        self.addCleanup(link.unlink)
+        self.assertEqual(ps.needs(link, self.env), "login")
+        self.conversation()  # filed by Claude Code under the real path
+        self.assertEqual(ps.needs(link, self.env), "")
+
     def test_claude_missing(self):
         env = {**self.env, "PATH": "/nonexistent"}
         self.assertEqual(ps.needs(self.home, env), "claude")
@@ -88,7 +96,7 @@ class ProducerStart(unittest.TestCase):
 
     def test_check_exit_code(self):
         r = subprocess.run([sys.executable, str(SCRIPT), "--check"], env=self.env, capture_output=True, text=True)
-        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertEqual(r.returncode, ps.WAIT, r.stderr)
         self.assertIn("/login", r.stdout)
         self.conversation()
         self.assertEqual(subprocess.run([sys.executable, str(SCRIPT), "--check"], env=self.env).returncode, 0)

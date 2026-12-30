@@ -335,6 +335,13 @@ once releases start.
 
 ### Fixed
 
+- `install.sh` says at the end whether the Producer runs, instead of taking a start for a success. The start check never holds back a
+  Producer when the check itself breaks. **Upgrading**: deploy `dispatch` before `units`.
+- Finishing touches of the installation: the texts of the desk and of the Producer say "the host" instead of "the homelab";
+  `maestro doctor` shows only the settings that are not at their default and warns when the user services run without isolation;
+  `./install.sh --uninstall` lists all it keeps; the token of the free discussions is explained in
+  [docs/install.md](docs/install.md#free-discussions). **Upgrading**: deploy `web` and `dispatch` together, restart `maestro-web` and
+  `maestro-events`, reload the pages.
 - `install.sh --voice` and `--speak` installed the service but left its module off: no microphone, no voice. They now switch the module on
   and restart a desk that was running; without the option, `config.json` is not touched. New command `maestro module <id> on|off`;
   `maestro doctor` warns about a service whose module is off.

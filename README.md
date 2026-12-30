@@ -44,11 +44,11 @@ One Claude subscription is enough. [INTEGRATING.md](INTEGRATING.md) helps you, o
 Check the [requirements](#requirements) first: a Linux host with systemd, and Windows PCs on the same
 [Tailscale](https://tailscale.com/download) network as the host.
 
-**1. On the Linux host**, as an ordinary user (not root), prepare the system (Debian / Ubuntu), then install Claude Code:
+**1. On the Linux host**, as an ordinary user who may use `sudo` (not root), prepare the system (Debian / Ubuntu), then install Claude Code:
 
 ```sh
 sudo apt-get update
-sudo apt-get install git curl tmux openssh-client python3 python3-venv
+sudo apt-get install -y git curl tmux openssh-client python3 python3-venv dbus-user-session
 sudo loginctl enable-linger $USER     # the services keep running when you log out, and start at boot
 curl -fsSL https://claude.ai/install.sh | bash
 echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc && . ~/.bashrc
@@ -60,7 +60,7 @@ Install MaestroDesk, log in to Claude once, then start the Producer:
 git clone https://github.com/hydropix/maestrodesk.git ~/src/maestrodesk
 cd ~/src/maestrodesk
 ./install.sh
-cd ~/maestro && claude     # /login, trust the folder, then /exit
+cd ~/maestro && claude     # /login, then "Yes, I trust this folder" (not the default answer), then /exit
 systemctl --user restart maestro
 maestro status             # "Producer session: running"
 ```

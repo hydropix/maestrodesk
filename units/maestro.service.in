@@ -24,7 +24,8 @@ Environment=TMUX_TMPDIR=@TMUX_DIR@
 Environment=CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000
 EnvironmentFile=-@INSTANCE@/env/maestro.env
 # First session only: not started (skipped, not failed) while Claude waits for a login on a screen nobody sees.
-ExecCondition=@HOME@/dispatch/.venv/bin/python @HOME@/dispatch/producer_start.py --check
+# Only code 75 skips: any other failure of the check goes on, and shows in ExecStart.
+ExecCondition=/bin/sh -c '@HOME@/dispatch/.venv/bin/python @HOME@/dispatch/producer_start.py --check; [ $$? -ne 75 ]'
 # Wait for real API access: at boot, network-online alone is not enough.
 ExecStartPre=/bin/sh -c 'i=0; until @CURL@ -s -m 5 -o /dev/null https://api.anthropic.com; do i=$$((i + 1)); [ $$i -ge 30 ] && exit 1; sleep 2; done'
 TimeoutStartSec=180

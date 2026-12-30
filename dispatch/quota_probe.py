@@ -37,7 +37,7 @@ def quota_from(stdout: str) -> dict | None:
 def probe(cmd: list[str], cwd: str | None = None) -> dict | None:
     try:
         r = subprocess.run(cmd, input="OK?", capture_output=True, text=True, timeout=120, cwd=cwd)
-    except subprocess.TimeoutExpired:
+    except (OSError, subprocess.TimeoutExpired):  # OSError: Claude Code not installed yet
         return None
     return quota_from(r.stdout)
 

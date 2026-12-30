@@ -133,7 +133,17 @@ if ((UNINSTALL)); then
   link=$OWNER_HOME/.local/bin/maestro
   if [[ -L $link && $(readlink "$link") == "$MAESTRO_BIN" ]]; then rm -f -- "$link"; fi
   say
-  say "Uninstalled. Kept (remove by hand if you want): $OWNER_HOME/{dispatch,web,voice,maestro}, $OWNER_HOME/.dispatch (data), $INSTANCE (settings)."
+  say "Uninstalled. Kept, remove by hand if you want:"
+  kept() { [[ ! -e $1 ]] || say "  $1   $2"; }
+  for d in dispatch web voice modules maestro; do kept "$OWNER_HOME/$d" "(program)"; done
+  kept "$OWNER_HOME/.local/share/maestro-speak" "(voice of --speak)"
+  kept "$OWNER_HOME/.dispatch" "(data: tasks, registry, files)"
+  kept "$INSTANCE" "(settings)"
+  kept "$OWNER_HOME/.config/maestrodesk" "(list of installed units)"
+  if [[ $(loginctl show-user "$SVC" -p Linger --value 2>/dev/null) == yes ]]; then
+    say "  services of $SVC kept running after logout   (undo: sudo loginctl disable-linger $SVC)"
+  fi
+  say "  Claude Code, its login and the clone $ENGINE"
   exit 0
 fi
 
@@ -204,6 +214,10 @@ fi
 
 # ---------- units ----------
 step "systemd units"
+# dbus-user-session installed since the user's systemd started: its bus, needed to try the isolation, is not there before a new login
+if [[ $MODE == user && ! -S ${XDG_RUNTIME_DIR:-/run/user/$EUID}/bus ]]; then
+  { systemctl --user daemon-reload && systemctl --user start dbus.socket; } 2>/dev/null || true
+fi
 mb_units --install
 sys_en=$(names system enable) user_en=$(names user enable)
 if [[ -n $user_en ]]; then
@@ -244,7 +258,15 @@ waiting=$(mb status | sed -n 's/^ *Producer waiting: //p')
 if [[ -n $waiting ]]; then
   say "  1. Start the Producer, as $SVC: $waiting"
 else
-  say "  1. The Producer is ready (maestro status)"
+  running=1  # a Producer that stops does so in the first seconds, after systemd has said "started"
+  for _ in 1 2 3 4 5 6; do
+    status=$(mb status)  # not through a pipe: grep -q leaves at the first match, and pipefail would call that a failure
+    [[ $status == *'Producer session: running'* ]] || { running=0; break; }
+    sleep 1
+  done
+  if ((running)); then say "  1. The Producer is running (maestro status)"
+  elif ((START)); then say "  1. The Producer does NOT run: maestro doctor says why and what to do"
+  else say "  1. Start the Producer (maestro status): --no-start was given"; fi
 fi
 say "  2. Edit $INSTANCE/config.json and $INSTANCE/env/*.env (desk address: env/web.env), then re-run install.sh"
 say "  3. maestro doctor   (full check: API, desk, worker PCs)"
