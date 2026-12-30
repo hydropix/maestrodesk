@@ -91,7 +91,7 @@ const wins = saved.wins || {}; // open file windows: id -> {task, n, name, …, 
 // Tool windows (Memory, History, module tools): position and size at close, to reopen in the same place
 //: {id: {x, y, w, h, s: [screen width, height]}}
 const memo = saved.memo && typeof saved.memo === 'object' ? saved.memo : {};
-const MEMO_IDS = ['ad', 'af', 'pis']; // + tool windows declared by modules (Maestro.modules); ad / af: To decide, To do; upd: Update; pis: post-its list
+const MEMO_IDS = ['ad', 'af']; // + tool windows declared by modules (Maestro.modules); ad / af: To decide, To do; upd: Update; pis: post-its list
 // Windows "To decide" (AD_ID) and "To do" (AF_ID), gallery keys g:<message> (GAL_PFX): declared early, read by closeWin / boxWin
 const AD_ID = 'ad', AF_ID = 'af', GAL_PFX = 'g:';
 const ad = { el: null, sig: '', lsig: '', done: null, empty: 0 }, af = { el: null, sig: '', lsig: '', ask: false, drop: false };
@@ -1299,7 +1299,6 @@ function closeWin(id, quiet) { // quiet: no saving (the caller takes care of it)
   if (id === AF_ID) { af.el = null; af.sig = ''; af.lsig = ''; af.ask = false; }
   if (wins[id]?.type === 'note') piWins.delete(id);
   if (wins[id]?.type === 'mindmap') MMUI.closed(id); // unfolded: folded first, its save sent
-  if (id === 'pis') { pi.list.el = null; pi.list.sig = ''; } // PIS_ID (literal: closeWin may run before its declaration)
   if ((kind?.memo || MEMO_IDS.includes(id)) && pos[id] && wins[id]) memo[id] = { x: pos[id][0], y: pos[id][1], w: wins[id].w, h: wins[id].h, s: [vp.clientWidth, vp.clientHeight] };
   untrack(id);
   const gone = objs.get(id);
@@ -2724,7 +2723,7 @@ document.addEventListener('keydown', (e) => { // after the viewer, the dictation
 // Windows open before the reload (the file comes from the homelab cache, otherwise re-copied)
 // Restoration: an invalid entry of the layout (shared between PCs) is forgotten instead of stopping the script
 // CORE_TYPES: kinds of the core that are not in WIN_KINDS (desk-ui.js)
-const CORE_TYPES = new Set(['aside', 'task', 'report', 'box', 'pile', 'mbox', 'meeting', 'talk', 'decision', 'decide', 'todo', 'gal', 'note', 'pis', 'mindmap']);
+const CORE_TYPES = new Set(['aside', 'task', 'report', 'box', 'pile', 'mbox', 'meeting', 'talk', 'decision', 'decide', 'todo', 'gal', 'note', 'mindmap']);
 function restoreWin(id, w) {
   const k = WIN_KINDS[w.type]; if (k) { k.restore(id, w); return; }
   if (w.type && !CORE_TYPES.has(w.type)) { MOD.parked.push(id); return; } // module window: reopened once its script ran (modLoad)
@@ -2738,7 +2737,6 @@ function restoreWin(id, w) {
   else if (w.type === 'todo') openTodoWin(true);
   else if (w.type === 'gal') openGalWin({ id: w.msg, files: w.files }, true);
   else if (w.type === 'note') { if (w.draft || !w.note) { delete wins[id]; delete pos[id]; } else openNoteWin(w.note, true); } // draft never created: forgotten; missing note: closed at the 1st read (piSync)
-  else if (w.type === 'pis') openPisWin(true);
   else if (w.type === 'mindmap') { if (w.map) MMUI.openCard(w.map, true); else { delete wins[id]; delete pos[id]; } } // map gone: closed at the 1st read (MMUI sync)
   else openWin(w, true);
 }
@@ -4649,7 +4647,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { si
 // the history: the phone's back returns to the previous panel, then to the conversation.
 const phSheet = $('#ph-sheet'), phBody = $('#ph-body'), phMenu = $('#ph-menu'), phMenuIn = $('#ph-menu-in'), phNote = $('#ph-note'), phQ = $('#ph-q');
 const phStack = []; // 'questions', 'pc', MEM_ID, HIST_ID, or a window id (f:…, u:…, t:…)
-const PH_TITLES = { questions: i18n.t('html.a_decider'), pc: 'PC', [AF_ID]: i18n.t('ui.af_a_faire'), [PIS_ID]: i18n.t('ui.pi_liste'),
+const PH_TITLES = { questions: i18n.t('html.a_decider'), pc: 'PC', [AF_ID]: i18n.t('ui.af_a_faire'),
   ...Object.fromEntries(Object.values(WIN_KINDS).filter((k) => k.tool).map((k) => [k.id, k.title])) }; // + tool windows of modules
 let phMenuSig = '';
 // Short title for the panel bar (the window already shows its name); long: full name
@@ -4718,7 +4716,7 @@ function phRender(move) {
       phBody.classList.toggle('fill', isWin || id === 'decision'); phBody.classList.toggle('ph-dec', id === 'decision');
       if (id === 'questions' || id === 'decision') { const a = document.activeElement; if (phBody.contains(a)) a.blur(); if (D) renderQuestions(); }
       winKind(id)?.panel?.();
-      $('#ph-close').hidden = !isWin || id === AF_ID || MOD.tools.has(id) || !!winKind(id)?.stay || id === PIS_ID || id.startsWith(MB_PFX);
+      $('#ph-close').hidden = !isWin || id === AF_ID || MOD.tools.has(id) || !!winKind(id)?.stay || id.startsWith(MB_PFX);
       $('#ph-file').hidden = !boxStorable(id) || id === peekId;
       $('#ph-pin').hidden = id !== peekId;
       $('#ph-sheet').classList.toggle('peek', id === peekId);

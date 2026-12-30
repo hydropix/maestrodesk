@@ -237,6 +237,12 @@ function piNewAtView() {
   return piNew(...(isPhone() ? [cx, cy] : spotNear(PI_W, PI_H + 120, cx - PI_W / 2, cy - PI_H / 2, 40)));
 }
 // List of the post-its (phone menu « Pense-bêtes »; tool window pis): title, author · date; touch = the note
+WIN_KINDS.pis = {
+  id: PIS_ID, title: i18n.t('ui.pi_liste'), icon: 'note', tool: true, stay: true, memo: true,
+  open: () => openPisWin(), restore: () => openPisWin(true),
+  close: () => { pi.list.el = null; pi.list.sig = ''; },
+  tile: { at: 70, show: () => D?.postits_rev != null },
+};
 function openPisWin(restore) {
   if (objs.has(PIS_ID)) { if (isPhone()) return phOpen(PIS_ID); winMin(PIS_ID, false); toFront(PIS_ID); if (!isVisible(PIS_ID)) centerOn(PIS_ID); return; }
   const old = wins[PIS_ID], w = memoSize(PIS_ID, 'w', 460), h = memoSize(PIS_ID, 'h', 560);
@@ -245,7 +251,7 @@ function openPisWin(restore) {
   el.className = 'dev obj win wtool pislist';
   el.setAttribute('aria-label', i18n.t('ui.pi_liste'));
   el.style.width = w + 'px'; el.style.height = h + 'px';
-  el.innerHTML = `<div class="win-bar">${winTile('note')}
+  el.innerHTML = `<div class="win-bar">${winTile(WIN_KINDS.pis.icon)}
     <div class="win-t"><div class="win-name">${i18n.t('ui.pi_liste')}</div><div class="lbl pis-sub"></div></div>
     <button type="button" class="key win-btn pis-new">${i18n.t('ui.pi_nouveau_court')}</button>${MIN_BTN}<button type="button" class="key win-btn win-x" aria-label="${i18n.t('ui.fermer')}" title="${i18n.t('ui.fermer')}">×</button></div>
     <div class="win-body pis-rows" data-scroll><div class="win-msg">${i18n.t('ui.chargement')}</div></div>

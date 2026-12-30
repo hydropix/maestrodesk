@@ -106,7 +106,7 @@ const PH_DOCS = 'ph-docs', PH_BOXES = 'ph-boxes', PH_LISTS = new Set([PH_DOCS, P
 const phList = { el: null, id: '', html: '' };
 // Windows left open that are contents: no tool window, no box, no "To decide"
 function phDocs() {
-  const tool = new Set([AF_ID, PIS_ID]), kept = (k) => !k || !(k.tool || k.docs === false);
+  const tool = new Set([AF_ID]), kept = (k) => !k || !(k.tool || k.docs === false);
   return Object.entries(wins).filter(([id, w]) => objs.has(id) && kept(WIN_KINDS[w.type]) && !tool.has(id) && !MOD.tools.has(id) && !['decision', 'decide', 'mbox', 'box'].includes(w.type));
 }
 function phDocsHtml() {
@@ -154,7 +154,7 @@ function phMenuHtml() {
     '<div class="ph-tiles">' + phTiles([
     [10, tile('pc', 'pc', 'PC', busy ? i18n.t('ui.ph_au_travail', busy) : '')],
     [60, tile(PH_DOCS, 'docs', i18n.t('ui.ph_documents'), docs ? (i18n.many(docs) ? i18n.t('ui.ph_n_ouverts', docs) : i18n.t('ui.ph_n_ouvert', docs)) : '')],
-    [70, D?.postits_rev != null ? tile(PIS_ID, 'note', i18n.t('ui.pi_liste')) + tile('pi-new', 'note_new', i18n.t('ui.pi_nouveau')) : ''],
+    [75, D?.postits_rev != null ? tile('pi-new', 'note_new', i18n.t('ui.pi_nouveau')) : ''],
     [80, tile(PH_BOXES, 'box', i18n.t('ui.boites_2'))],
     [90, MOD.menu.filter((m) => modShown(m, D)).map((m) => tile('mod:' + m.id, m.icon, m.label, '', 0, m.sub)).join('')]], tile) + '</div>' +
     `<div class="ph-row"><button type="button" class="key" data-ph="theme">${phSvg('theme', 18)}${light ? i18n.t('ui.theme_sombre') : i18n.t('ui.theme_clair')}</button>` +
@@ -174,7 +174,6 @@ function phAct(a) {
     if (a === 'unread' || a === 'run') phHistOpen(a);
     else if (a === AF_ID) openTodoWin();
     else if (kind) kind.open();
-    else if (a === PIS_ID) openPisWin();
     else if (a === 'pi-new') piNewAtView();
     else if (a === 'box-new') mbNewAtView();
     else if (a.startsWith('mod:')) MOD.menu.find((x) => 'mod:' + x.id === a)?.click();
