@@ -928,11 +928,14 @@ class Navigateur(unittest.TestCase):
         self.assertGreater(r[1], 600)
         self.assertFalse(b.js("document.querySelector('#ph-body .mwin .mt-comp').hidden"))
         self.shot("reunion-5-telephone.png")
-        # PC card in the phone's PC panel: the meeting is there
+        # list of the PCs on the phone, then the panel of this PC: the meeting is there
         b.js("phBack()")
         b.wait("document.getElementById('ph-sheet').hidden")
         b.js("phOpen('pc')")
-        b.wait("!!document.querySelector('#ph-body .runs .prow[data-meet]')")
+        row = "document.querySelector(`#ph-body .pcs-ln[data-pc=\"${D.meetings.find(meetLive).machine}\"]`)"
+        b.wait(f"!!{row}")
+        b.js(f"{row}.click()")
+        b.wait("phStack.at(-1).startsWith('m:') && !!document.querySelector('#ph-body [data-meet]')")
         self.shot("reunion-6-telephone-fiche.png")
         self.assertEqual(b.js("window.__errs"), [])
 
