@@ -31,7 +31,7 @@ SLACK = 1.05    # a ceiling more than 5 % above the size must be lowered
 FILES = {
     "bin/maestro": (914, "one command file, runs before anything is installed"),
     "deploy.sh": (937, "one script, copied and run alone; parts of core.py: order of the copy, date"),
-    "dispatch/core.py": (3287, "to be split into dispatch/<part>.py"),
+    "dispatch/core.py": (2684, "to be split into dispatch/<part>.py"),
     "dispatch/events.py": (1620, "one service; not split yet; --check reads the environment of its own unit"),
     "tools/secret-guard/command_guard.py": (1020, "hook copied alone to the PCs"),
     "web/app.py": (3204, "to be split into web/<part>.py"),

@@ -124,6 +124,19 @@ class Parts(Served):
                      "state_of", "SessionBusy", "NotQueued", "_LaunchLock", "_in_queue", "session_task", "session_last"):
             self.assertIs(getattr(core, name), getattr(sys.modules["task_state"], name), name)
             self.assertIs(getattr(self.server, name), getattr(core, name), name)
+        for name in ("MEETINGS", "MEETING_DENIED", "MEETING_ALLOWED", "MEETING_STATES", "MEETING_TEXT_MAX",
+                     "meeting_args", "MEETING_BRIEF", "MEETING_EXTRA", "MEETING_ADDED", "MEETING_START",
+                     "MEETING_CONCLUDE", "meeting_dir", "read_meeting", "write_meeting", "meeting_lock", "turn_dir",
+                     "turn_state", "extra_dirs", "dirs_text", "check_extra", "launch_turn", "_last_turn_state",
+                     "meeting_open", "meeting_say", "meeting_add_project", "meeting_conclude", "meeting_stop",
+                     "meeting_end", "meeting_set_archived", "meeting_settle", "meeting_notice", "stream_view",
+                     "meeting_detail", "meeting_summary", "meeting_list", "DISPATCH_PATH", "meeting_unreadable",
+                     "open_meeting", "meeting_add", "meeting_archive", "meetings", "end_meeting", "desk_view"):
+            self.assertIs(getattr(core, name), getattr(sys.modules["meeting_tools"], name), name)
+            if name not in ("open_meeting", "meetings", "end_meeting", "desk_view"):  # server.py: its own tools
+                self.assertIs(getattr(self.server, name), getattr(core, name), name)
+        for name in ("obsolete_check", "survival_block"):  # the other way: given to the part
+            self.assertIs(getattr(sys.modules["meeting_tools"], name), getattr(core, name), name)
 
     def test_reload_keeps_lock_and_paths(self):
         """A call still in the old core.py and one in the new: same launch lock, same folders; caches start empty."""

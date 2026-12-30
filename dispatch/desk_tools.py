@@ -1,7 +1,7 @@
 """Part of core.py (loaded by `_part`, docs/architecture.md#parts-of-corepy); it never imports core.
 Tools of the Producer on the web desk (docs/desk-tools.md): calls to the desk's local API, journal `desk.jsonl`,
-windows (`desk_show`, `desk_close`, `desk_status`), post-its, mind maps. `end_meeting`, `desk_view` and
-`box_arrange` stay in core.py: they read the meetings."""
+windows (`desk_show`, `desk_close`, `desk_status`), post-its, mind maps. `end_meeting` and
+`desk_view` are in meeting_tools.py, `box_arrange` in core.py: they read the meetings."""
 import json
 import os
 import time

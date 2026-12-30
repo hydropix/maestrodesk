@@ -206,6 +206,8 @@ once releases start.
 
 ### Changed
 
+- Engine: the meetings, with `end_meeting` and `desk_view`, move from `core.py` to its part `dispatch/meeting_tools.py`,
+  unchanged. **Upgrading**: deploy `dispatch`, restart `maestro-web` and `maestro-events`.
 - Engine: the `ssh` start of a worker, written twice (task, turn of a meeting), is one function, `runner.launch_remote`; same
   commands and inputs, frozen by `tests/test_launch_remote.py`. **Upgrading**: deploy `dispatch`, restart `maestro-web` and
   `maestro-events`.

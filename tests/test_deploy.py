@@ -841,6 +841,7 @@ class Deploy(unittest.TestCase):
             body = text[[m.end() for m in re.finditer(r"^(?:import|from) .*\n", text, re.M)][-1]:]
             whole = call.sub(lambda _: body, whole)
             (self.repo / path).unlink()
+        whole = re.sub(r'^sys\.modules\["\w+"\]\.\w+ = \w+\n', "", whole, flags=re.M)  # what core.py gives to a part
         self.edit(self.CORE, whole)
         self.commit("sans partie")
         out = self.ok("dispatch", "--accord")

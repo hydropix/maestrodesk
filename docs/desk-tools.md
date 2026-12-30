@@ -7,7 +7,8 @@ The Producer can end a forgotten meeting, see what the user has on screen, tidy 
 close a window.
 It **never writes the desk's files** (`Edit(~/.dispatch/web/**)` is denied in `maestro/.claude/settings.json`): it goes
 through MCP tools of dispatch (`dispatch/desk_tools.py`, a [part of core.py](architecture.md#parts-of-corepy), and
-`dispatch/server.py`; `end_meeting`, `desk_view` and `box_arrange` stay in `dispatch/core.py`: they read the meetings).
+`dispatch/server.py`; `end_meeting` and `desk_view` read the meetings: `dispatch/meeting_tools.py`; `box_arrange` checks a
+meeting too and stays in `dispatch/core.py`, since `meeting_tools.py` loads `desk_tools.py`).
 
 ## Who owns what
 
