@@ -119,7 +119,8 @@ class Transcript:
             del self.items[:-CHAT_LIMIT * 2]
 
     def _add(self, d):
-        """One line of the transcript. A malformed one raises (_ingest skips it): what was read before the fault stays."""
+        """One line of the transcript. What was read before a fault stays; _ingest skips the line on AttributeError and
+        TypeError only."""
         t, msg = d.get("type"), d.get("message")
         ts = d.get("timestamp")
         if ts:
