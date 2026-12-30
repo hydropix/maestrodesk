@@ -1288,7 +1288,6 @@ function closeWin(id, quiet) { // quiet: no saving (the caller takes care of it)
   let later = null; // promise of the module: element hidden, then removed once it settles (3 s at most)
   if (mt?.close) { try { later = mt.close(id); } catch (e) { console.error(i18n.t('ui.module_fermeture_c1', mt.module, id), e); } }
   dictLeave(objs.get(id));
-  if (id.startsWith('a:')) asides.delete(id);
   if (id === AD_ID) { clearTimeout(ad.done?.timer); ad.el = null; ad.sig = ''; ad.lsig = ''; ad.done = null; ad.empty = 0; ad.emptyAt = 0; }
   if (id === AF_ID) { af.el = null; af.sig = ''; af.lsig = ''; af.ask = false; }
   if (wins[id]?.type === 'mindmap') MMUI.closed(id); // unfolded: folded first, its save sent
@@ -2730,12 +2729,11 @@ document.addEventListener('keydown', (e) => { // after the viewer, the dictation
 // Windows open before the reload (the file comes from the homelab cache, otherwise re-copied)
 // Restoration: an invalid entry of the layout (shared between PCs) is forgotten instead of stopping the script
 // Kinds of the core that are not in WIN_KINDS (docs/desk-layout.md#kinds-of-window): their lines are below
-const CORE_TYPES = new Set(['aside', 'decision', 'decide', 'todo', 'gal', 'mindmap']);
+const CORE_TYPES = new Set(['decision', 'decide', 'todo', 'gal', 'mindmap']);
 function restoreWin(id, w) {
   const k = WIN_KINDS[w.type]; if (k) { k.restore(id, w); return; }
   if (w.type && !CORE_TYPES.has(w.type)) { MOD.parked.push(id); return; } // module window: reopened once its script ran (modLoad)
-  if (w.type === 'aside') { delete wins[id]; delete pos[id]; }
-  else if (w.type === 'decision') { delete wins[id]; delete pos[id]; order = order.filter((o) => o !== id); layMigrated = true; } // window of one decision (before the "To decide" window): removed, never shown
+  if (w.type === 'decision') { delete wins[id]; delete pos[id]; order = order.filter((o) => o !== id); layMigrated = true; } // window of one decision (before the "To decide" window): removed, never shown
   else if (w.type === 'decide') { if (isPhone()) { delete wins[id]; delete pos[id]; } else openDecWin(null, true); } // rebuilt now, emptied / closed at the 1st poll if nothing is pending
   else if (w.type === 'todo') openTodoWin(true);
   else if (w.type === 'gal') openGalWin({ id: w.msg, files: w.files }, true);
@@ -4657,7 +4655,7 @@ function phTitle(id, long) {
   const w = wins[id];
   const k = WIN_KINDS[w?.type];
   if (long && k?.name) return k.name(w);
-  if (!long) return k?.title || { aside: i18n.t('ui.aparte_2'), gal: i18n.t('ui.gal_images'), mindmap: i18n.t('ui.mm_kicker') }[w?.type] || MOD.types[w?.type]?.title || (MD_EXT.has(w?.ext) ? i18n.t('ui.document') : i18n.t('ui.fichier'));
+  if (!long) return k?.title || { gal: i18n.t('ui.gal_images'), mindmap: i18n.t('ui.mm_kicker') }[w?.type] || MOD.types[w?.type]?.title || (MD_EXT.has(w?.ext) ? i18n.t('ui.document') : i18n.t('ui.fichier'));
   if (w?.type === 'gal') return i18n.t('ui.gal_images_n', (w.files || []).length);
   if (w?.type === 'mindmap') return MMUI.titleOf(MMUI.sum(w.map));
   return w?.name || '';
@@ -5066,7 +5064,7 @@ window.__stab = { report: () => stabReport(), reset: () => { stab.t0 = Date.now(
 // card, with icon and active(m, D)), desk.cardNote({id, text(m, D), tone(m, D), click(m, D), clickable(m, D)}), desk.cardsChanged(), desk.messageButton({id, label(it), icon(it), title(it), visible(it),
 // active(it), click(it)}), desk.messagesChanged(), desk.onMic(fn), desk.onState(fn(D)), desk.onPoll(fn({idle})),
 // desk.icon(name, svgPaths), desk.dictKind(name, spec). Exports: Maestro.modules.get(id).
-const MOD_RESERVED = ['d:', 'a:', 'f:', 'u:', 'm:', 'q:', 'g:', ...Object.values(WIN_KINDS).map((k) => k.pfx).filter(Boolean)]; // window keys of the core
+const MOD_RESERVED = ['d:', 'f:', 'u:', 'm:', 'q:', 'g:', ...Object.values(WIN_KINDS).map((k) => k.pfx).filter(Boolean)]; // window keys of the core
 const modShown = (x, d) => { try { return x.visible ? !!x.visible(d) : true; } catch (e) { return false; } };
 function modWindow(mid, type, spec) {
   const pre = spec.prefix || '';

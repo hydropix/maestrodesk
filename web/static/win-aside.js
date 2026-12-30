@@ -14,6 +14,9 @@ const ASIDE_MODES = {
   full: [i18n.t('ui.contexte_complet'), i18n.t('ui.contexte_complet_du_producer_une_branche')],
 };
 const asides = new Map(); // id -> {el, quote, source, history: [{q, a}], mode, busy}
+WIN_KINDS.aside = { // never reopened: disposable
+  pfx: 'a:', title: i18n.t('ui.aparte_2'), icon: 'note', restore: (id) => winForget(id), close: (id) => { asides.delete(id); },
+};
 let asideSeq = 0, asideSel = null;
 const asideBtn = Object.assign(document.createElement('button'), { type: 'button', className: 'key aside-btn', textContent: i18n.t('ui.demander'), hidden: true });
 // Bounded context around the excerpt (long document: the part surrounding it)
@@ -81,7 +84,7 @@ function openAside(sel) {
   el.setAttribute('aria-label', i18n.t('ui.aparte_sur_un_passage'));
   el.style.width = w + 'px'; el.style.height = h + 'px';
   const opts = Object.entries(ASIDE_MODES).map(([k, [t, tip]]) => `<option value="${k}" title="${esc(tip)}">${esc(t)}</option>`).join('');
-  el.innerHTML = `<span class="as-tape" aria-hidden="true"></span><div class="win-bar">${winTile('note')}
+  el.innerHTML = `<span class="as-tape" aria-hidden="true"></span><div class="win-bar">${winTile(WIN_KINDS.aside.icon)}
     <div class="win-t"><div class="win-name">${i18n.t('ui.aparte_2')}</div><div class="lbl as-sub">${i18n.t('ui.jetable_rien_nest_envoye_au_producer')}</div></div>
     <select class="as-mode" aria-label="${i18n.t('ui.modele_de_laparte')}" title="${esc(ASIDE_MODES.haiku[1])}">${opts}</select>
     ${MIN_BTN}<button type="button" class="key win-btn win-x" aria-label="${i18n.t('ui.fermer_c1')}" title="${i18n.t('ui.fermer_la_discussion_disparait')}">×</button></div>
