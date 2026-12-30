@@ -106,7 +106,7 @@ const PH_DOCS = 'ph-docs', PH_BOXES = 'ph-boxes', PH_LISTS = new Set([PH_DOCS, P
 const phList = { el: null, id: '', html: '' };
 // Windows left open that are contents: no tool window, no box, no "To decide"
 function phDocs() {
-  const tool = new Set([AF_ID, UPD_ID, PIS_ID]), kept = (k) => !k || !(k.tool || k.docs === false);
+  const tool = new Set([AF_ID, PIS_ID]), kept = (k) => !k || !(k.tool || k.docs === false);
   return Object.entries(wins).filter(([id, w]) => objs.has(id) && kept(WIN_KINDS[w.type]) && !tool.has(id) && !MOD.tools.has(id) && !['decision', 'decide', 'mbox', 'box'].includes(w.type));
 }
 function phDocsHtml() {
@@ -156,8 +156,7 @@ function phMenuHtml() {
     [60, tile(PH_DOCS, 'docs', i18n.t('ui.ph_documents'), docs ? (i18n.many(docs) ? i18n.t('ui.ph_n_ouverts', docs) : i18n.t('ui.ph_n_ouvert', docs)) : '')],
     [70, D?.postits_rev != null ? tile(PIS_ID, 'note', i18n.t('ui.pi_liste')) + tile('pi-new', 'note_new', i18n.t('ui.pi_nouveau')) : ''],
     [80, tile(PH_BOXES, 'box', i18n.t('ui.boites_2'))],
-    [90, MOD.menu.filter((m) => modShown(m, D)).map((m) => tile('mod:' + m.id, m.icon, m.label, '', 0, m.sub)).join('')],
-    [100, updShown() ? tile(UPD_ID, 'upd', i18n.t('ui.maj_titre'), updCount(upd.data.behind), upd.data.behind) : '']], tile) + '</div>' + // only when a newer version is published
+    [90, MOD.menu.filter((m) => modShown(m, D)).map((m) => tile('mod:' + m.id, m.icon, m.label, '', 0, m.sub)).join('')]], tile) + '</div>' +
     `<div class="ph-row"><button type="button" class="key" data-ph="theme">${phSvg('theme', 18)}${light ? i18n.t('ui.theme_sombre') : i18n.t('ui.theme_clair')}</button>` +
       `<button type="button" class="key${on ? ' on' : ''}" id="push-mirror" data-ph="push">${phSvg('push', 18)}${on ? i18n.t('ui.notifications_oui') : i18n.t('ui.notifications_2')}</button></div>`;
 }
@@ -174,7 +173,6 @@ function phAct(a) {
   try {
     if (a === 'unread' || a === 'run') phHistOpen(a);
     else if (a === AF_ID) openTodoWin();
-    else if (a === UPD_ID) openUpdWin();
     else if (kind) kind.open();
     else if (a === PIS_ID) openPisWin();
     else if (a === 'pi-new') piNewAtView();

@@ -45,6 +45,12 @@ function renderUpd() {
   if (h === upd.sig) return;
   upd.sig = h; upd.el.querySelector('.upd-body').innerHTML = h;
 }
+WIN_KINDS.update = {
+  id: 'upd', title: i18n.t('ui.maj_titre'), icon: 'upd', tool: true, memo: true, // UPD_ID: not read yet (app.js)
+  open: () => openUpdWin(), restore: () => openUpdWin(true),
+  close: () => { upd.el = null; upd.sig = ''; },
+  tile: { at: 100, show: () => updShown(), sub: () => updCount(upd.data.behind), n: () => upd.data.behind }, // only when a newer version is published
+};
 function openUpdWin(restore) {
   if (objs.has(UPD_ID)) { if (isPhone()) return phOpen(UPD_ID); winMin(UPD_ID, false); toFront(UPD_ID); if (!isVisible(UPD_ID)) centerOn(UPD_ID); return; }
   const old = wins[UPD_ID], w = memoSize(UPD_ID, 'w', 560), h = memoSize(UPD_ID, 'h', 600);
@@ -53,7 +59,7 @@ function openUpdWin(restore) {
   el.className = 'dev obj win updwin wtool';
   el.setAttribute('aria-label', i18n.t('ui.maj_titre'));
   el.style.width = w + 'px'; el.style.height = h + 'px';
-  el.innerHTML = `<div class="win-bar">${winTile('upd')}
+  el.innerHTML = `<div class="win-bar">${winTile(WIN_KINDS.update.icon)}
     <div class="win-t"><div class="win-name">${i18n.t('ui.maj_titre')}</div><div class="lbl">${i18n.t('ui.maj_sous_titre')}</div></div>
     ${MIN_BTN}<button type="button" class="key win-btn win-x" aria-label="${i18n.t('ui.fermer_c1')}" title="${i18n.t('ui.fermer_c1')}">×</button></div>
     <div class="win-body upd-body" data-scroll></div><div class="win-rs" title="${i18n.t('ui.redimensionner')}" aria-hidden="true"></div>`;
