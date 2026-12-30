@@ -154,6 +154,30 @@ class Versions(unittest.TestCase):
         self.assertEqual([prompt.count(t) for t in ("read in time", "never read é", "nor this\none", "from the new version")],
                          [0, 1, 1, 1])
 
+    def test_4_read_noted_only_in_the_output(self):
+        """Launcher killed before it noted the read: out.json says that claude read the message, it is not sent again."""
+        d, _ = self.write("mailbox")
+        self.finish(d, "mailbox")
+        with (d / "out.json").open("a", encoding="utf-8") as f:
+            f.write('{"type":"user","isReplay":true}\n' * 4)
+        self.assertEqual([s["state"] for s in core.slips_of(d)], ["read"] * 3)
+        self.assertIsNone(core.slip_flush(d.name))
+        self.assertEqual(self.launched, [])
+
+    def test_5_session_already_running_again(self):
+        """The unread messages go into the mailbox of the follow-up already running, once; nothing is launched."""
+        d, _ = self.write("partly_sent")
+        self.finish(d, "partly_sent")
+        new = self.task("mailbox")
+        core.write_meta(new, {**core.read_meta(new), "session_id": f"s-{d.name}", "parent": d.name})
+        self.id = 50
+        self.assertTrue(core.slip_flush(d.name))
+        self.assertIsNone(core.slip_flush(d.name))
+        self.assertEqual(self.launched, [])
+        _, line = (new / "inbox.jsonl").read_text(encoding="utf-8").splitlines()
+        self.assertEqual((line.count("still to send"), line.count("sent before")), (1, 0))
+        self.assertEqual([s.get("sent_to") for s in core.slips_of(d)], ["1229-000000-aaaa", new.name])
+
 
 if __name__ == "__main__":
     unittest.main()
