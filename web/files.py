@@ -52,9 +52,9 @@ INLINE = {"pdf": "application/pdf", "png": "image/png", "jpg": "image/jpeg", "jp
           "log": "text/plain; charset=utf-8", "mp4": "video/mp4", "webm": "video/webm",
           "mov": "video/quicktime", "wav": "audio/wav", "mp3": "audio/mpeg", "ogg": "audio/ogg", "oga": "audio/ogg",
           "opus": "audio/ogg", "flac": "audio/flac", "m4a": "audio/mp4"}
-# Sounds: inline player in the attachment (shared player, app.js AUDIO_EXT) and in the window, served by ranges (byte_range)
+# Sounds: inline player in the attachment (shared player, desk-media.js AUDIO_EXT) and in the window, served by ranges (byte_range)
 AUDIOS = {"wav", "mp3", "ogg", "oga", "opus", "flac", "m4a"}
-# Videos: thumbnail in the thread (thumb), player in the viewer and the window (app.js VIDEO_EXT), served by ranges (byte_range)
+# Videos: thumbnail in the thread (thumb), player in the viewer and the window (desk-media.js VIDEO_EXT), served by ranges (byte_range)
 VIDEOS = {"mp4", "webm", "mov"}
 FILE_CSP = "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'"
 # PDF: Chrome's built-in viewer does not display under "default-src 'none'" (inherited

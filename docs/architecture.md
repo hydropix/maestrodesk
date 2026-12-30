@@ -56,14 +56,14 @@ maestro-events (user service): `when` conditions of the registry → `[event]` m
   Files are then served in chunks with `Range` → 206. `files.clean_path` drops a size suffix written after the path
   (`SIZE_SUFFIX`: `(23,7 Mo)`, `(1.2 GB)`, never `(1)` or `(v2)`). The `ssh` probe is tried twice; a machine still
   unreachable answers **503**, and the `ssh` / `scp` stderr is logged (logger `maestro.files`, journal of `maestro-web`).
-- Opening a file never replaces the desk (installed app included, `app.js`): an attachment opens a window on the map
+- Opening a file never replaces the desk (installed app included; `app.js`, viewer in `web/static/desk-media.js`): an attachment opens a window on the map
   (PDF: about 90 % × 86 % of the visible area, bounded 760–1600 × 640–1800 map pixels, unless the user resized it);
   a plain link to `/api/file`, `/api/upload` or `/api/talk/file` (discussion files, Markdown links) is caught and opens
   the viewer `#lb` (image, video, PDF in a frame, text / Markdown read in place, download card otherwise; × and Esc
   close it). On a touch screen (`touchUi`: phone layout or `pointer: coarse`) no PDF goes into a frame (`pdfFrameOk`):
   a card offers "Open in the reader" (`download` → the system's reader, the app stays behind). No content of
   the desk opens a tab or a separate window; windows grow with their "Full screen" button: [desk-fullscreen](desk-fullscreen.md).
-- Sounds (`files.AUDIOS` = `wav`, `mp3`, `ogg`, `oga`, `opus`, `flac`, `m4a`, mirrored by `app.js` `AUDIO_EXT`) are
+- Sounds (`files.AUDIOS` = `wav`, `mp3`, `ogg`, `oga`, `opus`, `flac`, `m4a`, mirrored by `desk-media.js` `AUDIO_EXT`) are
   served inline (`audio/*` in `files.INLINE`, `Range` → 206 like a video; also under `~/.dispatch/files`, `HOME_EXT`).
   An attachment shows a chip: ▶ / ❚❚, time and total, seek bar; its name opens a window with the native `<audio>`
   player (`audBox`, also used by the viewer for a link and by `OPEN:`). The chips drive **one shared player**
@@ -286,6 +286,8 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
 | Boxes, post-its, mind maps: data | `web/boxes.py`, `web/postits.py`, `web/mindmaps.py` | |
 | Map: zoom, drag, mini-map | `web/static/app.js`, `web/static/lod.js` | `---------- vue`, `---------- pointer`, `---------- mini-carte` |
 | Gauges of the PC cards: quota dials and chips, PC resources | `web/static/pc-gauges.js`, `web/static/seuils.js` | `function quotaParts(`, `function resHtml(` |
+| Common base of the page: element lookups, interface scale, escaped text, time strings | `web/static/desk-dom.js` | `function anchorK(`, `function tmPatch(` |
+| Attachments shown, sound player, video thumbnails, full-screen viewer | `web/static/desk-media.js` | `function attHtml(`, `function audToggle(`, `function lbOpen(`, `function mediaInit(` |
 | Conversation window, message field | `web/static/app.js` | `---------- rendu`, `---------- envoyer` |
 | Markdown on the desk: messages, code blocks, documents | `web/static/desk-md.js` | `function md(`, `function mdDoc(` |
 | Dictation in the fields | `web/static/app.js` | `---------- dictation` |

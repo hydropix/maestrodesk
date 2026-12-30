@@ -2,7 +2,7 @@
 /* Maestro — card of a decision, "big view" (docs/decision-view.md): title, question, pictures of the options at one place and one
    size, options, fixed foot "Your choice / Other… / Validate". Same HTML in the "To decide" window (PC) and in the phone panel;
    a chantier block reuses the pictures and the options (media). Data: `card` of /api/state (docs/decision-card.md).
-   Loaded before layout.js (which loads app.js): everything here runs at call time and uses the globals of app.js (i18n, esc,
+   Loaded before layout.js (which loads app.js): everything here runs at call time and uses the globals of the desk scripts (i18n, esc,
    inline, qMd, ansOf, dvHtml, lbOpen, qRender...); app.js calls BV.init(). Nothing is sent from here. One global: BV. */
 const BV = (() => {
   const LS = 'maestro.dec-drafts', KEEP = 14 * 86400e3, MAX = 80, RETRY_MS = 3000, SAME_LEN = 0.3; // s: videos of the same length

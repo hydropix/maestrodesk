@@ -219,6 +219,9 @@ once releases start.
 - Desk: the display of Markdown moves from `app.js` to `web/static/desk-md.js`, the reading of the questions (options,
   recommendation, answers chosen) to `web/static/decision-parse.js`, unchanged. **Upgrading**: deploy `web`, restart
   `maestro-web`, reload the pages.
+- Desk: the common base of the page moves from `app.js` to `web/static/desk-dom.js`; the attachments, the sound player, the
+  video thumbnails and the viewer to `web/static/desk-media.js`, unchanged. **Upgrading**: deploy `web`, restart
+  `maestro-web`, reload the pages.
 - Engine: `dispatch/core.py` can be made of several files, reloaded together without a Reconnect; first part
   `dispatch/remote_cmd.py`. `deploy.sh` copies `core.py` last, at the deployment and at the rollback, and refreshes its date when
   only a part changed. **Upgrading**: deploy `dispatch`, restart `maestro-web` and `maestro-events`. See
