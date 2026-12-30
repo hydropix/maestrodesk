@@ -87,5 +87,6 @@ def release_before(projects: list[str], session: str | None = None) -> list[dict
 
 def released_note(meta: dict) -> str:
     """Sentence of the answer of run_task / follow_up, with a leading space; "" without any."""
-    return "".join(" " + i18n.t("core.ancien_worker_arrete" if r["stopped"] else "core.ancien_worker_absent", r["task"],
-                                meta.get("machine"), r["stopped"]) for r in meta.get("released") or [])
+    machine = meta.get("machine")
+    return "".join(" " + (i18n.t("core.ancien_worker_arrete", r["task"], machine, r["stopped"]) if r["stopped"]
+                          else i18n.t("core.ancien_worker_absent", r["task"], machine)) for r in meta.get("released") or [])
