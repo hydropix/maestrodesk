@@ -125,6 +125,7 @@
 .ph-body .pcs-ln,.ph-body .pcs-m{display:flex;flex-direction:column;align-items:stretch;gap:7px;height:auto;min-height:0;padding:12px;border-radius:16px;background:var(--dev-bg);box-shadow:inset 0 0 0 1px var(--divider)}
 .ph-body .pcs-ln.nd.nd,.ph-body .pcs-m.c-ask{box-shadow:inset 0 0 0 1.5px var(--sig-rim)}
 .ph-body .pcs-hd{gap:12px}
+.ph-body .pcs-ln .pcs-hd{min-height:64px} /* three lines of text, also at rest: a task that arrives moves no row */
 .ph-body .pcs-id{gap:2px}
 .ph-body .pcs-l1{height:auto;min-height:24px}
 .ph-body .pcs-l1 .st{white-space:normal;line-height:18px}

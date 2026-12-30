@@ -21,6 +21,7 @@ PCS = ["atelier", "bureau", "cave", "dortoir"]
 ORDER = "[...document.querySelectorAll('.pcs-ln')].map((e) => e.dataset.pc)"
 RECTS = """[...document.querySelectorAll('.pcs,.pcs-ln,.pcs-pane,.pcs-pane .pcs-body,.pcs-ft')].map((e) => { const r = e.getBoundingClientRect();
   return [e.className.split(' ')[0], Math.round(r.x * 10), Math.round(r.y * 10), Math.round(r.width * 10), Math.round(r.height * 10)]; })"""
+ROWS_PH = "[...document.querySelectorAll('.pcs-ln')].map((e) => [e.dataset.pc, e.offsetTop, e.offsetHeight])"
 
 
 @unittest.skipUnless(tl.CHROMIUM and tl.VENV_PY.exists(), "Chromium ou venv de dispatch absent")
@@ -254,6 +255,11 @@ class MachinesCard(unittest.TestCase):
         self.b.wait(f"{ORDER}[0] === 'dortoir'", 10)
         self.assertEqual(self.b.js("document.querySelectorAll('.pcs-pane, .pcs-grab').length"), 0)
         self.shot("machines-telephone")
+        before = self.b.js(ROWS_PH)
+        i = task(self.s.home, 71, "p-cave", "cave", "Tâche", running=True, age=5)
+        self.b.wait(f"D.tasks.some((t) => t.id === '{i}') && document.querySelector('.pcs-ln[data-pc=cave] .pcs-cn')", 20)
+        self.b.settle()
+        self.assertEqual(self.b.js(ROWS_PH), before, "une tâche qui arrive ne décale pas la liste du téléphone")
 
 
 if __name__ == "__main__":

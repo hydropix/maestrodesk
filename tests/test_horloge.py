@@ -235,13 +235,13 @@ class TestNavigateur(unittest.TestCase):
         write_data(self.w, crit=False)
         self.load()
         b = self.b
-        b.wait("!!document.querySelector('[data-obj^=\"m:\"] .dial:not(.dim)')", 10)
+        b.wait("!!document.querySelector('.pcs-pane .dial:not(.dim)')", 10)
         self.assertEqual(b.js("document.querySelectorAll('.dial.crit, .q-chip.crit').length"), 0)
 
     def test_95_pile_pas_de_pulsation(self):
         write_data(self.w, used=.95)  # the threshold is strict: beyond 95 %
         self.load()
-        self.b.wait("!!document.querySelector('[data-obj^=\"m:\"] .dial:not(.dim)')", 10)
+        self.b.wait("!!document.querySelector('.pcs-pane .dial:not(.dim)')", 10)
         self.assertEqual(self.b.js("document.querySelectorAll('.dial.crit, .q-chip.crit').length"), 0)
 
     def test_toute_la_largeur(self):

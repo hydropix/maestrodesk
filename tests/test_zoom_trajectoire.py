@@ -185,7 +185,7 @@ class TestZoomTrajectoire(unittest.TestCase):
     def test_cadrer_f(self):
         """F with the pointer on the floor (see all) then on the console (reading): level and position monotonic."""
         b = self.b
-        b.js("pos.console = [2500, 1500]; placeObj('console')")
+        b.js("pos.console = [2500, 1500]; placeObj('console'); pos.pcs = [100, 900]; placeObj('pcs')")  # the pointer below is on the floor
         f = dict(key="f", code="KeyF", windowsVirtualKeyCode=70)
         self.mouse("mouseMoved", 5, self.H / 2, button="none")
         self.start(1.2)
