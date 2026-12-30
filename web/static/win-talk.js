@@ -21,6 +21,12 @@ const TALK_ICO = {
 const talkIco = (k, s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TALK_ICO[k]}</svg>`;
 const TALK_BUB = '<svg class="mt-snd-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + WIN_ICO.talk + '</svg>';
 const talkWins = new Map(); // id -> {el, data, sig, busy, at, sending, pendingText, pendingFiles, pieces, lost}
+WIN_KINDS.talk = {
+  pfx: TALK_PFX, title: i18n.t('ui.discussion'), icon: 'talk',
+  restore: (id, w) => { if (w.talk) openTalkWin(w.talk, true); else winForget(id); },
+  close: (id) => { const t = talkWins.get(id.slice(TALK_PFX.length)); t?.pieces.forEach((p) => p.url && URL.revokeObjectURL(p.url)); talkWins.delete(id.slice(TALK_PFX.length)); },
+  each: () => talkWins.keys(), poll: (talk) => refreshTalkWin(talk), wake: (id) => refreshTalkWin(id.slice(TALK_PFX.length), true),
+};
 const talkList = { el: null, sig: '', gone: new Map(), ask: null }; // gone: id -> {title, timer, done} (pending deletion); ask: id whose deletion is being confirmed
 WIN_KINDS.talks = {
   id: TALKS_ID, title: i18n.t('ui.discussions'), icon: 'talk', tool: true, stay: true,
@@ -177,7 +183,7 @@ function openTalkWin(id, restore) {
   el.className = 'dev obj win twin dlwin';
   el.setAttribute('aria-label', i18n.t('ui.discussion_libre_0', id));
   el.style.width = w + 'px'; el.style.height = h + 'px';
-  el.innerHTML = `<div class="win-bar dl-bar">${winTile('talk')}
+  el.innerHTML = `<div class="win-bar dl-bar">${winTile(WIN_KINDS.talk.icon)}
     <div class="win-t"><span class="eng dl-kind">${i18n.t('ui.discussion_libre')}</span><h2 class="win-name" title="${i18n.t('ui.double_clic_renommer')}">${esc(wins[wid].name)}</h2>
       <div class="dl-id"><span class="dl-model" hidden></span><span class="lbl twin-sub"></span></div></div>
     <span class="mt-st dl-st"><span class="led"></span><span class="twin-st"></span></span>
