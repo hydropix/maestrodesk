@@ -107,7 +107,8 @@ def write_data(w, crit=True, used=None, hours="0-6"):
 class Web(tr.Web):
     def __init__(self):
         self.timers = tempfile.TemporaryDirectory(prefix="horloge-timers-")
-        Path(self.timers.name, "maestro-hygiene.timer").write_text("[Timer]\nOnCalendar=Sun *-*-* 10:00\n")
+        day = "Mon Tue Wed Thu Fri Sat Sun".split()[(dt.date.today().weekday() + 4) % 7]  # never close to now: its label takes room
+        Path(self.timers.name, "maestro-hygiene.timer").write_text(f"[Timer]\nOnCalendar={day} *-*-* 10:00\n")
         import os
         os.environ["MAESTRO_TIMERS_DIR"] = self.timers.name  # inherited by app.py (tr.Web copies os.environ)
         try:
@@ -210,9 +211,8 @@ class TestNavigateur(unittest.TestCase):
         time.sleep(1.2)  # past the rounding to the second
         b.js("dispatchEvent(new Event('resize'))")  # drawn again
         time.sleep(0.5)
-        left = b.js("""[...document.querySelectorAll('#clk .clk-ev')].filter((e) => e.textContent.includes('Contrôle machine injoignable'))
-          .map((e) => parseFloat(e.style.left))""")
-        self.assertEqual(left, [0])
+        left = b.js("[...document.querySelectorAll('#clk .clk-ev.producer.cond')].map((e) => parseFloat(e.style.left))")
+        self.assertEqual(left, [0])  # the only conditional promise; the mark, not its label, which needs room
 
     def test_jauge_pulse(self):
         b = self.b
