@@ -124,6 +124,11 @@ same commit: [README](README.md), [architecture](docs/architecture.md), [modules
 this file and [SECURITY](SECURITY.md). State each fact in one place and link to it from elsewhere. A failure that
 cost real time gets a line in [pitfalls](docs/pitfalls.md): the symptom, then the method that works.
 
+## Changelog
+
+A user-visible change adds its own file to `changelog.d/`, in the same commit: name, format and assembly at a release
+in [changelog.d/README.md](changelog.d/README.md). Never edit `CHANGELOG.md` for it.
+
 ## Translations (i18n)
 
 The engine and the desk speak French and English. To add or change a text:

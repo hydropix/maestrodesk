@@ -91,7 +91,7 @@ maestro update             # git pull --ff-only, ./install.sh, restart maestro-w
 continues with the new code: `./install.sh` (saved choices; extra options after `--`, e.g.
 `maestro update -- --no-venv`), `systemctl --user try-restart maestro-web maestro-events` (+ `maestro-voice` with
 dictation, `maestro-speak` with `SPEAK=on`; `--no-restart` skips it), then the Producer prompt check below, the CHANGELOG lines added since the
-installed commit and the hand steps (table). It never restarts the `maestro` unit. Same steps by hand:
+installed commit ([pending entries](../changelog.d/README.md) included) and the hand steps (table). It never restarts the `maestro` unit. Same steps by hand:
 `git pull --ff-only`, `./install.sh`, `systemctl --user restart maestro-web maestro-events`.
 
 The desk shows « Update (n) » when the followed branch on GitHub has commits that are not installed (installed

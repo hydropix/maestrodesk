@@ -82,6 +82,39 @@ class Update(unittest.TestCase):
         cl.write_text(t.replace("## [Unreleased]\n", f"## [Unreleased]\n\n{NEW_CHANGELOG_LINE}\n", 1), encoding="utf-8")
         self.git(self.up, "commit", "-q", "-am", "v2")
 
+    def commit_up(self, msg):
+        self.git(self.up, "add", "-A")
+        self.git(self.up, "commit", "-q", "-m", msg)
+
+    def release_up(self):
+        r = subprocess.run([sys.executable, str(self.up / "tools" / "changelog.py")], capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.commit_up("release")
+
+    def test_changelog_pending_entries(self):
+        """maestro update lists the entries of changelog.d/, and a release does not list them a second time."""
+        def listed():
+            out = self.update("--check")
+            return out.split("New in the CHANGELOG since your version:", 1)[1] if "New in the CHANGELOG" in out else ""
+
+        pending = self.up / "changelog.d"
+        (pending / "20990101-0000-seen.added.md").write_text("- Entry already installed.\n", encoding="utf-8")
+        with open(pending / "README.md", "a", encoding="utf-8") as f:
+            f.write("\n- Not an entry.\n")
+        self.commit_up("entry")
+        out = listed()
+        self.assertIn("- Entry already installed.", out)
+        self.assertNotIn("Not an entry", out)
+        self.update("--no-restart")
+        # installed before the release: only what is new since
+        (pending / "20990102-0000-new.fixed.md").write_text("- Entry new in the release.\n", encoding="utf-8")
+        self.commit_up("second entry")
+        self.release_up()  # the second entry is added and assembled within the range
+        self.assertFalse(list(pending.glob("2*.md")))
+        out = listed()
+        self.assertNotIn("Entry already installed", out)
+        self.assertEqual(out.count("- Entry new in the release."), 1, out)
+
     def systemctl_calls(self):
         lines = self.log.read_text().splitlines() if self.log.exists() else []
         return [ln for ln in lines if ln.startswith("systemctl ")]

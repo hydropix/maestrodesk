@@ -810,9 +810,26 @@ def ask(question: str) -> bool:
 
 
 def changelog_lines(old: str, new: str) -> list[str]:
-    """Non-empty CHANGELOG lines added between two commits."""
-    d = git("diff", "-U0", old, new, "--", "CHANGELOG.md")
-    return [ln[1:] for ln in d.stdout.splitlines() if ln.startswith("+") and not ln.startswith("+++") and ln[1:].strip()]
+    """CHANGELOG lines added between two commits, changelog.d/ included; not twice what a release moved from there."""
+    d = git("diff", "-U0", "--no-renames", old, new, "--", "CHANGELOG.md", "changelog.d")
+    added, seen, name, hunk = [], {}, "", False
+    for ln in d.stdout.splitlines():
+        if ln.startswith("diff --git "):
+            name, hunk = ln.rsplit(" b/", 1)[-1], False
+        elif ln.startswith("@@"):
+            hunk = True
+        elif hunk and name != "changelog.d/README.md" and ln[1:].strip():
+            if ln.startswith("+"):
+                added.append((name, ln[1:]))
+            elif ln.startswith("-") and name.startswith("changelog.d/"):
+                seen[ln[1:]] = seen.get(ln[1:], 0) + 1
+    out = []
+    for name, text in added:
+        if name == "CHANGELOG.md" and seen.get(text):
+            seen[text] -= 1
+        else:
+            out.append(text)
+    return out
 
 
 def print_changelog(lines: list[str]) -> None:

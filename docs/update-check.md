@@ -37,7 +37,8 @@ Without `commit`, `branch` or `repo` the desk makes no request and shows nothing
 
 Answer (same authentication as every `/api` route): `{enabled, available, behind, installed, commit, latest, commits:
 [{sha, title, date}], changelog_url, command: "maestro update", checked_at, error}`. `available` = `behind > 0` and no
-error. `changelog_url` = `https://github.com/<repo>/blob/<branch>/CHANGELOG.md`.
+error. `changelog_url` = `https://github.com/<repo>/blob/<branch>/CHANGELOG.md`
+(without the [pending entries](../changelog.d/README.md) of `changelog.d/`, not yet released).
 
 ## Desk (`web/static/win-update.js`)
 
