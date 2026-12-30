@@ -25,7 +25,7 @@ def const(name):
     return re.search(rf"^const {name} = .*$", JS, re.M).group(0)
 
 
-PARSE = "\n".join([const(n) for n in ("OPT_LINE", "REC_MARK", "REC_REF", "REC_TAIL", "REC_LINE", "REC_SENT", "optSplit", "recKey", "ansOf")]
+PARSE = "\n".join([const(n) for n in ("OPT_LINE", "REC_MARK", "REC_NOT", "REC_EN", "REC_REF", "REC_TAIL", "REC_LINE", "REC_SENT", "optSplit", "recKey", "ansOf")]
                   + [fn(n) for n in ("optRun", "splitOptions", "noKey", "optOf", "parseQuestion", "loopOptions")])
 
 

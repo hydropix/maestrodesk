@@ -43,6 +43,18 @@ class Titres(unittest.TestCase):
                   "Le Director demande : « ajoute un bouton pour exporter la scène »"):
             self.assertEqual(self.app.guess_title(p), "Ajoute un bouton pour exporter la scène", p)
 
+    def test_en_anglais(self):
+        want = "Add a button to export the scene"
+        for p in (f"The Director asks: « {want} »", f"The Director asks, on the phone: « {want}. Then test it. »", f"Request of the Director: {want}."):
+            self.assertTrue(self.app.guess_title(p).startswith(want) and "«" not in self.app.guess_title(p), self.app.guess_title(p))
+        self.assertEqual(self.app.guess_title("The Director asks: « Fix it »"), "Fix it")
+
+    def test_sous_titres(self):
+        """A heading of the prompt is not a sentence of the work; `#` glued to a word is not a heading."""
+        self.assertEqual(self.app.guess_title("## Fichiers concernés\n\nCorriger le flou des ombres portées"), "Corriger le flou des ombres portées")
+        self.assertEqual(self.app.guess_title("### Work to be done\n« ajoute un bouton pour exporter la scène »"), "Ajoute un bouton pour exporter la scène")
+        self.assertEqual(self.app.guess_title("#42 corriger le flou"), "#42 corriger le flou")
+
     def test_message_direct(self):
         for i, suffix in enumerate((" (message direct de Alice)", " (message direct du directeur)", " (message direct du Director)")):
             d = Path(self.tmp.name) / f"t{i}"

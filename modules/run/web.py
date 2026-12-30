@@ -26,7 +26,7 @@ import person  # noqa: E402  (web/person.py)
 app = None  # web/app.py (live view of its globals), set by register()
 API = None
 
-# Same split as md() in web/static/app.js: the info string of a fence is the rest of its line.
+# Same split as md() in web/static/desk-md.js: the info string of a fence is the rest of its line.
 FENCE = re.compile(r"```([^\n]*)\n?")
 MARK = re.compile(r"run:([\w.-]{1,40})", re.ASCII)  # whole info string (stripped), e.g. run:pc-studio
 CMD_MAX = 2000             # characters of the command (cmd.exe line limit: 8191)

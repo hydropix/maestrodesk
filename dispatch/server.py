@@ -287,14 +287,14 @@ def box_arrange(action: str, box: str = "", name: str = "", items: list[dict] | 
 @mcp.tool()
 def desk_show(kind: str, target: str, urgent: bool = False, note: str = "") -> str:
     """Shows the user a window of their desk. kind: meeting | task | report (task id) | file ("h:<path under
-    ~/.dispatch/files>" or "<date>/<name>") | postit (note id n…). urgent=false: quiet opening (box if they are away); urgent=true: front,
+    ~/.dispatch/files>" or "<date>/<name>") | postit (note id n…) | mindmap (map id m…). urgent=false: quiet opening (box if they are away); urgent=true: front,
     never while they type. Read desk_view() first; 10 commands max / 10 min."""
     return _call("desk_show", dict(kind=kind, target=target, urgent=urgent, note=note))
 
 
 @mcp.tool()
 def desk_close(kind: str, target: str) -> str:
-    """Closes the window of a meeting / task / report / file / post-it on the user's desk (ignored if they are using it).
+    """Closes the window of a meeting / task / report / file / post-it / mind map on the user's desk (ignored if they are using it).
     The meeting keeps running: to end it, end_meeting."""
     return _call("desk_close", dict(kind=kind, target=target))
 

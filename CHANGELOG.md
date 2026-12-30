@@ -319,6 +319,12 @@ once releases start.
 
 ### Fixed
 
+- Questions: a recommendation written in English in a sentence ("Recommendation: B", "My recommendation is B", "I recommend B")
+  marks its option, like the French ones; only "(recommended)" did. **Upgrading**: deploy `dispatch` and `web` together, restart
+  `maestro-web` and `maestro-events`, reload the pages.
+- Title of a task without a "# title" line: a heading of its text ("## …") is no longer taken as the title, and "The Director asks:
+  « … »" gives the quote without its marks. **Upgrading**: restart `maestro-web`.
+- Description of the tool `desk_show`: `mindmap` is listed. **Upgrading**: Reconnect the `dispatch` MCP server.
 - `maestro update` resumes an update that was cut before its end instead of answering "already up to date": installation, restart of
   the services and CHANGELOG lines since the version before it. See [docs/install.md](docs/install.md#24-updating).
 - `deploy.sh`: run again after a copy that was cut, it refreshes the date of `core.py` when one of its parts is newer, so the new

@@ -1,6 +1,6 @@
 'use strict';
 // Module run (docs/run.md): "Run on <machine>" under the run:<machine> blocks of the Producer's messages
-// (.b-mae[data-item] .cb[data-run], marked by md() in app.js), confirmation, then output and exit code.
+// (.b-mae[data-item] .cb[data-run], marked by md() in desk-md.js), confirmation, then output and exit code.
 // The page sends which block it is and what it showed; the server reads the command from the transcript itself.
 Maestro.modules.define('run', (desk) => {
   const TEXTS = {

@@ -235,6 +235,17 @@ QUESTIONS = ["Which?\nA : Red — warm (recommandé)\nB : Blue — cold", "Which
              "Which?\nB : Blue — cold (recommandé)\nA : Red — warm", "Which? B : Blue / A : Red", "B : Blue / A : Red", "Which?\nC : c\nA : a\n\nB : b", "Which?\nA : a\nC : c\nB : b",
              "Which?\nB : b\nC : c", "Which?\nB : b\nRecommandation : A\nA : a", "Which?\n2) two\n1) one", "2) Is it blue? 1) Is it red?", "Which?\nB : b\ntext\nA : a",
              "Which?\nA : a\nB : b\nA : again", "Which?\nB : b\nB : c\nA : a"]
+# recommendation in English: (text, letter of the recommended option or None)
+AB_EN = "\nA : Red\nB : Blue"
+ENGLISH = [("Which?" + AB_EN + "\nRecommendation: B", "B"), ("Which?" + AB_EN + "\nMy recommendation: B, cheaper", "B"),
+           ("Which?" + AB_EN + "\n**Recommendation:** B because it is cheaper", "B"), ("Which?" + AB_EN + "\nRecommendation: A because it is warm", "A"),
+           ("Which? Recommendation: B." + AB_EN, "B"), ("Which? I recommend B." + AB_EN, "B"), ("Which? I'd recommend option B." + AB_EN, "B"),
+           ("Which? My recommendation is B." + AB_EN, "B"), ("Which? Recommended: B" + AB_EN, "B"), ("Which?" + AB_EN + ". My recommendation: A", "A"),
+           ("Which?" + AB_EN + ". I recommend B", "B"), ("Which?\nA : Red\nB : Blue (my recommendation)", "B"), ("Which?\nA : Red — my recommendation\nB : Blue", "A"),
+           # "A" as a word, a number that counts
+           ("Which?" + AB_EN + "\nRecommendation: A new layout, later", None), ("Which? I recommend 2 passes." + AB_EN, None),
+           ("Which? The recommended A4 size is kept." + AB_EN, None), ("Which?" + AB_EN + "\nRecommendation: neither", None)]
+QUESTIONS += [q for q, _ in ENGLISH]
 
 
 class SameAsThePage(unittest.TestCase):
@@ -245,6 +256,12 @@ class SameAsThePage(unittest.TestCase):
             opts, ref = dc.options_of_text(q)
             c = dc.build(opts, [], ref=ref)
             self.assertEqual([[o["key"], o["label"], o["description"], o["key"] == c["recommended"]] for o in c["options"]], js, q)
+
+    def test_recommendation_in_english(self):
+        for q, want in ENGLISH:
+            opts, ref = dc.options_of_text(q)
+            self.assertEqual([o["label"].split(" ")[0].rstrip(".") for o in opts], ["Red", "Blue"], q)
+            self.assertEqual(dc.build(opts, [], ref=ref)["recommended"], want, q)
 
     def test_written_in_another_order(self):
         keys = lambda q: [k for k, _ in dc.parse_question(q)[0]]

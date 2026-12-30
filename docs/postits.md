@@ -75,10 +75,10 @@ Permission `mcp__dispatch__postit` in `maestro/.claude/settings.json`; one line 
 
 | Step | Why |
 |---|---|
-| `./deploy.sh web dispatch --accord --restart` | New `web/postits.py`, routes `/api/postits`, `postits_rev`, kind `postit`: desk restart. `dispatch/core.py`, `server.py`, `i18n/*.json`, `prompts/producer.md` are in the `dispatch` group, which `web` needs here (catalogues changed: `web` alone is refused) |
-| Restart `maestro-events` and run `events.py --check` (administrator) | `core.py` changed ([deploy](deploy.md#groups)) |
+| `./deploy.sh web dispatch --accord --restart` | New `web/postits.py`, routes `/api/postits`, `postits_rev`, kind `postit`: desk restart. `dispatch/desk_tools.py` ([part of core.py](architecture.md#parts-of-corepy)), `server.py`, `i18n/*.json`, `prompts/producer.md` are in the `dispatch` group, which `web` needs here (catalogues changed: `web` alone is refused) |
+| Restart `maestro-events` and run `events.py --check` (administrator) | `desk_tools.py`, a part of `core.py`, changed ([deploy](deploy.md#groups)) |
 | Install `maestro/.claude/settings.json` and the rendered prompt (`MAESTRO_INSTANCE=<instance> python3 ~/dispatch/prompts.py producer -o ~/maestro/CLAUDE.md`), administrator | Not copied by `deploy.sh`; must be in place **before** the Reconnect, otherwise the new tool asks for permission in tmux |
-| Reconnect the `dispatch` MCP server (`/mcp` in the Producer's session, by the human) | New MCP tool `postit` (`server.py`). Meanwhile: `extra(name="postit", arguments={…})` (`core.py` is reloaded on the next call) |
+| Reconnect the `dispatch` MCP server (`/mcp` in the Producer's session, by the human) | New MCP tool `postit` (`server.py`). Meanwhile: `extra(name="postit", arguments={…})` (`desk_tools.py` is reloaded with `core.py` on the next call) |
 | Nothing else | `postits.json` is created on first use, in a folder the desk already writes (`~/.dispatch/web`): no migration |
 
 ## Tests
