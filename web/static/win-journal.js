@@ -11,6 +11,12 @@ const JR_TYPES = [['all', i18n.t('ui.tout_c1')], ['task', i18n.t('ui.taches')], 
 const JR_GROUPS = [['p', i18n.t('ui.par_projet')], ['m', i18n.t('ui.par_machine')], ['h', i18n.t('ui.par_heure')]];
 const JR_ST = { ok: i18n.t('ui.finie_c1'), err: i18n.t('ui.echec_2'), ask: i18n.t('ui.question_c1'), run: i18n.t('ui.en_cours_3'), cx: i18n.t('ui.annulee_2'), int: i18n.t('ui.interrompue_c1'), queued: i18n.t('ui.en_file'), warn: i18n.t('ui.attention_c1'), todo: i18n.t('ui.promis_c1') };
 const jr = { el: null, data: null, err: '', sig: '', timer: 0, at: 0, q: '', qTimer: 0, fold: {}, seq: 0 };
+WIN_KINDS.jr = {
+  id: JR_ID, title: i18n.t('html.journal'), icon: 'jr', tool: true, stay: true,
+  open: () => openJrWin(), restore: () => openJrWin(true), wake: () => refreshJr(),
+  close: () => { clearInterval(jr.timer); clearTimeout(jr.qTimer); jr.el = null; jr.sig = ''; jr.data = null; },
+  tile: { at: 30, show: () => D?.journal, sub: () => i18n.t('ui.ph_par_jour') }, // desk from before the journal: absent
+};
 const jrW = () => wins[JR_ID] || {};
 const jrMoney = (c) => i18n.t('ui.environ_cout_c1', c >= 100 ? Math.round(c) : c.toFixed(2).replace('.', DECSEP));
 const jrTime = (e) => (e.nt ? '—' : new Date(e.at * 1000).toLocaleTimeString(i18n.locale, { hour: '2-digit', minute: '2-digit' }));
@@ -39,7 +45,7 @@ function openJrWin(restore) {
   el.className = 'dev obj win jwin wtool';
   el.setAttribute('aria-label', i18n.t('html.journal'));
   el.style.width = w + 'px'; el.style.height = h + 'px';
-  el.innerHTML = `<div class="win-bar">${winTile('jr')}
+  el.innerHTML = `<div class="win-bar">${winTile(WIN_KINDS.jr.icon)}
     <div class="win-t"><div class="win-name">${i18n.t('html.journal')}</div><div class="lbl jr-sub">${i18n.t('ui.par_journee_machines_et_projets')}</div></div>
     <button type="button" class="key win-btn jr-copy" title="${i18n.t('ui.copier_la_vue_affichee_texte_brut')}">${i18n.t('ui.copier_c1')}</button>
     ${MIN_BTN}<button type="button" class="key win-btn win-x" aria-label="${i18n.t('ui.fermer_c1')}" title="${i18n.t('ui.fermer_c1')}">×</button></div>

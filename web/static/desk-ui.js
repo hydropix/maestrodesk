@@ -22,6 +22,25 @@ const WIN_ICO = {
   upd: '<circle cx="12" cy="12" r="9"/><path d="M12 16.5v-9M8.5 11 12 7.5l3.5 3.5"/>',
 };
 const winTile = (k, led) => `<span class="wtile" data-ico="${k}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${WIN_ICO[k]}</svg>${led ? '<span class="led"></span>' : ''}</span>`;
+// ---------- kinds of window of the core (docs/desk-layout.md#kinds-of-window) ----------
+// WIN_KINDS[type] = {…}, declared once by the file that holds the window; read by app.js and phone-menu.js, which have no list
+// of their own. type: value of `type` in the layout, never renamed. A module declares its windows with desk.window (MOD.types).
+//   id: window id of a kind with a single window; pfx: start of the ids otherwise (also refused to the modules)
+//   restore(id, w): opens the window again from its entry of the layout; close(id): its own cleanup, before the element goes
+//   each(), poll(id): ids of the open ones, drawn again at each poll; wake(id): read again when the window comes back in sight
+//   title: short title; name(w): full one (else the name kept in the layout); icon: name in WIN_ICO
+//   memo: place and size kept after closing
+// Phone: tool: tool of the menu, not a content of "Open documents"; docs: false = not in "Open documents" either; stay: no "Close"
+//   in the bar of its panel; open(): opened by the menu; tile {at, show(), sub(), n(), tip()}: its tile, at = place among
+//   the others (phMenuHtml); panel(): run when its panel is shown; panelTitle(): title of the bar when it changes
+// Only functions here: the names of app.js do not exist yet when this file and the win-*.js are read.
+const WIN_KINDS = Object.create(null); // no prototype: the type comes from a file
+// Kind of a window: by the type of its entry, else (entry gone or without type) by its id. undefined: file, module, unknown
+function winKind(id) {
+  const t = wins[id]?.type;
+  return t ? WIN_KINDS[t] : Object.values(WIN_KINDS).find((k) => k.id === id || (k.pfx && id.startsWith(k.pfx)));
+}
+function winForget(id) { delete wins[id]; delete pos[id]; } // entry that opens nothing
 const MIC_SVG = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 // Dictation in a field (docs/modules.md#shipped-modules): same mic, Cancel and visualizer as the console, in a
 // .field[data-dict=<kind>] wrapper; the target is created on first click (dictTarget). dictField: reduced field (dict-s).

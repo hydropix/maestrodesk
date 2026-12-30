@@ -26,6 +26,7 @@ const READ_AFTER = 12 * 3600, H = 3600, BOX_ID = 'box', MEM_ID = 'mem', HIST_ID 
 let D = { now: 1e6, tasks: [], older: [] }, order = [], layMigrated = false, saves = 0, notes = [], closed = [];
 const tasksRead = new Set(), BOOT = { cls: 'phone', source: 'server' }, saved = {}, wins = {}, pos = {}, objs = new Map(), phStack = [];
 let peekId = null;
+const WIN_KINDS = { hist: { tool: true }, box: { docs: false }, mbox: { docs: false } };
 const MOD = { tools: new Set() }, STATES = { running: ['EN COURS'], queued: ['EN ATTENTE'], done: ['FINI'], cancelled: ['ANNULÉE'] };
 const i18n = { t: (k, n) => k.slice(3) + (n ?? ''), many: (n) => n > 1 }, esc = String, tm = (s) => s, dur = (s) => s + 's';
 const taskTitle = (t) => t.title || t.id, stateKey = (t) => t.state, hhmm = () => 'HH:MM', dayMonth = () => 'JJ mois', relLbl = () => 'joint', machShort = (m) => m;

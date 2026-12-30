@@ -269,7 +269,7 @@ function wakeNow(id) {
   if (id.startsWith('t:')) refreshTaskWin(id.slice(2), true);
   else if (id.startsWith(TALK_PFX)) refreshTalkWin(id.slice(TALK_PFX.length), true);
   else if (id === MEM_ID) refreshMem();
-  else if (id === JR_ID) refreshJr();
+  else winKind(id)?.wake?.(id);
 }
 const wakeAll = () => { for (const id of [...stale]) wake(id); };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) wakeAll(); });
@@ -1287,7 +1287,8 @@ function closeWin(id, quiet) { // quiet: no saving (the caller takes care of it)
   if (id === fullId) winFull(null);
   if (id === MEM_ID) { clearInterval(mem.timer); mem.el = null; mem.sig = ''; }
   if (id === HIST_ID) { hist.el = null; hist.sig = ''; }
-  if (id === JR_ID) { clearInterval(jr.timer); clearTimeout(jr.qTimer); jr.el = null; jr.sig = ''; jr.data = null; }
+  const kind = winKind(id); // kind of the core (WIN_KINDS, desk-ui.js): its own cleanup
+  kind?.close?.(id);
   if (id.startsWith('t:')) taskWins.delete(id.slice(2));
   if (id.startsWith('mt:')) meetWins.delete(id.slice(3));
   if (id === TALKS_ID) { talkList.el = null; talkList.sig = ''; }
@@ -1304,7 +1305,7 @@ function closeWin(id, quiet) { // quiet: no saving (the caller takes care of it)
   if (wins[id]?.type === 'note') piWins.delete(id);
   if (wins[id]?.type === 'mindmap') MMUI.closed(id); // unfolded: folded first, its save sent
   if (id === 'pis') { pi.list.el = null; pi.list.sig = ''; } // PIS_ID (literal: closeWin may run before its declaration)
-  if (MEMO_IDS.includes(id) && pos[id] && wins[id]) memo[id] = { x: pos[id][0], y: pos[id][1], w: wins[id].w, h: wins[id].h, s: [vp.clientWidth, vp.clientHeight] };
+  if ((kind?.memo || MEMO_IDS.includes(id)) && pos[id] && wins[id]) memo[id] = { x: pos[id][0], y: pos[id][1], w: wins[id].w, h: wins[id].h, s: [vp.clientWidth, vp.clientHeight] };
   untrack(id);
   const gone = objs.get(id);
   if (gone && typeof later?.then === 'function') {
@@ -2727,10 +2728,12 @@ document.addEventListener('keydown', (e) => { // after the viewer, the dictation
 });
 // Windows open before the reload (the file comes from the homelab cache, otherwise re-copied)
 // Restoration: an invalid entry of the layout (shared between PCs) is forgotten instead of stopping the script
-const CORE_TYPES = new Set(['aside', 'task', 'mem', 'hist', 'jr', 'report', 'box', 'pile', 'mbox', 'meeting', 'talks', 'talk', 'decision', 'decide', 'todo', 'gal', 'update', 'note', 'pis', 'mindmap']);
+// CORE_TYPES: kinds of the core that are not in WIN_KINDS (desk-ui.js)
+const CORE_TYPES = new Set(['aside', 'task', 'mem', 'hist', 'report', 'box', 'pile', 'mbox', 'meeting', 'talks', 'talk', 'decision', 'decide', 'todo', 'gal', 'update', 'note', 'pis', 'mindmap']);
 function restoreWin(id, w) {
+  const k = WIN_KINDS[w.type]; if (k) { k.restore(id, w); return; }
   if (w.type && !CORE_TYPES.has(w.type)) { MOD.parked.push(id); return; } // module window: reopened once its script ran (modLoad)
-  if (w.type === 'aside') { delete wins[id]; delete pos[id]; } else if (w.type === 'task') openTaskWin(w.task, true); else if (w.type === 'mem') openMemWin(true); else if (w.type === 'hist') openHistWin(true); else if (w.type === 'jr') openJrWin(true);
+  if (w.type === 'aside') { delete wins[id]; delete pos[id]; } else if (w.type === 'task') openTaskWin(w.task, true); else if (w.type === 'mem') openMemWin(true); else if (w.type === 'hist') openHistWin(true);
   else if (w.type === 'report') openReportWin(w.task, true); else if (w.type === 'box' || w.type === 'pile') openBoxWin(true, false, id);
   else if (w.type === 'mbox') { /* Director box: built at the first /api/boxes (mbSync) */ }
   else if (w.type === 'meeting') { if (w.meeting) openMeetWin(w.meeting, true); else { delete wins[id]; delete pos[id]; } }
@@ -4624,6 +4627,7 @@ async function poll() {
     pollStep(renderTalkList);
     pollStep(renderTip); pollStep(phRender); pollStep(mbPoll); pollStep(piPoll); pollStep(() => MMUI.poll(D));
     pollStep(modButtons); for (const fn of MOD.state) pollStep(() => fn(D)); // modules: buttons, state handlers
+    for (const k of Object.values(WIN_KINDS)) if (k.poll) for (const id of k.each()) pollStep(() => k.poll(id));
     for (const id of taskWins.keys()) pollStep(() => refreshTaskWin(id));
     for (const id of meetWins.keys()) pollStep(() => { renderMeetIds(id); refreshMeetWin(id); });
     for (const id of talkWins.keys()) pollStep(() => refreshTalkWin(id));
@@ -4652,7 +4656,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { si
 // the history: the phone's back returns to the previous panel, then to the conversation.
 const phSheet = $('#ph-sheet'), phBody = $('#ph-body'), phMenu = $('#ph-menu'), phMenuIn = $('#ph-menu-in'), phNote = $('#ph-note'), phQ = $('#ph-q');
 const phStack = []; // 'questions', 'pc', MEM_ID, HIST_ID, or a window id (f:…, u:…, t:…)
-const PH_TITLES = { questions: i18n.t('html.a_decider'), pc: 'PC', [MEM_ID]: i18n.t('ui.memoire_2'), [HIST_ID]: i18n.t('ui.historique'), [JR_ID]: i18n.t('html.journal'), [TALKS_ID]: i18n.t('ui.discussions'), [AF_ID]: i18n.t('ui.af_a_faire'), [UPD_ID]: i18n.t('ui.maj_titre'), [PIS_ID]: i18n.t('ui.pi_liste') }; // + tool windows of modules
+const PH_TITLES = { questions: i18n.t('html.a_decider'), pc: 'PC', [MEM_ID]: i18n.t('ui.memoire_2'), [HIST_ID]: i18n.t('ui.historique'), [TALKS_ID]: i18n.t('ui.discussions'), [AF_ID]: i18n.t('ui.af_a_faire'), [UPD_ID]: i18n.t('ui.maj_titre'), [PIS_ID]: i18n.t('ui.pi_liste'),
+  ...Object.fromEntries(Object.values(WIN_KINDS).filter((k) => k.tool).map((k) => [k.id, k.title])) }; // + tool windows of modules
 let phMenuSig = '';
 // Short title for the panel bar (the window already shows its name); long: full name
 function phTitle(id, long) {
@@ -4661,7 +4666,9 @@ function phTitle(id, long) {
   if (PH_LISTS.has(id)) return id === PH_DOCS ? i18n.t('ui.ph_docs_titre') : i18n.t('ui.boites_2');
   if (PH_TITLES[id]) return PH_TITLES[id];
   const w = wins[id];
-  if (!long) return { task: i18n.t('ui.tache_2'), report: i18n.t('ui.rapport'), box: i18n.t('ui.boite_2'), mbox: i18n.t('ui.boite_2'), aside: i18n.t('ui.aparte_2'), meeting: i18n.t('ui.reunion_2'), talk: i18n.t('ui.discussion'), gal: i18n.t('ui.gal_images'), note: i18n.t('ui.pi_kicker_court'), mindmap: i18n.t('ui.mm_kicker') }[w?.type] || MOD.types[w?.type]?.title || (MD_EXT.has(w?.ext) ? i18n.t('ui.document') : i18n.t('ui.fichier'));
+  const k = WIN_KINDS[w?.type];
+  if (long && k?.name) return k.name(w);
+  if (!long) return k?.title || { task: i18n.t('ui.tache_2'), report: i18n.t('ui.rapport'), box: i18n.t('ui.boite_2'), mbox: i18n.t('ui.boite_2'), aside: i18n.t('ui.aparte_2'), meeting: i18n.t('ui.reunion_2'), talk: i18n.t('ui.discussion'), gal: i18n.t('ui.gal_images'), note: i18n.t('ui.pi_kicker_court'), mindmap: i18n.t('ui.mm_kicker') }[w?.type] || MOD.types[w?.type]?.title || (MD_EXT.has(w?.ext) ? i18n.t('ui.document') : i18n.t('ui.fichier'));
   if (w?.type === 'box') return (i18n.t('ui.boite_3') + ' ') + boxTitle(w.items || []);
   if (w?.type === 'mbox') return mbBox(w.box)?.name || i18n.t('ui.boite_2');
   if (w?.type === 'gal') return i18n.t('ui.gal_images_n', (w.files || []).length);
@@ -4718,7 +4725,7 @@ function phRender(move) {
       phBody.classList.toggle('fill', isWin || id === 'decision'); phBody.classList.toggle('ph-dec', id === 'decision');
       if (id === 'questions' || id === 'decision') { const a = document.activeElement; if (phBody.contains(a)) a.blur(); if (D) renderQuestions(); }
       if (id === HIST_ID) renderHist();
-      $('#ph-close').hidden = !isWin || id === MEM_ID || id === HIST_ID || id === AF_ID || MOD.tools.has(id) || id === JR_ID || id === TALKS_ID || id === PIS_ID || id.startsWith(MB_PFX);
+      $('#ph-close').hidden = !isWin || id === MEM_ID || id === HIST_ID || id === AF_ID || MOD.tools.has(id) || id === TALKS_ID || !!winKind(id)?.stay || id === PIS_ID || id.startsWith(MB_PFX);
       $('#ph-file').hidden = !boxStorable(id) || id === peekId;
       $('#ph-pin').hidden = id !== peekId;
       $('#ph-sheet').classList.toggle('peek', id === peekId);
@@ -4763,7 +4770,7 @@ const PH_ICON = {
   note_new: '<path d="M20 11V4H5v16h8"/><path d="M18 15v6M15 18h6"/>',
   push: '<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9M10 20a2 2 0 0 0 4 0"/>',
 };
-const phSvg = (k, s = 22) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PH_ICON[k]}</svg>`;
+const phSvg = (k, s = 22) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PH_ICON[k] ?? WIN_ICO[k]}</svg>`;
 const nFiches = (k) => (i18n.many(k) ? i18n.t('ui.0_fiches', k) : i18n.t('ui.0_fiche', k));
 // Sticky header of the menu sheets: grip + title + a clearly visible "✕ Close" button (the ☰ that opened it is under the veil)
 function phHead(title) {
@@ -5074,11 +5081,11 @@ window.__stab = { report: () => stabReport(), reset: () => { stab.t0 = Date.now(
 // card, with icon and active(m, D)), desk.cardNote({id, text(m, D), tone(m, D), click(m, D), clickable(m, D)}), desk.cardsChanged(), desk.messageButton({id, label(it), icon(it), title(it), visible(it),
 // active(it), click(it)}), desk.messagesChanged(), desk.onMic(fn), desk.onState(fn(D)), desk.onPoll(fn({idle})),
 // desk.icon(name, svgPaths), desk.dictKind(name, spec). Exports: Maestro.modules.get(id).
-const MOD_RESERVED = ['t:', 'r:', 'mt:', 'd:', 'a:', 'f:', 'u:', 'm:', 'q:', 'g:', TALK_PFX, MB_PFX]; // window keys of the core
+const MOD_RESERVED = ['t:', 'r:', 'mt:', 'd:', 'a:', 'f:', 'u:', 'm:', 'q:', 'g:', TALK_PFX, MB_PFX, ...Object.values(WIN_KINDS).map((k) => k.pfx).filter(Boolean)]; // window keys of the core
 const modShown = (x, d) => { try { return x.visible ? !!x.visible(d) : true; } catch (e) { return false; } };
 function modWindow(mid, type, spec) {
   const pre = spec.prefix || '';
-  if (CORE_TYPES.has(type) || MOD.types[type]) throw new Error(i18n.t('ui.type_de_fenetre_deja_pris', type));
+  if (CORE_TYPES.has(type) || WIN_KINDS[type] || MOD.types[type]) throw new Error(i18n.t('ui.type_de_fenetre_deja_pris', type));
   if (spec.tool && (objs.has(type) || PH_TITLES[type] || MOD_RESERVED.some((r) => type.startsWith(r)))) throw new Error(i18n.t('ui.fenetre_deja_prise', type));
   if (pre && (MOD_RESERVED.some((r) => pre.startsWith(r) || r.startsWith(pre)) || Object.values(MOD.types).some((t) => t.prefix && (t.prefix.startsWith(pre) || pre.startsWith(t.prefix))))) throw new Error(i18n.t('ui.prefixe_deja_pris', pre));
   MOD.types[type] = { ...spec, module: mid };

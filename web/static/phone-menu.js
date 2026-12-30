@@ -106,8 +106,8 @@ const PH_DOCS = 'ph-docs', PH_BOXES = 'ph-boxes', PH_LISTS = new Set([PH_DOCS, P
 const phList = { el: null, id: '', html: '' };
 // Windows left open that are contents: no tool window, no box, no "To decide"
 function phDocs() {
-  const tool = new Set([MEM_ID, HIST_ID, JR_ID, TALKS_ID, AF_ID, UPD_ID, PIS_ID]);
-  return Object.entries(wins).filter(([id, w]) => objs.has(id) && !tool.has(id) && !MOD.tools.has(id) && !['decision', 'decide', 'mbox', 'box'].includes(w.type));
+  const tool = new Set([MEM_ID, HIST_ID, TALKS_ID, AF_ID, UPD_ID, PIS_ID]), kept = (k) => !k || !(k.tool || k.docs === false);
+  return Object.entries(wins).filter(([id, w]) => objs.has(id) && kept(WIN_KINDS[w.type]) && !tool.has(id) && !MOD.tools.has(id) && !['decision', 'decide', 'mbox', 'box'].includes(w.type));
 }
 function phDocsHtml() {
   const by = { task: [], file: [], more: [] }, rows = new Map(phTasks().map((t) => [t.id, t]));
@@ -133,6 +133,12 @@ function phListEl(id) {
 }
 
 // ---------- menu ----------
+// Tiles of the menu: those given [place, html], and those of the tools of WIN_KINDS, by place
+function phTiles(rows, tile) {
+  const own = Object.values(WIN_KINDS).filter((k) => k.tile && (!k.tile.show || k.tile.show()))
+    .map((k) => [k.tile.at, tile(k.id, k.icon, k.title, k.tile.sub?.(), k.tile.n?.(), k.tile.tip?.())]);
+  return [...rows, ...own].sort((a, b) => a[0] - b[0]).map((r) => r[1]).join('');
+}
 function phMenuHtml() {
   const run = phTasks().filter(phRunning).length, busy = (D?.machines || []).filter((m) => m.running).length, talks = Array.isArray(D?.talks) ? D.talks : null;
   const docs = phDocs().length, Q = D ? quotaParts(D.maestro_quota, i18n.t('ui.du_producer')) : {};
@@ -145,15 +151,16 @@ function phMenuHtml() {
   return phHead(i18n.t('html.menu')) + (D ? `<div class="ph-quota">${i18n.t('ui.ph_quota', quota)}</div>` : '') +
     `<div class="ph-counts">${count('questions', D ? pendCounts().n : 0, i18n.t('html.a_decider'), ' sig')}${count(AF_ID, D ? todoItems().length : 0, i18n.t('ui.af_a_faire'))}` +
       `${count('run', run, i18n.t('ui.en_cours_5'))}${count('unread', phUnreads().length, i18n.t('ui.ph_a_lire'))}</div>` +
-    '<div class="ph-tiles">' + tile('pc', 'pc', 'PC', busy ? i18n.t('ui.ph_au_travail', busy) : '') + tile(HIST_ID, 'hist', i18n.t('ui.historique'), i18n.t('ui.ph_finies')) +
-    (D?.journal ? tile(JR_ID, 'jr', i18n.t('html.journal'), i18n.t('ui.ph_par_jour')) : '') + // desk from before the journal: absent; same for the next ones
-    (talks ? tile(TALKS_ID, 'talk', i18n.t('ui.discussions'), talks.some((t) => t.busy) ? i18n.t('ui.en_cours_4', talks.filter((t) => t.busy).length) : '') : '') +
-    tile(MEM_ID, 'mem', i18n.t('ui.memoire_2')) +
-    tile(PH_DOCS, 'docs', i18n.t('ui.ph_documents'), docs ? (i18n.many(docs) ? i18n.t('ui.ph_n_ouverts', docs) : i18n.t('ui.ph_n_ouvert', docs)) : '') +
-    (D?.postits_rev != null ? tile(PIS_ID, 'note', i18n.t('ui.pi_liste')) + tile('pi-new', 'note_new', i18n.t('ui.pi_nouveau')) : '') +
-    tile(PH_BOXES, 'box', i18n.t('ui.boites_2')) +
-    MOD.menu.filter((m) => modShown(m, D)).map((m) => tile('mod:' + m.id, m.icon, m.label, '', 0, m.sub)).join('') +
-    (updShown() ? tile(UPD_ID, 'upd', i18n.t('ui.maj_titre'), updCount(upd.data.behind), upd.data.behind) : '') + '</div>' + // only when a newer version is published
+    '<div class="ph-tiles">' + phTiles([
+    [10, tile('pc', 'pc', 'PC', busy ? i18n.t('ui.ph_au_travail', busy) : '')],
+    [20, tile(HIST_ID, 'hist', i18n.t('ui.historique'), i18n.t('ui.ph_finies'))],
+    [40, talks ? tile(TALKS_ID, 'talk', i18n.t('ui.discussions'), talks.some((t) => t.busy) ? i18n.t('ui.en_cours_4', talks.filter((t) => t.busy).length) : '') : ''],
+    [50, tile(MEM_ID, 'mem', i18n.t('ui.memoire_2'))],
+    [60, tile(PH_DOCS, 'docs', i18n.t('ui.ph_documents'), docs ? (i18n.many(docs) ? i18n.t('ui.ph_n_ouverts', docs) : i18n.t('ui.ph_n_ouvert', docs)) : '')],
+    [70, D?.postits_rev != null ? tile(PIS_ID, 'note', i18n.t('ui.pi_liste')) + tile('pi-new', 'note_new', i18n.t('ui.pi_nouveau')) : ''],
+    [80, tile(PH_BOXES, 'box', i18n.t('ui.boites_2'))],
+    [90, MOD.menu.filter((m) => modShown(m, D)).map((m) => tile('mod:' + m.id, m.icon, m.label, '', 0, m.sub)).join('')],
+    [100, updShown() ? tile(UPD_ID, 'upd', i18n.t('ui.maj_titre'), updCount(upd.data.behind), upd.data.behind) : '']], tile) + '</div>' + // only when a newer version is published
     `<div class="ph-row"><button type="button" class="key" data-ph="theme">${phSvg('theme', 18)}${light ? i18n.t('ui.theme_sombre') : i18n.t('ui.theme_clair')}</button>` +
       `<button type="button" class="key${on ? ' on' : ''}" id="push-mirror" data-ph="push">${phSvg('push', 18)}${on ? i18n.t('ui.notifications_oui') : i18n.t('ui.notifications_2')}</button></div>`;
 }
@@ -166,12 +173,13 @@ function phAct(a) {
   phMenuClose();
   if (a === 'push') { pushBtn.click(); return; }
   phViaNext = !PH_MAKE.has(a);
+  const kind = Object.values(WIN_KINDS).find((k) => k.tool && k.id === a);
   try {
     if (a === 'unread' || a === 'run' || a === HIST_ID) phHistOpen(a);
     else if (a === MEM_ID) openMemWin();
     else if (a === AF_ID) openTodoWin();
     else if (a === UPD_ID) openUpdWin();
-    else if (a === JR_ID) openJrWin();
+    else if (kind) kind.open();
     else if (a === TALKS_ID) openTalksWin();
     else if (a === PIS_ID) openPisWin();
     else if (a === 'pi-new') piNewAtView();
