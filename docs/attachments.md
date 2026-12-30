@@ -41,7 +41,7 @@ Ctrl+V of an image (or files), drag and drop, paperclip. One set of pieces on th
 The copy is `dispatch/pushfiles.py` `push_files`, shared by the desk (`web/files.py` re-exports it with `FileError`,
 `SSH_OPTS`) and by dispatch ([From the Producer](#from-the-producer)).
 
-`web/app.py` `worker_attachments(machine, rels)`, called by `direct_follow_up`, `meeting_post` `open` / `say` before
+`web/task_talk.py` `worker_attachments(machine, rels)`, called by `direct_follow_up`, `meeting_post` `open` / `say` before
 anything is sent (a failed copy sends nothing: 503 unreachable, 502 odd answer; the page keeps text and pieces):
 
 | Step | Detail |

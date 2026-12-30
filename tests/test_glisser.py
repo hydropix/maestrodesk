@@ -548,7 +548,7 @@ class Entete(Base):
         self.assertIn("Message du Director (l'utilisateur) glissé", msg)
         self.assertIn("écrit par lui-même au bureau", msg)
         self.assertNotIn("transmis par le Producer", msg)
-        self.assertIn('desk=True', (ROOT / "web" / "app.py").read_text(encoding="utf-8").split("def direct_follow_up")[1]
+        self.assertIn('desk=True', (ROOT / "web" / "task_talk.py").read_text(encoding="utf-8").split("def direct_follow_up")[1]
                       .split("\ndef ")[0], "message direct du bureau : de l'utilisateur par nature")
 
     def test_entete_enregistrement_ancien_et_relance(self):

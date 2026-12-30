@@ -593,8 +593,8 @@ class TestVue(unittest.TestCase):
         app = ROOT / "web" / "app.py"
         self.s.proc.terminate()
         self.s.proc.wait(10)
-        boot = ("import sys; p = sys.argv[1]; sys.path.insert(0, p.rsplit('/', 1)[0]); sys.argv = [p]; s = open(p, encoding='utf-8').read();"
-                " assert 'COPY_WAIT = 50 ' in s; __file__ = p; exec(compile(s.replace('COPY_WAIT = 50 ', 'COPY_WAIT = 0.3 '), p, 'exec'))")
+        boot = ("import os, runpy, sys; p = sys.argv[1]; sys.path[:0] = [p.rsplit('/', 1)[0], os.environ['DISPATCH_CODE']]; sys.argv = [p];"
+                " import task_talk; assert task_talk.COPY_WAIT == 50; task_talk.COPY_WAIT = 0.3; runpy.run_path(p, run_name='__main__')")
         self.s.proc = subprocess.Popen([str(tl.VENV_PY), "-c", boot, str(app)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                        env={**self.s.env, "PATH": f"{root / 'bin'}:{os.environ['PATH']}"})
         self.assertTrue(td.wait_desk(self.s.base))

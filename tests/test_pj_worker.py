@@ -1,5 +1,5 @@
 """Director's images for a worker (docs/attachments.md): files.push_files (ssh that creates the folders and prints
-their path, then scp -s; Windows, posix, local machine, unreachable PC), and web/app.py worker_attachments as used
+their path, then scp -s; Windows, posix, local machine, unreachable PC), and web/task_talk.py worker_attachments as used
 by the message to the lead and the meetings (validated "date/name" only, lines with the path on the PC, nothing
 sent when the copy fails). Fake `run` and fake dispatch functions, no PC, no browser.
 Run: ~/dispatch/.venv/bin/python -m unittest tests.test_pj_worker"""
@@ -115,8 +115,8 @@ class Api(unittest.TestCase):
         self.saved = {k: getattr(d, k) for k in ("load_config", "task_dir", "read_meta", "state_of", "live_task",
                                                   "slip", "resume", "read_output", "TASKS", "meeting_dir", "read_meeting", "meeting_say", "meeting_open",
                                                   "meeting_summary")}
-        self.saved_store, self.saved_push = app.UPLOADS, app.files.push_files
-        app.UPLOADS = self.store
+        self.saved_store, self.saved_push = app.task_talk.UPLOADS, app.files.push_files
+        app.task_talk.UPLOADS = self.store
         d.load_config = lambda: {"machines": {"pc1": {"host": "pc1", "shell": "cmd"}},
                                  "projects": {"proj": {"machine": "pc1", "path": r"C:\p"}}}
         d.task_dir = lambda tid: Path(self.tmp.name) / tid
@@ -138,7 +138,7 @@ class Api(unittest.TestCase):
     def tearDown(self):
         for k, v in self.saved.items():
             setattr(app.dispatch, k, v)
-        app.UPLOADS, app.files.push_files = self.saved_store, self.saved_push
+        app.task_talk.UPLOADS, app.files.push_files = self.saved_store, self.saved_push
         self.tmp.cleanup()
 
     def line(self):

@@ -137,7 +137,7 @@ class TestCopieEnCours(unittest.TestCase):
             calls.append(n)
             gate.wait(10)
             return {"name": "a.mp4"}, Path("/tmp/a.mp4")
-        orig, app.task_file = app.task_file, slow
+        orig, app.task_talk.task_file = app.task_talk.task_file, slow
         try:
             with self.assertRaises(F.FileError) as c:
                 app.task_file_wait("t1", "0", wait=0.2)
@@ -149,18 +149,18 @@ class TestCopieEnCours(unittest.TestCase):
             self.assertEqual(calls, ["0"])
             self.assertNotIn(("t1", "0"), app.COPYING)
         finally:
-            app.task_file = orig
+            app.task_talk.task_file = orig
 
     def test_erreur_transmise(self):
         def boom(task_id, n):
             raise F.FileError(502, "machine unreachable")
-        orig, app.task_file = app.task_file, boom
+        orig, app.task_talk.task_file = app.task_talk.task_file, boom
         try:
             with self.assertRaises(F.FileError) as c:
                 app.task_file_wait("t2", "0", wait=5)
             self.assertEqual(c.exception.code, 502)
         finally:
-            app.task_file = orig
+            app.task_talk.task_file = orig
 
 
 class TestLectureDistante(unittest.TestCase):

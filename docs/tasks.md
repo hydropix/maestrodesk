@@ -155,7 +155,7 @@ Header of an injected message (`slips.slip_text`, slots of `prompts/worker/<lang
 
 | Record | Slot | Says |
 |---|---|---|
-| `desk: true` (Director on the desk, `web/app.py` `direct_follow_up`) | `slip_wrap_user` + `slip_by_desk` | a request from the user, written by them on the desk |
+| `desk: true` (Director on the desk, `web/task_talk.py` `direct_follow_up`) | `slip_wrap_user` + `slip_by_desk` | a request from the user, written by them on the desk |
 | `relay: true` (Producer's `follow_up(relay=true)`: the user's answer, request or decision) | `slip_wrap_user` + `slip_by_relay` | a request from the user, passed on by the Producer |
 | neither (Producer's own instruction, dispatch's reminders, older records) | `slip_wrap` (`{by}`) | injected by `{by}` |
 
