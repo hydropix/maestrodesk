@@ -1,7 +1,7 @@
 # Registry upkeep, dormant items, always-read memory
 
 Parent: [architecture](architecture.md). Code: `dispatch/registry_upkeep.py`, `dispatch/memory_watch.py`; desk:
-`web/app.py` (`memory_curve`), `web/journal.py`, `web/static/app.js` (Memory window). Tests:
+`web/app.py` (`memory_curve`), `web/journal.py`, `web/static/win-memory.js` (Memory window). Tests:
 `tests/test_registry_upkeep.py`. Registry format: [architecture](architecture.md#data-on-the-host); `when`
 conditions: [events](events.md).
 

@@ -289,6 +289,7 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
 | Common base of the page: element lookups, interface scale, escaped text, time strings | `web/static/desk-dom.js` | `function anchorK(`, `function tmPatch(` |
 | Attachments shown, sound player, video thumbnails, full-screen viewer | `web/static/desk-media.js` | `function attHtml(`, `function audToggle(`, `function lbOpen(`, `function mediaInit(` |
 | Journal window (day summary) | `web/static/win-journal.js`, `web/journal.py` | `function openJrWin(`, `function jrInit(` |
+| Memory and History windows | `web/static/win-memory.js` | `function openMemWin(`, `function openHistWin(`, `function memInit(` |
 | Conversation window, message field | `web/static/app.js` | `---------- rendu`, `---------- envoyer` |
 | Markdown on the desk: messages, code blocks, documents | `web/static/desk-md.js` | `function md(`, `function mdDoc(` |
 | Dictation in the fields | `web/static/app.js` | `---------- dictation` |
