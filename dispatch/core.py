@@ -439,25 +439,13 @@ def dequeue(start=None, now: float | None = None, stop=None) -> list[str]:
     return _dequeue(start, now, stop)
 
 
-def launch(project: str, prompt: str, resume_session: str | None = None, parent: str | None = None,
-           extra: dict | None = None, recovery: str = "", model: str | None = None,
-           effort: str | None = None, task_id: str | None = None, attachments: list[str] | None = None,
-           loads_model: bool = False) -> dict:
-    """task_id given = task of the quota queue (folder already created). attachments = host files under UPLOADS,
-    copied to the PC before anything is written (docs/attachments.md#from-the-producer).
-    SessionBusy / NotQueued: nothing launched, checked again right before the start."""
-    model, effort = check_model(model), check_effort(effort)  # before any effect (ssh, task folder)
-    cfg = load_config()
-    if project not in cfg["projects"]:
-        raise ValueError(i18n.t("core.projet_inconnu_projets", project, ', '.join(cfg['projects']) or i18n.t("core.aucun")))
-    obsolete_check(cfg, project)  # before any effect (ssh, task folder): docs/tasks.md#obsolete-projects
+def _launch_checks(cfg: dict, project: str, loads_model: bool) -> dict:
+    """Refusals of a launch (ValueError), before any effect; the project must be registered. Returns memory_check."""
+    obsolete_check(cfg, project)  # docs/tasks.md#obsolete-projects
     proj = cfg["projects"][project]
     machine = cfg["machines"][proj["machine"]]
     reach_check(cfg, project)  # machine off: immediate refusal (incident of 2026-12-08)
     mem = memory_check(cfg, project, loads_model)  # refused only if declared; here = every path, on the PC really used
-    if loads_model or mem["state"] == "low":
-        extra = {**(extra or {}), **({"loads_model": True} if loads_model else {}),
-                 **({"memory": mem} if mem["state"] != "ok" else {})}
     # Without this check, the task fails at once on a cmd "path not found", with no further clue.
     # ssh could not connect (machine down since its last reading): refused too; slow: we launch.
     state, detail = check_dir(machine, proj["path"])
@@ -467,20 +455,15 @@ def launch(project: str, prompt: str, resume_session: str | None = None, parent:
         raise ValueError(i18n.t("core.dossier_du_projet_introuvable_sur_regist", proj['machine'], proj['path']))
     if state == "error" and machine.get("transport") == "local":
         raise ValueError(i18n.t("core.dossier_du_projet_refuse_sur", proj['machine'], detail))
-    pj_dirs: list[str] = []
-    if attachments:  # copied before the task folder: a failed copy launches nothing
-        prompt, pj_dirs, pj_meta = attach_to(machine, attachments, prompt)
-        if pj_meta:
-            extra = {**(extra or {}), "attachments": pj_meta}
+    return mem
 
-    queued_dir = bool(task_id)
-    task_id = task_id or new_task_id()
-    session_id = resume_session or str(uuid.uuid4())
-    extra = {**(extra or {}), **card_lineage(parent if resume_session else None, extra or {})}
 
+def _launch_args(cfg: dict, proj: dict, session: list[str], model: str | None, effort: str, pj_dirs: list[str],
+                 stream: bool) -> list[str]:
+    """Arguments of claude for a task. session = its --session-id or --resume; pj_dirs = folders of its attachments."""
+    machine = cfg["machines"][proj["machine"]]
     args = ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode",
-            proj.get("permission_mode") or settings.get("default_permission_mode", cfg)]
-    args += ["--resume", session_id] if resume_session else ["--session-id", session_id]
+            proj.get("permission_mode") or settings.get("default_permission_mode", cfg), *session]
     if proj.get("allowed_tools"):
         args += ["--allowedTools", ",".join(proj["allowed_tools"])]
     args += ["--disallowedTools", ",".join([*TASK_DENIED, *guard.PILOT_DENIED, *guard.read_rules(machine, cfg)])]
@@ -488,60 +471,101 @@ def launch(project: str, prompt: str, resume_session: str | None = None, parent:
         args += ["--settings", guard.PILOT_SETTINGS]
     for p in pj_dirs:  # attachments readable whatever the permission mode (dontAsk reads nothing outside the project)
         args += ["--add-dir", p]
-    stream = cfg.get("glisser", True) is not False  # injected messages (docs/tasks.md#injecting-a-message-into-a-running-task); false = roll back
     if stream:
         args += ["--input-format", "stream-json", "--replay-user-messages"]
-    model = model or proj.get("model")
     if model:
         args += ["--model", model]
-    effort = effort or DEFAULT_EFFORT  # never the machine's default (the account's effortLevel): medium
-    args += ["--effort", effort]
-    args += ["--agents", agents_arg(cfg)]  # docs/subagents.md#sub-agents-of-a-task
-    wenv = worker_env(cfg)
+    return [*args, "--effort", effort, "--agents", agents_arg(cfg)]  # docs/subagents.md#sub-agents-of-a-task
 
-    d = TASKS / task_id
-    brief = FOLLOW_UP_BRIEF if resume_session else WORKER_BRIEF
+
+def _launch_brief(cfg: dict, project: str, task_id: str, follow: bool, recovery: str, memory_low: dict | None) -> str:
+    """Instruction put before the task: general one, rules of the machine and of the project, up to the label "Task:"."""
+    proj = cfg["projects"][project]
+    machine = cfg["machines"][proj["machine"]]
     local = machine.get("transport") == "local"
-    head, sep, tail = brief.rpartition("\n\n" + TASK_LABEL + "\n")
+    head, sep, tail = (FOLLOW_UP_BRIEF if follow else WORKER_BRIEF).rpartition("\n\n" + TASK_LABEL + "\n")
     if local:
-        (OUTPUTS / task_id).mkdir(parents=True, exist_ok=True)
         head += local_files_rule(task_id)
     if proj.get("unity") and not local:  # Unity project: modal-window probe (docs/tasks.md#unity-projects)
-        head += unity_rule(proj["path"], task_id, bool(resume_session))
-    if not resume_session:
+        head += unity_rule(proj["path"], task_id, follow)
+    if not follow:
         head += app_launch_rule(machine)
         head += project_rule(project, proj)
     head += quota_rule(cfg, proj["machine"])
-    if mem["state"] == "low" and not loads_model:  # declared and accepted (thresholds of a small PC): it may load it
-        head += "\n\n" + _P("memory_low", free=_gb(mem["free"]))
-    brief = head + hygiene_rule(task_id, local) + recovery + sep + tail
-    with _LaunchLock():  # what was checked before the slow steps may have changed: nothing starts without this
-        if queued_dir and not _in_queue(d, read_meta(d)):
-            raise NotQueued(i18n.t("core.tache_plus_en_file", task_id))
-        other = session_task(resume_session, task_id)
+    if memory_low:
+        head += "\n\n" + _P("memory_low", free=_gb(memory_low["free"]))
+    return head + hygiene_rule(task_id, local) + recovery + sep + tail
+
+
+def _launch_start(d: Path, queued: bool, resumed: str | None, text: str, about: dict, more: dict, run) -> dict:
+    """Starts the worker (`run()`: its launcher) and writes the files of the task, under the launch lock from the last check
+    to meta.json. What was checked before the slow steps may have changed: nothing starts without this.
+    queued = the folder d is in the quota queue; resumed = session to continue; about, more = fields of meta.json."""
+    with _LaunchLock():
+        if queued and not _in_queue(d, read_meta(d)):
+            raise NotQueued(i18n.t("core.tache_plus_en_file", d.name))
+        other = session_task(resumed, d.name)
         if other:
-            raise SessionBusy(i18n.t("core.la_session_de_est_deja_reprise", parent or task_id, other))
-        d.mkdir(exist_ok=queued_dir)
-        (d / "prompt.txt").write_text(brief + prompt, encoding="utf-8")
-        if extra.get("card_format") and not extra.get("card_return"):  # its report may be sent back, once
+            raise SessionBusy(i18n.t("core.la_session_de_est_deja_reprise", about["parent"] or d.name, other))
+        d.mkdir(exist_ok=queued)
+        (d / "prompt.txt").write_text(text, encoding="utf-8")
+        if more.get("card_format") and not more.get("card_return"):  # its report may be sent back, once
             (d / CARD_DUE).write_text('{"checking": true}', encoding="utf-8")
-        if stream:  # mailbox read by the WRAPPER: 1st line = the prompt, then the injected messages
-            (d / "inbox.jsonl").write_text(_inbox_line(brief + prompt), encoding="utf-8")
-
-        if machine.get("transport") == "local":
-            run = launch_local(d, task_id, [machine.get("claude", "claude"), *args], proj["path"], wenv)
-        else:
-            run = launch_remote(d, task_id, machine, proj["path"], args, wenv)
-
-        meta = {
-            "task_id": task_id, "project": project, "machine": proj["machine"],
-            "session_id": session_id, "parent": parent, **run,
-            "started": time.strftime("%Y-%m-%d %H:%M:%S"),
-            "prompt_preview": prompt[:200], "seen": False, "model": model, "effort": effort,
-            **({"input": "stream"} if stream else {}), **(extra or {}),
-        }
+        if more.get("input") == "stream":  # mailbox read by the WRAPPER: 1st line = the prompt, then the injected messages
+            (d / "inbox.jsonl").write_text(_inbox_line(text), encoding="utf-8")
+        meta = {**about, **run(), "started": time.strftime("%Y-%m-%d %H:%M:%S"), **more}
         write_meta(d, meta)
     return meta
+
+
+def launch(project: str, prompt: str, resume_session: str | None = None, parent: str | None = None,
+           extra: dict | None = None, recovery: str = "", model: str | None = None,
+           effort: str | None = None, task_id: str | None = None, attachments: list[str] | None = None,
+           loads_model: bool = False) -> dict:
+    """task_id given = task of the quota queue (folder already created). attachments = host files under UPLOADS,
+    copied to the PC before anything is written (docs/attachments.md#from-the-producer).
+    SessionBusy / NotQueued: nothing launched, checked again right before the start.
+    Steps: _launch_checks, copy of the attachments, _launch_args, _launch_brief, _launch_start."""
+    model, effort = check_model(model), check_effort(effort)  # before any effect (ssh, task folder)
+    cfg = load_config()
+    if project not in cfg["projects"]:
+        raise ValueError(i18n.t("core.projet_inconnu_projets", project, ', '.join(cfg['projects']) or i18n.t("core.aucun")))
+    mem = _launch_checks(cfg, project, loads_model)
+    proj = cfg["projects"][project]
+    machine = cfg["machines"][proj["machine"]]
+    if loads_model or mem["state"] == "low":
+        extra = {**(extra or {}), **({"loads_model": True} if loads_model else {}),
+                 **({"memory": mem} if mem["state"] != "ok" else {})}
+    pj_dirs: list[str] = []
+    if attachments:  # copied before the task folder: a failed copy launches nothing
+        prompt, pj_dirs, pj_meta = attach_to(machine, attachments, prompt)
+        if pj_meta:
+            extra = {**(extra or {}), "attachments": pj_meta}
+
+    d = TASKS / (task_id or new_task_id())
+    session_id = resume_session or str(uuid.uuid4())
+    extra = {**(extra or {}), **card_lineage(parent if resume_session else None, extra or {})}
+    stream = cfg.get("glisser", True) is not False  # injected messages (docs/tasks.md#injecting-a-message-into-a-running-task); false = roll back
+    model = model or proj.get("model")
+    effort = effort or DEFAULT_EFFORT  # never the machine's default (the account's effortLevel): medium
+    args = _launch_args(cfg, proj, ["--resume" if resume_session else "--session-id", session_id], model, effort, pj_dirs, stream)
+    wenv = worker_env(cfg)
+    local = machine.get("transport") == "local"
+    if local:
+        (OUTPUTS / d.name).mkdir(parents=True, exist_ok=True)
+    warn = mem if mem["state"] == "low" and not loads_model else None  # declared and accepted (small PC): it may load it
+    brief = _launch_brief(cfg, project, d.name, bool(resume_session), recovery, warn)
+
+    def run():
+        if local:
+            return launch_local(d, d.name, [machine.get("claude", "claude"), *args], proj["path"], wenv)
+        return launch_remote(d, d.name, machine, proj["path"], args, wenv)
+
+    return _launch_start(
+        d, bool(task_id), resume_session, brief + prompt,
+        {"task_id": d.name, "project": project, "machine": proj["machine"], "session_id": session_id, "parent": parent},
+        {"prompt_preview": prompt[:200], "seen": False, "model": model, "effort": effort,
+         **({"input": "stream"} if stream else {}), **extra}, run)
 
 
 # ---------- FICHIER: lines of a report (docs/tasks.md#delivered-files) ----------

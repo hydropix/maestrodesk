@@ -266,6 +266,7 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
 | To change | Open | Look for |
 |---|---|---|
 | Launch, resume or cancel of a task | `dispatch/core.py` | `def launch(`, `def follow_up(`, `def cancel_task(` |
+| Step of a launch: refusals, arguments of claude, instruction to the worker, files and start under the launch lock | `dispatch/core.py` | `def _launch_checks(`, `def _launch_args(`, `def _launch_brief(`, `def _launch_start(` |
 | Script around a worker, its waiting times, start on the host or over ssh, stop | `dispatch/runner.py` | `WRAPPER = `, `def launch_local(`, `def launch_remote(`, `def stop_worker(`, `def stop_remote(` |
 | Launch lock, tasks of a session | `dispatch/task_state.py` | `class _LaunchLock`, `def session_task(` |
 | State of a task | `dispatch/task_state.py` | `def state_of(`, `def settle(` |

@@ -45,7 +45,6 @@ FUNC_LINES, FUNC_BRANCHES = 80, 30
 # function is under both limits; when it moves to another file, move its row. Raising one: reason in a comment on the row.
 FUNCTIONS = {
     "bin/maestro::cmd_doctor": (152, 72),
-    "dispatch/core.py::launch": (110, 30),
     "dispatch/decision_card.py::build": (108, 85),
     "dispatch/events.py::unreachable_pass": (85, 30),
     "tools/secret-guard/command_guard.py::Parser.tokenize": (83, 32),

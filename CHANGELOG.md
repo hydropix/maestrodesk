@@ -206,6 +206,8 @@ once releases start.
 
 ### Changed
 
+- Engine: the launch of a task (`launch`) is split into checks, arguments, instruction and start; same refusals, files and commands
+  (`tests/test_launch_table.py`). **Upgrading**: deploy `dispatch`, restart `maestro-web` and `maestro-events`.
 - Engine: the quota rule (`quota_route`) is split into reading, decision, choice of the twin and texts; same decisions, same texts
   (`tests/test_quota_route_table.py`). **Upgrading**: deploy `dispatch`, restart `maestro-web` and `maestro-events`.
 - Engine: the accounts, the quota queue, the choice of the machine and the survival mode move from `core.py` to its part

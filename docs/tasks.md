@@ -124,7 +124,8 @@ Limit: a grandchild whose parent died before the stop is not found.
 
 The Producer's server, the desk and `maestro-events` are separate processes, and a launch may take over a minute (SSH
 check, copy of attachments). `launch` therefore checks again right before the start, under a lock shared by all of
-them (`core._LaunchLock`, `flock` on `tasks/locks/launch.lock`), held until `meta.json` is written:
+them (`core._LaunchLock`, `flock` on `tasks/locks/launch.lock`), held until `meta.json` is written (`core._launch_start`;
+refusals, files and arguments of a launch, case by case: `tests/test_launch_table.py`):
 
 | Case | Result |
 |---|---|
