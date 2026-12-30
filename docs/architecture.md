@@ -204,6 +204,7 @@ cache. Last lines: `tail -n 5 ~/.dispatch/web/web-memory.jsonl`.
 | `dispatch/registry_upkeep.py`, `memory_watch.py` | Daily, no tokens: archive closed registry items, put forgotten decisions to sleep; watch the always-read memory ([registry](registry.md)) | `~/dispatch/` |
 | `web/page.py`, `web/task_titles.py` | Served page with its texts (`index.html`, `i18n.js`: [i18n](i18n.md#desk)); title of a task read from its prompt. `web/app.py` imports their names again | `~/web/` |
 | `web/machines_view.py` | Data of the PC cards: projects, health, metrics, latest quota of each account; name of a machine. `web/app.py` imports its names again | `~/web/` |
+| `web/task_view.py` | Tasks as the desk shows them: rows, history per PC, data of the task window, file cited by a report. `web/app.py` imports its names again and gives it `DOCS`, `KEEP`, `FILE_CACHE` | `~/web/` |
 | `web/transcript.py`, `web/transcript_text.py` | Reading of the Producer's conversation, line after line; its texts: markers and technical messages, what is hidden from a message, hidden comments of a reply. `web/app.py` imports their names again, holds the one `TRANSCRIPT` and gives `transcript.py` its folder (`TRANSCRIPTS`) | `~/web/` |
 | `web/app.py` `producer_model` | Model on the Producer's card: last reply of the transcript or last `/model` (`model_set`), API errors (`<synthetic>`) and sub-agents ignored; hidden when the tmux session (`session_created`) is newer than that line (restart, maybe on another model), until the next reply: nothing in the transcript gives the model earlier. Not verified: a real restart of the Producer, `/model` in the interactive screen (format read from `claude -p`) | `~/web/` |
 | `dispatch/tmuxscreen.py` | Reads the Producer's tmux screen: Claude Code menu left open ([menu left open](#menu-left-open)), text of the input area ([session cleanup](session-cleanup.md#rules-for-the-keys)) | `~/dispatch/` |
@@ -304,6 +305,7 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
 | Route of the desk API | `web/app.py` | `def do_GET(`, `def _post(` |
 | Content of `/api/state` | `web/app.py` | `def state(` |
 | Data of the PC cards, latest quota of each account, renaming a machine | `web/machines_view.py` | `def machines(`, `class QuotaScan`, `def quotas(`, `def rename_machine(` |
+| Row of a task in the lists, history per PC, data of the task window, file cited by a report | `web/task_view.py` | `def task_row(`, `def older_tasks(`, `def task_detail(`, `def task_file(` |
 | Reading of the Producer's conversation, by kind of line | `web/transcript.py` | `class Transcript`, `def _add_user(`, `def _add_absorbed(`, `def _add_reply(` |
 | Texts of the Producer's conversation: messages hidden or shown in grey, suggestion and sentence to say | `web/transcript_text.py` | `def tech_kind(`, `def unpaste(`, `def split_suggestion(`, `def split_say(` |
 | Sending to the Producer, tmux keys | `web/app.py`, `dispatch/tmuxscreen.py` | `def send_to_maestro(` |

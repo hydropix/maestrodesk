@@ -1,6 +1,6 @@
 """Decision card of a report on the dispatch side (docs/decision-card.md): report sent back to its lead once at most
 (core.card_return, events.card_pass), question filed in the registry from the task (core.decision), first card shown again when
-the send-back fails (web/app.py _answers). Temporary folders; the worker is never started (launch_local replaced).
+the send-back fails (web/task_view.py _answers). Temporary folders; the worker is never started (launch_local replaced).
 Run: ~/dispatch/.venv/bin/python -m unittest tests.test_card_return"""
 import json
 import os
@@ -82,7 +82,7 @@ class Base(unittest.TestCase):
 
     def answered(self):
         import app
-        with mock.patch.object(app, "dispatch", core):
+        with mock.patch.object(app.task_view, "dispatch", core):
             return {t["id"]: t["answered"] for t in app.list_tasks()}
 
 
@@ -305,7 +305,7 @@ class Shown(Base):
         new = core.card_return(tid)["to"]
 
         def row():
-            with mock.patch.object(app, "dispatch", core):
+            with mock.patch.object(app.task_view, "dispatch", core):
                 return {r["id"]: r for r in app.older_tasks([], app.task_dirs(), limit=0)}[tid]
         self.assertTrue(row()["answered"])
         self.end(new, "", code="1")

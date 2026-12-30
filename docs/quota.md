@@ -94,7 +94,7 @@ skipped by the pass while the project is held, they do not count as "already que
 follow-up whose session is used by a running task (several follow-ups queued on one task): `queued` block with
 `"wait": "session"` and `"blocker"`, `tasks` shows `[waiting for the end of task X, same session]`; it starts, as its
 own turn, once that task has ended. The desk then shows « ATTEND UNE TÂCHE » and "waiting for task X to end" (`waits_task` of
-`/api/state` and of the task, `web/app.py` `quota_info`), without the word quota.
+`/api/state` and of the task, `web/task_view.py` `quota_info`), without the word quota.
 
 ## Alerts and hard limit
 

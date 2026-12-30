@@ -201,7 +201,7 @@ class TaskUsage(unittest.TestCase):
 
 
 class DeskView(unittest.TestCase):
-    """web/app.py usage_view: field `usage` of GET /api/task/<id>; never breaks the window."""
+    """web/task_view.py usage_view: field `usage` of GET /api/task/<id>; never breaks the window."""
     @classmethod
     def setUpClass(cls):
         t = Path(TMP.name)  # never the real ~/.dispatch, transcripts, registry or deployment root

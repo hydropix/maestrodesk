@@ -71,7 +71,7 @@ strings, not translated; see the i18n page.
 ## Usage gauges
 
 The task window of the desk shows, under the request, a "Usage" block: context, tokens and API-equivalent cost
-(`core.task_usage`, `dispatch/token_usage.py`; field `usage` of `GET /api/task/<id>`, `web/app.py` `usage_view`; drawing `web/static/win-task.js` `usageHtml`,
+(`core.task_usage`, `dispatch/token_usage.py`; field `usage` of `GET /api/task/<id>`, `web/task_view.py` `usage_view`; drawing `web/static/win-task.js` `usageHtml`,
 light and dark colours `--tu-*` in `app.css`). Source: `out.json` only, nothing is read on the worker.
 
 | Figure | `result` line present (exact) | Running, cut, or no `result` (`approx: true`, shown with « ≈ ») |
@@ -209,7 +209,7 @@ Probable root cause (mechanism reproduced on 2026-12-16): in box mode the wrappe
 waited for `feed` too, which only stops on `inbox.closed`, so a `ssh` killed by `ServerAliveInterval` never led to
 `exit` ([pitfalls](pitfalls.md#host-and-systemd)). Fixed on 2026-12-22 (mailbox closed first).
 
-Desk: a `failed` or `interrupted` task with `meta.unreachable` has a `cause` (`unreachable_cause`, `web/app.py`): "PC X
+Desk: a `failed` or `interrupted` task with `meta.unreachable` has a `cause` (`unreachable_cause`, `web/task_view.py`): "PC X
 unreachable…", or that it answers again since `back`. Shown first in the task window, in the report window's header, in the
 history row and on the chat card (there a short version, on lines of its own that wrap: `.row-why`); the raw `ssh`
 error stays under "Errors".

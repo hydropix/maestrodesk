@@ -1,4 +1,4 @@
-"""History of the PC cards (web/app.py): beyond the 40 recent tasks, `older_tasks` completes
+"""History of the PC cards (web/task_view.py): beyond the 40 recent tasks, `older_tasks` completes
 each machine up to MACHINE_HIST, with a cache of finished tasks. Fake data in a temporary folder
 (DISPATCH_HOME), never the real ~/.dispatch.
 Browser: real mouse clicks (CDP Input) on a PC card of a test instance - the "Tâches" tab unfolds,
