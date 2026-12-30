@@ -7,6 +7,7 @@ Run: ~/dispatch/.venv/bin/python -m unittest tests.test_deploy
 import http.server
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -764,7 +765,7 @@ class Deploy(unittest.TestCase):
         self.assertEqual(done[-1], ("install", self.CORE))
         self.assertEqual([p for _, p in done].count(self.CORE), 1)
         self.assertIn(("install", self.PART), done)
-        self.assertIn("core.py (and its parts: denials.py desk_tools.py remote_cmd.py reports.py stream_out.py task_store.py token_usage.py), settings.py", out)
+        self.assertIn(f"{self.listed()}, settings.py", out)
         self.assertNotIn("date refreshed", out)
         for f in (self.CORE, self.PART, "dispatch/settings.py", "i18n/fr.json", SAMPLE):
             self.append(f, "\n")
@@ -795,7 +796,7 @@ class Deploy(unittest.TestCase):
         out = self.ok("dispatch", "--accord")
         self.assertIn("Copied 1 file(s)", out)
         self.assertIn("date refreshed", out)
-        for step in ("core.py (and its parts: denials.py desk_tools.py remote_cmd.py reports.py stream_out.py task_store.py token_usage.py)", "maestro-web: sudo", "maestro-events: systemctl"):
+        for step in (self.listed(), "maestro-web: sudo", "maestro-events: systemctl"):
             self.assertIn(step, out)
         self.assertGreater(self.stamp(self.CORE), before)
         self.assertEqual((self.root / self.CORE).read_bytes(), content)
@@ -816,74 +817,49 @@ class Deploy(unittest.TestCase):
         self.assertNotIn("date refreshed", self.ok("dispatch", "--accord"))
         self.assertEqual(self.stamp(self.CORE), before)
 
-    def test_premiere_partie_et_retour(self):
-        """core.py without any part, then with one, then rolled back: the old core.py is back before the part is deleted."""
+    def parts(self):
+        """The parts of core.py, in the order of their _part calls."""
         core = (self.repo / self.CORE).read_text(encoding="utf-8")
-        part = (self.repo / self.PART).read_text(encoding="utf-8")
-        other = "dispatch/denials.py"
-        second = (self.repo / other).read_text(encoding="utf-8")
-        desk = "dispatch/desk_tools.py"
-        third = (self.repo / desk).read_text(encoding="utf-8")
-        reading = "dispatch/reports.py"
-        fourth = (self.repo / reading).read_text(encoding="utf-8")
-        store = "dispatch/task_store.py"
-        fifth = (self.repo / store).read_text(encoding="utf-8")
-        stream = "dispatch/stream_out.py"
-        sixth = (self.repo / stream).read_text(encoding="utf-8")
-        usage = "dispatch/token_usage.py"
-        seventh = (self.repo / usage).read_text(encoding="utf-8")
-        whole = core
-        # as before the split: the text of each part where core.py loaded it
-        for name, end, body in (("remote_cmd", "win_arg)\n", part.replace("import i18n\n", "")),
-                                ("denials", "permission_denials)\n", second[second.index("USAGE_CHUNK = "):]),
-                                ("desk_tools", "mindmap, postit)\n", third[third.index("# ---------- desk:"):]),
-                                ("reports", "question_start)\n", fourth[fourth.index("QUESTION_LINE = "):]),
-                                ("task_store", "write_meta)  # noqa: E402,F401\n", fifth[fifth.index("HOME = "):]),
-                                ("stream_out", "run_model)  # noqa: E402,F401\n", sixth[sixth.index("# Cache of read_output"):]),
-                                ("token_usage", "cost_guard)\n", seventh[seventh.index("MODEL_ALIASES = "):])):
-            call = f'_part("{name}")\nfrom {name} import ('
-            self.assertEqual(whole.count(call), 1)
-            i = whole.index(call)
-            whole = whole[:i] + body + whole[whole.index(end, i) + len(end):]
-        (self.repo / self.PART).unlink()
-        (self.repo / other).unlink()
-        (self.repo / desk).unlink()
-        (self.repo / reading).unlink()
-        (self.repo / store).unlink()
-        (self.repo / stream).unlink()
-        (self.repo / usage).unlink()
+        return re.findall(r'^_part\("(\w+)"\)$', core, re.M)
+
+    def listed(self):
+        """core.py and its parts, as the steps printed by deploy.sh name them."""
+        return f"core.py (and its parts: {' '.join(sorted(n + '.py' for n in self.parts()))})"
+
+    def test_premiere_partie_et_retour(self):
+        """core.py without any part, then with all of them, then rolled back: the old core.py is back before the parts are
+        deleted."""
+        core = whole = (self.repo / self.CORE).read_text(encoding="utf-8")
+        parts = {f"dispatch/{n}.py": (self.repo / f"dispatch/{n}.py").read_text(encoding="utf-8") for n in self.parts()}
+        self.assertIn("dispatch/token_usage.py", parts)
+        files = sorted(parts)
+        # as before the split: the text of each part, without its imports, where core.py loaded it
+        for path, text in parts.items():
+            name = Path(path).stem
+            call = re.compile(rf'^_part\("{name}"\)\nfrom {name} import \([^)]*\).*\n', re.M)
+            self.assertEqual(len(call.findall(whole)), 1, name)
+            body = text[[m.end() for m in re.finditer(r"^(?:import|from) .*\n", text, re.M)][-1]:]
+            whole = call.sub(lambda _: body, whole)
+            (self.repo / path).unlink()
         self.edit(self.CORE, whole)
         self.commit("sans partie")
         out = self.ok("dispatch", "--accord")
         self.assertIn("  core.py, settings.py", out)
         self.edit(self.CORE, core)
-        self.edit(self.PART, part)
-        self.edit(other, second)
-        self.edit(desk, third)
-        self.edit(reading, fourth)
-        self.edit(store, fifth)
-        self.edit(stream, sixth)
-        self.edit(usage, seventh)
+        for path, text in parts.items():
+            self.edit(path, text)
         self.commit("première partie")
         before = self.age(self.CORE)
         _, done = self.copies("dispatch", "--accord")
-        self.assertEqual(done, [("install", other), ("install", desk), ("install", self.PART), ("install", reading),
-                                ("install", stream), ("install", store),
-                                ("install", usage), ("install", self.CORE)])
+        self.assertEqual(done, [*(("install", f) for f in files), ("install", self.CORE)])
         name = self.state()["dispatch"]["sauvegarde"]
         out, done = self.copies("rollback", name, "--accord")
-        self.assertEqual((done[0], sorted(done[1:])), (("install", self.CORE), [("rm", other), ("rm", desk), ("rm", self.PART), ("rm", reading),
-                                                         ("rm", stream), ("rm", store), ("rm", usage)]))
+        self.assertEqual((done[0], sorted(done[1:])), (("install", self.CORE), [("rm", f) for f in files]))
         self.assertIn("maestro-events: systemctl", out)
         self.assertEqual((self.root / self.CORE).read_text(encoding="utf-8"), whole)
         self.assertEqual(self.stamp(self.CORE), before)  # no part: the date of the backup is kept
-        self.assertFalse((self.root / self.PART).exists())
-        self.assertFalse((self.root / other).exists())
-        self.assertFalse((self.root / desk).exists())
-        self.assertFalse((self.root / reading).exists())
-        self.assertFalse((self.root / store).exists())
-        self.assertFalse((self.root / stream).exists())
-        self.assertFalse((self.root / usage).exists())
+        for f in files:
+            self.assertFalse((self.root / f).exists(), f)
 
     def test_engine_json(self):
         """deploy.sh writes ~/.dispatch/engine.json (installed version, Update button of the desk)."""

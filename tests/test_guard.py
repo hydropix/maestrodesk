@@ -12,6 +12,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from tests.core_names import follow_parts
+
 ROOT = Path(__file__).resolve().parent.parent
 os.environ.setdefault("DISPATCH_HOME", tempfile.mkdtemp(prefix="guard-test-"))
 sys.path[:0] = [str(ROOT / "dispatch"), str(ROOT / "web")]
@@ -229,6 +231,7 @@ class Launch(unittest.TestCase):
 
     def setUp(self):
         import core
+        follow_parts(core)
         self.core, self.local, self.ssh = core, [], []
         cfg = {"machines": {"here": {"transport": "local"}, "pc": {"host": "pc", "shell": "cmd", "kill_tree": True}},
                "projects": {"h": {"machine": "here", "path": "/p"}, "w": {"machine": "pc", "path": "C:\\Users\\a\\project"}}}

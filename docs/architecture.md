@@ -192,7 +192,7 @@ cache. Last lines: `tail -n 5 ~/.dispatch/web/web-memory.jsonl`.
 | Path | Role | Deployed to |
 |---|---|---|
 | `dispatch/server.py`, `core.py` | MCP server `dispatch`: stable shell (tools) and logic reloaded on each call | `~/dispatch/` (venv `.venv`, `mcp<2`) |
-| `dispatch/remote_cmd.py`, `denials.py`, `desk_tools.py`, `reports.py`, `task_store.py`, `stream_out.py`, `token_usage.py` | [Parts of core.py](#parts-of-corepy) | `~/dispatch/` |
+| `dispatch/remote_cmd.py`, `denials.py`, `desk_tools.py`, `reports.py`, `task_store.py`, `stream_out.py`, `token_usage.py`, `machine_state.py` | [Parts of core.py](#parts-of-corepy) | `~/dispatch/` |
 | `dispatch/wait-any.sh` | Blocks until a task ends; run in the background so the Producer is woken up. One at a time: `flock` on `.dispatch/wait-any.lock` (pid in `wait-any.lock.pid`); a second one exits at once naming the running one | `~/dispatch/` |
 | `dispatch/quota_guard.py`, `quota_probe.py`, `quota_budget.py` | Quota levels per account (green, caution, tight, ceiling), survival mode for the Producer's account, budget calculator | `~/dispatch/` |
 | `dispatch/health_check.py`, `metrics_probe.py`, `loops_reminder.py`, `open_loops.py`, `webpush.py` | Timers and helpers | `~/dispatch/` |
@@ -240,6 +240,7 @@ cache. Last lines: `tail -n 5 ~/.dispatch/web/web-memory.jsonl`.
 | `task_store` | Paths under `$DISPATCH_HOME`, registry `config.json`, folder and `meta.json` of a task |
 | `stream_out` | Reading of a task's `out.json`: final `result` (only the appended part read again), model of the `init` event |
 | `token_usage` | Context, tokens and API-equivalent cost of a task (desk gauges), price of the prompt cache: warnings and refusal of a follow-up ([tasks](tasks.md#consumption)) |
+| `machine_state` | State of a machine before a launch: reachable, project's folder, same repository elsewhere, reservable memory ([memory](memory.md)) |
 
 | Rule | Why |
 |---|---|
@@ -248,7 +249,7 @@ cache. Last lines: `tail -n 5 ~/.dispatch/web/web-memory.jsonl`.
 | A part never imports `core`; another part, only at its top, after its `_part` call | One version of everything per run |
 | A part imports the reloaded siblings (`settings`, `i18n`…: `SIBLING_DEPS`) as `import x`, at its top | `_part` replaces them by the live handles; `from x import y` would keep the old `y` |
 | Names unique across `dispatch/` and `web/`, no subfolder | The desk loads both folders by short name; `deploy.sh` ignores subfolders |
-| A test that replaces a name used by a part replaces it in the part (`sys.modules["<part>"]`), not in `core` | The part does not read the names of `core` |
+| A test that replaces a name used by a part replaces it in the part (`sys.modules["<part>"]`), or on `core` after `follow_parts(core)` (`tests/core_names.py`: `core` and every part that has the name) | The part does not read the names of `core`: a fake left on `core` alone lets the part call the real function |
 
 Tests: `tests/test_core_parts.py`, `tests/test_structure.py`.
 
@@ -263,6 +264,7 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
 | State of a task | `dispatch/core.py` | `def state_of(`, `def settle(` |
 | Reading of a task's output | `dispatch/stream_out.py` | `def read_output(`, `def run_model(` |
 | Registry `config.json`, task folder and `meta.json` | `dispatch/task_store.py` | `def load_config(`, `def write_meta(` |
+| Machine checked before a launch: reachable, project's folder, memory | `dispatch/machine_state.py` | `def reach_check(`, `def check_dir(`, `def memory_check(` |
 | Command sent to a worker PC | `dispatch/remote_cmd.py` | `def remote_command(`, `def job_launcher(` |
 | Question, options, cut of a report | `dispatch/reports.py` | `def question_of(`, `def cut_report(` |
 | Blocked task: `ATTENTE:` / `REPRISE:` lines | `dispatch/reports.py` | `def blocked_of(`, `def _scan_block(` |

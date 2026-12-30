@@ -14,6 +14,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+from tests.core_names import follow_parts
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -25,6 +26,7 @@ os.environ["DISPATCH_HOME"] = TMP.name
 spec = importlib.util.spec_from_file_location("core_model_effort", ROOT / "dispatch" / "core.py")
 core = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(core)
+follow_parts(core)
 
 
 class FakePopen:

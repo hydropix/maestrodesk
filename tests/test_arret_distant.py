@@ -13,6 +13,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from tests.core_names import follow_parts
 
 ROOT = Path(__file__).resolve().parent.parent
 TMP = tempfile.TemporaryDirectory(prefix="dispatch-arret-")
@@ -20,6 +21,7 @@ os.environ["DISPATCH_HOME"] = TMP.name
 spec = importlib.util.spec_from_file_location("core_arret", ROOT / "dispatch" / "core.py")
 core = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(core)
+follow_parts(core)
 
 SID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 

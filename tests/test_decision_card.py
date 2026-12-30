@@ -12,6 +12,8 @@ import unittest
 import urllib.request
 from pathlib import Path
 
+from tests.core_names import follow_parts
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path[:0] = [str(HERE), str(ROOT / "web"), str(ROOT / "dispatch")]
@@ -21,6 +23,7 @@ import test_decision_page as page  # noqa: E402  (functions of app.js in node)
 
 try:
     import core  # noqa: E402  (fcntl: Linux)
+    follow_parts(core)
     import files  # noqa: E402
 except ImportError:
     core = files = None
@@ -285,17 +288,13 @@ class Desk(unittest.TestCase):
         import open_loops
         cls.core, cls.loops, cls.cards = core, open_loops, cards
         cls.old = (core.TASKS, open_loops.PATH, core.load_config)
-        cls.store = sys.modules["task_store"]
-        assert cls.store.task_dir is core.task_dir  # the part of this core
-        cls.usage = core.task_usage.__globals__  # the other part that reads TASKS
-        core.TASKS = cls.store.TASKS = cls.usage["TASKS"] = cls.home / "tasks"
+        core.TASKS = cls.home / "tasks"
         open_loops.PATH = cls.home / "open-loops.json"
         core.load_config = lambda: {"machines": {"host": {"transport": "local"}, "pc": {"host": "pc", "shell": "cmd"}}, "projects": {}}
 
     @classmethod
     def tearDownClass(cls):
         cls.core.TASKS, cls.loops.PATH, cls.core.load_config = cls.old
-        cls.store.TASKS = cls.usage["TASKS"] = cls.core.TASKS
         cls.tmp.cleanup()
 
     def png(self, name, w=16, h=9):

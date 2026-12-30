@@ -12,6 +12,7 @@ import time
 import unittest
 from pathlib import Path
 from unittest import mock
+from tests.core_names import follow_parts
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -26,6 +27,7 @@ import core  # noqa: E402
 import decision_card as dc  # noqa: E402
 import events  # noqa: E402
 import open_loops  # noqa: E402
+follow_parts(core)
 
 GOOD = "Fait.\nQUESTION: Quel fond ?\nA : Clair — se lit au soleil (recommandé)\nB : Sombre — repose les yeux"
 BAD = "Fait.\nQUESTION: Quel fond ?\nA : Clair (recommandé)\nB : Sombre — repose les yeux (recommandé)"
@@ -43,8 +45,7 @@ class Base(unittest.TestCase):
     def setUp(self):
         global _n
         _n += 1
-        core.TASKS = core.task_dir.__globals__["TASKS"] = HOME / ".dispatch" / f"tasks{_n}"  # also in its parts
-        core.task_usage.__globals__["TASKS"] = core.TASKS
+        core.TASKS = HOME / ".dispatch" / f"tasks{_n}"
         core.TASKS.mkdir(parents=True)
         core.CONFIG.write_text(json.dumps({"machines": {"pc": {"transport": "local", "claude": "true", "account": "Personal"}},
                                            "projects": {"site": {"machine": "pc", "path": str(HOME)}}}), encoding="utf-8")

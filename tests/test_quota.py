@@ -15,6 +15,7 @@ import time
 import unittest
 from unittest import mock
 from pathlib import Path
+from tests.core_names import follow_parts
 
 ROOT = Path(__file__).resolve().parent.parent
 TMP = tempfile.TemporaryDirectory(prefix="quota-test-")
@@ -29,6 +30,7 @@ for m in ("core", "open_loops", "events", "quota_guard"):
 qg = importlib.import_module("quota_guard")
 events = importlib.import_module("events")
 core = events.core
+follow_parts(core)
 HOME = Path(os.environ["DISPATCH_HOME"])
 LOOPS = Path(os.environ["MAESTRO_OPEN_LOOPS"])
 

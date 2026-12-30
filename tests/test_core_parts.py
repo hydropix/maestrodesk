@@ -109,6 +109,11 @@ class Parts(Served):
                      "_usd", "cache_switch_warning", "cost_guard"):
             self.assertIs(getattr(core, name), getattr(sys.modules["token_usage"], name), name)
             self.assertIs(getattr(self.server, name), getattr(core, name), name)
+        for name in ("MAESTRO_DIR", "METRICS", "METRICS_FRESH", "REACH_TIMEOUT", "metrics_of", "ssh_target", "tcp_reachable",
+                     "same_repo", "unreachable_error", "reach_check", "GIB", "memory_state", "_gb", "memory_check",
+                     "memory_note", "secret_note", "check_dir"):
+            self.assertIs(getattr(core, name), getattr(sys.modules["machine_state"], name), name)
+            self.assertIs(getattr(self.server, name), getattr(core, name), name)
 
     def test_part_changed_then_core_touched(self):
         """Even at the same size and within the same second: no .pyc is read."""

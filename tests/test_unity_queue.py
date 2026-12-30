@@ -13,6 +13,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from tests.core_names import follow_parts
 
 ROOT = Path(__file__).resolve().parent.parent
 TMP = tempfile.TemporaryDirectory(prefix="unity-queue-test-")
@@ -25,6 +26,7 @@ sys.path.insert(0, str(ROOT / "dispatch"))
 for m in ("core", "open_loops", "events", "quota_guard"):
     sys.modules.pop(m, None)
 core = importlib.import_module("core")
+follow_parts(core)
 HOME = Path(os.environ["DISPATCH_HOME"])
 LOOPS = Path(os.environ["MAESTRO_OPEN_LOOPS"])
 NOW = time.time()

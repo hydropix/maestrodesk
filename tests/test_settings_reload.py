@@ -14,6 +14,8 @@ import types
 import unittest
 from pathlib import Path
 
+from tests.core_names import follow_parts
+
 ROOT = Path(__file__).resolve().parent.parent
 TMP = tempfile.TemporaryDirectory(prefix="settings-reload-test-")
 os.environ["DISPATCH_HOME"] = TMP.name + "/home"
@@ -67,6 +69,7 @@ class Reload(unittest.TestCase):
         mod = types.ModuleType("core")
         mod.__file__ = str(ENGINE / "core.py")
         exec(compile((ENGINE / "core.py").read_bytes(), mod.__file__, "exec"), mod.__dict__)
+        follow_parts(mod)
         mod.check_dir = lambda *a, **kw: ("ok", "")
         mod.reach_check = lambda *a, **kw: None
         mod.subprocess = types.SimpleNamespace(**{**vars(mod.subprocess), "Popen": FakePopen})

@@ -17,6 +17,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from tests.core_names import follow_parts
 
 ROOT = Path(__file__).resolve().parent.parent
 TMP = tempfile.TemporaryDirectory(prefix="glisser-test-")
@@ -30,6 +31,7 @@ for m in ("core", "open_loops", "events", "quota_guard"):
     sys.modules.pop(m, None)
 events = importlib.import_module("events")
 core = events.core
+follow_parts(core)
 HOME = Path(os.environ["DISPATCH_HOME"])
 LOOPS = Path(os.environ["MAESTRO_OPEN_LOOPS"])
 CFG = {"maestro_account": "Personal", "machines": {"pc": {"host": "pc", "shell": "cmd", "claude": "claude", "account": "Personal"}},

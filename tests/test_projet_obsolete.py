@@ -10,6 +10,7 @@ import tempfile  # noqa: E402
 import unittest  # noqa: E402
 from pathlib import Path  # noqa: E402
 from desk_src import desk_js  # noqa: E402
+from tests.core_names import follow_parts
 
 ROOT = Path(__file__).resolve().parent.parent
 TMP = tempfile.TemporaryDirectory(prefix="obsolete-test-")
@@ -17,6 +18,7 @@ os.environ["DISPATCH_HOME"] = TMP.name
 spec = importlib.util.spec_from_file_location("core_obsolete", ROOT / "dispatch" / "core.py")
 core = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(core)
+follow_parts(core)
 
 
 class FakePopen:

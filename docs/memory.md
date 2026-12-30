@@ -1,7 +1,7 @@
 # Reservable memory of the PCs
 
 Parent: [tasks](tasks.md). Related: [configuration](configuration.md#settings) · [architecture](architecture.md). Code:
-`dispatch/metrics_probe.py` (`commit_of`, `commit_local`), `dispatch/core.py` (`memory_state`, `memory_check`,
+`dispatch/metrics_probe.py` (`commit_of`, `commit_local`), `dispatch/machine_state.py` (`memory_state`, `memory_check`,
 `memory_note`), `web/app.py` (`machines`), slot `memory_low` of `prompts/worker/<lang>.md`. Tests:
 `tests/test_memory.py`.
 

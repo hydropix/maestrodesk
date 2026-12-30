@@ -15,6 +15,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from tests.core_names import follow_parts
 
 ROOT = Path(__file__).resolve().parent.parent
 TMP = tempfile.TemporaryDirectory(prefix="lancement-test-")
@@ -30,6 +31,7 @@ sys.path.insert(0, str(ROOT / "dispatch"))
 for m in ("core", "open_loops", "events", "quota_guard"):
     sys.modules.pop(m, None)
 core = importlib.import_module("core")
+follow_parts(core)
 BIN, SSH_LOG = Path(TMP.name) / "bin", Path(TMP.name) / "ssh.log"
 OLD_PATH = os.environ["PATH"]
 RESULT = {"type": "result", "is_error": False, "duration_api_ms": 1, "num_turns": 1, "result": "Fini."}
