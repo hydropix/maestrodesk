@@ -12,6 +12,12 @@ const LOOP_GROUPS = [ // [status, title, led, collapsed]
   ['dormant', i18n.t('ui.en_sommeil'), '', true], ['done', i18n.t('ui.faites'), '', true], ['dropped', i18n.t('ui.abandonnees'), '', true],
 ];
 const mem = { el: null, data: null, sig: '', timer: 0, at: 0, err: '', confirm: null, busy: false };
+WIN_KINDS.mem = {
+  id: MEM_ID, title: i18n.t('ui.memoire_2'), icon: 'mem', tool: true, stay: true, memo: true,
+  open: () => openMemWin(), restore: () => openMemWin(true), wake: () => refreshMem(),
+  close: () => { clearInterval(mem.timer); mem.el = null; mem.sig = ''; },
+  tile: { at: 50 },
+};
 const dayFr = (s) => { const d = new Date(String(s).length <= 10 ? s + 'T12:00' : s); return isNaN(d) ? String(s) : d.toLocaleDateString(i18n.locale, { day: 'numeric', month: 'short', year: 'numeric' }); };
 const whenFr = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : dayFr(iso) + ' ' + hhmm(iso); };
 function openMemWin(restore) {
@@ -22,7 +28,7 @@ function openMemWin(restore) {
   el.className = 'dev obj win mwin wtool';
   el.setAttribute('aria-label', i18n.t('html.memoire_du_producer'));
   el.style.width = w + 'px'; el.style.height = h + 'px';
-  el.innerHTML = `<div class="win-bar">${winTile('mem')}
+  el.innerHTML = `<div class="win-bar">${winTile(WIN_KINDS.mem.icon)}
     <div class="win-t"><div class="win-name">${i18n.t('html.memoire_du_producer')}</div><div class="lbl mem-sub">${i18n.t('ui.lecture_seule')}</div></div>
     ${MIN_BTN}<button type="button" class="key win-btn win-x" aria-label="${i18n.t('ui.fermer_c1')}" title="${i18n.t('ui.fermer_c1')}">×</button></div>
     <div class="mem-tabs" role="tablist">${memTabs().map(([k, t]) => `<button type="button" class="mem-tab" role="tab" data-mem-tab="${k}">${t}</button>`).join('')}</div>

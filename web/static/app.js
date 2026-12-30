@@ -91,7 +91,7 @@ const wins = saved.wins || {}; // open file windows: id -> {task, n, name, …, 
 // Tool windows (Memory, History, module tools): position and size at close, to reopen in the same place
 //: {id: {x, y, w, h, s: [screen width, height]}}
 const memo = saved.memo && typeof saved.memo === 'object' ? saved.memo : {};
-const MEMO_IDS = ['mem', 'hist', 'ad', 'af', 'upd', 'pis']; // + tool windows declared by modules (Maestro.modules); ad / af: To decide, To do; upd: Update; pis: post-its list
+const MEMO_IDS = ['hist', 'ad', 'af', 'upd', 'pis']; // + tool windows declared by modules (Maestro.modules); ad / af: To decide, To do; upd: Update; pis: post-its list
 // Windows "To decide" (AD_ID) and "To do" (AF_ID), gallery keys g:<message> (GAL_PFX): declared early, read by closeWin / boxWin
 const AD_ID = 'ad', AF_ID = 'af', GAL_PFX = 'g:';
 const ad = { el: null, sig: '', lsig: '', done: null, empty: 0 }, af = { el: null, sig: '', lsig: '', ask: false, drop: false };
@@ -268,7 +268,6 @@ function wakeRun() {
 function wakeNow(id) {
   if (id.startsWith('t:')) refreshTaskWin(id.slice(2), true);
   else if (id.startsWith(TALK_PFX)) refreshTalkWin(id.slice(TALK_PFX.length), true);
-  else if (id === MEM_ID) refreshMem();
   else winKind(id)?.wake?.(id);
 }
 const wakeAll = () => { for (const id of [...stale]) wake(id); };
@@ -1285,7 +1284,6 @@ function winRename(a, b, patch) {
 }
 function closeWin(id, quiet) { // quiet: no saving (the caller takes care of it)
   if (id === fullId) winFull(null);
-  if (id === MEM_ID) { clearInterval(mem.timer); mem.el = null; mem.sig = ''; }
   if (id === HIST_ID) { hist.el = null; hist.sig = ''; }
   const kind = winKind(id); // kind of the core (WIN_KINDS, desk-ui.js): its own cleanup
   kind?.close?.(id);
@@ -2729,11 +2727,11 @@ document.addEventListener('keydown', (e) => { // after the viewer, the dictation
 // Windows open before the reload (the file comes from the homelab cache, otherwise re-copied)
 // Restoration: an invalid entry of the layout (shared between PCs) is forgotten instead of stopping the script
 // CORE_TYPES: kinds of the core that are not in WIN_KINDS (desk-ui.js)
-const CORE_TYPES = new Set(['aside', 'task', 'mem', 'hist', 'report', 'box', 'pile', 'mbox', 'meeting', 'talks', 'talk', 'decision', 'decide', 'todo', 'gal', 'update', 'note', 'pis', 'mindmap']);
+const CORE_TYPES = new Set(['aside', 'task', 'hist', 'report', 'box', 'pile', 'mbox', 'meeting', 'talks', 'talk', 'decision', 'decide', 'todo', 'gal', 'update', 'note', 'pis', 'mindmap']);
 function restoreWin(id, w) {
   const k = WIN_KINDS[w.type]; if (k) { k.restore(id, w); return; }
   if (w.type && !CORE_TYPES.has(w.type)) { MOD.parked.push(id); return; } // module window: reopened once its script ran (modLoad)
-  if (w.type === 'aside') { delete wins[id]; delete pos[id]; } else if (w.type === 'task') openTaskWin(w.task, true); else if (w.type === 'mem') openMemWin(true); else if (w.type === 'hist') openHistWin(true);
+  if (w.type === 'aside') { delete wins[id]; delete pos[id]; } else if (w.type === 'task') openTaskWin(w.task, true); else if (w.type === 'hist') openHistWin(true);
   else if (w.type === 'report') openReportWin(w.task, true); else if (w.type === 'box' || w.type === 'pile') openBoxWin(true, false, id);
   else if (w.type === 'mbox') { /* Director box: built at the first /api/boxes (mbSync) */ }
   else if (w.type === 'meeting') { if (w.meeting) openMeetWin(w.meeting, true); else { delete wins[id]; delete pos[id]; } }
@@ -4656,7 +4654,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { si
 // the history: the phone's back returns to the previous panel, then to the conversation.
 const phSheet = $('#ph-sheet'), phBody = $('#ph-body'), phMenu = $('#ph-menu'), phMenuIn = $('#ph-menu-in'), phNote = $('#ph-note'), phQ = $('#ph-q');
 const phStack = []; // 'questions', 'pc', MEM_ID, HIST_ID, or a window id (f:…, u:…, t:…)
-const PH_TITLES = { questions: i18n.t('html.a_decider'), pc: 'PC', [MEM_ID]: i18n.t('ui.memoire_2'), [HIST_ID]: i18n.t('ui.historique'), [TALKS_ID]: i18n.t('ui.discussions'), [AF_ID]: i18n.t('ui.af_a_faire'), [UPD_ID]: i18n.t('ui.maj_titre'), [PIS_ID]: i18n.t('ui.pi_liste'),
+const PH_TITLES = { questions: i18n.t('html.a_decider'), pc: 'PC', [HIST_ID]: i18n.t('ui.historique'), [TALKS_ID]: i18n.t('ui.discussions'), [AF_ID]: i18n.t('ui.af_a_faire'), [UPD_ID]: i18n.t('ui.maj_titre'), [PIS_ID]: i18n.t('ui.pi_liste'),
   ...Object.fromEntries(Object.values(WIN_KINDS).filter((k) => k.tool).map((k) => [k.id, k.title])) }; // + tool windows of modules
 let phMenuSig = '';
 // Short title for the panel bar (the window already shows its name); long: full name
@@ -4725,7 +4723,7 @@ function phRender(move) {
       phBody.classList.toggle('fill', isWin || id === 'decision'); phBody.classList.toggle('ph-dec', id === 'decision');
       if (id === 'questions' || id === 'decision') { const a = document.activeElement; if (phBody.contains(a)) a.blur(); if (D) renderQuestions(); }
       if (id === HIST_ID) renderHist();
-      $('#ph-close').hidden = !isWin || id === MEM_ID || id === HIST_ID || id === AF_ID || MOD.tools.has(id) || id === TALKS_ID || !!winKind(id)?.stay || id === PIS_ID || id.startsWith(MB_PFX);
+      $('#ph-close').hidden = !isWin || id === HIST_ID || id === AF_ID || MOD.tools.has(id) || id === TALKS_ID || !!winKind(id)?.stay || id === PIS_ID || id.startsWith(MB_PFX);
       $('#ph-file').hidden = !boxStorable(id) || id === peekId;
       $('#ph-pin').hidden = id !== peekId;
       $('#ph-sheet').classList.toggle('peek', id === peekId);

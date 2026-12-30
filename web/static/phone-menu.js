@@ -106,7 +106,7 @@ const PH_DOCS = 'ph-docs', PH_BOXES = 'ph-boxes', PH_LISTS = new Set([PH_DOCS, P
 const phList = { el: null, id: '', html: '' };
 // Windows left open that are contents: no tool window, no box, no "To decide"
 function phDocs() {
-  const tool = new Set([MEM_ID, HIST_ID, TALKS_ID, AF_ID, UPD_ID, PIS_ID]), kept = (k) => !k || !(k.tool || k.docs === false);
+  const tool = new Set([HIST_ID, TALKS_ID, AF_ID, UPD_ID, PIS_ID]), kept = (k) => !k || !(k.tool || k.docs === false);
   return Object.entries(wins).filter(([id, w]) => objs.has(id) && kept(WIN_KINDS[w.type]) && !tool.has(id) && !MOD.tools.has(id) && !['decision', 'decide', 'mbox', 'box'].includes(w.type));
 }
 function phDocsHtml() {
@@ -155,7 +155,6 @@ function phMenuHtml() {
     [10, tile('pc', 'pc', 'PC', busy ? i18n.t('ui.ph_au_travail', busy) : '')],
     [20, tile(HIST_ID, 'hist', i18n.t('ui.historique'), i18n.t('ui.ph_finies'))],
     [40, talks ? tile(TALKS_ID, 'talk', i18n.t('ui.discussions'), talks.some((t) => t.busy) ? i18n.t('ui.en_cours_4', talks.filter((t) => t.busy).length) : '') : ''],
-    [50, tile(MEM_ID, 'mem', i18n.t('ui.memoire_2'))],
     [60, tile(PH_DOCS, 'docs', i18n.t('ui.ph_documents'), docs ? (i18n.many(docs) ? i18n.t('ui.ph_n_ouverts', docs) : i18n.t('ui.ph_n_ouvert', docs)) : '')],
     [70, D?.postits_rev != null ? tile(PIS_ID, 'note', i18n.t('ui.pi_liste')) + tile('pi-new', 'note_new', i18n.t('ui.pi_nouveau')) : ''],
     [80, tile(PH_BOXES, 'box', i18n.t('ui.boites_2'))],
@@ -176,7 +175,6 @@ function phAct(a) {
   const kind = Object.values(WIN_KINDS).find((k) => k.tool && k.id === a);
   try {
     if (a === 'unread' || a === 'run' || a === HIST_ID) phHistOpen(a);
-    else if (a === MEM_ID) openMemWin();
     else if (a === AF_ID) openTodoWin();
     else if (a === UPD_ID) openUpdWin();
     else if (kind) kind.open();
