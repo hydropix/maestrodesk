@@ -260,7 +260,8 @@ once releases start.
   `web/transcript_text.py`, unchanged.
   **Upgrading**: deploy `web`, restart `maestro-web`.
 - Desk: the data of the PC cards moves from `app.py` to `web/machines_view.py`, the rows and the window of a task to
-  `web/task_view.py`, the questions and messages to a task to `web/task_talk.py`, unchanged. **Upgrading**: deploy `web`, restart `maestro-web`.
+  `web/task_view.py`, the questions and messages to a task to `web/task_talk.py`, the registry, the memory, the journal and the
+  clock to `web/registry_view.py`, unchanged. **Upgrading**: deploy `web`, restart `maestro-web`.
 - Desk: the gauges of the PC cards (quota dials and chips, PC resources) move from `app.js` to `web/static/pc-gauges.js`,
   unchanged. **Upgrading**: deploy `web`, restart `maestro-web`, reload the pages.
 - Desk: the display of Markdown moves from `app.js` to `web/static/desk-md.js`, the reading of the questions (options,

@@ -236,14 +236,14 @@ class TestJournalSources(unittest.TestCase):
         self.assertIs(app.journal_obj(), first)
         src = Path(TMP.name) / "journal-copie.py"
         src.write_text("x")
-        old = app.JOURNAL_SRC
-        app.JOURNAL_SRC = src
+        old = app.registry_view.JOURNAL_SRC
+        app.registry_view.JOURNAL_SRC = src
         try:
             second = app.journal_obj()
             self.assertIsNot(second, first, "journal.py changé : nouvelle instance")
             self.assertIs(app.journal_obj(), second)
         finally:
-            app.JOURNAL_SRC = old
+            app.registry_view.JOURNAL_SRC = old
 
 
 @unittest.skipUnless(tl.CHROMIUM and tl.VENV_PY.exists(), "Chromium ou venv de dispatch absent")

@@ -1,7 +1,7 @@
 # Registry upkeep, dormant items, always-read memory
 
 Parent: [architecture](architecture.md). Code: `dispatch/registry_upkeep.py`, `dispatch/memory_watch.py`; desk:
-`web/app.py` (`memory_curve`), `web/journal.py`, `web/static/win-memory.js` (Memory window). Tests:
+`web/registry_view.py` (`memory_curve`), `web/journal.py`, `web/static/win-memory.js` (Memory window). Tests:
 `tests/test_registry_upkeep.py`. Registry format: [architecture](architecture.md#data-on-the-host); `when`
 conditions: [events](events.md).
 
@@ -74,7 +74,7 @@ Labels of the curve come from the catalogues (`mem.*`, language `lang`); command
 
 ### Curve tab
 
-- `GET /api/memory` → `courbe` = `memory_curve()` (`web/app.py`) = `memory_watch.curve()`: `null` without
+- `GET /api/memory` → `courbe` = `memory_curve()` (`web/registry_view.py`) = `memory_watch.curve()`: `null` without
   `b.jsonl` nor `snapshots.jsonl` (or dispatch not deployed yet: guarded import), otherwise
   `{summary, html, points, snapshots, last}`; recomputed only when one of the two files changes (`mtime_ns`, size).
 - `html` rendered by the server (`memory_watch.chart_body`, same code as `curve.html`): legends, 3 SVG panels (B by
@@ -100,7 +100,7 @@ On the host, as the service user, from an up-to-date clone (order matters):
    (`check-loops.sh` accepts `dormant`) — both **before** the first upkeep run: otherwise the Producer's first edit of
    the registry after an item went to sleep is refused by the hook, and the Producer does not know the status. The
    hook is read again at each call; the prompt at the next start, `/clear` or compaction.
-3. `./deploy.sh web --restart` (`app.py`, `journal.py`, `static/app.js`, `static/app.css`) after step 1: the desk
+3. `./deploy.sh web --restart` (`app.py`, `registry_view.py`, `journal.py`, `static/app.js`, `static/app.css`) after step 1: the desk
    imports `memory_watch` and reads the new texts from `~/dispatch/` when it starts.
 4. Once: `registry_upkeep.py --dry-run` (read the list; it also checks an existing archive), then
    `memory_watch.py --families`, then `memory_watch.py` (first snapshot: the Curve tab fills).

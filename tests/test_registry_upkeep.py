@@ -540,7 +540,7 @@ print(json.dumps(None if c is None else {k: c[k] for k in ('points', 'snapshots'
 
 
 class CurveTab(unittest.TestCase):
-    """"Curve" tab of the Memory window: memory_watch.curve() and /api/memory (web/app.py)."""
+    """"Curve" tab of the Memory window: memory_watch.curve() and /api/memory (web/registry_view.py)."""
 
     def test_empty(self):
         with tempfile.TemporaryDirectory() as d:
