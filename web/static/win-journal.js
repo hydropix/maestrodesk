@@ -1,7 +1,6 @@
 'use strict';
 /* MaestroDesk: "Journal" window of the desk (day summary). Loaded before app.js, whose names it uses at the call only;
-   app.js calls jrInit() to set its icon and add the listeners. JR_ICO stays in app.js: it reads WIN_ICO when it is
-   declared. */
+   app.js calls jrInit() to set its icon and add the listeners. JR_ICO is in app.js. */
 
 // ---------- Consolidated journal: "Day summary" ----------
 // Tool window (button under "homelab", visible if D.journal): days on the left (mini-activity per 2 h slot),

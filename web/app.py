@@ -209,6 +209,7 @@ STATIC_FILES = {
     "/desk-md.js": ("desk-md.js", "text/javascript; charset=utf-8"),
     "/decision-parse.js": ("decision-parse.js", "text/javascript; charset=utf-8"),
     "/desk-media.js": ("desk-media.js", "text/javascript; charset=utf-8"),
+    "/desk-ui.js": ("desk-ui.js", "text/javascript; charset=utf-8"),
     "/win-journal.js": ("win-journal.js", "text/javascript; charset=utf-8"),
     "/win-memory.js": ("win-memory.js", "text/javascript; charset=utf-8"),
     "/win-update.js": ("win-update.js", "text/javascript; charset=utf-8"),

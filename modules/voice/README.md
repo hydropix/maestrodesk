@@ -9,7 +9,7 @@ Desk dictation through a local speech-to-text service (Parakeet, `voice/` folder
   `POST /api/m/voice/dictee/learn {text, fixes}` learns from a dictated message sent to a meeting (below);
   `POST /api/m/voice/dictee/add {de, vers}` and `POST /api/m/voice/dictee/ignore {de}` answer the list to check (below).
 - A dictated message (prefix `[voice] `) carries a hidden note `[corrections: …]` (`[corrections : …]` in French) for the Producer.
-- The dictation interface lives in the desk core (`web/static/app.js`) and shows only while this module is on:
+- The dictation interface lives in the desk core (`web/static/app.js`, fields of the windows: `web/static/desk-ui.js`) and shows only while this module is on:
   microphones, the Memory window's « Dictée » tab, the phone's audio-only composer (without the module, the phone
   opens on the keyboard).
 
