@@ -279,7 +279,7 @@ class Kinds(unittest.TestCase):
         el.style.width = w + 'px'; el.style.height = h + 'px';
         world.appendChild(el); register(id, el, () => (restore ? null : memoPlace(id, w, h)) || winPlace(w, h)); winEnter(id, restore, false); if (!restore) phOpen(id); };
       window.__open = open;
-      WIN_KINDS.probe = { id: 'probe', title: 'Sonde', icon: 'mem', tool: true, stay: true, memo: true, open: () => open('probe', 'probe'), restore: () => open('probe', 'probe', {}, true),
+      WIN_KINDS.probe = { id: 'probe', title: 'Sonde', icon: 'doc', tool: true, stay: true, memo: true, open: () => open('probe', 'probe'), restore: () => open('probe', 'probe', {}, true),
         close: (id) => __log.push('close ' + id), wake: (id) => __log.push('wake ' + id), tile: { at: 55, sub: () => 'essai' } };
       WIN_KINDS.leaf = { pfx: 'leaf:', title: 'Feuille', name: (w) => 'Feuille ' + w.n, icon: 'doc', restore: (id, w) => open(id, 'leaf', { n: w.n }, true),
         close: (id) => __log.push('close ' + id), each: () => [...objs.keys()].filter((k) => k.startsWith('leaf:')), poll: (id) => __log.push('poll ' + id) };
@@ -320,7 +320,7 @@ class Kinds(unittest.TestCase):
         tiles = b.js("[...document.querySelectorAll('.ph-tile')].map((e) => e.dataset.ph)")
         self.assertEqual(tiles[tiles.index("mem") + 1:tiles.index("ph-docs")], ["probe"])
         self.assertEqual(b.js("[...document.querySelectorAll('[data-ph=probe] b,[data-ph=probe] small')].map((e) => e.textContent)"), ["Sonde", "essai"])
-        self.assertTrue(b.js("!!document.querySelector('[data-ph=probe] svg path')"))
+        self.assertTrue(b.js("!PH_ICON.doc && !!document.querySelector('[data-ph=probe] svg path')"), "icon of the window bar when the phone has none of its own")
         b.js("document.querySelector('[data-ph=probe]').click()")
         b.wait("phStack.at(-1) === 'probe'", 5)
         bar = "[document.getElementById('ph-title').textContent, !document.getElementById('ph-close').hidden]"
@@ -377,6 +377,13 @@ class Kinds(unittest.TestCase):
     def test_phone_open_reload_close(self):
         b = self.start(phone=True)
         b.js("upd.data = { available: true, latest: 'abc', behind: 3, commits: [] }")
+        b.js("phMenuOpen()")
+        self.assertEqual(b.js("[...document.querySelectorAll('.ph-tile')].map((e) => e.dataset.ph)"), ["pc", "hist", "jr", "talks", "mem", "ph-docs", "pis", "pi-new", "ph-boxes", "upd"])
+        for at, title in (("run", "En cours"), ("unread", "À lire"), ("hist", "Historique")):  # same window, title of the way in
+            with self.subTest(history=at):
+                b.js(f"phMenuOpen(); document.querySelector('#ph-menu-in [data-ph={at}]').click()")
+                b.wait("phStack.at(-1) === 'hist'", 5)
+                self.assertEqual(b.js("document.getElementById('ph-title').textContent"), title)
         for wid, typ, _, _ in TOOLS:  # by the menu
             with self.subTest(open=wid):
                 b.js("phMenuOpen()")
