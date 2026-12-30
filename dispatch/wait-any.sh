@@ -22,7 +22,7 @@ finished() {
   # Box mode (injected messages): claude waits for its input, only the wrapper (or settle) closes by writing `exit`
   [ -f "$1/inbox.jsonl" ] && return 1
   # Last `result` with no new turn after it and no background task running (otherwise claude -p goes on); any other
-  # event after it is ignored. Same awk program as `ended` of the WRAPPER (dispatch/core.py): change both together.
+  # event after it is ignored. Same awk program as `ended` of the WRAPPER (dispatch/runner.py): change both together.
   grep -q '"type":"result"' "$1/out.json" 2>/dev/null || return 1
   e=$(
   LC_ALL=C awk '

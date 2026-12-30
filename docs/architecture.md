@@ -192,7 +192,7 @@ cache. Last lines: `tail -n 5 ~/.dispatch/web/web-memory.jsonl`.
 | Path | Role | Deployed to |
 |---|---|---|
 | `dispatch/server.py`, `core.py` | MCP server `dispatch`: stable shell (tools) and logic reloaded on each call | `~/dispatch/` (venv `.venv`, `mcp<2`) |
-| `dispatch/remote_cmd.py`, `denials.py`, `desk_tools.py`, `reports.py`, `task_store.py`, `stream_out.py`, `token_usage.py`, `machine_state.py` | [Parts of core.py](#parts-of-corepy) | `~/dispatch/` |
+| `dispatch/remote_cmd.py`, `denials.py`, `desk_tools.py`, `reports.py`, `task_store.py`, `stream_out.py`, `token_usage.py`, `machine_state.py`, `runner.py`, `task_state.py` | [Parts of core.py](#parts-of-corepy) | `~/dispatch/` |
 | `dispatch/wait-any.sh` | Blocks until a task ends; run in the background so the Producer is woken up. One at a time: `flock` on `.dispatch/wait-any.lock` (pid in `wait-any.lock.pid`); a second one exits at once naming the running one | `~/dispatch/` |
 | `dispatch/quota_guard.py`, `quota_probe.py`, `quota_budget.py` | Quota levels per account (green, caution, tight, ceiling), survival mode for the Producer's account, budget calculator | `~/dispatch/` |
 | `dispatch/health_check.py`, `metrics_probe.py`, `loops_reminder.py`, `open_loops.py`, `webpush.py` | Timers and helpers | `~/dispatch/` |
@@ -241,6 +241,8 @@ cache. Last lines: `tail -n 5 ~/.dispatch/web/web-memory.jsonl`.
 | `stream_out` | Reading of a task's `out.json`: final `result` (only the appended part read again), model of the `init` event |
 | `token_usage` | Context, tokens and API-equivalent cost of a task (desk gauges), price of the prompt cache: warnings and refusal of a follow-up ([tasks](tasks.md#consumption)) |
 | `machine_state` | State of a machine before a launch: reachable, project's folder, same repository elsewhere, reservable memory ([memory](memory.md)) |
+| `runner` | Launch and stop of a worker: `WRAPPER` and its waiting times, start on the host, identity of a launcher, stop on the host and on the worker's machine ([tasks](tasks.md)) |
+| `task_state` | State of a task read from its folder, dead launcher, launch lock, tasks of a session ([tasks](tasks.md#lost-launcher)) |
 
 | Rule | Why |
 |---|---|
@@ -261,7 +263,9 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
 | To change | Open | Look for |
 |---|---|---|
 | Launch, resume or cancel of a task | `dispatch/core.py` | `def launch(`, `def follow_up(`, `def cancel_task(` |
-| State of a task | `dispatch/core.py` | `def state_of(`, `def settle(` |
+| Script around a worker, its waiting times, start on the host, stop | `dispatch/runner.py` | `WRAPPER = `, `def launch_local(`, `def stop_worker(`, `def stop_remote(` |
+| Launch lock, tasks of a session | `dispatch/task_state.py` | `class _LaunchLock`, `def session_task(` |
+| State of a task | `dispatch/task_state.py` | `def state_of(`, `def settle(` |
 | Reading of a task's output | `dispatch/stream_out.py` | `def read_output(`, `def run_model(` |
 | Registry `config.json`, task folder and `meta.json` | `dispatch/task_store.py` | `def load_config(`, `def write_meta(` |
 | Machine checked before a launch: reachable, project's folder, memory | `dispatch/machine_state.py` | `def reach_check(`, `def check_dir(`, `def memory_check(` |

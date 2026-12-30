@@ -20,6 +20,7 @@ import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
+from tests.core_names import follow_parts
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
@@ -60,6 +61,7 @@ os.environ["XDG_RUNTIME_DIR"] = str(BOGUS_RUN)
 spec = importlib.util.spec_from_file_location("core_reunions", ROOT / "dispatch" / "core.py")
 core = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(core)
+follow_parts(core)
 core.GRACE = 1
 
 

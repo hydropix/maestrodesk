@@ -206,6 +206,9 @@ once releases start.
 
 ### Changed
 
+- Engine: the launch and the stop of a worker, and the reading of the state of a task, move from `core.py` to its parts
+  `dispatch/runner.py` and `dispatch/task_state.py`, unchanged; tasks already running keep their launcher and are read the same
+  way. **Upgrading**: deploy `dispatch`, restart `maestro-web` and `maestro-events`.
 - Engine: the checks of a machine before a launch (reachable, project's folder, reservable memory) move from `core.py` to its
   part `dispatch/machine_state.py`, unchanged. **Upgrading**: deploy `dispatch`, restart `maestro-web` and `maestro-events`.
 - Engine: the context, tokens and cost of a task and the warnings on the prompt cache move from `core.py` to its part

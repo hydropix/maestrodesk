@@ -3,7 +3,8 @@
 Parent: [architecture](architecture.md). Sub-pages: [sub-agents and delegation signals](subagents.md),
 [reservable memory](memory.md). Related:
 [quota](quota.md) · [events](events.md) ·
-[configuration](configuration.md). Code: `dispatch/server.py` (MCP shell), `dispatch/core.py` (logic),
+[configuration](configuration.md). Code: `dispatch/server.py` (MCP shell), `dispatch/core.py` (logic, with its
+[parts](architecture.md#parts-of-corepy) `runner.py` and `task_state.py`),
 `dispatch/hygiene.py`. Marker lines (`QUESTION:`, `FILE:`, `WAIT:`, `RESUME:`, `[event]`; French forms `FICHIER:`, `ATTENTE:`, `REPRISE:`,
 `[événement]` are read too, see [i18n](i18n.md#protocol-markers)) are protocol
 strings, not translated; see the i18n page.
@@ -28,7 +29,7 @@ strings, not translated; see the i18n page.
 - The prompt goes through **stdin**, never as an argument. The command is `ssh -o BatchMode=yes <alias> ...` for a
   PC, a transient `systemd-run --user` unit for the host; `claude -p --output-format stream-json --verbose
   --permission-mode <mode> [--allowedTools ...] --disallowedTools <TASK_DENIED + guards>` ([guards](guards.md)) with
-  `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`. `TASK_DENIED` (`dispatch/core.py`) = the background tools (`Monitor`,
+  `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`. `TASK_DENIED` (`dispatch/runner.py`) = the background tools (`Monitor`,
   `ScheduleWakeup`, `CronCreate`, `CronDelete`, `RemoteTrigger`) and `PublishPlugin`, which waits for a human "yes":
   publishing a plugin is an action for the Director in an interactive session (meetings deny it too). Not verified:
   a real worker trying `PublishPlugin` (the refusal is the CLI's, not tested here).
@@ -37,7 +38,7 @@ strings, not translated; see the i18n page.
   open. Only a new turn (`assistant`, `user`, `system/init`), a running background task or an unread injected message
   cancels that end; any other event written after it (`ui_…`, `commands_changed` after a plugin install, unknown) does
   not. The wrapper waits for 8 s without writes (`GRACE`; at most 30 s, `NOISE_WAIT`, if such events never stop; these
-  constants of `core.py` reach the script through `wrapper_env`, and it has no value of its own), then
+  constants of `runner.py` reach the script through `wrapper_env`, and it has no value of its own), then
   closes the session's input, cuts the SSH connection on the host side (nothing is killed on the PC unless `kill_tree`
   is set) and writes `exit`. Same rule in `scan_stream`, `_turn_ended` and `wait-any.sh`. A task keeps the wrapper it
   was launched with: a deployment changes only the next ones. Not verified: a real worker whose session writes

@@ -17,6 +17,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from tests.core_names import follow_parts
 
 ROOT = Path(__file__).resolve().parent.parent
 FAKE = ROOT / "tests" / "fake_claude_meeting.py"
@@ -34,6 +35,7 @@ sys.path.insert(0, str(ROOT / "web"))
 spec = importlib.util.spec_from_file_location("core_discussions", ROOT / "dispatch" / "core.py")
 core = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(core)
+follow_parts(core)
 core.GRACE = 1
 import chats  # noqa: E402
 
