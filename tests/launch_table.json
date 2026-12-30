@@ -1,0 +1,2017 @@
+{
+ "linux": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach p",
+   "memory p False",
+   "folder linux /srv/p False",
+   "start 0115-080000-abcd, already written: ['card_due', 'inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "machine": "linux",
+   "path": "/srv/p",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--session-id",
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(linux)",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "tasks/0115-080000-abcd/card_due": "{\"checking\": true}",
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"p\",\n  \"machine\": \"linux\",\n  \"session_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n  \"parent\": null,\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": \"medium\",\n  \"input\": \"stream\",\n  \"card_format\": true\n}",
+   "tasks/0115-080000-abcd/prompt.txt": "<worker_brief>\n\n<hygiene_rule out=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\ out_note=<hygiene_remote_note> tmp=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\tmp\\ keep_days=14>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "windows": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach w",
+   "memory w False",
+   "folder win C:\\work\\p False",
+   "start 0115-080000-abcd, already written: ['card_due', 'inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "machine": "win",
+   "path": "C:\\work\\p",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--session-id",
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(win)",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "tasks/0115-080000-abcd/card_due": "{\"checking\": true}",
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"w\",\n  \"machine\": \"win\",\n  \"session_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n  \"parent\": null,\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": \"medium\",\n  \"input\": \"stream\",\n  \"card_format\": true\n}",
+   "tasks/0115-080000-abcd/prompt.txt": "<worker_brief>\n\n<app_launch_rule launch=powershell -NoProfile -ExecutionPolicy Bypass -File C:/Users/<account>/Tools/app-launch/app-launch.ps1>\n\n<quota_rule now=Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00 pct=95 % pct7=95 %>\n\n<hygiene_rule out=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\ out_note=<hygiene_remote_note> tmp=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\tmp\\ keep_days=14>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "host": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach h",
+   "memory h False",
+   "folder local /srv/h False",
+   "start 0115-080000-abcd, already written: ['card_due', 'inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "cmd": [
+    "/opt/claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--session-id",
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(local)",
+    "--settings",
+    "<no pilot>",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "cwd": "/srv/h",
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "outputs/0115-080000-abcd/": "",
+   "tasks/0115-080000-abcd/card_due": "{\"checking\": true}",
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"h\",\n  \"machine\": \"host\",\n  \"session_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n  \"parent\": null,\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": \"medium\",\n  \"input\": \"stream\",\n  \"card_format\": true\n}",
+   "tasks/0115-080000-abcd/prompt.txt": "<worker_brief> <local_files_rule out=<HOME>/dispatch/outputs/0115-080000-abcd/>\n\n<quota_rule now=Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00 pct=95 % pct7=95 %>\n\n<hygiene_rule out=<HOME>/dispatch/outputs/0115-080000-abcd/ out_note= tmp=<HOME>/dispatch/outputs/0115-080000-abcd/tmp/ keep_days=14>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "host, claude by default": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach hb",
+   "memory hb False",
+   "folder local /srv/h False",
+   "start 0115-080000-abcd, already written: ['card_due', 'inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "cmd": [
+    "claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--session-id",
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(local)",
+    "--settings",
+    "<no pilot>",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "cwd": "/srv/h",
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "outputs/0115-080000-abcd/": "",
+   "tasks/0115-080000-abcd/card_due": "{\"checking\": true}",
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"hb\",\n  \"machine\": \"host-bare\",\n  \"session_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n  \"parent\": null,\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": \"medium\",\n  \"input\": \"stream\",\n  \"card_format\": true\n}",
+   "tasks/0115-080000-abcd/prompt.txt": "<worker_brief> <local_files_rule out=<HOME>/dispatch/outputs/0115-080000-abcd/>\n\n<quota_rule now=Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00 pct=95 % pct7=95 %>\n\n<hygiene_rule out=<HOME>/dispatch/outputs/0115-080000-abcd/ out_note= tmp=<HOME>/dispatch/outputs/0115-080000-abcd/tmp/ keep_days=14>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "every option of a project": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach full",
+   "memory full False",
+   "folder win C:\\work\\game False",
+   "start 0115-080000-abcd, already written: ['card_due', 'inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "machine": "win",
+   "path": "C:\\work\\game",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "acceptEdits",
+    "--session-id",
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "--allowedTools",
+    "Bash(git commit:*),Edit",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(win)",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--model",
+    "sonnet",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "tasks/0115-080000-abcd/card_due": "{\"checking\": true}",
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"full\",\n  \"machine\": \"win\",\n  \"session_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n  \"parent\": null,\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": \"sonnet\",\n  \"effort\": \"medium\",\n  \"input\": \"stream\",\n  \"card_format\": true\n}",
+   "tasks/0115-080000-abcd/prompt.txt": "<worker_brief>\n\n<unity_first probe=powershell -NoProfile -ExecutionPolicy Bypass -File %USERPROFILE%\\Tools\\unity-ensure\\unity-dialog.ps1 -Project \"C:\\work\\game\" -Act neutral -Json -OutDir \"%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\" ensure=powershell -NoProfile -ExecutionPolicy Bypass -File %USERPROFILE%\\Tools\\unity-ensure\\unity-ensure.ps1 -Project \"C:\\work\\game\" -Json -OutDir \"%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\" checkin=powershell -NoProfile -ExecutionPolicy Bypass -File %USERPROFILE%\\Tools\\plastic-checkin\\plastic-checkin.ps1 -Workspace \"C:\\work\\game\">\n\n<app_launch_rule launch=powershell -NoProfile -ExecutionPolicy Bypass -File C:/Users/<account>/Tools/app-launch/app-launch.ps1>\n\n<project_notes project=full notes=Read the plan first.>\n\n<push_check repo=example/game>\n\n<quota_rule now=Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00 pct=95 % pct7=95 %>\n\n<hygiene_rule out=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\ out_note=<hygiene_remote_note> tmp=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\tmp\\ keep_days=14>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "unity on the host": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach host-unity",
+   "memory host-unity False",
+   "folder local /srv/u False",
+   "start 0115-080000-abcd, already written: ['card_due', 'inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "cmd": [
+    "/opt/claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--session-id",
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(local)",
+    "--settings",
+    "<no pilot>",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "cwd": "/srv/u",
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "outputs/0115-080000-abcd/": "",
+   "tasks/0115-080000-abcd/card_due": "{\"checking\": true}",
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"host-unity\",\n  \"machine\": \"host\",\n  \"session_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n  \"parent\": null,\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": \"medium\",\n  \"input\": \"stream\",\n  \"card_format\": true\n}",
+   "tasks/0115-080000-abcd/prompt.txt": "<worker_brief> <local_files_rule out=<HOME>/dispatch/outputs/0115-080000-abcd/>\n\n<project_notes project=host-unity notes=On the host.>\n\n<quota_rule now=Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00 pct=95 % pct7=95 %>\n\n<hygiene_rule out=<HOME>/dispatch/outputs/0115-080000-abcd/ out_note= tmp=<HOME>/dispatch/outputs/0115-080000-abcd/tmp/ keep_days=14>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "model and effort asked": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach full",
+   "memory full False",
+   "folder win C:\\work\\game False",
+   "start 0115-080000-abcd, already written: ['card_due', 'inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "machine": "win",
+   "path": "C:\\work\\game",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "acceptEdits",
+    "--session-id",
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "--allowedTools",
+    "Bash(git commit:*),Edit",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(win)",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--model",
+    "opus",
+    "--effort",
+    "high",
+    "--agents",
+    "<agents>"
+   ],
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "tasks/0115-080000-abcd/card_due": "{\"checking\": true}",
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"full\",\n  \"machine\": \"win\",\n  \"session_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n  \"parent\": null,\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": \"opus\",\n  \"effort\": \"high\",\n  \"input\": \"stream\",\n  \"card_format\": true\n}",
+   "tasks/0115-080000-abcd/prompt.txt": "<worker_brief>\n\n<unity_first probe=powershell -NoProfile -ExecutionPolicy Bypass -File %USERPROFILE%\\Tools\\unity-ensure\\unity-dialog.ps1 -Project \"C:\\work\\game\" -Act neutral -Json -OutDir \"%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\" ensure=powershell -NoProfile -ExecutionPolicy Bypass -File %USERPROFILE%\\Tools\\unity-ensure\\unity-ensure.ps1 -Project \"C:\\work\\game\" -Json -OutDir \"%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\" checkin=powershell -NoProfile -ExecutionPolicy Bypass -File %USERPROFILE%\\Tools\\plastic-checkin\\plastic-checkin.ps1 -Workspace \"C:\\work\\game\">\n\n<app_launch_rule launch=powershell -NoProfile -ExecutionPolicy Bypass -File C:/Users/<account>/Tools/app-launch/app-launch.ps1>\n\n<project_notes project=full notes=Read the plan first.>\n\n<push_check repo=example/game>\n\n<quota_rule now=Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00 pct=95 % pct7=95 %>\n\n<hygiene_rule out=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\ out_note=<hygiene_remote_note> tmp=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\tmp\\ keep_days=14>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "permission mode of the installation": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach p",
+   "memory p False",
+   "folder linux /srv/p False",
+   "start 0115-080000-abcd, already written: ['card_due', 'inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "machine": "linux",
+   "path": "/srv/p",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "plan",
+    "--session-id",
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(linux)",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "tasks/0115-080000-abcd/card_due": "{\"checking\": true}",
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"p\",\n  \"machine\": \"linux\",\n  \"session_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n  \"parent\": null,\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": \"medium\",\n  \"input\": \"stream\",\n  \"card_format\": true\n}",
+   "tasks/0115-080000-abcd/prompt.txt": "<worker_brief>\n\n<hygiene_rule out=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\ out_note=<hygiene_remote_note> tmp=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\tmp\\ keep_days=14>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "no injected messages": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach p",
+   "memory p False",
+   "folder linux /srv/p False",
+   "start 0115-080000-abcd, already written: ['card_due', 'prompt.txt']"
+  ],
+  "start": {
+   "machine": "linux",
+   "path": "/srv/p",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--session-id",
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(linux)",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "tasks/0115-080000-abcd/card_due": "{\"checking\": true}",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"p\",\n  \"machine\": \"linux\",\n  \"session_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n  \"parent\": null,\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": \"medium\",\n  \"card_format\": true\n}",
+   "tasks/0115-080000-abcd/prompt.txt": "<worker_brief>\n\n<hygiene_rule out=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\ out_note=<hygiene_remote_note> tmp=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\tmp\\ keep_days=14>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "folder just created": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach p",
+   "memory p False",
+   "folder linux /srv/p False",
+   "start 0115-080000-abcd, already written: ['card_due', 'inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "machine": "linux",
+   "path": "/srv/p",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--session-id",
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(linux)",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "tasks/0115-080000-abcd/card_due": "{\"checking\": true}",
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"p\",\n  \"machine\": \"linux\",\n  \"session_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n  \"parent\": null,\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": \"medium\",\n  \"input\": \"stream\",\n  \"card_format\": true\n}",
+   "tasks/0115-080000-abcd/prompt.txt": "<worker_brief>\n\n<hygiene_rule out=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\ out_note=<hygiene_remote_note> tmp=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\tmp\\ keep_days=14>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "folder check slow": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach p",
+   "memory p False",
+   "folder linux /srv/p False",
+   "start 0115-080000-abcd, already written: ['card_due', 'inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "machine": "linux",
+   "path": "/srv/p",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--session-id",
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(linux)",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "tasks/0115-080000-abcd/card_due": "{\"checking\": true}",
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"p\",\n  \"machine\": \"linux\",\n  \"session_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n  \"parent\": null,\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": \"medium\",\n  \"input\": \"stream\",\n  \"card_format\": true\n}",
+   "tasks/0115-080000-abcd/prompt.txt": "<worker_brief>\n\n<hygiene_rule out=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\ out_note=<hygiene_remote_note> tmp=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\tmp\\ keep_days=14>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "folder check failed on a PC": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach p",
+   "memory p False",
+   "folder linux /srv/p False",
+   "start 0115-080000-abcd, already written: ['card_due', 'inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "machine": "linux",
+   "path": "/srv/p",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--session-id",
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(linux)",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "tasks/0115-080000-abcd/card_due": "{\"checking\": true}",
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"p\",\n  \"machine\": \"linux\",\n  \"session_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n  \"parent\": null,\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": \"medium\",\n  \"input\": \"stream\",\n  \"card_format\": true\n}",
+   "tasks/0115-080000-abcd/prompt.txt": "<worker_brief>\n\n<hygiene_rule out=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\ out_note=<hygiene_remote_note> tmp=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\tmp\\ keep_days=14>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "marks of the caller": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach p",
+   "memory p False",
+   "folder linux /srv/p False",
+   "start 0115-080000-abcd, already written: ['card_due', 'inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "machine": "linux",
+   "path": "/srv/p",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--session-id",
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(linux)",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "tasks/0115-080000-abcd/card_due": "{\"checking\": true}",
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"p\",\n  \"machine\": \"linux\",\n  \"session_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n  \"parent\": null,\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": \"medium\",\n  \"input\": \"stream\",\n  \"rerouted_from\": \"w\",\n  \"direct\": true,\n  \"card_format\": true\n}",
+   "tasks/0115-080000-abcd/prompt.txt": "<worker_brief>\n\n<hygiene_rule out=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\ out_note=<hygiene_remote_note> tmp=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\tmp\\ keep_days=14>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "hard limit off": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach h",
+   "memory h False",
+   "folder local /srv/h False",
+   "start 0115-080000-abcd, already written: ['card_due', 'inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "cmd": [
+    "/opt/claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--session-id",
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(local)",
+    "--settings",
+    "<no pilot>",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "cwd": "/srv/h",
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "outputs/0115-080000-abcd/": "",
+   "tasks/0115-080000-abcd/card_due": "{\"checking\": true}",
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"h\",\n  \"machine\": \"host\",\n  \"session_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n  \"parent\": null,\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": \"medium\",\n  \"input\": \"stream\",\n  \"card_format\": true\n}",
+   "tasks/0115-080000-abcd/prompt.txt": "<worker_brief> <local_files_rule out=<HOME>/dispatch/outputs/0115-080000-abcd/>\n\n<hygiene_rule out=<HOME>/dispatch/outputs/0115-080000-abcd/ out_note= tmp=<HOME>/dispatch/outputs/0115-080000-abcd/tmp/ keep_days=14>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "attachments": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach w",
+   "memory w False",
+   "folder win C:\\work\\p False",
+   "copy win ['/up/a.png']",
+   "start 0115-080000-abcd, already written: ['card_due', 'inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "machine": "win",
+   "path": "C:\\work\\p",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--session-id",
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(win)",
+    "--add-dir",
+    "/pc/one",
+    "--add-dir",
+    "/pc/two",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "tasks/0115-080000-abcd/card_due": "{\"checking\": true}",
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"w\",\n  \"machine\": \"win\",\n  \"session_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n  \"parent\": null,\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": \"medium\",\n  \"input\": \"stream\",\n  \"direct\": true,\n  \"attachments\": [\n    {\n      \"host\": \"/up/a.png\",\n      \"pc\": \"/pc/a.png\"\n    }\n  ],\n  \"card_format\": true\n}",
+   "tasks/0115-080000-abcd/prompt.txt": "<worker_brief>\n\n<app_launch_rule launch=powershell -NoProfile -ExecutionPolicy Bypass -File C:/Users/<account>/Tools/app-launch/app-launch.ps1>\n\n<quota_rule now=Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00 pct=95 % pct7=95 %>\n\n<hygiene_rule out=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\ out_note=<hygiene_remote_note> tmp=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\tmp\\ keep_days=14>\n\nTask:\n# Work é\n<250 x>\n[attachment: /pc/a.png]"
+  }
+ },
+ "attachments, nothing left to copy": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach w",
+   "memory w False",
+   "folder win C:\\work\\p False",
+   "copy win ['/up/a.png']",
+   "start 0115-080000-abcd, already written: ['card_due', 'inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "machine": "win",
+   "path": "C:\\work\\p",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--session-id",
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(win)",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "tasks/0115-080000-abcd/card_due": "{\"checking\": true}",
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"w\",\n  \"machine\": \"win\",\n  \"session_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n  \"parent\": null,\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": \"medium\",\n  \"input\": \"stream\",\n  \"card_format\": true\n}",
+   "tasks/0115-080000-abcd/prompt.txt": "<worker_brief>\n\n<app_launch_rule launch=powershell -NoProfile -ExecutionPolicy Bypass -File C:/Users/<account>/Tools/app-launch/app-launch.ps1>\n\n<quota_rule now=Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00 pct=95 % pct7=95 %>\n\n<hygiene_rule out=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\ out_note=<hygiene_remote_note> tmp=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\tmp\\ keep_days=14>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "attachments on the host": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach h",
+   "memory h False",
+   "folder local /srv/h False",
+   "copy local ['/up/a.png']",
+   "start 0115-080000-abcd, already written: ['card_due', 'inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "cmd": [
+    "/opt/claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--session-id",
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(local)",
+    "--settings",
+    "<no pilot>",
+    "--add-dir",
+    "/pc/one",
+    "--add-dir",
+    "/pc/two",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "cwd": "/srv/h",
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "outputs/0115-080000-abcd/": "",
+   "tasks/0115-080000-abcd/card_due": "{\"checking\": true}",
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"h\",\n  \"machine\": \"host\",\n  \"session_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n  \"parent\": null,\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": \"medium\",\n  \"input\": \"stream\",\n  \"attachments\": [\n    {\n      \"host\": \"/up/a.png\",\n      \"pc\": \"/pc/a.png\"\n    }\n  ],\n  \"card_format\": true\n}",
+   "tasks/0115-080000-abcd/prompt.txt": "<worker_brief> <local_files_rule out=<HOME>/dispatch/outputs/0115-080000-abcd/>\n\n<quota_rule now=Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00 pct=95 % pct7=95 %>\n\n<hygiene_rule out=<HOME>/dispatch/outputs/0115-080000-abcd/ out_note= tmp=<HOME>/dispatch/outputs/0115-080000-abcd/tmp/ keep_days=14>\n\nTask:\n# Work é\n<250 x>\n[attachment: /pc/a.png]"
+  }
+ },
+ "memory low": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach w",
+   "memory w False",
+   "folder win C:\\work\\p False",
+   "start 0115-080000-abcd, already written: ['card_due', 'inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "machine": "win",
+   "path": "C:\\work\\p",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--session-id",
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(win)",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "tasks/0115-080000-abcd/card_due": "{\"checking\": true}",
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"w\",\n  \"machine\": \"win\",\n  \"session_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n  \"parent\": null,\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": \"medium\",\n  \"input\": \"stream\",\n  \"memory\": {\n    \"state\": \"low\",\n    \"free\": 5368709120,\n    \"warn\": 8589934592,\n    \"model\": 4294967296\n  },\n  \"card_format\": true\n}",
+   "tasks/0115-080000-abcd/prompt.txt": "<worker_brief>\n\n<app_launch_rule launch=powershell -NoProfile -ExecutionPolicy Bypass -File C:/Users/<account>/Tools/app-launch/app-launch.ps1>\n\n<quota_rule now=Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00 pct=95 % pct7=95 %>\n\n<memory_low free=5.0>\n\n<hygiene_rule out=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\ out_note=<hygiene_remote_note> tmp=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\tmp\\ keep_days=14>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "memory low, model declared": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach w",
+   "memory w True",
+   "folder win C:\\work\\p False",
+   "start 0115-080000-abcd, already written: ['card_due', 'inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "machine": "win",
+   "path": "C:\\work\\p",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--session-id",
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(win)",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "tasks/0115-080000-abcd/card_due": "{\"checking\": true}",
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"w\",\n  \"machine\": \"win\",\n  \"session_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n  \"parent\": null,\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": \"medium\",\n  \"input\": \"stream\",\n  \"loads_model\": true,\n  \"memory\": {\n    \"state\": \"low\",\n    \"free\": 5368709120,\n    \"warn\": 8589934592,\n    \"model\": 4294967296\n  },\n  \"card_format\": true\n}",
+   "tasks/0115-080000-abcd/prompt.txt": "<worker_brief>\n\n<app_launch_rule launch=powershell -NoProfile -ExecutionPolicy Bypass -File C:/Users/<account>/Tools/app-launch/app-launch.ps1>\n\n<quota_rule now=Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00 pct=95 % pct7=95 %>\n\n<hygiene_rule out=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\ out_note=<hygiene_remote_note> tmp=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\tmp\\ keep_days=14>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "model declared": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach w",
+   "memory w True",
+   "folder win C:\\work\\p False",
+   "start 0115-080000-abcd, already written: ['card_due', 'inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "machine": "win",
+   "path": "C:\\work\\p",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--session-id",
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(win)",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "tasks/0115-080000-abcd/card_due": "{\"checking\": true}",
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"w\",\n  \"machine\": \"win\",\n  \"session_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n  \"parent\": null,\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": \"medium\",\n  \"input\": \"stream\",\n  \"loads_model\": true,\n  \"card_format\": true\n}",
+   "tasks/0115-080000-abcd/prompt.txt": "<worker_brief>\n\n<app_launch_rule launch=powershell -NoProfile -ExecutionPolicy Bypass -File C:/Users/<account>/Tools/app-launch/app-launch.ps1>\n\n<quota_rule now=Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00 pct=95 % pct7=95 %>\n\n<hygiene_rule out=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\ out_note=<hygiene_remote_note> tmp=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\tmp\\ keep_days=14>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "model declared, memory unknown": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach w",
+   "memory w True",
+   "folder win C:\\work\\p False",
+   "start 0115-080000-abcd, already written: ['card_due', 'inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "machine": "win",
+   "path": "C:\\work\\p",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--session-id",
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(win)",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "tasks/0115-080000-abcd/card_due": "{\"checking\": true}",
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"w\",\n  \"machine\": \"win\",\n  \"session_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n  \"parent\": null,\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": \"medium\",\n  \"input\": \"stream\",\n  \"loads_model\": true,\n  \"memory\": {\n    \"state\": \"unknown\"\n  },\n  \"card_format\": true\n}",
+   "tasks/0115-080000-abcd/prompt.txt": "<worker_brief>\n\n<app_launch_rule launch=powershell -NoProfile -ExecutionPolicy Bypass -File C:/Users/<account>/Tools/app-launch/app-launch.ps1>\n\n<quota_rule now=Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00 pct=95 % pct7=95 %>\n\n<hygiene_rule out=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\ out_note=<hygiene_remote_note> tmp=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\tmp\\ keep_days=14>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "memory unknown": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach w",
+   "memory w False",
+   "folder win C:\\work\\p False",
+   "start 0115-080000-abcd, already written: ['card_due', 'inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "machine": "win",
+   "path": "C:\\work\\p",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--session-id",
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(win)",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "tasks/0115-080000-abcd/card_due": "{\"checking\": true}",
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"w\",\n  \"machine\": \"win\",\n  \"session_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n  \"parent\": null,\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": \"medium\",\n  \"input\": \"stream\",\n  \"card_format\": true\n}",
+   "tasks/0115-080000-abcd/prompt.txt": "<worker_brief>\n\n<app_launch_rule launch=powershell -NoProfile -ExecutionPolicy Bypass -File C:/Users/<account>/Tools/app-launch/app-launch.ps1>\n\n<quota_rule now=Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00 pct=95 % pct7=95 %>\n\n<hygiene_rule out=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\ out_note=<hygiene_remote_note> tmp=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\tmp\\ keep_days=14>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "everything at once": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach full",
+   "memory full True",
+   "folder win C:\\work\\game False",
+   "copy win ['/up/a.png']",
+   "start 0115-080000-abcd, already written: ['card_due', 'inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "machine": "win",
+   "path": "C:\\work\\game",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "acceptEdits",
+    "--session-id",
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "--allowedTools",
+    "Bash(git commit:*),Edit",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(win)",
+    "--add-dir",
+    "/pc/one",
+    "--add-dir",
+    "/pc/two",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--model",
+    "haiku",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "tasks/0115-080000-abcd/card_due": "{\"checking\": true}",
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"full\",\n  \"machine\": \"win\",\n  \"session_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n  \"parent\": null,\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": \"haiku\",\n  \"effort\": \"medium\",\n  \"input\": \"stream\",\n  \"direct\": true,\n  \"loads_model\": true,\n  \"memory\": {\n    \"state\": \"low\",\n    \"free\": 5368709120,\n    \"warn\": 8589934592,\n    \"model\": 4294967296\n  },\n  \"attachments\": [\n    {\n      \"host\": \"/up/a.png\",\n      \"pc\": \"/pc/a.png\"\n    }\n  ],\n  \"card_format\": true\n}",
+   "tasks/0115-080000-abcd/prompt.txt": "<worker_brief>\n\n<unity_first probe=powershell -NoProfile -ExecutionPolicy Bypass -File %USERPROFILE%\\Tools\\unity-ensure\\unity-dialog.ps1 -Project \"C:\\work\\game\" -Act neutral -Json -OutDir \"%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\" ensure=powershell -NoProfile -ExecutionPolicy Bypass -File %USERPROFILE%\\Tools\\unity-ensure\\unity-ensure.ps1 -Project \"C:\\work\\game\" -Json -OutDir \"%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\" checkin=powershell -NoProfile -ExecutionPolicy Bypass -File %USERPROFILE%\\Tools\\plastic-checkin\\plastic-checkin.ps1 -Workspace \"C:\\work\\game\">\n\n<app_launch_rule launch=powershell -NoProfile -ExecutionPolicy Bypass -File C:/Users/<account>/Tools/app-launch/app-launch.ps1>\n\n<project_notes project=full notes=Read the plan first.>\n\n<push_check repo=example/game>\n\n<quota_rule now=Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00 pct=95 % pct7=95 %>\n\n<hygiene_rule out=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\ out_note=<hygiene_remote_note> tmp=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\tmp\\ keep_days=14>\n\nTask:\n# Work é\n<250 x>\n[attachment: /pc/a.png]"
+  }
+ },
+ "follow-up": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach p",
+   "memory p False",
+   "folder linux /srv/p False",
+   "start 0115-080000-abcd, already written: ['inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "machine": "linux",
+   "path": "/srv/p",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--resume",
+    "11111111-2222-3333-4444-555555555555",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(linux)",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"p\",\n  \"machine\": \"linux\",\n  \"session_id\": \"11111111-2222-3333-4444-555555555555\",\n  \"parent\": \"0115-060000-past\",\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": \"medium\",\n  \"input\": \"stream\"\n}",
+   "tasks/0115-080000-abcd/prompt.txt": "<follow_up_brief>\n\n<hygiene_rule out=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\ out_note=<hygiene_remote_note> tmp=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\tmp\\ keep_days=14>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "follow-up, windows, unity": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach full",
+   "memory full False",
+   "folder win C:\\work\\game False",
+   "start 0115-080000-abcd, already written: ['inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "machine": "win",
+   "path": "C:\\work\\game",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "acceptEdits",
+    "--resume",
+    "11111111-2222-3333-4444-555555555555",
+    "--allowedTools",
+    "Bash(git commit:*),Edit",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(win)",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--model",
+    "sonnet",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"full\",\n  \"machine\": \"win\",\n  \"session_id\": \"11111111-2222-3333-4444-555555555555\",\n  \"parent\": \"0115-060000-past\",\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": \"sonnet\",\n  \"effort\": \"medium\",\n  \"input\": \"stream\"\n}",
+   "tasks/0115-080000-abcd/prompt.txt": "<follow_up_brief>\n\n<unity_follow probe=powershell -NoProfile -ExecutionPolicy Bypass -File %USERPROFILE%\\Tools\\unity-ensure\\unity-dialog.ps1 -Project \"C:\\work\\game\" -Act neutral -Json -OutDir \"%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\">\n\n<quota_rule now=Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00 pct=95 % pct7=95 %>\n\n<hygiene_rule out=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\ out_note=<hygiene_remote_note> tmp=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\tmp\\ keep_days=14>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "follow-up, host": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach h",
+   "memory h False",
+   "folder local /srv/h False",
+   "start 0115-080000-abcd, already written: ['inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "cmd": [
+    "/opt/claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--resume",
+    "11111111-2222-3333-4444-555555555555",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(local)",
+    "--settings",
+    "<no pilot>",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "cwd": "/srv/h",
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "outputs/0115-080000-abcd/": "",
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"h\",\n  \"machine\": \"host\",\n  \"session_id\": \"11111111-2222-3333-4444-555555555555\",\n  \"parent\": \"0115-060000-past\",\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": \"medium\",\n  \"input\": \"stream\"\n}",
+   "tasks/0115-080000-abcd/prompt.txt": "<follow_up_brief> <local_files_rule out=<HOME>/dispatch/outputs/0115-080000-abcd/>\n\n<quota_rule now=Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00 pct=95 % pct7=95 %>\n\n<hygiene_rule out=<HOME>/dispatch/outputs/0115-080000-abcd/ out_note= tmp=<HOME>/dispatch/outputs/0115-080000-abcd/tmp/ keep_days=14>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "follow-up after a cut": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach p",
+   "memory p False",
+   "folder linux /srv/p False",
+   "start 0115-080000-abcd, already written: ['inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "machine": "linux",
+   "path": "/srv/p",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--resume",
+    "11111111-2222-3333-4444-555555555555",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(linux)",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"p\",\n  \"machine\": \"linux\",\n  \"session_id\": \"11111111-2222-3333-4444-555555555555\",\n  \"parent\": \"0115-060000-past\",\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": \"medium\",\n  \"input\": \"stream\"\n}",
+   "tasks/0115-080000-abcd/prompt.txt": "<follow_up_brief>\n\n<hygiene_rule out=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\ out_note=<hygiene_remote_note> tmp=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\tmp\\ keep_days=14>\n\n<recovery>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "follow-up of a task that knows the cards": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach p",
+   "memory p False",
+   "folder linux /srv/p False",
+   "start 0115-080000-abcd, already written: ['card_due', 'inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "machine": "linux",
+   "path": "/srv/p",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--resume",
+    "11111111-2222-3333-4444-555555555555",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(linux)",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "tasks/0115-080000-abcd/card_due": "{\"checking\": true}",
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"p\",\n  \"machine\": \"linux\",\n  \"session_id\": \"11111111-2222-3333-4444-555555555555\",\n  \"parent\": \"0115-060000-past\",\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": \"medium\",\n  \"input\": \"stream\",\n  \"card_format\": true\n}",
+   "tasks/0115-080000-abcd/prompt.txt": "<follow_up_brief>\n\n<hygiene_rule out=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\ out_note=<hygiene_remote_note> tmp=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\tmp\\ keep_days=14>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "follow-up, card sent back": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach p",
+   "memory p False",
+   "folder linux /srv/p False",
+   "start 0115-080000-abcd, already written: ['inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "machine": "linux",
+   "path": "/srv/p",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--resume",
+    "11111111-2222-3333-4444-555555555555",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(linux)",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"p\",\n  \"machine\": \"linux\",\n  \"session_id\": \"11111111-2222-3333-4444-555555555555\",\n  \"parent\": \"0115-060000-past\",\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": \"medium\",\n  \"input\": \"stream\",\n  \"card_return\": \"x\",\n  \"card_format\": true\n}",
+   "tasks/0115-080000-abcd/prompt.txt": "<follow_up_brief>\n\n<hygiene_rule out=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\ out_note=<hygiene_remote_note> tmp=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\tmp\\ keep_days=14>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "follow-up of a card sent back": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach p",
+   "memory p False",
+   "folder linux /srv/p False",
+   "start 0115-080000-abcd, already written: ['inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "machine": "linux",
+   "path": "/srv/p",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--resume",
+    "11111111-2222-3333-4444-555555555555",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(linux)",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "tasks/0115-060000-past/verdict.json": "{\"stamp\": [86, 1799999940500000000], \"cause\": \"\"}",
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"p\",\n  \"machine\": \"linux\",\n  \"session_id\": \"11111111-2222-3333-4444-555555555555\",\n  \"parent\": \"0115-060000-past\",\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": \"medium\",\n  \"input\": \"stream\",\n  \"card_format\": true,\n  \"card_return\": \"y\"\n}",
+   "tasks/0115-080000-abcd/prompt.txt": "<follow_up_brief>\n\n<hygiene_rule out=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\ out_note=<hygiene_remote_note> tmp=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\tmp\\ keep_days=14>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "follow-up of a task gone": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach p",
+   "memory p False",
+   "folder linux /srv/p False",
+   "start 0115-080000-abcd, already written: ['inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "machine": "linux",
+   "path": "/srv/p",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--resume",
+    "11111111-2222-3333-4444-555555555555",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(linux)",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"p\",\n  \"machine\": \"linux\",\n  \"session_id\": \"11111111-2222-3333-4444-555555555555\",\n  \"parent\": \"0115-050000-gone\",\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": \"medium\",\n  \"input\": \"stream\"\n}",
+   "tasks/0115-080000-abcd/prompt.txt": "<follow_up_brief>\n\n<hygiene_rule out=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\ out_note=<hygiene_remote_note> tmp=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\tmp\\ keep_days=14>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "follow-up without parent": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach p",
+   "memory p False",
+   "folder linux /srv/p False",
+   "start 0115-080000-abcd, already written: ['card_due', 'inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "machine": "linux",
+   "path": "/srv/p",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--resume",
+    "11111111-2222-3333-4444-555555555555",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(linux)",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "tasks/0115-080000-abcd/card_due": "{\"checking\": true}",
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"p\",\n  \"machine\": \"linux\",\n  \"session_id\": \"11111111-2222-3333-4444-555555555555\",\n  \"parent\": null,\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": \"medium\",\n  \"input\": \"stream\",\n  \"card_format\": true\n}",
+   "tasks/0115-080000-abcd/prompt.txt": "<follow_up_brief>\n\n<hygiene_rule out=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\ out_note=<hygiene_remote_note> tmp=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\tmp\\ keep_days=14>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "parent without session": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach p",
+   "memory p False",
+   "folder linux /srv/p False",
+   "start 0115-080000-abcd, already written: ['card_due', 'inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "machine": "linux",
+   "path": "/srv/p",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--session-id",
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(linux)",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "tasks/0115-080000-abcd/card_due": "{\"checking\": true}",
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"p\",\n  \"machine\": \"linux\",\n  \"session_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n  \"parent\": \"0115-060000-past\",\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": \"medium\",\n  \"input\": \"stream\",\n  \"card_format\": true\n}",
+   "tasks/0115-080000-abcd/prompt.txt": "<worker_brief>\n\n<hygiene_rule out=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\ out_note=<hygiene_remote_note> tmp=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\tmp\\ keep_days=14>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "recovery on a first launch": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach p",
+   "memory p False",
+   "folder linux /srv/p False",
+   "start 0115-080000-abcd, already written: ['card_due', 'inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "machine": "linux",
+   "path": "/srv/p",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--session-id",
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(linux)",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "tasks/0115-080000-abcd/card_due": "{\"checking\": true}",
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"p\",\n  \"machine\": \"linux\",\n  \"session_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n  \"parent\": null,\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": \"medium\",\n  \"input\": \"stream\",\n  \"card_format\": true\n}",
+   "tasks/0115-080000-abcd/prompt.txt": "<worker_brief>\n\n<hygiene_rule out=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\ out_note=<hygiene_remote_note> tmp=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\tmp\\ keep_days=14>\n\n<recovery>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "from the queue": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach p",
+   "memory p False",
+   "folder linux /srv/p False",
+   "start 0115-070000-wait, already written: ['card_due', 'inbox.jsonl', 'meta.json', 'prompt.txt']"
+  ],
+  "start": {
+   "machine": "linux",
+   "path": "/srv/p",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--session-id",
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(linux)",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "tasks/0115-070000-wait/card_due": "{\"checking\": true}",
+   "tasks/0115-070000-wait/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-070000-wait/meta.json": "{\n  \"task_id\": \"0115-070000-wait\",\n  \"project\": \"p\",\n  \"machine\": \"linux\",\n  \"session_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n  \"parent\": null,\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": \"medium\",\n  \"input\": \"stream\",\n  \"from_queue\": {\n    \"at\": 1\n  },\n  \"card_format\": true\n}",
+   "tasks/0115-070000-wait/prompt.txt": "<worker_brief>\n\n<hygiene_rule out=%USERPROFILE%\\.dispatch\\outputs\\0115-070000-wait\\ out_note=<hygiene_remote_note> tmp=%USERPROFILE%\\.dispatch\\outputs\\0115-070000-wait\\tmp\\ keep_days=14>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "from the queue, follow-up": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach p",
+   "memory p False",
+   "folder linux /srv/p False",
+   "start 0115-070000-wait, already written: ['inbox.jsonl', 'meta.json', 'prompt.txt']"
+  ],
+  "start": {
+   "machine": "linux",
+   "path": "/srv/p",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--resume",
+    "11111111-2222-3333-4444-555555555555",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(linux)",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "tasks/0115-070000-wait/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-070000-wait/meta.json": "{\n  \"task_id\": \"0115-070000-wait\",\n  \"project\": \"p\",\n  \"machine\": \"linux\",\n  \"session_id\": \"11111111-2222-3333-4444-555555555555\",\n  \"parent\": \"0115-060000-past\",\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": \"medium\",\n  \"input\": \"stream\"\n}",
+   "tasks/0115-070000-wait/prompt.txt": "<follow_up_brief>\n\n<hygiene_rule out=%USERPROFILE%\\.dispatch\\outputs\\0115-070000-wait\\ out_note=<hygiene_remote_note> tmp=%USERPROFILE%\\.dispatch\\outputs\\0115-070000-wait\\tmp\\ keep_days=14>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "unknown model": {
+  "error": "ValueError: model not recognized: 'gpt'. Values: opus, sonnet, haiku, fable or a full name (claude-opus-5-6…), or nothing for the default",
+  "order": [],
+  "start": null,
+  "written": {}
+ },
+ "effort low": {
+  "error": "ValueError: effort \"low\" refused: Director's rule, never low, for any model. Use medium (or nothing: medium by default).",
+  "order": [],
+  "start": null,
+  "written": {}
+ },
+ "unknown effort": {
+  "error": "ValueError: effort not recognized: 'huge'. Values: medium, high, xhigh, max, or nothing for medium",
+  "order": [],
+  "start": null,
+  "written": {}
+ },
+ "unknown project": {
+  "error": "ValueError: Unknown project: nope. Projects: p, w, h, hb, full, host-unity, old",
+  "order": [],
+  "start": null,
+  "written": {}
+ },
+ "no project at all": {
+  "error": "ValueError: Unknown project: nope. Projects: none",
+  "order": [],
+  "start": null,
+  "written": {}
+ },
+ "obsolete": {
+  "error": "ValueError: REFUSED — project old is marked obsolete (replaced by p): nothing is launched. Use the project that replaces it; remove the mark (register_project obsolete=\"\") only if the Director asks for it. Replacement project: p.",
+  "order": [],
+  "start": null,
+  "written": {}
+ },
+ "unreachable": {
+  "error": "ValueError: <unreachable>",
+  "order": [
+   "reach p"
+  ],
+  "start": null,
+  "written": {}
+ },
+ "model refused by the memory": {
+  "error": "ValueError: <memory refused>",
+  "order": [
+   "reach p",
+   "memory p True"
+  ],
+  "start": null,
+  "written": {}
+ },
+ "ssh does not connect": {
+  "error": "ValueError: linux unreachable (no reading) — no route: nothing was launched. Same repository registered elsewhere: w (on win, offline too). Or wait for its return: promise with \"when\": \"online linux\".",
+  "order": [
+   "reach p",
+   "memory p False",
+   "folder linux /srv/p False"
+  ],
+  "start": null,
+  "written": {}
+ },
+ "no folder": {
+  "error": "ValueError: project folder not found on linux: /srv/p (register_project on this project creates it)",
+  "order": [
+   "reach p",
+   "memory p False",
+   "folder linux /srv/p False"
+  ],
+  "start": null,
+  "written": {}
+ },
+ "folder refused on the host": {
+  "error": "ValueError: project folder refused on host: denied",
+  "order": [
+   "reach h",
+   "memory h False",
+   "folder local /srv/h False"
+  ],
+  "start": null,
+  "written": {}
+ },
+ "copy failed": {
+  "error": "ValueError: <copy failed>",
+  "order": [
+   "reach p",
+   "memory p False",
+   "folder linux /srv/p False",
+   "copy linux ['/up/a.png']"
+  ],
+  "start": null,
+  "written": {}
+ },
+ "from the queue, no folder": {
+  "error": "ValueError: project folder not found on linux: /srv/p (register_project on this project creates it)",
+  "order": [
+   "reach p",
+   "memory p False",
+   "folder linux /srv/p False"
+  ],
+  "start": null,
+  "written": {}
+ },
+ "unknown model and project": {
+  "error": "ValueError: model not recognized: 'gpt'. Values: opus, sonnet, haiku, fable or a full name (claude-opus-5-6…), or nothing for the default",
+  "order": [],
+  "start": null,
+  "written": {}
+ },
+ "effort before project": {
+  "error": "ValueError: effort \"low\" refused: Director's rule, never low, for any model. Use medium (or nothing: medium by default).",
+  "order": [],
+  "start": null,
+  "written": {}
+ },
+ "obsolete and unreachable": {
+  "error": "ValueError: REFUSED — project old is marked obsolete (replaced by p): nothing is launched. Use the project that replaces it; remove the mark (register_project obsolete=\"\") only if the Director asks for it. Replacement project: p.",
+  "order": [],
+  "start": null,
+  "written": {}
+ },
+ "unreachable and memory": {
+  "error": "ValueError: <unreachable>",
+  "order": [
+   "reach p"
+  ],
+  "start": null,
+  "written": {}
+ },
+ "memory and folder": {
+  "error": "ValueError: <memory refused>",
+  "order": [
+   "reach p",
+   "memory p True"
+  ],
+  "start": null,
+  "written": {}
+ },
+ "folder and copy": {
+  "error": "ValueError: project folder not found on linux: /srv/p (register_project on this project creates it)",
+  "order": [
+   "reach p",
+   "memory p False",
+   "folder linux /srv/p False"
+  ],
+  "start": null,
+  "written": {}
+ },
+ "cancelled during the check": {
+  "error": "NotQueued: Task 0115-070000-wait: no longer queued.",
+  "order": [
+   "reach p",
+   "memory p False",
+   "folder linux /srv/p False"
+  ],
+  "start": null,
+  "written": {
+   "tasks/0115-070000-wait/meta.json": "{\n  \"task_id\": \"0115-070000-wait\",\n  \"project\": \"p\",\n  \"session_id\": null,\n  \"queued\": {\n    \"at\": 1799999940.5,\n    \"kind\": \"run\"\n  },\n  \"cancelled\": true\n}"
+  }
+ },
+ "cancelled during the copy": {
+  "error": "NotQueued: Task 0115-070000-wait: no longer queued.",
+  "order": [
+   "reach p",
+   "memory p False",
+   "folder linux /srv/p False",
+   "copy linux ['/up/a.png']"
+  ],
+  "start": null,
+  "written": {
+   "tasks/0115-070000-wait/meta.json": "{\n  \"task_id\": \"0115-070000-wait\",\n  \"project\": \"p\",\n  \"session_id\": null,\n  \"queued\": {\n    \"at\": 1799999940.5,\n    \"kind\": \"run\"\n  },\n  \"cancelled\": true\n}"
+  }
+ },
+ "started by someone else": {
+  "error": "NotQueued: Task 0115-070000-wait: no longer queued.",
+  "order": [
+   "reach p",
+   "memory p False",
+   "folder linux /srv/p False"
+  ],
+  "start": null,
+  "written": {
+   "tasks/0115-070000-wait/meta.json": "{\n  \"task_id\": \"0115-070000-wait\",\n  \"project\": \"p\",\n  \"session_id\": null\n}"
+  }
+ },
+ "cancelled, host": {
+  "error": "NotQueued: Task 0115-070000-wait: no longer queued.",
+  "order": [
+   "reach h",
+   "memory h False",
+   "folder local /srv/h False"
+  ],
+  "start": null,
+  "written": {
+   "outputs/0115-070000-wait/": "",
+   "tasks/0115-070000-wait/meta.json": "{\n  \"task_id\": \"0115-070000-wait\",\n  \"project\": \"h\",\n  \"session_id\": null,\n  \"queued\": {\n    \"at\": 1799999940.5,\n    \"kind\": \"run\"\n  },\n  \"cancelled\": true\n}"
+  }
+ },
+ "session taken during the check": {
+  "error": "SessionBusy: The session of 0115-060000-past is already resumed by task 0115-075900-else, still running: wait for its end or cancel it (cancel_task).",
+  "order": [
+   "reach p",
+   "memory p False",
+   "folder linux /srv/p False"
+  ],
+  "start": null,
+  "written": {
+   "tasks/0115-075900-else/meta.json": "{\n  \"task_id\": \"0115-075900-else\",\n  \"project\": \"p\",\n  \"machine\": \"linux\",\n  \"session_id\": \"11111111-2222-3333-4444-555555555555\",\n  \"parent\": null,\n  \"started\": \"2027-01-15 06:00:00\",\n  \"prompt_preview\": \"x\",\n  \"seen\": true,\n  \"pid\": \"<test>\"\n}",
+   "tasks/0115-075900-else/out.json": "{\"type\":\"system\",\"subtype\":\"init\"}\n"
+  }
+ },
+ "session taken during the copy": {
+  "error": "SessionBusy: The session of 0115-060000-past is already resumed by task 0115-075900-else, still running: wait for its end or cancel it (cancel_task).",
+  "order": [
+   "reach p",
+   "memory p False",
+   "folder linux /srv/p False",
+   "copy linux ['/up/a.png']"
+  ],
+  "start": null,
+  "written": {
+   "tasks/0115-075900-else/meta.json": "{\n  \"task_id\": \"0115-075900-else\",\n  \"project\": \"p\",\n  \"machine\": \"linux\",\n  \"session_id\": \"11111111-2222-3333-4444-555555555555\",\n  \"parent\": null,\n  \"started\": \"2027-01-15 06:00:00\",\n  \"prompt_preview\": \"x\",\n  \"seen\": true,\n  \"pid\": \"<test>\"\n}",
+   "tasks/0115-075900-else/out.json": "{\"type\":\"system\",\"subtype\":\"init\"}\n"
+  }
+ },
+ "session taken, no parent": {
+  "error": "SessionBusy: The session of 0115-080000-abcd is already resumed by task 0115-075900-else, still running: wait for its end or cancel it (cancel_task).",
+  "order": [
+   "reach p",
+   "memory p False",
+   "folder linux /srv/p False"
+  ],
+  "start": null,
+  "written": {
+   "tasks/0115-075900-else/meta.json": "{\n  \"task_id\": \"0115-075900-else\",\n  \"project\": \"p\",\n  \"machine\": \"linux\",\n  \"session_id\": \"11111111-2222-3333-4444-555555555555\",\n  \"parent\": null,\n  \"started\": \"2027-01-15 06:00:00\",\n  \"prompt_preview\": \"x\",\n  \"seen\": true,\n  \"pid\": \"<test>\"\n}",
+   "tasks/0115-075900-else/out.json": "{\"type\":\"system\",\"subtype\":\"init\"}\n"
+  }
+ },
+ "session taken, from the queue": {
+  "error": "SessionBusy: The session of 0115-060000-past is already resumed by task 0115-075900-else, still running: wait for its end or cancel it (cancel_task).",
+  "order": [
+   "reach p",
+   "memory p False",
+   "folder linux /srv/p False"
+  ],
+  "start": null,
+  "written": {
+   "tasks/0115-075900-else/meta.json": "{\n  \"task_id\": \"0115-075900-else\",\n  \"project\": \"p\",\n  \"machine\": \"linux\",\n  \"session_id\": \"11111111-2222-3333-4444-555555555555\",\n  \"parent\": null,\n  \"started\": \"2027-01-15 06:00:00\",\n  \"prompt_preview\": \"x\",\n  \"seen\": true,\n  \"pid\": \"<test>\"\n}",
+   "tasks/0115-075900-else/out.json": "{\"type\":\"system\",\"subtype\":\"init\"}\n"
+  }
+ },
+ "session taken, host": {
+  "error": "SessionBusy: The session of 0115-060000-past is already resumed by task 0115-075900-else, still running: wait for its end or cancel it (cancel_task).",
+  "order": [
+   "reach h",
+   "memory h False",
+   "folder local /srv/h False"
+  ],
+  "start": null,
+  "written": {
+   "outputs/0115-080000-abcd/": "",
+   "tasks/0115-075900-else/meta.json": "{\n  \"task_id\": \"0115-075900-else\",\n  \"project\": \"p\",\n  \"machine\": \"linux\",\n  \"session_id\": \"11111111-2222-3333-4444-555555555555\",\n  \"parent\": null,\n  \"started\": \"2027-01-15 06:00:00\",\n  \"prompt_preview\": \"x\",\n  \"seen\": true,\n  \"pid\": \"<test>\"\n}",
+   "tasks/0115-075900-else/out.json": "{\"type\":\"system\",\"subtype\":\"init\"}\n"
+  }
+ },
+ "cancelled and session taken": {
+  "error": "NotQueued: Task 0115-070000-wait: no longer queued.",
+  "order": [
+   "reach p",
+   "memory p False",
+   "folder linux /srv/p False"
+  ],
+  "start": null,
+  "written": {
+   "tasks/0115-070000-wait/meta.json": "{\n  \"task_id\": \"0115-070000-wait\",\n  \"project\": \"p\",\n  \"session_id\": \"11111111-2222-3333-4444-555555555555\",\n  \"queued\": {\n    \"at\": 1799999940.5,\n    \"kind\": \"run\"\n  },\n  \"cancelled\": true\n}",
+   "tasks/0115-075900-else/meta.json": "{\n  \"task_id\": \"0115-075900-else\",\n  \"project\": \"p\",\n  \"machine\": \"linux\",\n  \"session_id\": \"11111111-2222-3333-4444-555555555555\",\n  \"parent\": null,\n  \"started\": \"2027-01-15 06:00:00\",\n  \"prompt_preview\": \"x\",\n  \"seen\": true,\n  \"pid\": \"<test>\"\n}",
+   "tasks/0115-075900-else/out.json": "{\"type\":\"system\",\"subtype\":\"init\"}\n"
+  }
+ },
+ "session of another task": {
+  "preview": "# Work é\n<191 x>",
+  "order": [
+   "reach p",
+   "memory p False",
+   "folder linux /srv/p False",
+   "start 0115-080000-abcd, already written: ['card_due', 'inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "machine": "linux",
+   "path": "/srv/p",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--session-id",
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(linux)",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "tasks/0115-075900-else/meta.json": "{\n  \"task_id\": \"0115-075900-else\",\n  \"project\": \"p\",\n  \"machine\": \"linux\",\n  \"session_id\": \"11111111-2222-3333-4444-555555555555\",\n  \"parent\": null,\n  \"started\": \"2027-01-15 06:00:00\",\n  \"prompt_preview\": \"x\",\n  \"seen\": true,\n  \"pid\": \"<test>\"\n}",
+   "tasks/0115-075900-else/out.json": "{\"type\":\"system\",\"subtype\":\"init\"}\n",
+   "tasks/0115-080000-abcd/card_due": "{\"checking\": true}",
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"p\",\n  \"machine\": \"linux\",\n  \"session_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n  \"parent\": null,\n  \"pid\": 4242,\n  \"pid_start\": 1,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Work é\\n<191 x>\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": \"medium\",\n  \"input\": \"stream\",\n  \"card_format\": true\n}",
+   "tasks/0115-080000-abcd/prompt.txt": "<worker_brief>\n\n<hygiene_rule out=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\ out_note=<hygiene_remote_note> tmp=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\tmp\\ keep_days=14>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "start failed": {
+  "error": "OSError: <start failed>",
+  "order": [
+   "reach p",
+   "memory p False",
+   "folder linux /srv/p False",
+   "start 0115-080000-abcd, already written: ['card_due', 'inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "machine": "linux",
+   "path": "/srv/p",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--session-id",
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(linux)",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "tasks/0115-080000-abcd/card_due": "{\"checking\": true}",
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/prompt.txt": "<worker_brief>\n\n<hygiene_rule out=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\ out_note=<hygiene_remote_note> tmp=%USERPROFILE%\\.dispatch\\outputs\\0115-080000-abcd\\tmp\\ keep_days=14>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "start failed, host": {
+  "error": "OSError: <start failed>",
+  "order": [
+   "reach h",
+   "memory h False",
+   "folder local /srv/h False",
+   "start 0115-080000-abcd, already written: ['card_due', 'inbox.jsonl', 'prompt.txt']"
+  ],
+  "start": {
+   "cmd": [
+    "/opt/claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--session-id",
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(local)",
+    "--settings",
+    "<no pilot>",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "cwd": "/srv/h",
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "outputs/0115-080000-abcd/": "",
+   "tasks/0115-080000-abcd/card_due": "{\"checking\": true}",
+   "tasks/0115-080000-abcd/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-080000-abcd/prompt.txt": "<worker_brief> <local_files_rule out=<HOME>/dispatch/outputs/0115-080000-abcd/>\n\n<quota_rule now=Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00 pct=95 % pct7=95 %>\n\n<hygiene_rule out=<HOME>/dispatch/outputs/0115-080000-abcd/ out_note= tmp=<HOME>/dispatch/outputs/0115-080000-abcd/tmp/ keep_days=14>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "start failed, from the queue": {
+  "error": "OSError: <start failed>",
+  "order": [
+   "reach p",
+   "memory p False",
+   "folder linux /srv/p False",
+   "start 0115-070000-wait, already written: ['card_due', 'inbox.jsonl', 'meta.json', 'prompt.txt']"
+  ],
+  "start": {
+   "machine": "linux",
+   "path": "/srv/p",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--session-id",
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(linux)",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--effort",
+    "medium",
+    "--agents",
+    "<agents>"
+   ],
+   "env": {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   }
+  },
+  "written": {
+   "tasks/0115-070000-wait/card_due": "{\"checking\": true}",
+   "tasks/0115-070000-wait/inbox.jsonl": "<prompt.txt>",
+   "tasks/0115-070000-wait/prompt.txt": "<worker_brief>\n\n<hygiene_rule out=%USERPROFILE%\\.dispatch\\outputs\\0115-070000-wait\\ out_note=<hygiene_remote_note> tmp=%USERPROFILE%\\.dispatch\\outputs\\0115-070000-wait\\tmp\\ keep_days=14>\n\nTask:\n# Work é\n<250 x>"
+  }
+ },
+ "id already taken": {
+  "error": "FileExistsError: [Errno 17] File exists: '<HOME>/dispatch/tasks/0115-080000-abcd'",
+  "order": [
+   "reach p",
+   "memory p False",
+   "folder linux /srv/p False"
+  ],
+  "start": null,
+  "written": {
+   "tasks/0115-080000-abcd/exit": "0",
+   "tasks/0115-080000-abcd/meta.json": "{\n  \"task_id\": \"0115-080000-abcd\",\n  \"project\": \"p\",\n  \"machine\": \"linux\",\n  \"session_id\": null,\n  \"parent\": null,\n  \"started\": \"2027-01-15 06:00:00\",\n  \"prompt_preview\": \"x\",\n  \"seen\": true,\n  \"pid\": \"<test>\"\n}",
+   "tasks/0115-080000-abcd/out.json": "{\"type\":\"result\",\"is_error\":false,\"duration_api_ms\":1,\"num_turns\":1,\"result\":\"Done.\"}\n"
+  }
+ }
+}
