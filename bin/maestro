@@ -98,13 +98,16 @@ def write_conf(inst: Path, updates: dict) -> dict:
     return read_conf(inst)
 
 
-def load_settings():
-    """dispatch/settings.py of the engine, loaded by path (no sys.path change)."""
-    path = ENGINE / "dispatch" / "settings.py"
-    spec = importlib.util.spec_from_file_location("maestro_settings_cli", path)
+def load_part(name: str):
+    """dispatch/<name>.py of the engine, loaded by path (no sys.path change)."""
+    spec = importlib.util.spec_from_file_location(f"maestro_{name}_cli", ENGINE / "dispatch" / f"{name}.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+def load_settings():
+    return load_part("settings")
 
 
 def run(cmd: list[str], timeout: float = 20, **kw) -> subprocess.CompletedProcess:
@@ -189,7 +192,7 @@ class Target:
 
     def values(self, scope: str) -> dict:
         c = self.conf
-        claude = "claude --continue"
+        claude = f"{self.home}/dispatch/.venv/bin/python {self.home}/dispatch/producer_start.py --run"
         if c["REMOTE_CONTROL"]:
             claude += f" --remote-control {c['REMOTE_CONTROL']}"
         claude += f" --model {c['CLAUDE_MODEL']} --effort {c['CLAUDE_EFFORT']}"
@@ -524,9 +527,10 @@ class Report:
         return any(r[0] == "FAIL" for r in self.rows)
 
 
-def web_env(inst: Path) -> dict:
-    env = {"MAESTRO_WEB_BIND": "127.0.0.1", "MAESTRO_WEB_PORT": "8740"}
-    p = inst / "env" / "web.env"
+def unit_env(inst: Path, name: str) -> dict:
+    """Values of <instance>/env/<name>.env."""
+    env = {}
+    p = inst / "env" / f"{name}.env"
     if p.exists():
         for line in p.read_text(encoding="utf-8").splitlines():
             if "=" in line and not line.lstrip().startswith("#"):
@@ -535,10 +539,28 @@ def web_env(inst: Path) -> dict:
     return env
 
 
+def web_env(inst: Path) -> dict:
+    return {"MAESTRO_WEB_BIND": "127.0.0.1", "MAESTRO_WEB_PORT": "8740", **unit_env(inst, "web")}
+
+
+def producer_needs(t: Target) -> str:
+    """What the Producer waits for before its first session, with the command to start it; "" when it can start."""
+    ps = load_part("producer_start")
+    why = ps.needs(t.home, {**os.environ, **unit_env(t.inst, "maestro")})
+    return f"{ps.WHY[why]}, then: {ctl_text(t, 'system')} restart maestro" if why else ""
+
+
 def systemctl_for(t: Target, scope: str) -> list[str]:
     if scope == "user" and t.mode == "system" and os.getuid() == 0:
         return ["systemctl", "--user", "-M", f"{t.user}@"]
     return ["systemctl", "--user"] if scope == "user" else ["systemctl"]
+
+
+def ctl_text(t: Target, scope: str) -> str:
+    """The systemctl command to show to the user for a unit of this scope."""
+    if t.mode != "system":
+        return "systemctl --user"
+    return "sudo systemctl" if scope == "system" else f"sudo systemctl --user -M {t.user}@"
 
 
 def cmd_doctor(a) -> int:
@@ -911,6 +933,8 @@ def cmd_status(a) -> int:
     s = run(["tmux", "-L", "maestro", "has-session", "-t", "maestro"], env={**os.environ, "TMUX_TMPDIR": tmux_dir})
     print(f"  Producer session: {'running' if s.returncode == 0 else 'not running'} "
           f"(attach: TMUX_TMPDIR={tmux_dir} tmux -L maestro attach -t maestro)")
+    if s.returncode and (why := producer_needs(t)):
+        print(f"  Producer waiting: {why}")
     env = web_env(inst)
     for b in env["MAESTRO_WEB_BIND"].split(","):
         print(f"  desk: http://{b.strip()}:{env['MAESTRO_WEB_PORT']}")

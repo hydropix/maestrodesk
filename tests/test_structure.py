@@ -29,7 +29,7 @@ SLACK = 1.05    # a ceiling more than 5 % above the size must be lowered
 # Files above FILE_MAX: (ceiling, why it is above). Lower the ceiling when code leaves the file, delete the row at
 # FILE_MAX or less. Raising one is allowed: write the reason on the row.
 FILES = {
-    "bin/maestro": (979, "one command file, runs before anything is installed; mark of an update in progress"),
+    "bin/maestro": (1004, "one command file, runs before anything is installed; mark of an update in progress; what the Producer waits for"),
     "deploy.sh": (937, "one script, copied and run alone; parts of core.py: order of the copy, date"),
     "dispatch/core.py": (1655, "to be split into dispatch/<part>.py"),
     "dispatch/events.py": (1620, "one service; not split yet; --check reads the environment of its own unit"),

@@ -43,14 +43,18 @@ One Claude subscription is enough. [INTEGRATING.md](INTEGRATING.md) helps you, o
 
 Check the [requirements](#requirements) first: a Linux host with systemd, and Windows PCs on the same Tailscale network.
 
-**1. On the Linux host**, install, then log the Producer in once:
+**1. On the Linux host**, install, log in to Claude once, then start the Producer:
 
 ```sh
 git clone https://github.com/hydropix/maestrodesk.git ~/src/maestrodesk
 cd ~/src/maestrodesk
 ./install.sh
 cd ~/maestro && claude     # /login, trust the folder, then /exit
+systemctl --user restart maestro
+maestro status             # "Producer session: running"
 ```
+
+The Producer does not start before the login; `maestro status` says what it is waiting for.
 
 **2. On each Windows PC**, with Claude Code installed and logged in, run this from an administrator PowerShell in a copy of
 the repository. `maestro.pub` is the **public** SSH key of the host (`~/.ssh/id_ed25519.pub`; create the key with

@@ -104,7 +104,7 @@ of screen it is.
 
 | Unit | Kind | Role |
 |---|---|---|
-| `maestro.service` | system or user | The Producer session in `tmux`, restarted 30 s after a stop, `ExecStop` = `/exit` |
+| `maestro.service` | system or user | The Producer session in `tmux`, restarted 30 s after a stop, `ExecStop` = `/exit`; `dispatch/producer_start.py` waits for the first login ([install](install.md#first-start-of-the-producer)) |
 | `maestro-web.service` | system or user | The desk (`web/app.py`) on `MAESTRO_WEB_BIND` / `MAESTRO_WEB_PORT` (default `127.0.0.1:8740`) |
 | `maestro-events.service` | user | Watches `when` conditions and wakes the Producer (the `[event]` message) |
 | `maestro-voice.service` | system or user | Local speech service for dictation (only with `--voice` / module `voice`) |
@@ -199,6 +199,7 @@ cache. Last lines: `tail -n 5 ~/.dispatch/web/web-memory.jsonl`.
 | `dispatch/health_check.py`, `metrics_probe.py`, `loops_reminder.py`, `open_loops.py`, `webpush.py` | Timers and helpers | `~/dispatch/` |
 | `dispatch/decision_card.py`, `web/cards.py` | [Decision card](decision-card.md): options, pictures and defects of a question, for the desk | `~/dispatch/`, folder of `web/app.py` |
 | `dispatch/events.py` | Watcher of `when` subscriptions (service `maestro-events`) | `~/dispatch/` |
+| `dispatch/producer_start.py` | Start of the Producer: login and trust checked before a first session, `--continue` or a new conversation | `~/dispatch/` |
 | `dispatch/guard.py`, `producer_watch.py` | Tools and files refused to tasks, frames of outside texts; watch on the Producer's instructions ([guards](guards.md)) | `~/dispatch/` |
 | `dispatch/registry_upkeep.py`, `memory_watch.py` | Daily, no tokens: archive closed registry items, put forgotten decisions to sleep; watch the always-read memory ([registry](registry.md)) | `~/dispatch/` |
 | `web/page.py`, `web/task_titles.py` | Served page with its texts (`index.html`, `i18n.js`: [i18n](i18n.md#desk)); title of a task read from its prompt. `web/app.py` imports their names again | `~/web/` |

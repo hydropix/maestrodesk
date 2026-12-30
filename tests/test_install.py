@@ -30,6 +30,7 @@ case "$(basename "$0") $*" in
   "claude mcp get dispatch") [ -f "$STUB_DIR/mcp-added" ]; exit $? ;;
   "claude mcp add"*) touch "$STUB_DIR/mcp-added"; mkdir -p "$HOME"; echo '{"mcpServers": {"dispatch": {}}}' > "$HOME/.claude.json" ;;
   "claude mcp remove"*) rm -f "$STUB_DIR/mcp-added" ;;
+  "claude auth status"*) echo '{"loggedIn": false}' ;;
   "claude --version") echo "9.9.9 (Claude Code)" ;;
   "loginctl show-user"*) echo no ;;
 esac
@@ -123,6 +124,10 @@ class Install(unittest.TestCase):
         self.assertIn(f"claude mcp add --scope user dispatch -- {self.home}/dispatch/.venv/bin/python "
                       f"{self.home}/dispatch/server.py", calls)
 
+        # Declared before the units start: the Producer only sees the servers declared when it starts
+        self.assertLess(next(i for i, c in enumerate(calls) if c.startswith("claude mcp add")), calls.index(enable[0]))
+        self.assertRegex(out, r"1\. Start the Producer, as .*/login.*then: systemctl --user restart maestro")
+
         # User-mode units: no User=, no system-only lines, absolute paths of this HOME, no placeholder left
         web = (units / "maestro-web.service").read_text()
         self.assertNotIn("User=", web)
@@ -135,7 +140,11 @@ class Install(unittest.TestCase):
         self.assertNotIn("MAESTRO_STT_URL", web)  # voice off
         for p in units.iterdir():
             self.assertIsNone(re.search(r"@[A-Za-z_]+@", p.read_text()), p.name)
-        self.assertIn("--remote-control maestro --model opus --effort medium", (units / "maestro.service").read_text())
+        producer = (units / "maestro.service").read_text()
+        launcher = f"{self.home}/dispatch/.venv/bin/python {self.home}/dispatch/producer_start.py"
+        self.assertIn(f'"{launcher} --run --remote-control maestro --model opus --effort medium"', producer)
+        self.assertIn(f"ExecCondition={launcher} --check\n", producer)
+        self.assertTrue((self.home / "dispatch/producer_start.py").is_file())
 
         # Second run: same files byte for byte, MCP not declared twice, instance kept
         (inst / "config.json").write_text('{"maestro_account": "mine"}\n')

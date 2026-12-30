@@ -330,6 +330,12 @@ once releases start.
 
 ### Fixed
 
+- First start of the Producer: on a new installation it stopped for good with "No conversation found to continue", and before the login
+  it waited on a screen that nobody sees while the desk showed it online. It now starts a first conversation by itself, only when there
+  is none to continue, and is not started before the login and the trust of `~/maestro`: `maestro status` and the end of `install.sh`
+  say what is missing and the command to start it. `install.sh` declares the `dispatch` server before the first start. **Upgrading**:
+  deploy `dispatch` before `units` (or `./install.sh`, which does both); the running Producer is not touched, the change applies at its
+  next restart. See [docs/install.md](docs/install.md#first-start-of-the-producer).
 - Unread injected messages: a relaunch cut just after it left (process killed, end of the launch not known) is no longer sent a
   second time. See [docs/tasks.md](docs/tasks.md#injecting-a-message-into-a-running-task). A task id already taken in the same
   second is drawn again instead of making the launch fail. **Upgrading**: deploy `dispatch`, restart `maestro-web` and `maestro-events`.

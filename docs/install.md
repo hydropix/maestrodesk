@@ -65,11 +65,11 @@ The installer never writes sudoers rules.
    `~/.local/bin/maestro` links to `bin/maestro` of the clone.
 4. **Python venvs**: `~/dispatch/.venv` with `mcp<2` and `cryptography` (mcp 2.x renamed FastMCP). With `--voice`,
    `voice/install.sh` builds the speech venv.
-5. **Units**: renders `units/*.in` with `install.conf` and installs them. Linger is enabled for user units when
+5. **MCP server** (before the units: a session only sees the servers declared when it starts): `claude mcp add --scope user dispatch
+   -- ~/dispatch/.venv/bin/python ~/dispatch/server.py`, only if `claude mcp get dispatch` fails.
+6. **Units**: renders `units/*.in` with `install.conf`, installs and starts them. Linger is enabled for user units when
    possible; otherwise the installer prints the command for an administrator.
    Units and timers are listed by `maestro units --list`.
-6. **MCP server**: `claude mcp add --scope user dispatch -- ~/dispatch/.venv/bin/python ~/dispatch/server.py`,
-   only if `claude mcp get dispatch` fails.
 7. **Check**: `maestro doctor --offline`.
 
 ### 2.4 Updating
@@ -139,9 +139,10 @@ Create the instance by hand if needed: `maestro init [--instance DIR] [--set key
 
 ## 4. First start
 
-1. Log the Producer in once, as the owner of the installation:
+1. Log the Producer in once, as the owner of the installation, then start it (system mode: `sudo systemctl restart maestro`):
    ```sh
    cd ~/maestro && claude     # /login, trust the folder, then /exit
+   systemctl --user restart maestro
    ```
 2. Edit the instance: `$MAESTRO_INSTANCE/config.json` and `env/*.env` (desk address in `env/web.env`).
 3. Re-run `./install.sh` (units rendered again), then restart the running units so they read the new values:
@@ -151,6 +152,18 @@ Create the instance by hand if needed: `maestro init [--instance DIR] [--set key
    and `maestro status` (units, Producer session, desk address).
 
 `maestro doctor --offline` skips the network and the systemd state.
+
+### First start of the Producer
+
+`dispatch/producer_start.py`, called by the unit `maestro`:
+
+| Step | Rule |
+|---|---|
+| `--check` (`ExecCondition=`) | Before the first conversation only, the unit is **skipped** (`inactive`, `Result=exec-condition`: not failed, not restarted) while Claude Code is missing, not logged in, or `~/maestro` is not trusted: it would wait on a screen that nobody sees. The reason is in `maestro status`, at the end of `install.sh` and in the journal. |
+| Never blocked | An installation that already has a conversation; a login or a trust that cannot be read for certain; a token in `env/maestro.env` (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`) counts as a login. |
+| `--run` (in `tmux`) | `claude --continue …`. A new conversation only when Claude Code stopped with an error **and** says `No conversation found to continue` on its last line, or no conversation file exists. |
+
+After the login, start it by hand (command above): nothing watches for the login.
 
 ## 5. Exposing the desk
 
@@ -257,6 +270,7 @@ when a service fails. MaestroDesk does not provide it.
 
 ## Not verified
 
+- First start of the Producer after a real `/login` (tried on Debian 13 with a fake token and a closed API address).
 - An alert received from a real alert unit; `RestartMode=direct` on a version of systemd other than 255 (tried there with
   small test units: crash, clean exit, failed or timed-out `ExecStartPre`, `forking`).
 

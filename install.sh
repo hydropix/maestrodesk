@@ -173,6 +173,19 @@ if ((VENV)); then
   fi
 fi
 
+# ---------- MCP server of the Producer (before its first start: a session only sees the servers declared then) ----------
+step "MCP server dispatch"
+if ((HAVE_CLAUDE)); then
+  if (cd "$OWNER_HOME/maestro" && as_owner claude mcp get dispatch >/dev/null 2>&1); then
+    say "already declared"
+  else
+    (cd "$OWNER_HOME/maestro" && as_owner claude mcp add --scope user dispatch -- \
+      "$OWNER_HOME/dispatch/.venv/bin/python" "$OWNER_HOME/dispatch/server.py")
+  fi
+else
+  say "skipped (Claude Code missing)"
+fi
+
 # ---------- units ----------
 step "systemd units"
 mb_units --install
@@ -196,24 +209,16 @@ if [[ -n $user_en ]]; then
   sysctl_user enable "${now[@]}" $user_en
 fi
 
-# ---------- MCP server of the Producer ----------
-step "MCP server dispatch"
-if ((HAVE_CLAUDE)); then
-  if (cd "$OWNER_HOME/maestro" && as_owner claude mcp get dispatch >/dev/null 2>&1); then
-    say "already declared"
-  else
-    (cd "$OWNER_HOME/maestro" && as_owner claude mcp add --scope user dispatch -- \
-      "$OWNER_HOME/dispatch/.venv/bin/python" "$OWNER_HOME/dispatch/server.py")
-  fi
-else
-  say "skipped (Claude Code missing)"
-fi
-
 # ---------- check ----------
 step "Check"
 mb doctor --offline || true
 say
 say "Next steps:"
-say "  1. Log the Producer in once: as $SVC, cd ~/maestro && claude  (/login, trust the folder, /exit)"
+waiting=$(mb status | sed -n 's/^ *Producer waiting: //p')
+if [[ -n $waiting ]]; then
+  say "  1. Start the Producer, as $SVC: $waiting"
+else
+  say "  1. The Producer is ready (maestro status)"
+fi
 say "  2. Edit $INSTANCE/config.json and $INSTANCE/env/*.env (desk address: env/web.env), then re-run install.sh"
 say "  3. maestro doctor   (full check: API, desk, worker PCs)"

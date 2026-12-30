@@ -1,5 +1,5 @@
 # scope: system
-# The Producer: one interactive Claude Code session in tmux, resumed with --continue after a restart.
+# The Producer: one interactive Claude Code session in tmux, resumed with --continue after a restart (a new one when there is none).
 # Rendered by `maestro units` from units/maestro.service.in; per-host values go in @INSTANCE@/env/maestro.env.
 [Unit]
 Description=MaestroDesk Producer (Claude Code in tmux)
@@ -23,6 +23,8 @@ Environment=TMUX_TMPDIR=@TMUX_DIR@
 # Auto-compact the conversation around 400k tokens instead of the model's full window.
 Environment=CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000
 EnvironmentFile=-@INSTANCE@/env/maestro.env
+# First session only: not started (skipped, not failed) while Claude waits for a login on a screen nobody sees.
+ExecCondition=@HOME@/dispatch/.venv/bin/python @HOME@/dispatch/producer_start.py --check
 # Wait for real API access: at boot, network-online alone is not enough.
 ExecStartPre=/bin/sh -c 'i=0; until @CURL@ -s -m 5 -o /dev/null https://api.anthropic.com; do i=$$((i + 1)); [ $$i -ge 30 ] && exit 1; sleep 2; done'
 TimeoutStartSec=180
