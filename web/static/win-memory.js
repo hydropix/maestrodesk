@@ -219,6 +219,12 @@ function renderMem() {
 // on this device (task window or report open) or older than READ_AFTER.
 const HIST_ID = 'hist', READ_AFTER = 12 * 3600;
 const hist = { el: null, sig: '' };
+WIN_KINDS.hist = {
+  id: HIST_ID, title: i18n.t('ui.historique'), icon: 'hist', tool: true, stay: true, memo: true,
+  open: () => phHistOpen(HIST_ID), restore: () => openHistWin(true),
+  close: () => { hist.el = null; hist.sig = ''; },
+  tile: { at: 20, sub: () => i18n.t('ui.ph_finies') }, panel: () => renderHist(), panelTitle: () => phHistTitle(),
+};
 const archived = (t) => t.state === 'cancelled' || (t.state === 'needs_input' ? t.answered
   : t.state !== 'running' && (tasksRead.has(t.id) || (t.ended_ago || 0) > READ_AFTER));
 function openHistWin(restore) {
@@ -229,7 +235,7 @@ function openHistWin(restore) {
   el.className = 'dev obj win hwin wtool';
   el.setAttribute('aria-label', i18n.t('html.historique_des_taches'));
   el.style.width = w + 'px'; el.style.height = h + 'px';
-  el.innerHTML = `<div class="win-bar">${winTile('hist')}
+  el.innerHTML = `<div class="win-bar">${winTile(WIN_KINDS.hist.icon)}
     <div class="win-t"><div class="win-name">${i18n.t('ui.historique')}</div><div class="lbl hist-sub">${i18n.t('ui.taches_recentes')}</div></div>
     ${MIN_BTN}<button type="button" class="key win-btn win-x" aria-label="${i18n.t('ui.fermer_c1')}" title="${i18n.t('ui.fermer_c1')}">×</button></div>
     <div class="win-body hist-body" data-scroll></div><div class="win-rs" title="${i18n.t('ui.redimensionner')}" aria-hidden="true"></div>`;
