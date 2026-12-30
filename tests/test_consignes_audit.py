@@ -67,7 +67,7 @@ class QuotaRule(unittest.TestCase):
 class Horloge(unittest.TestCase):
     def test_tasks_commence_par_l_heure(self):
         out = core.tasks(only_active=False)
-        self.assertRegex(out.splitlines()[0], r"^Maintenant : \d{4}-\d{2}-\d{2} \d{2}:\d{2} \(heure du homelab\)$")
+        self.assertRegex(out.splitlines()[0], r"^Maintenant : \d{4}-\d{2}-\d{2} \d{2}:\d{2} \(heure de l’hôte\)$")
 
 
 from tests.producer_prompt import needs_instance, producer_text  # noqa: E402

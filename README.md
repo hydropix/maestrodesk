@@ -48,7 +48,7 @@ Check the [requirements](#requirements) first: a Linux host with systemd, and Wi
 
 ```sh
 sudo apt-get update
-sudo apt-get install git curl tmux openssh-client python3 python3-venv
+sudo apt-get install git curl tmux openssh-client python3 python3-venv dbus-user-session
 sudo loginctl enable-linger $USER     # the services keep running when you log out, and start at boot
 curl -fsSL https://claude.ai/install.sh | bash
 echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc && . ~/.bashrc

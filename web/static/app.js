@@ -2743,7 +2743,7 @@ function boxFill(it) {
   } else if (it.f && !it.s) {
     const f = it.f, t = f.task && taskById()[f.task];
     it.t = it.t || f.name; it.s = f.rel ? relLbl(f) : t ? leadOf(t.project, t.machine) : f.machine ? machShort(f.machine) : '';
-    it.p = f.rel ? (relLbl(f) === 'homelab' ? 'homelab' : i18n.t('ui.pieces_jointes')) : t ? t.project : f.machine ? machShort(f.machine) : '';
+    it.p = f.rel ? (String(f.rel).startsWith('h:') ? relLbl(f) : i18n.t('ui.pieces_jointes')) : t ? t.project : f.machine ? machShort(f.machine) : '';
   }
   it.t = it.t || it.id || i18n.t('ui.fiche');
   return it;
@@ -5214,7 +5214,7 @@ function renderHead() {
   const run = D.tasks.filter((t) => t.state === 'running').length;
   const qs = openQs().length;
   const exp = D.maestro_expires ? Math.floor((Date.parse(D.maestro_expires) - Date.now()) / 864e5) : null;
-  setText($('#con-sub'), !online ? i18n.t('ui.producer_arrete') : ['homelab', prettyModel(D.model), exp != null && exp < 7 ? i18n.t('ui.connexion_ze', exp) : ''].filter(Boolean).join(' · '));
+  setText($('#con-sub'), !online ? i18n.t('ui.producer_arrete') : [i18n.t('html.hote'), prettyModel(D.model), exp != null && exp < 7 ? i18n.t('ui.connexion_ze', exp) : ''].filter(Boolean).join(' · '));
   setProp($('#con-sub'), 'title', online ? '' : i18n.t('ui.producer_arrete_aide'));
   window.MaestroLogo?.set(!online ? 'erreur' : qs ? 'attend' : busy ? 'travaille' : run ? 'taches' : 'repos');
   const Q = quotaParts(D.maestro_quota, i18n.t('ui.du_producer'));

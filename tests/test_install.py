@@ -176,14 +176,19 @@ class Install(unittest.TestCase):
         self.assertRegex(out, r"ok +desk bind +127\.0\.0\.1")
         self.assertRegex(out, r"maestro_account += \"mine\" \(instance\)")
         self.assertRegex(out, r"warn +web push +off: push_subject is empty")
+        # Only the settings that are not at their default
+        self.assertNotRegex(out, r"\n +(modules|lang|memory_warn_gb|quota_mode) +=")
         # A unit edited by hand is reported as drift
         (units / "maestro-web.service").write_text(web + "# edited\n")
         r = subprocess.run([sys.executable, str(BIN), "doctor", "--offline", "--sandbox", "off"], env=self.env,
                            capture_output=True, text=True, timeout=60)
         self.assertRegex(r.stdout, r"warn +units +differ from the templates: maestro-web\.service")
 
-        # Uninstall: units and MCP declaration gone, code, data and instance kept
+        # Uninstall: units and MCP declaration gone, code, data and instance kept, and listed
         out = self.install("--uninstall")
+        for rel in ("dispatch", "modules", ".dispatch", "maestro-instance"):
+            self.assertIn(f"  {self.home / rel}   (", out)
+        self.assertNotIn("maestro-speak", out)  # never installed
         self.assertEqual(list(units.iterdir()), [], out)
         self.assertTrue(any(c.startswith("systemctl --user disable --now") for c in self.calls()))
         self.assertIn("claude mcp remove --scope user dispatch", self.calls())
@@ -426,6 +431,19 @@ class Render(unittest.TestCase):
                 unittest.mock.patch.object(self.cli, "producer_needs", lambda t: self.needs):
             self.cli.check_services(t, r)
         return r, {n: (level, detail) for level, n, detail in r.rows}
+
+    def test_doctor_isolation(self):
+        """SANDBOX=auto on a host where it does not work: the units go without it, and it is said."""
+        def rows(works, *args):
+            out = io.StringIO()
+            env = {"HOME": str(self.tmp), "MAESTRO_INSTANCE": str(self.tmp / "inst")}
+            with unittest.mock.patch.object(self.cli, "sandbox_works", lambda: works), contextlib.redirect_stdout(out), \
+                    unittest.mock.patch.dict(os.environ, env):
+                self.cli.main(["doctor", "--offline", *args])
+            return [ln for ln in out.getvalue().splitlines() if ln.split()[1:2] == ["isolation"]]
+        self.assertRegex("".join(rows(False)), r"^ +warn .*dbus-user-session")
+        self.assertEqual(rows(True), [])
+        self.assertEqual(rows(False, "--sandbox", "off"), [])  # chosen
 
     def test_doctor_services(self):
         self.needs = ""

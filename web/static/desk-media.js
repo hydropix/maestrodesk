@@ -7,7 +7,7 @@ const fileUrl = (task, n) => `/api/file?task=${encodeURIComponent(task)}&n=${n}`
 // Director attachment (input area): saved on the homelab, served by "date/name" (rel)
 const upUrl = (rel) => `/api/upload?f=${encodeURIComponent(rel)}`;
 // rel "h:…": document written by Maestro under ~/.dispatch/files on the homelab (same route, read-only)
-const relLbl = (f) => (String(f.rel || '').startsWith('h:') ? 'homelab' : i18n.t('ui.piece_jointe_du_director'));
+const relLbl = (f) => (String(f.rel || '').startsWith('h:') ? i18n.t('html.hote') : i18n.t('ui.piece_jointe_du_director'));
 function attHtml(task, files, machine, cls = '') {
   return `<div class="atts${cls}">` + files.map((f) => {
     const ft = f.task || task, src = f.rel ? upUrl(f.rel) : fileUrl(ft, f.n);

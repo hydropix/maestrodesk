@@ -35,7 +35,7 @@ class Setting(NamedTuple):  # NamedTuple, not dataclass: works when loaded by pa
 
 SETTINGS: tuple[Setting, ...] = (
     Setting("maestro_account", str, "main", ("MAESTRO_ACCOUNT",),
-            "Label of the Claude account used by the Producer's own machine (the homelab). Machines on the same "
+            "Label of the Claude account used by the Producer's own machine (the host). Machines on the same "
             "account share its quota; this account is the 'priority' one of the quota rule."),
     Setting("twins", list, [], ("MAESTRO_TWINS",),
             "Twin project groups used to reroute a task when one account's quota is tight, "

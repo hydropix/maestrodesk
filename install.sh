@@ -133,7 +133,17 @@ if ((UNINSTALL)); then
   link=$OWNER_HOME/.local/bin/maestro
   if [[ -L $link && $(readlink "$link") == "$MAESTRO_BIN" ]]; then rm -f -- "$link"; fi
   say
-  say "Uninstalled. Kept (remove by hand if you want): $OWNER_HOME/{dispatch,web,voice,maestro}, $OWNER_HOME/.dispatch (data), $INSTANCE (settings)."
+  say "Uninstalled. Kept, remove by hand if you want:"
+  kept() { [[ ! -e $1 ]] || say "  $1   $2"; }
+  for d in dispatch web voice modules maestro; do kept "$OWNER_HOME/$d" "(program)"; done
+  kept "$OWNER_HOME/.local/share/maestro-speak" "(voice of --speak)"
+  kept "$OWNER_HOME/.dispatch" "(data: tasks, registry, files)"
+  kept "$INSTANCE" "(settings)"
+  kept "$OWNER_HOME/.config/maestrodesk" "(list of installed units)"
+  if [[ $(loginctl show-user "$SVC" -p Linger --value 2>/dev/null) == yes ]]; then
+    say "  services of $SVC kept running after logout   (undo: sudo loginctl disable-linger $SVC)"
+  fi
+  say "  Claude Code, its login and the clone $ENGINE"
   exit 0
 fi
 

@@ -8,7 +8,7 @@ and the files under `units/`, `instance-example/` and `modules/`.
 
 | Where | What |
 |---|---|
-| Host | Linux with systemd, `python3` 3.11+, `systemctl`, `tmux`, `curl`, `git`, `ssh`. Debian / Ubuntu: `sudo apt-get install git curl tmux openssh-client python3 python3-venv` |
+| Host | Linux with systemd, `python3` 3.11+, `systemctl`, `tmux`, `curl`, `git`, `ssh`. Debian / Ubuntu: `sudo apt-get install git curl tmux openssh-client python3 python3-venv dbus-user-session` (the last one: isolation of the user services, §2.2) |
 | Host | [Tailscale](https://tailscale.com/download/linux) on the same tailnet as the PCs, to reach them |
 | Host | Claude Code for the user who runs the Producer: `curl -fsSL https://claude.ai/install.sh \| bash`. It goes to `~/.local/bin`, as does the `maestro` command: put that folder on the `PATH` ([README](../README.md#quick-start)); `install.sh` finds it anyway |
 | Host | `sudo loginctl enable-linger $USER`: without it the services stop when you log out and do not start at boot. The installer tries, which is refused on some hosts, and says so on its last lines |
@@ -46,7 +46,7 @@ The installer never writes sudoers rules.
 | `--voice` / `--no-voice` | Dictation module: runs `voice/install.sh` (speech service, about 700 MB), switches the module `voice` on in `config.json` and restarts a desk already running. Default off. |
 | `--speak` / `--no-speak` | Voice of the module `speak`: runs `modules/speak/install.sh` (about 250 MB) and its service, switches the module on in `config.json` and restarts a desk already running. Default off. Language, voice: [README](../modules/speak/README.md). |
 | `--on-failure UNIT` | Unit started when a service fails, e.g. `notify-failure@%n.service`. `""` = none. The unit is yours to write: [Failure alerts](#failure-alerts). |
-| `--sandbox auto\|on\|off` | Namespace sandbox of the user units. `auto` probes the host. System units are always sandboxed unless `off`. |
+| `--sandbox auto\|on\|off` | Namespace sandbox of the user units. `auto` probes the host; when it does not work, the units are installed without it and `maestro doctor` warns (row `isolation`; on a minimal Debian, `dbus-user-session` is missing). System units are always sandboxed unless `off`. |
 | `--remote-control NAME` | Name of the Remote Control session for the Producer (claude.ai / mobile app). `""` = off. Default `maestro`. |
 | `--service-user NAME` | With `--system` only. |
 | `--no-start` | Enable the units without starting them. |
@@ -171,6 +171,17 @@ Create the instance by hand if needed: `maestro init [--instance DIR] [--set key
 
 After the login, start it by hand (command above): nothing watches for the login.
 
+### Free discussions
+
+Optional: the « Discussions » of the desk are conversations with Claude apart from the projects. They run on the host in an isolated
+unit that does not see your login, so they need a token of their own, and the host registered as a machine
+(ask the Producer: "register this host as a local machine"). As the owner of the installation:
+
+```sh
+claude setup-token                                          # prints a long-lived token
+(umask 077; read -rsp "Token: " t; echo "CLAUDE_CODE_OAUTH_TOKEN=$t" > ~/.dispatch/chat-token)
+```
+
 ## 5. Exposing the desk
 
 The desk refuses to start on a non-local address without authentication. Set `web_auth` in `config.json`
@@ -229,8 +240,9 @@ Then, on the host, as the user that runs the Producer:
 ```
 
 It stops and removes the units (manifest `~/.config/maestrodesk/installed-units`), removes the MCP declaration and
-the `~/.local/bin/maestro` link. It keeps the code, `~/.dispatch` (data) and the instance (settings). Remove those by
-hand if wanted.
+the `~/.local/bin/maestro` link. It keeps the rest, and lists it with its paths: program (`~/dispatch`, `~/web`, `~/voice`,
+`~/modules`, `~/maestro`), voice (`~/.local/share/maestro-speak`), `~/.dispatch` (data), the instance (settings), linger. Remove
+those by hand if wanted.
 
 ## 8. `maestro` command reference
 
