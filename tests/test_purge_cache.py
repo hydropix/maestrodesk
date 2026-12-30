@@ -75,7 +75,7 @@ class TestPurge(unittest.TestCase):
 
     def test_identifiants_de_dispatch(self):
         """The pattern follows core.new_task_id: a new form of id would no longer be purged."""
-        src = (ROOT / "dispatch" / "core.py").read_text(encoding="utf-8")
+        src = (ROOT / "dispatch" / "quota_routing.py").read_text(encoding="utf-8")
         self.assertRegex(src, re.escape('time.strftime("%m%d-%H%M%S-") + uuid.uuid4().hex[:4]'))
         self.assertTrue(F.TASK_DIR.fullmatch(TASK))
 
