@@ -9,11 +9,12 @@ File: todo.json next to layout.json (same folders as answered.json) = {"version"
 action items (registry readable only), at most MAX_ITEMS."""
 import hashlib
 import json
-import os
 import re
 import threading
 import time
 from pathlib import Path
+
+import store_file
 
 ID_RE = re.compile(r"^[A-Za-z0-9._#-]{1,120}$")
 SIG_RE = re.compile(r"^[0-9a-f]{8,64}$")
@@ -43,38 +44,16 @@ class Store:
         return cls([Path(p).with_name("todo.json") for p in layout_paths], **kw)
 
     def _load(self):
-        if self.items is not None:
-            return self.items
-        self.items = {}
-        for path in self.paths:
-            try:
-                d = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                continue
-            items = d.get("items") if isinstance(d, dict) else None
-            if isinstance(items, dict):
-                self.items = {k: v for k, v in items.items() if ID_RE.match(str(k)) and isinstance(v, dict)
-                              and SIG_RE.match(str(v.get("sig", ""))) and isinstance(v.get("done"), list)}
-                break
+        if self.items is None:
+            self.items = store_file.read_items(self.paths, lambda k, v: ID_RE.match(str(k)) and isinstance(v, dict)
+                                                and SIG_RE.match(str(v.get("sig", ""))) and isinstance(v.get("done"), list))
         return self.items
 
     def _write(self):
         body = json.dumps({"version": 1, "items": self.items}, ensure_ascii=False)
-        errors = []
-        for path in self.paths:
-            tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
-            try:
-                path.parent.mkdir(parents=True, exist_ok=True)
-                tmp.write_text(body, encoding="utf-8")
-                tmp.replace(path)
-                return
-            except OSError as e:
-                errors.append(f"{path}: {e}")
-                try:
-                    tmp.unlink(missing_ok=True)
-                except OSError:
-                    pass
-        raise TodoError(503, "todo.json: " + "; ".join(errors))
+        errors = store_file.write(self.paths, body)
+        if errors is not None:
+            raise TodoError(503, "todo.json: " + "; ".join(f"{path}: {e}" for path, e in errors))
 
     def done_of(self, iid, steps):
         """Indices ticked for this item, [] when the steps changed since."""

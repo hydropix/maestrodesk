@@ -17,7 +17,6 @@ into the first writable folder; read: the file with the highest "rev" (an invali
 (`at`, `mt`, `gone`: epoch milliseconds; `mt` strictly increases at each change of the note; `by` / `mby`: who created
 it / changed it last, "director" or "producer"). Each change increments `rev`, published in /api/state (`postits_rev`)."""
 import json
-import os
 import re
 import secrets
 import threading
@@ -29,6 +28,7 @@ _DISPATCH = _os.environ.get("DISPATCH_CODE") or _os.path.join(_os.path.dirname(_
 if _DISPATCH not in _sys.path:
     _sys.path.insert(0, _DISPATCH)
 import i18n  # noqa: E402
+import store_file  # noqa: E402
 
 MAX_NOTES = 300       # live notes
 MAX_OPS = 20          # operations per send
@@ -78,53 +78,18 @@ class Store:
     def _load(self):
         if self.data is not None:
             return self.data
-        best = None
-        for path in self.paths:
-            try:
-                raw = path.read_text(encoding="utf-8")
-            except (OSError, ValueError):
-                continue  # absent or unreadable: the other copy, else empty
-            try:
-                d = json.loads(raw)
-            except ValueError:
-                d = None
-            if not (isinstance(d, dict) and isinstance(d.get("notes"), list)):
-                self.doubt = i18n.t("srv.invalide_copie_gardee", path, self._aside(path, raw))  # before the next write replaces it
-                continue
-            if best is None or int(d.get("rev") or 0) > best["rev"]:
-                best = {"rev": int(d.get("rev") or 0), "at": d.get("at"),
-                        "notes": [n for n in d["notes"] if isinstance(n, dict) and ID_RE.match(str(n.get("id", "")))],
-                        "dead": [x for x in d.get("dead") or [] if isinstance(x, str)]}
-        self.data = best or {"rev": 0, "at": None, "notes": [], "dead": []}
+        self.data = store_file.read_newest(self.paths, "notes", lambda n: isinstance(n, dict)
+                                           and ID_RE.match(str(n.get("id", ""))), self._invalid)
         return self.data
 
-    @staticmethod
-    def _aside(path, raw):
-        """Invalid file set aside before being rewritten (manual recovery) -> path or failure reason."""
-        dest = path.with_name(f"{path.name}.illisible-{time.strftime('%Y%m%d-%H%M%S')}")
-        try:
-            dest.write_text(raw, encoding="utf-8")
-            return str(dest)
-        except OSError as e:
-            return i18n.t("srv.impossible", e.strerror or e)
+    def _invalid(self, path, raw):
+        self.doubt = i18n.t("srv.invalide_copie_gardee", path, store_file.set_aside(path, raw))  # before the next write replaces it
 
     def _write(self):
         body = json.dumps({"version": 1, **self.data}, ensure_ascii=False, separators=(",", ":"))
-        errors = []
-        for path in self.paths:
-            tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
-            try:
-                path.parent.mkdir(parents=True, exist_ok=True)
-                tmp.write_text(body, encoding="utf-8")
-                tmp.replace(path)
-                return
-            except OSError as e:
-                errors.append(f"{path.parent}: {e.strerror or e}")
-                try:
-                    tmp.unlink(missing_ok=True)
-                except OSError:
-                    pass
-        raise PostitError(503, i18n.t("srv.pi_non_enregistres", "; ".join(errors)))
+        errors = store_file.write(self.paths, body)
+        if errors is not None:
+            raise PostitError(503, i18n.t("srv.pi_non_enregistres", "; ".join(f"{path.parent}: {e.strerror or e}" for path, e in errors)))
 
     def _note(self, nid, alive=True):
         for n in self.data["notes"]:

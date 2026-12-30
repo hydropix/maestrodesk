@@ -31,6 +31,7 @@ _DISPATCH = _os.environ.get("DISPATCH_CODE") or _os.path.join(_os.path.dirname(_
 if _DISPATCH not in _sys.path:
     _sys.path.insert(0, _DISPATCH)
 import i18n  # noqa: E402
+import store_file  # noqa: E402
 
 MAX_BOXES = 100
 MAX_ITEMS = 500       # cards per box
@@ -124,7 +125,7 @@ class Store:
             except ValueError:
                 d = None
             if not (isinstance(d, dict) and isinstance(d.get("boxes"), list)):
-                self.doubt = i18n.t("srv.invalide_copie_gardee", path, self._aside(path, raw))
+                self.doubt = i18n.t("srv.invalide_copie_gardee", path, store_file.set_aside(path, raw, None))
                 continue
             if best is None or int(d.get("rev") or 0) > best["rev"]:
                 best = {"rev": int(d.get("rev") or 0), "at": d.get("at"),
@@ -148,16 +149,6 @@ class Store:
                     pass
         return self.data
 
-    @staticmethod
-    def _aside(path, raw):
-        """Invalid file set aside before being rewritten (manual recovery) -> path or failure reason."""
-        dest = path.with_name(f"{path.name}.illisible-{time.strftime('%Y%m%d-%H%M%S')}")
-        try:
-            dest.write_text(raw)
-            return str(dest)
-        except OSError as e:
-            return i18n.t("srv.impossible", e.strerror or e)
-
     def trusted(self):
         """False if an existing boxes.json could not be read: the list of filed cards may be incomplete."""
         with self.lock:
@@ -166,21 +157,10 @@ class Store:
 
     def _write(self):
         body = json.dumps({"version": 1, **self.data}, ensure_ascii=False, separators=(",", ":"))
-        errors = []
-        for path in self.paths:
-            tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
-            try:
-                path.parent.mkdir(parents=True, exist_ok=True)
-                tmp.write_text(body)
-                tmp.replace(path)
-                return
-            except OSError as e:
-                errors.append(f"{path.parent} : {e.strerror or e}")
-                try:
-                    tmp.unlink(missing_ok=True)
-                except OSError:
-                    pass
-        raise BoxError(503, i18n.t("srv.boites_non_enregistrees") + " ; ".join(errors) + ")")
+        errors = store_file.write(self.paths, body, None)
+        if errors is not None:
+            raise BoxError(503, i18n.t("srv.boites_non_enregistrees")
+                           + " ; ".join(f"{path.parent} : {e.strerror or e}" for path, e in errors) + ")")
 
     def _box(self, bid, alive=True):
         for b in self.data["boxes"]:

@@ -263,6 +263,9 @@ once releases start.
   `web/task_view.py`, the questions and messages to a task to `web/task_talk.py`, the registry, the memory, the journal and the
   clock to `web/registry_view.py`, unchanged. The routes of `app.py` are two tables, `ROUTES` and `RAW_ROUTES`: same paths, answers
   and checks. **Upgrading**: deploy `web`, restart `maestro-web`.
+- Desk: the answers given, the steps ticked, the post-its, the mind maps and the boxes write and read their files through
+  `web/store_file.py`: same files, same folders, same errors; an older version reads them. **Upgrading**: deploy `web`, restart
+  `maestro-web`.
 - Desk: the gauges of the PC cards (quota dials and chips, PC resources) move from `app.js` to `web/static/pc-gauges.js`,
   unchanged. **Upgrading**: deploy `web`, restart `maestro-web`, reload the pages.
 - Desk: the display of Markdown moves from `app.js` to `web/static/desk-md.js`, the reading of the questions (options,

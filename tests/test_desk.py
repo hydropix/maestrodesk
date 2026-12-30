@@ -31,6 +31,7 @@ def load(name, path):
 
 
 core = load("core_desk", ROOT / "dispatch" / "core.py")
+sys.path.append(str(ROOT / "web"))  # boxes.py imports store_file.py
 boxes = load("boxes_desk", ROOT / "web" / "boxes.py")
 STORE = boxes.Store([Path(TMP.name) / "boxes.json"])
 SEEN = []  # (method, path, useful headers)

@@ -14,7 +14,6 @@ Op   = {op: "add", ref, parent, text, index?} | {op: "rename", id, text} | {op: 
 Times in epoch ms; `mt` (nodes) and `pmt` (pending) strictly increase at each change of the map; `rev` + 1 at each
 change of the file, published in /api/state (`mindmaps_rev`)."""
 import json
-import os
 import re
 import secrets
 import threading
@@ -26,6 +25,7 @@ _DISPATCH = _os.environ.get("DISPATCH_CODE") or _os.path.join(_os.path.dirname(_
 if _DISPATCH not in _sys.path:
     _sys.path.insert(0, _DISPATCH)
 import i18n  # noqa: E402
+import store_file  # noqa: E402
 
 MAX_MAPS = 300          # live maps
 MAX_NODES = 2000        # nodes per map, root included
@@ -121,56 +121,22 @@ class Store:
     def _load(self):
         if self.data is not None:
             return self.data
-        best = None
-        for path in self.paths:
-            try:
-                raw = path.read_text(encoding="utf-8")
-            except (OSError, ValueError):
-                continue  # absent or unreadable: the other copy, else empty
-            try:
-                d = json.loads(raw)
-            except ValueError:
-                d = None
-            if not (isinstance(d, dict) and isinstance(d.get("maps"), list)):
-                self.doubt = i18n.t("srv.invalide_copie_gardee", path, self._aside(path, raw))
-                continue
-            if best is None or int(d.get("rev") or 0) > best["rev"]:
-                best = {"rev": int(d.get("rev") or 0), "at": d.get("at"),
-                        "maps": [m for m in d["maps"] if isinstance(m, dict) and ID_RE.fullmatch(str(m.get("id", "")))
-                                 and isinstance(m.get("nodes"), dict) and m.get("rootId") in m["nodes"]],
-                        "dead": [x for x in d.get("dead") or [] if isinstance(x, str)]}
-        self.data = best or {"rev": 0, "at": None, "maps": [], "dead": []}
+        self.data = store_file.read_newest(self.paths, "maps", lambda m: isinstance(m, dict)
+                                           and ID_RE.fullmatch(str(m.get("id", ""))) and isinstance(m.get("nodes"), dict)
+                                           and m.get("rootId") in m["nodes"], self._invalid)
         for m in self.data["maps"]:
             m.setdefault("pending", [])
             m.setdefault("pmt", m.get("mt", 0))
         return self.data
 
-    @staticmethod
-    def _aside(path, raw):
-        dest = path.with_name(f"{path.name}.illisible-{time.strftime('%Y%m%d-%H%M%S')}")
-        try:
-            dest.write_text(raw, encoding="utf-8")
-            return str(dest)
-        except OSError as e:
-            return i18n.t("srv.impossible", e.strerror or e)
+    def _invalid(self, path, raw):
+        self.doubt = i18n.t("srv.invalide_copie_gardee", path, store_file.set_aside(path, raw))  # before the next write replaces it
 
     def _write(self):
         body = json.dumps({"version": 1, **self.data}, ensure_ascii=False, separators=(",", ":"))
-        errors = []
-        for path in self.paths:
-            tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
-            try:
-                path.parent.mkdir(parents=True, exist_ok=True)
-                tmp.write_text(body, encoding="utf-8")
-                tmp.replace(path)
-                return
-            except OSError as e:
-                errors.append(f"{path.parent}: {e.strerror or e}")
-                try:
-                    tmp.unlink(missing_ok=True)
-                except OSError:
-                    pass
-        raise MindmapError(503, i18n.t("srv.mm_non_enregistrees", "; ".join(errors)))
+        errors = store_file.write(self.paths, body)
+        if errors is not None:
+            raise MindmapError(503, i18n.t("srv.mm_non_enregistrees", "; ".join(f"{path.parent}: {e.strerror or e}" for path, e in errors)))
 
     # ---- maps
 

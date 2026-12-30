@@ -11,11 +11,12 @@ Pruning at each mark: keys of registry items no longer open (registry readable o
 than MAX_AGE_DAYS, at most MAX_ITEMS (oldest out)."""
 import hashlib
 import json
-import os
 import re
 import threading
 import time
 from pathlib import Path
+
+import store_file
 
 KEY_RE = re.compile(r"^[lt]:[A-Za-z0-9._#-]{1,120}$")
 SIG_RE = re.compile(r"^[0-9a-f]{8,64}$")
@@ -56,38 +57,16 @@ class Store:
         return cls([Path(p).with_name("answered.json") for p in layout_paths], **kw)
 
     def _load(self):
-        if self.items is not None:
-            return self.items
-        self.items = {}
-        for path in self.paths:
-            try:
-                d = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                continue
-            items = d.get("items") if isinstance(d, dict) else None
-            if isinstance(items, dict):
-                self.items = {k: v for k, v in items.items() if KEY_RE.match(str(k)) and isinstance(v, dict)
-                              and isinstance(v.get("at"), (int, float)) and SIG_RE.match(str(v.get("sig", "")))}
-                break
+        if self.items is None:
+            self.items = store_file.read_items(self.paths, lambda k, v: KEY_RE.match(str(k)) and isinstance(v, dict)
+                                                and isinstance(v.get("at"), (int, float)) and SIG_RE.match(str(v.get("sig", ""))))
         return self.items
 
     def _write(self):
         body = json.dumps({"version": 1, "items": self.items}, ensure_ascii=False)
-        errors = []
-        for path in self.paths:
-            tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
-            try:
-                path.parent.mkdir(parents=True, exist_ok=True)
-                tmp.write_text(body, encoding="utf-8")
-                tmp.replace(path)
-                return
-            except OSError as e:
-                errors.append(f"{path}: {e}")
-                try:
-                    tmp.unlink(missing_ok=True)
-                except OSError:
-                    pass
-        raise AnsweredError(503, "answered.json: " + "; ".join(errors))
+        errors = store_file.write(self.paths, body)
+        if errors is not None:
+            raise AnsweredError(503, "answered.json: " + "; ".join(f"{path}: {e}" for path, e in errors))
 
     def mark(self, key, sig, open_loop_ids=None):
         """Answer sent for `key` (question of fingerprint `sig`). open_loop_ids: ids of the open registry
