@@ -3,7 +3,7 @@
 Parent: [architecture](architecture.md). Related: [SECURITY.md](../SECURITY.md) · [tasks](tasks.md) ·
 [configuration](configuration.md#settings). Code: `dispatch/guard.py`, `dispatch/producer_watch.py`,
 `dispatch/core.py` (`launch`, `task_result`, `file_check`), `dispatch/events.py` (`producer_pass`), `web/files.py`,
-`web/app.py`, `web/static/app.js` (`send`), `web/static/decision-parse.js` (`extAns`). Tests: `tests/test_guard.py`, `tests/test_producer_watch.py`.
+`web/app.py`, `web/static/composer.js` (`send`), `web/static/decision-parse.js` (`extAns`). Tests: `tests/test_guard.py`, `tests/test_producer_watch.py`.
 
 A web page, a ticket, a repository or a document may hold a text that tries to give orders to a task or to the Producer.
 These guards **reduce** that risk, they do not remove it. They ask nothing and add no confirmation.

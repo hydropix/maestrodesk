@@ -340,7 +340,8 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
 | Free discussions: list, windows | `web/static/win-talk.js`, `web/chats.py` | `function openTalksWin(`, `function openTalkWin(`, `function talkInit(` |
 | Aside: « Ask… » on a selected text, cost of a question | `web/static/win-aside.js`, `modules/aside/web.py` | `function openAside(`, `function asideCostTxt(`, `function asideInit(` |
 | Task window: activity, usage, injected messages, question and message to the lead | `web/static/win-task.js` | `function openTaskWin(`, `function usageHtml(`, `function taskInit(` |
-| Conversation window, message field | `web/static/app.js` | `---------- rendu`, `---------- envoyer` |
+| Conversation window | `web/static/app.js` | `---------- rendu` |
+| Message field: sending, attachments, height | `web/static/composer.js` | `async function send(`, `function piecesAdd(`, `function autosize(`, `function composerInit(` |
 | Markdown on the desk: messages, code blocks, documents | `web/static/desk-md.js` | `function md(`, `function mdDoc(` |
 | Dictation: microphone, review pop-up, visualizer | `web/static/dictation.js` | `function startRec(`, `function dpOpen(`, `function listen(`, `function dictationInit(` |
 | "To decide" window: list, chantier pane, answers sent together | `web/static/win-decide.js` | `function openDecWin(`, `function adBlockHtml(`, `function decideInit(` |

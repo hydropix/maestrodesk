@@ -176,7 +176,7 @@ FOLLOW_STATES = ("done", "needs_input", "failed", "interrupted")
 FOLLOW_LOCK = threading.Lock()
 
 
-WORKER_ATTACH_MAX = 10  # like app.js PIECES_MAX
+WORKER_ATTACH_MAX = 10  # like composer.js PIECES_MAX
 
 
 def worker_attachments(machine_name, atts):

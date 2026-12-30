@@ -2,7 +2,7 @@
 
 Parent: [architecture](architecture.md).
 
-Ctrl+V of an image (or files), drag and drop, paperclip. One set of pieces on the page (`app.js`): `piecesAdd`
+Ctrl+V of an image (or files), drag and drop, paperclip. One set of pieces on the page (`composer.js`): `piecesAdd`
 (type `PIECE_EXT`, at most `PIECES_MAX` = 10 per message, `PIECE_MAX` = 20 MB each), `uploadPiece` →
 `POST /api/upload` → `~/.dispatch/uploads/YYYY-MM-DD/` on the host (`web/uploads.py`: sanitized name, 30 days,
 1 GB), thumbnails `pjHtml` (`.pj-it`). `clipFiles(e)` reads the paste: a clipboard that also holds `text/plain`
