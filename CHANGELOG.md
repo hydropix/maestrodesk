@@ -206,6 +206,9 @@ once releases start.
 
 ### Changed
 
+- Engine: the `ssh` start of a worker, written twice (task, turn of a meeting), is one function, `runner.launch_remote`; same
+  commands and inputs, frozen by `tests/test_launch_remote.py`. **Upgrading**: deploy `dispatch`, restart `maestro-web` and
+  `maestro-events`.
 - Engine: the launch and the stop of a worker, and the reading of the state of a task, move from `core.py` to its parts
   `dispatch/runner.py` and `dispatch/task_state.py`, unchanged; tasks already running keep their launcher and are read the same
   way. **Upgrading**: deploy `dispatch`, restart `maestro-web` and `maestro-events`.

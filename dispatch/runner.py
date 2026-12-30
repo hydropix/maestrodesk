@@ -1,6 +1,6 @@
 """Part of core.py (loaded by `_part`, docs/architecture.md#parts-of-corepy); it never imports core.
 Launch and stop of a worker: the WRAPPER that runs around each `claude -p` and its waiting times, start on the host
-(systemd --user unit), identity of a launcher, stop on the host and on the worker's machine."""
+(systemd --user unit) or over ssh, identity of a launcher, stop on the host and on the worker's machine."""
 import os
 import signal
 import subprocess
@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 import i18n
-from remote_cmd import STOP_TIMEOUT, parse_stop, stop_command, stop_marks
+from remote_cmd import STOP_TIMEOUT, TASK_MARK, parse_stop, remote_command, stop_command, stop_marks
 from task_store import load_config
 
 
@@ -230,6 +230,17 @@ def launch_local(d: Path, task_id: str, cmd: list[str], cwd: str, wenv: dict | N
     proc = subprocess.Popen(["sh", "-c", WRAPPER, "sh", *cmd], cwd=cwd, start_new_session=True,
                             env=clean_env(env), **NO_STDIO)
     return {**launcher_id(proc.pid), "local_fallback": reason}
+
+
+def launch_remote(d: Path, task_id: str, machine: dict, path: str, args: list[str], wenv: dict | None = None) -> dict:
+    """Wrapper in a detached sh on the host, around the `ssh` that runs claude on the worker's machine. args = arguments
+    of claude, path = its folder there. wenv = environment of claude: WORKER_ENV by default (turn of a meeting), a task
+    adds the model of its sub-agents."""
+    remote = remote_command(machine, path, args, {TASK_MARK: task_id, **(WORKER_ENV if wenv is None else wenv)})  # mark: stop_remote
+    cmd = ["ssh", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=30", machine["host"], remote]
+    proc = subprocess.Popen(["sh", "-c", WRAPPER, "sh", *cmd], cwd=d, start_new_session=True,
+                            env={**os.environ, **wrapper_env(d)}, **NO_STDIO)
+    return launcher_id(proc.pid)
 
 
 def stop_worker(meta: dict) -> bool:

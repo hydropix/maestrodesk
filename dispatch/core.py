@@ -194,7 +194,7 @@ from machine_state import (MAESTRO_DIR, METRICS, METRICS_FRESH, REACH_TIMEOUT, m
 _part("runner")
 from runner import (WORKER_ENV, BG_TOOLS, TASK_DENIED, _proc_stat, launcher_id, _on_host, GRACE,  # noqa: E402,F401
                     BG_WAIT, PENDING_WAIT, NOISE_WAIT, WRAPPER, LOCAL_PATH, NO_STDIO, user_bus_env, clean_env,
-                    wrapper_env, launch_local, stop_worker, remote_stop, stop_remote)
+                    wrapper_env, launch_local, launch_remote, stop_worker, remote_stop, stop_remote)
 _part("task_state")
 from task_state import (BG_DONE, NEW_TURN, CONTINUES, TRAILER, last_paragraph, scan_stream,  # noqa: E402,F401
                         interruption_cause, interruption_of, quota_of, _alive, _launcher_alive, LOST_GRACE,
@@ -1194,11 +1194,7 @@ def launch(project: str, prompt: str, resume_session: str | None = None, parent:
         if machine.get("transport") == "local":
             run = launch_local(d, task_id, [machine.get("claude", "claude"), *args], proj["path"], wenv)
         else:
-            remote = remote_command(machine, proj["path"], args, {TASK_MARK: task_id, **wenv})  # mark: stop_remote
-            cmd = ["ssh", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=30", machine["host"], remote]
-            proc = subprocess.Popen(["sh", "-c", WRAPPER, "sh", *cmd], cwd=d, start_new_session=True,
-                                    env={**os.environ, **wrapper_env(d)}, **NO_STDIO)
-            run = launcher_id(proc.pid)
+            run = launch_remote(d, task_id, machine, proj["path"], args, wenv)
 
         meta = {
             "task_id": task_id, "project": project, "machine": proj["machine"],
@@ -2713,11 +2709,7 @@ def launch_turn(d: Path, m: dict, prompt: str, kind: str, text: str = "") -> dic
     if machine.get("transport") == "local":
         run = launch_local(td, tid, [machine.get("claude", "claude"), *args], proj["path"])
     else:
-        remote = remote_command(machine, proj["path"], args, {TASK_MARK: tid, **WORKER_ENV})  # mark: stop_remote
-        cmd = ["ssh", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=30", machine["host"], remote]
-        proc = subprocess.Popen(["sh", "-c", WRAPPER, "sh", *cmd], cwd=td, start_new_session=True,
-                                env={**os.environ, **wrapper_env(td)}, **NO_STDIO)
-        run = launcher_id(proc.pid)
+        run = launch_remote(td, tid, machine, proj["path"], args)
     at = time.strftime("%Y-%m-%d %H:%M:%S")
     write_meta(td, {"task_id": tid, "meeting": m["id"], "project": m["project"], "machine": proj["machine"],
                     "session_id": m["session_id"], **run, "started": at, "prompt_preview": (text or kind)[:200],

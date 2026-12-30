@@ -1,6 +1,6 @@
 """Part of core.py (loaded by `_part`, docs/architecture.md#parts-of-corepy); it never imports core.
 Command lines sent to the worker PCs: launch of claude (`remote_command`, `job_launcher`) and stop script
-(`stop_command`, read by `parse_stop`). Builds and reads text only: the SSH connections are made by core.py."""
+(`stop_command`, read by `parse_stop`). Builds and reads text only: the SSH connections are made by runner.py."""
 import base64
 import gzip
 import re

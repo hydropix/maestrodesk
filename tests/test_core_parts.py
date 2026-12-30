@@ -116,7 +116,7 @@ class Parts(Served):
             self.assertIs(getattr(self.server, name), getattr(core, name), name)
         for name in ("WORKER_ENV", "BG_TOOLS", "TASK_DENIED", "_proc_stat", "launcher_id", "_on_host", "GRACE", "BG_WAIT",
                      "PENDING_WAIT", "NOISE_WAIT", "WRAPPER", "LOCAL_PATH", "NO_STDIO", "user_bus_env", "clean_env",
-                     "wrapper_env", "launch_local", "stop_worker", "remote_stop", "stop_remote"):
+                     "wrapper_env", "launch_local", "launch_remote", "stop_worker", "remote_stop", "stop_remote"):
             self.assertIs(getattr(core, name), getattr(sys.modules["runner"], name), name)
             self.assertIs(getattr(self.server, name), getattr(core, name), name)
         for name in ("BG_DONE", "NEW_TURN", "CONTINUES", "TRAILER", "last_paragraph", "scan_stream", "interruption_cause",

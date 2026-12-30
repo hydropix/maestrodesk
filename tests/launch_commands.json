@@ -1,0 +1,1642 @@
+{
+ "cmd: new task": [
+  {
+   "how": "Popen",
+   "cmd": [
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ServerAliveInterval=30",
+    "pc-alias",
+    "cd /d \"C:\\Users\\al o\\it's\" && set \"MAESTRO_TASK=<ID>\" && set \"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1\" && set \"CLAUDE_CODE_SUBAGENT_MODEL=sonnet\" && claude \"-p\" \"--output-format\" \"stream-json\" \"--verbose\" \"--permission-mode\" \"auto\" \"--session-id\" \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\" \"--allowedTools\" \"Bash(git commit:*)\" \"--disallowedTools\" \"Monitor,Cron X,mcp__x,Read(~/.x)\" \"--input-format\" \"stream-json\" \"--replay-user-messages\" \"--model\" \"opus\" \"--effort\" \"medium\" \"--agents\" \"{\\\"a\\\":{\\\"prompt\\\":\\\"b c\\\"}}\""
+   ],
+   "env": {
+    "T": "<TMP>/dispatch/<PARENT>/<ID>",
+    "GRACE": "8",
+    "BG_WAIT": "1800",
+    "PENDING_WAIT": "180",
+    "NOISE_WAIT": "30"
+   },
+   "env_removed": [],
+   "cwd": "<TMP>/dispatch/<PARENT>/<ID>",
+   "start_new_session": true,
+   "stdin": "devnull",
+   "stdout": "devnull",
+   "stderr": "devnull",
+   "files": [
+    "card_due",
+    "inbox.jsonl",
+    "prompt.txt"
+   ],
+   "prompt_end": "k:\nwork, now",
+   "launch_lock": true
+  }
+ ],
+ "cmd: follow-up": [
+  {
+   "how": "Popen",
+   "cmd": [
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ServerAliveInterval=30",
+    "pc-alias",
+    "cd /d \"C:\\Users\\al o\\it's\" && set \"MAESTRO_TASK=<ID>\" && set \"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1\" && set \"CLAUDE_CODE_SUBAGENT_MODEL=sonnet\" && claude \"-p\" \"--output-format\" \"stream-json\" \"--verbose\" \"--permission-mode\" \"auto\" \"--resume\" \"11111111-2222-3333-4444-555555555555\" \"--allowedTools\" \"Bash(git commit:*)\" \"--disallowedTools\" \"Monitor,Cron X,mcp__x,Read(~/.x)\" \"--input-format\" \"stream-json\" \"--replay-user-messages\" \"--model\" \"haiku\" \"--effort\" \"high\" \"--agents\" \"{\\\"a\\\":{\\\"prompt\\\":\\\"b c\\\"}}\""
+   ],
+   "env": {
+    "T": "<TMP>/dispatch/<PARENT>/<ID>",
+    "GRACE": "8",
+    "BG_WAIT": "1800",
+    "PENDING_WAIT": "180",
+    "NOISE_WAIT": "30"
+   },
+   "env_removed": [],
+   "cwd": "<TMP>/dispatch/<PARENT>/<ID>",
+   "start_new_session": true,
+   "stdin": "devnull",
+   "stdout": "devnull",
+   "stderr": "devnull",
+   "files": [
+    "card_due",
+    "inbox.jsonl",
+    "prompt.txt"
+   ],
+   "prompt_end": "k:\nmore, now",
+   "launch_lock": true
+  }
+ ],
+ "cmd: first turn": [
+  {
+   "how": "Popen",
+   "cmd": [
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ServerAliveInterval=30",
+    "pc-alias",
+    "cd /d \"C:\\Users\\al o\\it's\" && set \"MAESTRO_TASK=r1230-000000-abcd-<ID>\" && set \"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1\" && claude \"-p\" \"--output-format\" \"stream-json\" \"--verbose\" \"--include-partial-messages\" \"--permission-mode\" \"dontAsk\" \"--permission-prompts\" \"none\" \"--setting-sources\" \"\" \"--strict-mcp-config\" \"--allowedTools\" \"WebSearch,WebFetch\" \"--disallowedTools\" \"Edit,Cron X\" \"--add-dir\" \"/pj x\" \"--session-id\" \"11111111-2222-3333-4444-555555555555\" \"--model\" \"opus\""
+   ],
+   "env": {
+    "T": "<TMP>/dispatch/tasks/meetings/<PARENT>/<ID>",
+    "GRACE": "8",
+    "BG_WAIT": "1800",
+    "PENDING_WAIT": "180",
+    "NOISE_WAIT": "30"
+   },
+   "env_removed": [],
+   "cwd": "<TMP>/dispatch/tasks/meetings/<PARENT>/<ID>",
+   "start_new_session": true,
+   "stdin": "devnull",
+   "stdout": "devnull",
+   "stderr": "devnull",
+   "files": [
+    "prompt.txt"
+   ],
+   "prompt_end": "read, now",
+   "launch_lock": false
+  }
+ ],
+ "cmd: next turn": [
+  {
+   "how": "Popen",
+   "cmd": [
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ServerAliveInterval=30",
+    "pc-alias",
+    "cd /d \"C:\\Users\\al o\\it's\" && set \"MAESTRO_TASK=r1230-000000-abcd-<ID>\" && set \"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1\" && claude \"-p\" \"--output-format\" \"stream-json\" \"--verbose\" \"--include-partial-messages\" \"--permission-mode\" \"dontAsk\" \"--permission-prompts\" \"none\" \"--setting-sources\" \"\" \"--strict-mcp-config\" \"--allowedTools\" \"WebSearch,WebFetch\" \"--disallowedTools\" \"Edit,Cron X\" \"--add-dir\" \"/pj x\" \"--resume\" \"11111111-2222-3333-4444-555555555555\" \"--model\" \"opus\""
+   ],
+   "env": {
+    "T": "<TMP>/dispatch/tasks/meetings/<PARENT>/<ID>",
+    "GRACE": "8",
+    "BG_WAIT": "1800",
+    "PENDING_WAIT": "180",
+    "NOISE_WAIT": "30"
+   },
+   "env_removed": [],
+   "cwd": "<TMP>/dispatch/tasks/meetings/<PARENT>/<ID>",
+   "start_new_session": true,
+   "stdin": "devnull",
+   "stdout": "devnull",
+   "stderr": "devnull",
+   "files": [
+    "prompt.txt"
+   ],
+   "prompt_end": "say, now",
+   "launch_lock": false
+  }
+ ],
+ "powershell: new task": [
+  {
+   "how": "Popen",
+   "cmd": [
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ServerAliveInterval=30",
+    "pc-alias",
+    "Set-Location 'C:\\Users\\al o\\it''s'; $env:MAESTRO_TASK='<ID>'; $env:CLAUDE_CODE_DISABLE_BACKGROUND_TASKS='1'; $env:CLAUDE_CODE_SUBAGENT_MODEL='sonnet'; & claude '-p' '--output-format' 'stream-json' '--verbose' '--permission-mode' 'auto' '--session-id' 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee' '--allowedTools' 'Bash(git commit:*)' '--disallowedTools' 'Monitor,Cron X,mcp__x,Read(~/.x)' '--input-format' 'stream-json' '--replay-user-messages' '--model' 'opus' '--effort' 'medium' '--agents' '{\\\"a\\\":{\\\"prompt\\\":\\\"b c\\\"}}'"
+   ],
+   "env": {
+    "T": "<TMP>/dispatch/<PARENT>/<ID>",
+    "GRACE": "8",
+    "BG_WAIT": "1800",
+    "PENDING_WAIT": "180",
+    "NOISE_WAIT": "30"
+   },
+   "env_removed": [],
+   "cwd": "<TMP>/dispatch/<PARENT>/<ID>",
+   "start_new_session": true,
+   "stdin": "devnull",
+   "stdout": "devnull",
+   "stderr": "devnull",
+   "files": [
+    "card_due",
+    "inbox.jsonl",
+    "prompt.txt"
+   ],
+   "prompt_end": "k:\nwork, now",
+   "launch_lock": true
+  }
+ ],
+ "powershell: follow-up": [
+  {
+   "how": "Popen",
+   "cmd": [
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ServerAliveInterval=30",
+    "pc-alias",
+    "Set-Location 'C:\\Users\\al o\\it''s'; $env:MAESTRO_TASK='<ID>'; $env:CLAUDE_CODE_DISABLE_BACKGROUND_TASKS='1'; $env:CLAUDE_CODE_SUBAGENT_MODEL='sonnet'; & claude '-p' '--output-format' 'stream-json' '--verbose' '--permission-mode' 'auto' '--resume' '11111111-2222-3333-4444-555555555555' '--allowedTools' 'Bash(git commit:*)' '--disallowedTools' 'Monitor,Cron X,mcp__x,Read(~/.x)' '--input-format' 'stream-json' '--replay-user-messages' '--model' 'haiku' '--effort' 'high' '--agents' '{\\\"a\\\":{\\\"prompt\\\":\\\"b c\\\"}}'"
+   ],
+   "env": {
+    "T": "<TMP>/dispatch/<PARENT>/<ID>",
+    "GRACE": "8",
+    "BG_WAIT": "1800",
+    "PENDING_WAIT": "180",
+    "NOISE_WAIT": "30"
+   },
+   "env_removed": [],
+   "cwd": "<TMP>/dispatch/<PARENT>/<ID>",
+   "start_new_session": true,
+   "stdin": "devnull",
+   "stdout": "devnull",
+   "stderr": "devnull",
+   "files": [
+    "card_due",
+    "inbox.jsonl",
+    "prompt.txt"
+   ],
+   "prompt_end": "k:\nmore, now",
+   "launch_lock": true
+  }
+ ],
+ "powershell: first turn": [
+  {
+   "how": "Popen",
+   "cmd": [
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ServerAliveInterval=30",
+    "pc-alias",
+    "Set-Location 'C:\\Users\\al o\\it''s'; $env:MAESTRO_TASK='r1230-000000-abcd-<ID>'; $env:CLAUDE_CODE_DISABLE_BACKGROUND_TASKS='1'; & claude '-p' '--output-format' 'stream-json' '--verbose' '--include-partial-messages' '--permission-mode' 'dontAsk' '--permission-prompts' 'none' '--setting-sources' '' '--strict-mcp-config' '--allowedTools' 'WebSearch,WebFetch' '--disallowedTools' 'Edit,Cron X' '--add-dir' '/pj x' '--session-id' '11111111-2222-3333-4444-555555555555' '--model' 'opus'"
+   ],
+   "env": {
+    "T": "<TMP>/dispatch/tasks/meetings/<PARENT>/<ID>",
+    "GRACE": "8",
+    "BG_WAIT": "1800",
+    "PENDING_WAIT": "180",
+    "NOISE_WAIT": "30"
+   },
+   "env_removed": [],
+   "cwd": "<TMP>/dispatch/tasks/meetings/<PARENT>/<ID>",
+   "start_new_session": true,
+   "stdin": "devnull",
+   "stdout": "devnull",
+   "stderr": "devnull",
+   "files": [
+    "prompt.txt"
+   ],
+   "prompt_end": "read, now",
+   "launch_lock": false
+  }
+ ],
+ "powershell: next turn": [
+  {
+   "how": "Popen",
+   "cmd": [
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ServerAliveInterval=30",
+    "pc-alias",
+    "Set-Location 'C:\\Users\\al o\\it''s'; $env:MAESTRO_TASK='r1230-000000-abcd-<ID>'; $env:CLAUDE_CODE_DISABLE_BACKGROUND_TASKS='1'; & claude '-p' '--output-format' 'stream-json' '--verbose' '--include-partial-messages' '--permission-mode' 'dontAsk' '--permission-prompts' 'none' '--setting-sources' '' '--strict-mcp-config' '--allowedTools' 'WebSearch,WebFetch' '--disallowedTools' 'Edit,Cron X' '--add-dir' '/pj x' '--resume' '11111111-2222-3333-4444-555555555555' '--model' 'opus'"
+   ],
+   "env": {
+    "T": "<TMP>/dispatch/tasks/meetings/<PARENT>/<ID>",
+    "GRACE": "8",
+    "BG_WAIT": "1800",
+    "PENDING_WAIT": "180",
+    "NOISE_WAIT": "30"
+   },
+   "env_removed": [],
+   "cwd": "<TMP>/dispatch/tasks/meetings/<PARENT>/<ID>",
+   "start_new_session": true,
+   "stdin": "devnull",
+   "stdout": "devnull",
+   "stderr": "devnull",
+   "files": [
+    "prompt.txt"
+   ],
+   "prompt_end": "say, now",
+   "launch_lock": false
+  }
+ ],
+ "posix: new task": [
+  {
+   "how": "Popen",
+   "cmd": [
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ServerAliveInterval=30",
+    "pc-alias",
+    "cd '/srv/al o/it'\"'\"'s' && MAESTRO_TASK=<ID> CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 CLAUDE_CODE_SUBAGENT_MODEL=sonnet /opt/claude -p --output-format stream-json --verbose --permission-mode auto --session-id aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee --allowedTools 'Bash(git commit:*)' --disallowedTools 'Monitor,Cron X,mcp__x,Read(~/.x)' --input-format stream-json --replay-user-messages --model opus --effort medium --agents '{\"a\":{\"prompt\":\"b c\"}}'"
+   ],
+   "env": {
+    "T": "<TMP>/dispatch/<PARENT>/<ID>",
+    "GRACE": "8",
+    "BG_WAIT": "1800",
+    "PENDING_WAIT": "180",
+    "NOISE_WAIT": "30"
+   },
+   "env_removed": [],
+   "cwd": "<TMP>/dispatch/<PARENT>/<ID>",
+   "start_new_session": true,
+   "stdin": "devnull",
+   "stdout": "devnull",
+   "stderr": "devnull",
+   "files": [
+    "card_due",
+    "inbox.jsonl",
+    "prompt.txt"
+   ],
+   "prompt_end": "k:\nwork, now",
+   "launch_lock": true
+  }
+ ],
+ "posix: follow-up": [
+  {
+   "how": "Popen",
+   "cmd": [
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ServerAliveInterval=30",
+    "pc-alias",
+    "cd '/srv/al o/it'\"'\"'s' && MAESTRO_TASK=<ID> CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 CLAUDE_CODE_SUBAGENT_MODEL=sonnet /opt/claude -p --output-format stream-json --verbose --permission-mode auto --resume 11111111-2222-3333-4444-555555555555 --allowedTools 'Bash(git commit:*)' --disallowedTools 'Monitor,Cron X,mcp__x,Read(~/.x)' --input-format stream-json --replay-user-messages --model haiku --effort high --agents '{\"a\":{\"prompt\":\"b c\"}}'"
+   ],
+   "env": {
+    "T": "<TMP>/dispatch/<PARENT>/<ID>",
+    "GRACE": "8",
+    "BG_WAIT": "1800",
+    "PENDING_WAIT": "180",
+    "NOISE_WAIT": "30"
+   },
+   "env_removed": [],
+   "cwd": "<TMP>/dispatch/<PARENT>/<ID>",
+   "start_new_session": true,
+   "stdin": "devnull",
+   "stdout": "devnull",
+   "stderr": "devnull",
+   "files": [
+    "card_due",
+    "inbox.jsonl",
+    "prompt.txt"
+   ],
+   "prompt_end": "k:\nmore, now",
+   "launch_lock": true
+  }
+ ],
+ "posix: first turn": [
+  {
+   "how": "Popen",
+   "cmd": [
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ServerAliveInterval=30",
+    "pc-alias",
+    "cd '/srv/al o/it'\"'\"'s' && MAESTRO_TASK=r1230-000000-abcd-<ID> CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 /opt/claude -p --output-format stream-json --verbose --include-partial-messages --permission-mode dontAsk --permission-prompts none --setting-sources '' --strict-mcp-config --allowedTools WebSearch,WebFetch --disallowedTools 'Edit,Cron X' --add-dir '/pj x' --session-id 11111111-2222-3333-4444-555555555555 --model opus"
+   ],
+   "env": {
+    "T": "<TMP>/dispatch/tasks/meetings/<PARENT>/<ID>",
+    "GRACE": "8",
+    "BG_WAIT": "1800",
+    "PENDING_WAIT": "180",
+    "NOISE_WAIT": "30"
+   },
+   "env_removed": [],
+   "cwd": "<TMP>/dispatch/tasks/meetings/<PARENT>/<ID>",
+   "start_new_session": true,
+   "stdin": "devnull",
+   "stdout": "devnull",
+   "stderr": "devnull",
+   "files": [
+    "prompt.txt"
+   ],
+   "prompt_end": "read, now",
+   "launch_lock": false
+  }
+ ],
+ "posix: next turn": [
+  {
+   "how": "Popen",
+   "cmd": [
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ServerAliveInterval=30",
+    "pc-alias",
+    "cd '/srv/al o/it'\"'\"'s' && MAESTRO_TASK=r1230-000000-abcd-<ID> CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 /opt/claude -p --output-format stream-json --verbose --include-partial-messages --permission-mode dontAsk --permission-prompts none --setting-sources '' --strict-mcp-config --allowedTools WebSearch,WebFetch --disallowedTools 'Edit,Cron X' --add-dir '/pj x' --resume 11111111-2222-3333-4444-555555555555 --model opus"
+   ],
+   "env": {
+    "T": "<TMP>/dispatch/tasks/meetings/<PARENT>/<ID>",
+    "GRACE": "8",
+    "BG_WAIT": "1800",
+    "PENDING_WAIT": "180",
+    "NOISE_WAIT": "30"
+   },
+   "env_removed": [],
+   "cwd": "<TMP>/dispatch/tasks/meetings/<PARENT>/<ID>",
+   "start_new_session": true,
+   "stdin": "devnull",
+   "stdout": "devnull",
+   "stderr": "devnull",
+   "files": [
+    "prompt.txt"
+   ],
+   "prompt_end": "say, now",
+   "launch_lock": false
+  }
+ ],
+ "no_shell: new task": [
+  {
+   "how": "Popen",
+   "cmd": [
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ServerAliveInterval=30",
+    "pc-alias",
+    "cd '/srv/al o/it'\"'\"'s' && MAESTRO_TASK=<ID> CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 CLAUDE_CODE_SUBAGENT_MODEL=sonnet claude -p --output-format stream-json --verbose --permission-mode auto --session-id aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee --allowedTools 'Bash(git commit:*)' --disallowedTools 'Monitor,Cron X,mcp__x,Read(~/.x)' --input-format stream-json --replay-user-messages --model opus --effort medium --agents '{\"a\":{\"prompt\":\"b c\"}}'"
+   ],
+   "env": {
+    "T": "<TMP>/dispatch/<PARENT>/<ID>",
+    "GRACE": "8",
+    "BG_WAIT": "1800",
+    "PENDING_WAIT": "180",
+    "NOISE_WAIT": "30"
+   },
+   "env_removed": [],
+   "cwd": "<TMP>/dispatch/<PARENT>/<ID>",
+   "start_new_session": true,
+   "stdin": "devnull",
+   "stdout": "devnull",
+   "stderr": "devnull",
+   "files": [
+    "card_due",
+    "inbox.jsonl",
+    "prompt.txt"
+   ],
+   "prompt_end": "k:\nwork, now",
+   "launch_lock": true
+  }
+ ],
+ "no_shell: follow-up": [
+  {
+   "how": "Popen",
+   "cmd": [
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ServerAliveInterval=30",
+    "pc-alias",
+    "cd '/srv/al o/it'\"'\"'s' && MAESTRO_TASK=<ID> CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 CLAUDE_CODE_SUBAGENT_MODEL=sonnet claude -p --output-format stream-json --verbose --permission-mode auto --resume 11111111-2222-3333-4444-555555555555 --allowedTools 'Bash(git commit:*)' --disallowedTools 'Monitor,Cron X,mcp__x,Read(~/.x)' --input-format stream-json --replay-user-messages --model haiku --effort high --agents '{\"a\":{\"prompt\":\"b c\"}}'"
+   ],
+   "env": {
+    "T": "<TMP>/dispatch/<PARENT>/<ID>",
+    "GRACE": "8",
+    "BG_WAIT": "1800",
+    "PENDING_WAIT": "180",
+    "NOISE_WAIT": "30"
+   },
+   "env_removed": [],
+   "cwd": "<TMP>/dispatch/<PARENT>/<ID>",
+   "start_new_session": true,
+   "stdin": "devnull",
+   "stdout": "devnull",
+   "stderr": "devnull",
+   "files": [
+    "card_due",
+    "inbox.jsonl",
+    "prompt.txt"
+   ],
+   "prompt_end": "k:\nmore, now",
+   "launch_lock": true
+  }
+ ],
+ "no_shell: first turn": [
+  {
+   "how": "Popen",
+   "cmd": [
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ServerAliveInterval=30",
+    "pc-alias",
+    "cd '/srv/al o/it'\"'\"'s' && MAESTRO_TASK=r1230-000000-abcd-<ID> CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 claude -p --output-format stream-json --verbose --include-partial-messages --permission-mode dontAsk --permission-prompts none --setting-sources '' --strict-mcp-config --allowedTools WebSearch,WebFetch --disallowedTools 'Edit,Cron X' --add-dir '/pj x' --session-id 11111111-2222-3333-4444-555555555555 --model opus"
+   ],
+   "env": {
+    "T": "<TMP>/dispatch/tasks/meetings/<PARENT>/<ID>",
+    "GRACE": "8",
+    "BG_WAIT": "1800",
+    "PENDING_WAIT": "180",
+    "NOISE_WAIT": "30"
+   },
+   "env_removed": [],
+   "cwd": "<TMP>/dispatch/tasks/meetings/<PARENT>/<ID>",
+   "start_new_session": true,
+   "stdin": "devnull",
+   "stdout": "devnull",
+   "stderr": "devnull",
+   "files": [
+    "prompt.txt"
+   ],
+   "prompt_end": "read, now",
+   "launch_lock": false
+  }
+ ],
+ "no_shell: next turn": [
+  {
+   "how": "Popen",
+   "cmd": [
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ServerAliveInterval=30",
+    "pc-alias",
+    "cd '/srv/al o/it'\"'\"'s' && MAESTRO_TASK=r1230-000000-abcd-<ID> CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 claude -p --output-format stream-json --verbose --include-partial-messages --permission-mode dontAsk --permission-prompts none --setting-sources '' --strict-mcp-config --allowedTools WebSearch,WebFetch --disallowedTools 'Edit,Cron X' --add-dir '/pj x' --resume 11111111-2222-3333-4444-555555555555 --model opus"
+   ],
+   "env": {
+    "T": "<TMP>/dispatch/tasks/meetings/<PARENT>/<ID>",
+    "GRACE": "8",
+    "BG_WAIT": "1800",
+    "PENDING_WAIT": "180",
+    "NOISE_WAIT": "30"
+   },
+   "env_removed": [],
+   "cwd": "<TMP>/dispatch/tasks/meetings/<PARENT>/<ID>",
+   "start_new_session": true,
+   "stdin": "devnull",
+   "stdout": "devnull",
+   "stderr": "devnull",
+   "files": [
+    "prompt.txt"
+   ],
+   "prompt_end": "say, now",
+   "launch_lock": false
+  }
+ ],
+ "kill_tree: new task": [
+  {
+   "how": "Popen",
+   "cmd": [
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ServerAliveInterval=30",
+    "pc-alias",
+    "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand <$ErrorActionPreference='Stop';$env:MAESTRO_TASK='<ID>';$env:CLAUDE_CODE_DISABLE_BACKGROUND_TASKS='1';$env:CLAUDE_CODE_SUBAGENT_MODEL='sonnet';Set-Location -LiteralPath 'C:\\Users\\al o\\it''s';Add-Type -TypeDefinition '<JOB_CS>';$j=[MJob]::Make();$c=(Get-Command 'claude' -CommandType Application | Select-Object -First 1).Source;$a='-p --output-format stream-json --verbose --permission-mode auto --session-id aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee --allowedTools \"Bash(git commit:*)\" --disallowedTools \"Monitor,Cron X,mcp__x,Read(~/.x)\" --input-format stream-json --replay-user-messages --model opus --effort medium --agents \"{\\\"a\\\":{\\\"prompt\\\":\\\"b c\\\"}}\"';if($c -match '\\.(cmd|bat)$'){$a='/d /s /c \"\"'+$c+'\" '+$a+'\"';$c=$env:ComSpec};$i=New-Object Diagnostics.ProcessStartInfo $c,$a;$i.UseShellExecute=$false;$p=[Diagnostics.Process]::Start($i);$p.WaitForExit();exit $p.ExitCode>"
+   ],
+   "env": {
+    "T": "<TMP>/dispatch/<PARENT>/<ID>",
+    "GRACE": "8",
+    "BG_WAIT": "1800",
+    "PENDING_WAIT": "180",
+    "NOISE_WAIT": "30"
+   },
+   "env_removed": [],
+   "cwd": "<TMP>/dispatch/<PARENT>/<ID>",
+   "start_new_session": true,
+   "stdin": "devnull",
+   "stdout": "devnull",
+   "stderr": "devnull",
+   "files": [
+    "card_due",
+    "inbox.jsonl",
+    "prompt.txt"
+   ],
+   "prompt_end": "k:\nwork, now",
+   "launch_lock": true
+  }
+ ],
+ "kill_tree: follow-up": [
+  {
+   "how": "Popen",
+   "cmd": [
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ServerAliveInterval=30",
+    "pc-alias",
+    "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand <$ErrorActionPreference='Stop';$env:MAESTRO_TASK='<ID>';$env:CLAUDE_CODE_DISABLE_BACKGROUND_TASKS='1';$env:CLAUDE_CODE_SUBAGENT_MODEL='sonnet';Set-Location -LiteralPath 'C:\\Users\\al o\\it''s';Add-Type -TypeDefinition '<JOB_CS>';$j=[MJob]::Make();$c=(Get-Command 'claude' -CommandType Application | Select-Object -First 1).Source;$a='-p --output-format stream-json --verbose --permission-mode auto --resume 11111111-2222-3333-4444-555555555555 --allowedTools \"Bash(git commit:*)\" --disallowedTools \"Monitor,Cron X,mcp__x,Read(~/.x)\" --input-format stream-json --replay-user-messages --model haiku --effort high --agents \"{\\\"a\\\":{\\\"prompt\\\":\\\"b c\\\"}}\"';if($c -match '\\.(cmd|bat)$'){$a='/d /s /c \"\"'+$c+'\" '+$a+'\"';$c=$env:ComSpec};$i=New-Object Diagnostics.ProcessStartInfo $c,$a;$i.UseShellExecute=$false;$p=[Diagnostics.Process]::Start($i);$p.WaitForExit();exit $p.ExitCode>"
+   ],
+   "env": {
+    "T": "<TMP>/dispatch/<PARENT>/<ID>",
+    "GRACE": "8",
+    "BG_WAIT": "1800",
+    "PENDING_WAIT": "180",
+    "NOISE_WAIT": "30"
+   },
+   "env_removed": [],
+   "cwd": "<TMP>/dispatch/<PARENT>/<ID>",
+   "start_new_session": true,
+   "stdin": "devnull",
+   "stdout": "devnull",
+   "stderr": "devnull",
+   "files": [
+    "card_due",
+    "inbox.jsonl",
+    "prompt.txt"
+   ],
+   "prompt_end": "k:\nmore, now",
+   "launch_lock": true
+  }
+ ],
+ "kill_tree: first turn": [
+  {
+   "how": "Popen",
+   "cmd": [
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ServerAliveInterval=30",
+    "pc-alias",
+    "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand <$ErrorActionPreference='Stop';$env:MAESTRO_TASK='r1230-000000-abcd-<ID>';$env:CLAUDE_CODE_DISABLE_BACKGROUND_TASKS='1';Set-Location -LiteralPath 'C:\\Users\\al o\\it''s';Add-Type -TypeDefinition '<JOB_CS>';$j=[MJob]::Make();$c=(Get-Command 'claude' -CommandType Application | Select-Object -First 1).Source;$a='-p --output-format stream-json --verbose --include-partial-messages --permission-mode dontAsk --permission-prompts none --setting-sources \"\" --strict-mcp-config --allowedTools WebSearch,WebFetch --disallowedTools \"Edit,Cron X\" --add-dir \"/pj x\" --session-id 11111111-2222-3333-4444-555555555555 --model opus';if($c -match '\\.(cmd|bat)$'){$a='/d /s /c \"\"'+$c+'\" '+$a+'\"';$c=$env:ComSpec};$i=New-Object Diagnostics.ProcessStartInfo $c,$a;$i.UseShellExecute=$false;$p=[Diagnostics.Process]::Start($i);$p.WaitForExit();exit $p.ExitCode>"
+   ],
+   "env": {
+    "T": "<TMP>/dispatch/tasks/meetings/<PARENT>/<ID>",
+    "GRACE": "8",
+    "BG_WAIT": "1800",
+    "PENDING_WAIT": "180",
+    "NOISE_WAIT": "30"
+   },
+   "env_removed": [],
+   "cwd": "<TMP>/dispatch/tasks/meetings/<PARENT>/<ID>",
+   "start_new_session": true,
+   "stdin": "devnull",
+   "stdout": "devnull",
+   "stderr": "devnull",
+   "files": [
+    "prompt.txt"
+   ],
+   "prompt_end": "read, now",
+   "launch_lock": false
+  }
+ ],
+ "kill_tree: next turn": [
+  {
+   "how": "Popen",
+   "cmd": [
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ServerAliveInterval=30",
+    "pc-alias",
+    "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand <$ErrorActionPreference='Stop';$env:MAESTRO_TASK='r1230-000000-abcd-<ID>';$env:CLAUDE_CODE_DISABLE_BACKGROUND_TASKS='1';Set-Location -LiteralPath 'C:\\Users\\al o\\it''s';Add-Type -TypeDefinition '<JOB_CS>';$j=[MJob]::Make();$c=(Get-Command 'claude' -CommandType Application | Select-Object -First 1).Source;$a='-p --output-format stream-json --verbose --include-partial-messages --permission-mode dontAsk --permission-prompts none --setting-sources \"\" --strict-mcp-config --allowedTools WebSearch,WebFetch --disallowedTools \"Edit,Cron X\" --add-dir \"/pj x\" --resume 11111111-2222-3333-4444-555555555555 --model opus';if($c -match '\\.(cmd|bat)$'){$a='/d /s /c \"\"'+$c+'\" '+$a+'\"';$c=$env:ComSpec};$i=New-Object Diagnostics.ProcessStartInfo $c,$a;$i.UseShellExecute=$false;$p=[Diagnostics.Process]::Start($i);$p.WaitForExit();exit $p.ExitCode>"
+   ],
+   "env": {
+    "T": "<TMP>/dispatch/tasks/meetings/<PARENT>/<ID>",
+    "GRACE": "8",
+    "BG_WAIT": "1800",
+    "PENDING_WAIT": "180",
+    "NOISE_WAIT": "30"
+   },
+   "env_removed": [],
+   "cwd": "<TMP>/dispatch/tasks/meetings/<PARENT>/<ID>",
+   "start_new_session": true,
+   "stdin": "devnull",
+   "stdout": "devnull",
+   "stderr": "devnull",
+   "files": [
+    "prompt.txt"
+   ],
+   "prompt_end": "say, now",
+   "launch_lock": false
+  }
+ ],
+ "kill_tree_ps: new task": [
+  {
+   "how": "Popen",
+   "cmd": [
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ServerAliveInterval=30",
+    "pc-alias",
+    "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand <$ErrorActionPreference='Stop';$env:MAESTRO_TASK='<ID>';$env:CLAUDE_CODE_DISABLE_BACKGROUND_TASKS='1';$env:CLAUDE_CODE_SUBAGENT_MODEL='sonnet';Set-Location -LiteralPath 'C:\\Users\\al o\\it''s';Add-Type -TypeDefinition '<JOB_CS>';$j=[MJob]::Make();$c=(Get-Command 'claude' -CommandType Application | Select-Object -First 1).Source;$a='-p --output-format stream-json --verbose --permission-mode auto --session-id aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee --allowedTools \"Bash(git commit:*)\" --disallowedTools \"Monitor,Cron X,mcp__x,Read(~/.x)\" --input-format stream-json --replay-user-messages --model opus --effort medium --agents \"{\\\"a\\\":{\\\"prompt\\\":\\\"b c\\\"}}\"';if($c -match '\\.(cmd|bat)$'){$a='/d /s /c \"\"'+$c+'\" '+$a+'\"';$c=$env:ComSpec};$i=New-Object Diagnostics.ProcessStartInfo $c,$a;$i.UseShellExecute=$false;$p=[Diagnostics.Process]::Start($i);$p.WaitForExit();exit $p.ExitCode>"
+   ],
+   "env": {
+    "T": "<TMP>/dispatch/<PARENT>/<ID>",
+    "GRACE": "8",
+    "BG_WAIT": "1800",
+    "PENDING_WAIT": "180",
+    "NOISE_WAIT": "30"
+   },
+   "env_removed": [],
+   "cwd": "<TMP>/dispatch/<PARENT>/<ID>",
+   "start_new_session": true,
+   "stdin": "devnull",
+   "stdout": "devnull",
+   "stderr": "devnull",
+   "files": [
+    "card_due",
+    "inbox.jsonl",
+    "prompt.txt"
+   ],
+   "prompt_end": "k:\nwork, now",
+   "launch_lock": true
+  }
+ ],
+ "kill_tree_ps: follow-up": [
+  {
+   "how": "Popen",
+   "cmd": [
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ServerAliveInterval=30",
+    "pc-alias",
+    "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand <$ErrorActionPreference='Stop';$env:MAESTRO_TASK='<ID>';$env:CLAUDE_CODE_DISABLE_BACKGROUND_TASKS='1';$env:CLAUDE_CODE_SUBAGENT_MODEL='sonnet';Set-Location -LiteralPath 'C:\\Users\\al o\\it''s';Add-Type -TypeDefinition '<JOB_CS>';$j=[MJob]::Make();$c=(Get-Command 'claude' -CommandType Application | Select-Object -First 1).Source;$a='-p --output-format stream-json --verbose --permission-mode auto --resume 11111111-2222-3333-4444-555555555555 --allowedTools \"Bash(git commit:*)\" --disallowedTools \"Monitor,Cron X,mcp__x,Read(~/.x)\" --input-format stream-json --replay-user-messages --model haiku --effort high --agents \"{\\\"a\\\":{\\\"prompt\\\":\\\"b c\\\"}}\"';if($c -match '\\.(cmd|bat)$'){$a='/d /s /c \"\"'+$c+'\" '+$a+'\"';$c=$env:ComSpec};$i=New-Object Diagnostics.ProcessStartInfo $c,$a;$i.UseShellExecute=$false;$p=[Diagnostics.Process]::Start($i);$p.WaitForExit();exit $p.ExitCode>"
+   ],
+   "env": {
+    "T": "<TMP>/dispatch/<PARENT>/<ID>",
+    "GRACE": "8",
+    "BG_WAIT": "1800",
+    "PENDING_WAIT": "180",
+    "NOISE_WAIT": "30"
+   },
+   "env_removed": [],
+   "cwd": "<TMP>/dispatch/<PARENT>/<ID>",
+   "start_new_session": true,
+   "stdin": "devnull",
+   "stdout": "devnull",
+   "stderr": "devnull",
+   "files": [
+    "card_due",
+    "inbox.jsonl",
+    "prompt.txt"
+   ],
+   "prompt_end": "k:\nmore, now",
+   "launch_lock": true
+  }
+ ],
+ "kill_tree_ps: first turn": [
+  {
+   "how": "Popen",
+   "cmd": [
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ServerAliveInterval=30",
+    "pc-alias",
+    "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand <$ErrorActionPreference='Stop';$env:MAESTRO_TASK='r1230-000000-abcd-<ID>';$env:CLAUDE_CODE_DISABLE_BACKGROUND_TASKS='1';Set-Location -LiteralPath 'C:\\Users\\al o\\it''s';Add-Type -TypeDefinition '<JOB_CS>';$j=[MJob]::Make();$c=(Get-Command 'claude' -CommandType Application | Select-Object -First 1).Source;$a='-p --output-format stream-json --verbose --include-partial-messages --permission-mode dontAsk --permission-prompts none --setting-sources \"\" --strict-mcp-config --allowedTools WebSearch,WebFetch --disallowedTools \"Edit,Cron X\" --add-dir \"/pj x\" --session-id 11111111-2222-3333-4444-555555555555 --model opus';if($c -match '\\.(cmd|bat)$'){$a='/d /s /c \"\"'+$c+'\" '+$a+'\"';$c=$env:ComSpec};$i=New-Object Diagnostics.ProcessStartInfo $c,$a;$i.UseShellExecute=$false;$p=[Diagnostics.Process]::Start($i);$p.WaitForExit();exit $p.ExitCode>"
+   ],
+   "env": {
+    "T": "<TMP>/dispatch/tasks/meetings/<PARENT>/<ID>",
+    "GRACE": "8",
+    "BG_WAIT": "1800",
+    "PENDING_WAIT": "180",
+    "NOISE_WAIT": "30"
+   },
+   "env_removed": [],
+   "cwd": "<TMP>/dispatch/tasks/meetings/<PARENT>/<ID>",
+   "start_new_session": true,
+   "stdin": "devnull",
+   "stdout": "devnull",
+   "stderr": "devnull",
+   "files": [
+    "prompt.txt"
+   ],
+   "prompt_end": "read, now",
+   "launch_lock": false
+  }
+ ],
+ "kill_tree_ps: next turn": [
+  {
+   "how": "Popen",
+   "cmd": [
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ServerAliveInterval=30",
+    "pc-alias",
+    "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand <$ErrorActionPreference='Stop';$env:MAESTRO_TASK='r1230-000000-abcd-<ID>';$env:CLAUDE_CODE_DISABLE_BACKGROUND_TASKS='1';Set-Location -LiteralPath 'C:\\Users\\al o\\it''s';Add-Type -TypeDefinition '<JOB_CS>';$j=[MJob]::Make();$c=(Get-Command 'claude' -CommandType Application | Select-Object -First 1).Source;$a='-p --output-format stream-json --verbose --include-partial-messages --permission-mode dontAsk --permission-prompts none --setting-sources \"\" --strict-mcp-config --allowedTools WebSearch,WebFetch --disallowedTools \"Edit,Cron X\" --add-dir \"/pj x\" --resume 11111111-2222-3333-4444-555555555555 --model opus';if($c -match '\\.(cmd|bat)$'){$a='/d /s /c \"\"'+$c+'\" '+$a+'\"';$c=$env:ComSpec};$i=New-Object Diagnostics.ProcessStartInfo $c,$a;$i.UseShellExecute=$false;$p=[Diagnostics.Process]::Start($i);$p.WaitForExit();exit $p.ExitCode>"
+   ],
+   "env": {
+    "T": "<TMP>/dispatch/tasks/meetings/<PARENT>/<ID>",
+    "GRACE": "8",
+    "BG_WAIT": "1800",
+    "PENDING_WAIT": "180",
+    "NOISE_WAIT": "30"
+   },
+   "env_removed": [],
+   "cwd": "<TMP>/dispatch/tasks/meetings/<PARENT>/<ID>",
+   "start_new_session": true,
+   "stdin": "devnull",
+   "stdout": "devnull",
+   "stderr": "devnull",
+   "files": [
+    "prompt.txt"
+   ],
+   "prompt_end": "say, now",
+   "launch_lock": false
+  }
+ ],
+ "local: new task": [
+  {
+   "how": "run",
+   "cmd": [
+    "systemd-run",
+    "--user",
+    "--quiet",
+    "--collect",
+    "--expand-environment=no",
+    "--unit=maestro-task-<ID>.service",
+    "--description=Maestro: task <ID>",
+    "--working-directory=/srv/al o/it's",
+    "-p",
+    "Nice=10",
+    "-p",
+    "TimeoutStopSec=15",
+    "--setenv=T=<TMP>/dispatch/<PARENT>/<ID>",
+    "--setenv=GRACE=8",
+    "--setenv=BG_WAIT=1800",
+    "--setenv=PENDING_WAIT=180",
+    "--setenv=NOISE_WAIT=30",
+    "--setenv=PATH=<LOCAL_PATH>",
+    "--setenv=UNIT_STOPS_ALL=1",
+    "--setenv=CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1",
+    "--setenv=CLAUDE_CODE_SUBAGENT_MODEL=sonnet",
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "/opt/claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--session-id",
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "--allowedTools",
+    "Bash(git commit:*)",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(~/.x)",
+    "--settings",
+    "{\"deniedMcpServers\":[{\"serverName\":\"dispatch\"}]}",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--model",
+    "opus",
+    "--effort",
+    "medium",
+    "--agents",
+    "{\"a\":{\"prompt\":\"b c\"}}"
+   ],
+   "env": {},
+   "env_removed": [],
+   "capture_output": true,
+   "text": true,
+   "timeout": 30,
+   "files": [
+    "card_due",
+    "inbox.jsonl",
+    "prompt.txt"
+   ],
+   "prompt_end": "k:\nwork, now",
+   "launch_lock": true
+  }
+ ],
+ "local: follow-up": [
+  {
+   "how": "run",
+   "cmd": [
+    "systemd-run",
+    "--user",
+    "--quiet",
+    "--collect",
+    "--expand-environment=no",
+    "--unit=maestro-task-<ID>.service",
+    "--description=Maestro: task <ID>",
+    "--working-directory=/srv/al o/it's",
+    "-p",
+    "Nice=10",
+    "-p",
+    "TimeoutStopSec=15",
+    "--setenv=T=<TMP>/dispatch/<PARENT>/<ID>",
+    "--setenv=GRACE=8",
+    "--setenv=BG_WAIT=1800",
+    "--setenv=PENDING_WAIT=180",
+    "--setenv=NOISE_WAIT=30",
+    "--setenv=PATH=<LOCAL_PATH>",
+    "--setenv=UNIT_STOPS_ALL=1",
+    "--setenv=CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1",
+    "--setenv=CLAUDE_CODE_SUBAGENT_MODEL=sonnet",
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "/opt/claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--resume",
+    "11111111-2222-3333-4444-555555555555",
+    "--allowedTools",
+    "Bash(git commit:*)",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(~/.x)",
+    "--settings",
+    "{\"deniedMcpServers\":[{\"serverName\":\"dispatch\"}]}",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--model",
+    "haiku",
+    "--effort",
+    "high",
+    "--agents",
+    "{\"a\":{\"prompt\":\"b c\"}}"
+   ],
+   "env": {},
+   "env_removed": [],
+   "capture_output": true,
+   "text": true,
+   "timeout": 30,
+   "files": [
+    "card_due",
+    "inbox.jsonl",
+    "prompt.txt"
+   ],
+   "prompt_end": "k:\nmore, now",
+   "launch_lock": true
+  }
+ ],
+ "local: first turn": [
+  {
+   "how": "run",
+   "cmd": [
+    "systemd-run",
+    "--user",
+    "--quiet",
+    "--collect",
+    "--expand-environment=no",
+    "--unit=maestro-task-r1230-000000-abcd-<ID>.service",
+    "--description=Maestro: task r1230-000000-abcd-<ID>",
+    "--working-directory=/srv/al o/it's",
+    "-p",
+    "Nice=10",
+    "-p",
+    "TimeoutStopSec=15",
+    "--setenv=T=<TMP>/dispatch/tasks/meetings/<PARENT>/<ID>",
+    "--setenv=GRACE=8",
+    "--setenv=BG_WAIT=1800",
+    "--setenv=PENDING_WAIT=180",
+    "--setenv=NOISE_WAIT=30",
+    "--setenv=PATH=<LOCAL_PATH>",
+    "--setenv=UNIT_STOPS_ALL=1",
+    "--setenv=CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1",
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "/opt/claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--permission-mode",
+    "dontAsk",
+    "--permission-prompts",
+    "none",
+    "--setting-sources",
+    "",
+    "--strict-mcp-config",
+    "--allowedTools",
+    "WebSearch,WebFetch",
+    "--disallowedTools",
+    "Edit,Cron X",
+    "--add-dir",
+    "/pj x",
+    "--session-id",
+    "11111111-2222-3333-4444-555555555555",
+    "--model",
+    "opus"
+   ],
+   "env": {},
+   "env_removed": [],
+   "capture_output": true,
+   "text": true,
+   "timeout": 30,
+   "files": [
+    "prompt.txt"
+   ],
+   "prompt_end": "read, now",
+   "launch_lock": false
+  }
+ ],
+ "local: next turn": [
+  {
+   "how": "run",
+   "cmd": [
+    "systemd-run",
+    "--user",
+    "--quiet",
+    "--collect",
+    "--expand-environment=no",
+    "--unit=maestro-task-r1230-000000-abcd-<ID>.service",
+    "--description=Maestro: task r1230-000000-abcd-<ID>",
+    "--working-directory=/srv/al o/it's",
+    "-p",
+    "Nice=10",
+    "-p",
+    "TimeoutStopSec=15",
+    "--setenv=T=<TMP>/dispatch/tasks/meetings/<PARENT>/<ID>",
+    "--setenv=GRACE=8",
+    "--setenv=BG_WAIT=1800",
+    "--setenv=PENDING_WAIT=180",
+    "--setenv=NOISE_WAIT=30",
+    "--setenv=PATH=<LOCAL_PATH>",
+    "--setenv=UNIT_STOPS_ALL=1",
+    "--setenv=CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1",
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "/opt/claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--permission-mode",
+    "dontAsk",
+    "--permission-prompts",
+    "none",
+    "--setting-sources",
+    "",
+    "--strict-mcp-config",
+    "--allowedTools",
+    "WebSearch,WebFetch",
+    "--disallowedTools",
+    "Edit,Cron X",
+    "--add-dir",
+    "/pj x",
+    "--resume",
+    "11111111-2222-3333-4444-555555555555",
+    "--model",
+    "opus"
+   ],
+   "env": {},
+   "env_removed": [],
+   "capture_output": true,
+   "text": true,
+   "timeout": 30,
+   "files": [
+    "prompt.txt"
+   ],
+   "prompt_end": "say, now",
+   "launch_lock": false
+  }
+ ],
+ "local_fallback: new task": [
+  {
+   "how": "run",
+   "cmd": [
+    "systemd-run",
+    "--user",
+    "--quiet",
+    "--collect",
+    "--expand-environment=no",
+    "--unit=maestro-task-<ID>.service",
+    "--description=Maestro: task <ID>",
+    "--working-directory=/srv/al o/it's",
+    "-p",
+    "Nice=10",
+    "-p",
+    "TimeoutStopSec=15",
+    "--setenv=T=<TMP>/dispatch/<PARENT>/<ID>",
+    "--setenv=GRACE=8",
+    "--setenv=BG_WAIT=1800",
+    "--setenv=PENDING_WAIT=180",
+    "--setenv=NOISE_WAIT=30",
+    "--setenv=PATH=<LOCAL_PATH>",
+    "--setenv=UNIT_STOPS_ALL=1",
+    "--setenv=CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1",
+    "--setenv=CLAUDE_CODE_SUBAGENT_MODEL=sonnet",
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--session-id",
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "--allowedTools",
+    "Bash(git commit:*)",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(~/.x)",
+    "--settings",
+    "{\"deniedMcpServers\":[{\"serverName\":\"dispatch\"}]}",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--model",
+    "opus",
+    "--effort",
+    "medium",
+    "--agents",
+    "{\"a\":{\"prompt\":\"b c\"}}"
+   ],
+   "env": {},
+   "env_removed": [],
+   "capture_output": true,
+   "text": true,
+   "timeout": 30,
+   "files": [
+    "card_due",
+    "inbox.jsonl",
+    "prompt.txt"
+   ],
+   "prompt_end": "k:\nwork, now",
+   "launch_lock": true
+  },
+  {
+   "how": "Popen",
+   "cmd": [
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--session-id",
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "--allowedTools",
+    "Bash(git commit:*)",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(~/.x)",
+    "--settings",
+    "{\"deniedMcpServers\":[{\"serverName\":\"dispatch\"}]}",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--model",
+    "opus",
+    "--effort",
+    "medium",
+    "--agents",
+    "{\"a\":{\"prompt\":\"b c\"}}"
+   ],
+   "env": {
+    "PATH": "<LOCAL_PATH>",
+    "T": "<TMP>/dispatch/<PARENT>/<ID>",
+    "GRACE": "8",
+    "BG_WAIT": "1800",
+    "PENDING_WAIT": "180",
+    "NOISE_WAIT": "30",
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   },
+   "env_removed": [
+    "CLAUDECODE"
+   ],
+   "cwd": "/srv/al o/it's",
+   "start_new_session": true,
+   "stdin": "devnull",
+   "stdout": "devnull",
+   "stderr": "devnull",
+   "files": [
+    "card_due",
+    "inbox.jsonl",
+    "prompt.txt"
+   ],
+   "prompt_end": "k:\nwork, now",
+   "launch_lock": true
+  }
+ ],
+ "local_fallback: follow-up": [
+  {
+   "how": "run",
+   "cmd": [
+    "systemd-run",
+    "--user",
+    "--quiet",
+    "--collect",
+    "--expand-environment=no",
+    "--unit=maestro-task-<ID>.service",
+    "--description=Maestro: task <ID>",
+    "--working-directory=/srv/al o/it's",
+    "-p",
+    "Nice=10",
+    "-p",
+    "TimeoutStopSec=15",
+    "--setenv=T=<TMP>/dispatch/<PARENT>/<ID>",
+    "--setenv=GRACE=8",
+    "--setenv=BG_WAIT=1800",
+    "--setenv=PENDING_WAIT=180",
+    "--setenv=NOISE_WAIT=30",
+    "--setenv=PATH=<LOCAL_PATH>",
+    "--setenv=UNIT_STOPS_ALL=1",
+    "--setenv=CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1",
+    "--setenv=CLAUDE_CODE_SUBAGENT_MODEL=sonnet",
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--resume",
+    "11111111-2222-3333-4444-555555555555",
+    "--allowedTools",
+    "Bash(git commit:*)",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(~/.x)",
+    "--settings",
+    "{\"deniedMcpServers\":[{\"serverName\":\"dispatch\"}]}",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--model",
+    "haiku",
+    "--effort",
+    "high",
+    "--agents",
+    "{\"a\":{\"prompt\":\"b c\"}}"
+   ],
+   "env": {},
+   "env_removed": [],
+   "capture_output": true,
+   "text": true,
+   "timeout": 30,
+   "files": [
+    "card_due",
+    "inbox.jsonl",
+    "prompt.txt"
+   ],
+   "prompt_end": "k:\nmore, now",
+   "launch_lock": true
+  },
+  {
+   "how": "Popen",
+   "cmd": [
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--resume",
+    "11111111-2222-3333-4444-555555555555",
+    "--allowedTools",
+    "Bash(git commit:*)",
+    "--disallowedTools",
+    "Monitor,Cron X,mcp__x,Read(~/.x)",
+    "--settings",
+    "{\"deniedMcpServers\":[{\"serverName\":\"dispatch\"}]}",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--model",
+    "haiku",
+    "--effort",
+    "high",
+    "--agents",
+    "{\"a\":{\"prompt\":\"b c\"}}"
+   ],
+   "env": {
+    "PATH": "<LOCAL_PATH>",
+    "T": "<TMP>/dispatch/<PARENT>/<ID>",
+    "GRACE": "8",
+    "BG_WAIT": "1800",
+    "PENDING_WAIT": "180",
+    "NOISE_WAIT": "30",
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+   },
+   "env_removed": [
+    "CLAUDECODE"
+   ],
+   "cwd": "/srv/al o/it's",
+   "start_new_session": true,
+   "stdin": "devnull",
+   "stdout": "devnull",
+   "stderr": "devnull",
+   "files": [
+    "card_due",
+    "inbox.jsonl",
+    "prompt.txt"
+   ],
+   "prompt_end": "k:\nmore, now",
+   "launch_lock": true
+  }
+ ],
+ "local_fallback: first turn": [
+  {
+   "how": "run",
+   "cmd": [
+    "systemd-run",
+    "--user",
+    "--quiet",
+    "--collect",
+    "--expand-environment=no",
+    "--unit=maestro-task-r1230-000000-abcd-<ID>.service",
+    "--description=Maestro: task r1230-000000-abcd-<ID>",
+    "--working-directory=/srv/al o/it's",
+    "-p",
+    "Nice=10",
+    "-p",
+    "TimeoutStopSec=15",
+    "--setenv=T=<TMP>/dispatch/tasks/meetings/<PARENT>/<ID>",
+    "--setenv=GRACE=8",
+    "--setenv=BG_WAIT=1800",
+    "--setenv=PENDING_WAIT=180",
+    "--setenv=NOISE_WAIT=30",
+    "--setenv=PATH=<LOCAL_PATH>",
+    "--setenv=UNIT_STOPS_ALL=1",
+    "--setenv=CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1",
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--permission-mode",
+    "dontAsk",
+    "--permission-prompts",
+    "none",
+    "--setting-sources",
+    "",
+    "--strict-mcp-config",
+    "--allowedTools",
+    "WebSearch,WebFetch",
+    "--disallowedTools",
+    "Edit,Cron X",
+    "--add-dir",
+    "/pj x",
+    "--session-id",
+    "11111111-2222-3333-4444-555555555555",
+    "--model",
+    "opus"
+   ],
+   "env": {},
+   "env_removed": [],
+   "capture_output": true,
+   "text": true,
+   "timeout": 30,
+   "files": [
+    "prompt.txt"
+   ],
+   "prompt_end": "read, now",
+   "launch_lock": false
+  },
+  {
+   "how": "Popen",
+   "cmd": [
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--permission-mode",
+    "dontAsk",
+    "--permission-prompts",
+    "none",
+    "--setting-sources",
+    "",
+    "--strict-mcp-config",
+    "--allowedTools",
+    "WebSearch,WebFetch",
+    "--disallowedTools",
+    "Edit,Cron X",
+    "--add-dir",
+    "/pj x",
+    "--session-id",
+    "11111111-2222-3333-4444-555555555555",
+    "--model",
+    "opus"
+   ],
+   "env": {
+    "PATH": "<LOCAL_PATH>",
+    "T": "<TMP>/dispatch/tasks/meetings/<PARENT>/<ID>",
+    "GRACE": "8",
+    "BG_WAIT": "1800",
+    "PENDING_WAIT": "180",
+    "NOISE_WAIT": "30",
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"
+   },
+   "env_removed": [
+    "CLAUDECODE"
+   ],
+   "cwd": "/srv/al o/it's",
+   "start_new_session": true,
+   "stdin": "devnull",
+   "stdout": "devnull",
+   "stderr": "devnull",
+   "files": [
+    "prompt.txt"
+   ],
+   "prompt_end": "read, now",
+   "launch_lock": false
+  }
+ ],
+ "local_fallback: next turn": [
+  {
+   "how": "run",
+   "cmd": [
+    "systemd-run",
+    "--user",
+    "--quiet",
+    "--collect",
+    "--expand-environment=no",
+    "--unit=maestro-task-r1230-000000-abcd-<ID>.service",
+    "--description=Maestro: task r1230-000000-abcd-<ID>",
+    "--working-directory=/srv/al o/it's",
+    "-p",
+    "Nice=10",
+    "-p",
+    "TimeoutStopSec=15",
+    "--setenv=T=<TMP>/dispatch/tasks/meetings/<PARENT>/<ID>",
+    "--setenv=GRACE=8",
+    "--setenv=BG_WAIT=1800",
+    "--setenv=PENDING_WAIT=180",
+    "--setenv=NOISE_WAIT=30",
+    "--setenv=PATH=<LOCAL_PATH>",
+    "--setenv=UNIT_STOPS_ALL=1",
+    "--setenv=CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1",
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--permission-mode",
+    "dontAsk",
+    "--permission-prompts",
+    "none",
+    "--setting-sources",
+    "",
+    "--strict-mcp-config",
+    "--allowedTools",
+    "WebSearch,WebFetch",
+    "--disallowedTools",
+    "Edit,Cron X",
+    "--add-dir",
+    "/pj x",
+    "--resume",
+    "11111111-2222-3333-4444-555555555555",
+    "--model",
+    "opus"
+   ],
+   "env": {},
+   "env_removed": [],
+   "capture_output": true,
+   "text": true,
+   "timeout": 30,
+   "files": [
+    "prompt.txt"
+   ],
+   "prompt_end": "say, now",
+   "launch_lock": false
+  },
+  {
+   "how": "Popen",
+   "cmd": [
+    "sh",
+    "-c",
+    "<WRAPPER>",
+    "sh",
+    "claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--permission-mode",
+    "dontAsk",
+    "--permission-prompts",
+    "none",
+    "--setting-sources",
+    "",
+    "--strict-mcp-config",
+    "--allowedTools",
+    "WebSearch,WebFetch",
+    "--disallowedTools",
+    "Edit,Cron X",
+    "--add-dir",
+    "/pj x",
+    "--resume",
+    "11111111-2222-3333-4444-555555555555",
+    "--model",
+    "opus"
+   ],
+   "env": {
+    "PATH": "<LOCAL_PATH>",
+    "T": "<TMP>/dispatch/tasks/meetings/<PARENT>/<ID>",
+    "GRACE": "8",
+    "BG_WAIT": "1800",
+    "PENDING_WAIT": "180",
+    "NOISE_WAIT": "30",
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"
+   },
+   "env_removed": [
+    "CLAUDECODE"
+   ],
+   "cwd": "/srv/al o/it's",
+   "start_new_session": true,
+   "stdin": "devnull",
+   "stdout": "devnull",
+   "stderr": "devnull",
+   "files": [
+    "prompt.txt"
+   ],
+   "prompt_end": "say, now",
+   "launch_lock": false
+  }
+ ]
+}

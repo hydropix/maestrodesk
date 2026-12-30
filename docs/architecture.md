@@ -241,7 +241,7 @@ cache. Last lines: `tail -n 5 ~/.dispatch/web/web-memory.jsonl`.
 | `stream_out` | Reading of a task's `out.json`: final `result` (only the appended part read again), model of the `init` event |
 | `token_usage` | Context, tokens and API-equivalent cost of a task (desk gauges), price of the prompt cache: warnings and refusal of a follow-up ([tasks](tasks.md#consumption)) |
 | `machine_state` | State of a machine before a launch: reachable, project's folder, same repository elsewhere, reservable memory ([memory](memory.md)) |
-| `runner` | Launch and stop of a worker: `WRAPPER` and its waiting times, start on the host, identity of a launcher, stop on the host and on the worker's machine ([tasks](tasks.md)) |
+| `runner` | Launch and stop of a worker: `WRAPPER` and its waiting times, start on the host or over ssh, identity of a launcher, stop on the host and on the worker's machine ([tasks](tasks.md)) |
 | `task_state` | State of a task read from its folder, dead launcher, launch lock, tasks of a session ([tasks](tasks.md#lost-launcher)) |
 
 | Rule | Why |
@@ -263,7 +263,7 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
 | To change | Open | Look for |
 |---|---|---|
 | Launch, resume or cancel of a task | `dispatch/core.py` | `def launch(`, `def follow_up(`, `def cancel_task(` |
-| Script around a worker, its waiting times, start on the host, stop | `dispatch/runner.py` | `WRAPPER = `, `def launch_local(`, `def stop_worker(`, `def stop_remote(` |
+| Script around a worker, its waiting times, start on the host or over ssh, stop | `dispatch/runner.py` | `WRAPPER = `, `def launch_local(`, `def launch_remote(`, `def stop_worker(`, `def stop_remote(` |
 | Launch lock, tasks of a session | `dispatch/task_state.py` | `class _LaunchLock`, `def session_task(` |
 | State of a task | `dispatch/task_state.py` | `def state_of(`, `def settle(` |
 | Reading of a task's output | `dispatch/stream_out.py` | `def read_output(`, `def run_model(` |
