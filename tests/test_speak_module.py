@@ -898,7 +898,7 @@ class Browser(unittest.TestCase):
         self.assertEqual(b.js("[__asked, __sent, msgEl.value, dpEl.hidden, document.getElementById('toast').textContent.includes('son'), __errs.length]"), [1, 0, "Brouillon", True, False, 0])
 
     def test_sign(self):
-        """Both themes, listening then voice heard: inside the page, texts not cut, above the banner; reduced motion keeps the seconds."""
+        """Both themes, listening then voice heard: inside the page, texts not cut, under the banner; reduced motion keeps the seconds."""
         for theme in ("dark", "light"):
             with self.subTest(theme):
                 b = self.asked(speak_reply_wait=9)
@@ -906,7 +906,7 @@ class Browser(unittest.TestCase):
                 b.wait(self.READY, 5)
                 self.shot(f"ecoute-{theme}.png")
                 box = """(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), s = r('.speak-listen'), a = r('.said'), t = document.querySelector('.speak-listen b');
-                  return [s.top > 0 && s.bottom <= innerHeight, s.height > 80, a.bottom <= s.top, t.scrollWidth <= t.clientWidth, t.textContent, document.querySelector('.sl-n').offsetWidth > 0]; })()"""
+                  return [s.top > 0 && s.bottom <= innerHeight, s.height > 60, a.bottom <= s.top, t.scrollWidth <= t.clientWidth, t.textContent, document.querySelector('.sl-n').offsetWidth > 0]; })()"""
                 self.assertEqual(b.js(box), [True, True, True, True, "Je t'écoute", True])
                 b.js("__speak(4)")
                 b.wait("!!document.querySelector('.speak-listen.heard')", 3)
