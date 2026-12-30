@@ -256,6 +256,22 @@ class TestPostits(unittest.TestCase):
         self.assertEqual(b.js("window.__errs"), [])
         self.assertEqual(b.js("window.__pollErrs"), [])
 
+    def test_fold_kept_on_reload(self):
+        """A note and the list: opened, folded, found again folded after a reload, then unfolded with their content."""
+        b = self.b
+        http(self.s.base, "/api/postits", [{"op": "new", "id": "n1", "title": "Relance", "body": "Texte gardé"}])
+        self.load()
+        nid = self.notes()[0]["id"]
+        wid = f"n:{nid}"
+        b.js(f"openNoteWin({json.dumps(nid)}); openPisWin(); winMin('{wid}', true); winMin(PIS_ID, true); saveNow()")
+        b.wait(f"!MaestroLayout.sync.pending && objs.get('{wid}').classList.contains('min') && objs.get(PIS_ID).classList.contains('min')", 10)
+        self.load()
+        b.wait(f"objs.has('{wid}') && objs.has(PIS_ID)", 10)
+        self.assertEqual(b.js(f"[objs.get('{wid}').classList.contains('min'), objs.get(PIS_ID).classList.contains('min')]"), [True, True])
+        b.js(f"winMin('{wid}', false); winMin(PIS_ID, false)")
+        b.wait(f"objs.get('{wid}').querySelector('.pi-body').textContent.includes('Texte gardé') && objs.get(PIS_ID).textContent.includes('Relance')", 10)
+        self.assertEqual(b.js("window.__errs"), [])
+
     def test_telephone(self):
         b = self.b
         http(self.s.base, "/api/postits", [{"op": "new", "title": "Reconnecter le MCP", "body": BODY, "by": "producer"}])

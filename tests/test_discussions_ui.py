@@ -289,6 +289,24 @@ class Navigateur(unittest.TestCase):
         b.js("document.querySelector('.dlist .dl-new').click()")
         b.wait("!!document.querySelector('.dlwin')", 20)
 
+    def test_fold_kept_on_reload(self):
+        """A discussion and the list: opened, folded, found again folded after a reload, then unfolded."""
+        b, w = self.b, self.web()
+        self.load(w)
+        b.js("document.getElementById('dl-btn').click()")
+        b.wait("!!document.querySelector('.dlist .dl-new')")
+        b.js("document.querySelector('.dlist .dl-new').click()")
+        b.wait("!!document.querySelector('.dlwin')", 20)
+        wid = b.js("document.querySelector('.dlwin').dataset.obj")
+        b.js(f"winMin('{wid}', true); winMin(TALKS_ID, true); saveNow()")
+        b.wait("!MaestroLayout.sync.pending && document.querySelector('.dlwin').classList.contains('min') && document.querySelector('.dlist').classList.contains('min')", 10)
+        self.load(w)
+        b.wait(f"objs.has('{wid}') && objs.has(TALKS_ID)", 10)
+        self.assertEqual(b.js(f"[objs.get('{wid}').classList.contains('min'), objs.get(TALKS_ID).classList.contains('min')]"), [True, True])
+        b.js(f"winMin('{wid}', false); winMin(TALKS_ID, false)")
+        b.wait("document.querySelector('.dlwin .dl-body').innerText.includes('Discussion libre') && !!document.querySelector('.dlist .dl-row')", 20)
+        self.assertEqual(b.js("window.__errs"), [])
+
     def test_indisponible_sans_jeton(self):
         """Server "in service" (isolation active) without ~/.dispatch/chat-token: reason displayed, nothing opens."""
         b, w = self.b, self.web(isolate_off=False)
