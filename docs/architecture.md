@@ -326,6 +326,7 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
 | Sign-in, allowed origins | `web/auth.py` | |
 | File served by the desk (new page script) | `web/app.py`, `web/static/index.html` | `STATIC_FILES`, `<script src=` |
 | Boxes, post-its, mind maps: data | `web/boxes.py`, `web/postits.py`, `web/mindmaps.py` | |
+| Boxes on the desk (automatic, Director's), preview of a card, menu of the map | `web/static/win-boxes.js` | `function openBoxWin(`, `function mbSync(`, `function floorMenuOpen(`, `function boxesInit(` |
 | File of a small store of the desk: write, fallback folder, invalid file | `web/store_file.py`, `tests/test_store_file.py` | `def write(`, `def read_items(`, `def read_newest(`, `def set_aside(` |
 | Map: zoom, drag, mini-map | `web/static/app.js`, `web/static/lod.js` | `---------- vue`, `---------- pointer`, `---------- mini-carte` |
 | Gauges of the PC cards: quota dials and chips, PC resources | `web/static/pc-gauges.js`, `web/static/seuils.js` | `function quotaParts(`, `function resHtml(` |

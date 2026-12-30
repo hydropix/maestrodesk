@@ -107,7 +107,9 @@ runs `document.execCommand('copy')` inside the click (user gesture) and fills th
 | Undo | The shown map keeps the current `pending` / `pmt` ([mindmap-page](mindmap-page.md#undo--redo)) |
 | Proposals | Panel, preview, accept / refuse: [mindmap-proposals](mindmap-proposals.md). The live re-read refreshes `pending` there; `MMUI.flush()` sends the pending save and resolves on the answer (called before an `accept`) |
 
-## Hooks in `app.js`
+## Hooks in `app.js` and the files split from it
+
+In `win-boxes.js` as well: `mbFiche`, the `box…` functions, the floor menu.
 
 `applyView` (`MMUI.view`), `isMach`, `deskKey` / `deskShow` / `deskTick` (close waits), `mbFiche` (`m:`), `closeWin` (`MMUI.closed`), × (`MMUI.close`), `boxKind`
 (`m:`), `boxWin`, `boxFill`, `boxTabOf`, `boxOpenIt`, `boxItemOf`, floor menu (`data-fm=mm`, `.fm-mm`), `CORE_TYPES` +
