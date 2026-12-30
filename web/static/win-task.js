@@ -4,6 +4,12 @@
 
 // Task window: request, state, current activity (refreshed), report, files
 const taskWins = new Map(); // task id -> {el, data, sig, busy, at}
+WIN_KINDS.task = {
+  pfx: 't:', title: i18n.t('ui.tache_2'), icon: 'task',
+  name: (w) => { const t = taskById()[w.task]; return t ? taskTitle(t) : i18n.t('ui.tache_2'); },
+  restore: (id, w) => openTaskWin(w.task, true), close: (id) => { taskWins.delete(id.slice(2)); },
+  each: () => taskWins.keys(), poll: (task) => refreshTaskWin(task), wake: (id) => refreshTaskWin(id.slice(2), true),
+};
 const TASK_REFRESH = 4000;
 function openTaskWin(id, restore, auto) {
   const wid = 't:' + id;
@@ -15,7 +21,7 @@ function openTaskWin(id, restore, auto) {
   el.className = 'dev obj win twin';
   el.setAttribute('aria-label', i18n.t('ui.tache_0', id));
   el.style.width = w + 'px'; el.style.height = h + 'px';
-  el.innerHTML = `<div class="win-bar">${winTile('task', true)}
+  el.innerHTML = `<div class="win-bar">${winTile(WIN_KINDS.task.icon, true)}
     <div class="win-t"><div class="win-name">${esc(id)}</div><div class="lbl twin-sub">${i18n.t('ui.chargement')}</div></div>
     <span class="twin-st"></span>
     ${MIN_BTN}<button type="button" class="key win-btn win-x" aria-label="${i18n.t('ui.fermer')}" title="${i18n.t('ui.fermer')}">×</button></div>

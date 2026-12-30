@@ -266,8 +266,7 @@ function wakeRun() {
   if (wakeQ.size) wakeT = setTimeout(wakeRun, WAKE_GAP);
 }
 function wakeNow(id) {
-  if (id.startsWith('t:')) refreshTaskWin(id.slice(2), true);
-  else if (id.startsWith(TALK_PFX)) refreshTalkWin(id.slice(TALK_PFX.length), true);
+  if (id.startsWith(TALK_PFX)) refreshTalkWin(id.slice(TALK_PFX.length), true);
   else winKind(id)?.wake?.(id);
 }
 const wakeAll = () => { for (const id of [...stale]) wake(id); };
@@ -1286,7 +1285,6 @@ function closeWin(id, quiet) { // quiet: no saving (the caller takes care of it)
   if (id === fullId) winFull(null);
   const kind = winKind(id); // kind of the core (WIN_KINDS, desk-ui.js): its own cleanup
   kind?.close?.(id);
-  if (id.startsWith('t:')) taskWins.delete(id.slice(2));
   if (id.startsWith('mt:')) meetWins.delete(id.slice(3));
   if (id.startsWith(TALK_PFX)) { const t = talkWins.get(id.slice(TALK_PFX.length)); t?.pieces.forEach((p) => p.url && URL.revokeObjectURL(p.url)); talkWins.delete(id.slice(TALK_PFX.length)); }
   const mt = MOD.types[wins[id]?.type]; // window of a module: its own cleanup
@@ -2723,11 +2721,11 @@ document.addEventListener('keydown', (e) => { // after the viewer, the dictation
 // Windows open before the reload (the file comes from the homelab cache, otherwise re-copied)
 // Restoration: an invalid entry of the layout (shared between PCs) is forgotten instead of stopping the script
 // Kinds of the core that are not in WIN_KINDS (docs/desk-layout.md#kinds-of-window): their lines are below
-const CORE_TYPES = new Set(['aside', 'task', 'report', 'box', 'pile', 'mbox', 'meeting', 'talk', 'decision', 'decide', 'todo', 'gal', 'note', 'mindmap']);
+const CORE_TYPES = new Set(['aside', 'report', 'box', 'pile', 'mbox', 'meeting', 'talk', 'decision', 'decide', 'todo', 'gal', 'note', 'mindmap']);
 function restoreWin(id, w) {
   const k = WIN_KINDS[w.type]; if (k) { k.restore(id, w); return; }
   if (w.type && !CORE_TYPES.has(w.type)) { MOD.parked.push(id); return; } // module window: reopened once its script ran (modLoad)
-  if (w.type === 'aside') { delete wins[id]; delete pos[id]; } else if (w.type === 'task') openTaskWin(w.task, true);
+  if (w.type === 'aside') { delete wins[id]; delete pos[id]; }
   else if (w.type === 'report') openReportWin(w.task, true); else if (w.type === 'box' || w.type === 'pile') openBoxWin(true, false, id);
   else if (w.type === 'mbox') { /* Director box: built at the first /api/boxes (mbSync) */ }
   else if (w.type === 'meeting') { if (w.meeting) openMeetWin(w.meeting, true); else { delete wins[id]; delete pos[id]; } }
@@ -4619,7 +4617,6 @@ async function poll() {
     pollStep(renderTip); pollStep(phRender); pollStep(mbPoll); pollStep(piPoll); pollStep(() => MMUI.poll(D));
     pollStep(modButtons); for (const fn of MOD.state) pollStep(() => fn(D)); // modules: buttons, state handlers
     for (const k of Object.values(WIN_KINDS)) if (k.poll) for (const id of k.each()) pollStep(() => k.poll(id));
-    for (const id of taskWins.keys()) pollStep(() => refreshTaskWin(id));
     for (const id of meetWins.keys()) pollStep(() => { renderMeetIds(id); refreshMeetWin(id); });
     for (const id of talkWins.keys()) pollStep(() => refreshTalkWin(id));
     for (const id of repWins.keys()) pollStep(() => renderReportWin(id));
@@ -4659,13 +4656,12 @@ function phTitle(id, long) {
   const w = wins[id];
   const k = WIN_KINDS[w?.type];
   if (long && k?.name) return k.name(w);
-  if (!long) return k?.title || { task: i18n.t('ui.tache_2'), report: i18n.t('ui.rapport'), box: i18n.t('ui.boite_2'), mbox: i18n.t('ui.boite_2'), aside: i18n.t('ui.aparte_2'), meeting: i18n.t('ui.reunion_2'), talk: i18n.t('ui.discussion'), gal: i18n.t('ui.gal_images'), note: i18n.t('ui.pi_kicker_court'), mindmap: i18n.t('ui.mm_kicker') }[w?.type] || MOD.types[w?.type]?.title || (MD_EXT.has(w?.ext) ? i18n.t('ui.document') : i18n.t('ui.fichier'));
+  if (!long) return k?.title || { report: i18n.t('ui.rapport'), box: i18n.t('ui.boite_2'), mbox: i18n.t('ui.boite_2'), aside: i18n.t('ui.aparte_2'), meeting: i18n.t('ui.reunion_2'), talk: i18n.t('ui.discussion'), gal: i18n.t('ui.gal_images'), note: i18n.t('ui.pi_kicker_court'), mindmap: i18n.t('ui.mm_kicker') }[w?.type] || MOD.types[w?.type]?.title || (MD_EXT.has(w?.ext) ? i18n.t('ui.document') : i18n.t('ui.fichier'));
   if (w?.type === 'box') return (i18n.t('ui.boite_3') + ' ') + boxTitle(w.items || []);
   if (w?.type === 'mbox') return mbBox(w.box)?.name || i18n.t('ui.boite_2');
   if (w?.type === 'gal') return i18n.t('ui.gal_images_n', (w.files || []).length);
   if (w?.type === 'note') return w.draft ? i18n.t('ui.pi_nouveau') : piTitle(piNote(w.note));
   if (w?.type === 'mindmap') return MMUI.titleOf(MMUI.sum(w.map));
-  if (w?.type === 'task') { const t = taskById()[w.task]; return t ? taskTitle(t) : i18n.t('ui.tache_2'); }
   return w?.name || '';
 }
 const phEls = (id) => (PH_LISTS.has(id) ? [phListEl(id)] : id === 'pc' ? [...objs.keys()].filter((k) => isMach(k)).map((k) => objs.get(k)) : id === 'questions' || id === 'decision' ? [$('#o-questions')] : objs.has(id) ? [objs.get(id)] : []);
@@ -5072,7 +5068,7 @@ window.__stab = { report: () => stabReport(), reset: () => { stab.t0 = Date.now(
 // card, with icon and active(m, D)), desk.cardNote({id, text(m, D), tone(m, D), click(m, D), clickable(m, D)}), desk.cardsChanged(), desk.messageButton({id, label(it), icon(it), title(it), visible(it),
 // active(it), click(it)}), desk.messagesChanged(), desk.onMic(fn), desk.onState(fn(D)), desk.onPoll(fn({idle})),
 // desk.icon(name, svgPaths), desk.dictKind(name, spec). Exports: Maestro.modules.get(id).
-const MOD_RESERVED = ['t:', 'r:', 'mt:', 'd:', 'a:', 'f:', 'u:', 'm:', 'q:', 'g:', TALK_PFX, MB_PFX, ...Object.values(WIN_KINDS).map((k) => k.pfx).filter(Boolean)]; // window keys of the core
+const MOD_RESERVED = ['r:', 'mt:', 'd:', 'a:', 'f:', 'u:', 'm:', 'q:', 'g:', TALK_PFX, MB_PFX, ...Object.values(WIN_KINDS).map((k) => k.pfx).filter(Boolean)]; // window keys of the core
 const modShown = (x, d) => { try { return x.visible ? !!x.visible(d) : true; } catch (e) { return false; } };
 function modWindow(mid, type, spec) {
   const pre = spec.prefix || '';
