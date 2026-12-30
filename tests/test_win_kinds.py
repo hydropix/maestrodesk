@@ -55,7 +55,7 @@ class Declared(unittest.TestCase):
         r = subprocess.run(["node", "-"], input=js, capture_output=True, text=True, encoding="utf-8", timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
         got = {t: (restore, wid) for t, restore, wid in json.loads(r.stdout)}
-        for t, wid in {"jr": "jr", "mem": "mem", "hist": "hist", "talks": "talks", "update": "upd", "pis": "pis"}.items():
+        for t, wid in {"jr": "jr", "mem": "mem", "hist": "hist", "talks": "talks", "update": "upd", "pis": "pis", "task": None, "meeting": None, "talk": None, "note": None, "aside": None}.items():
             self.assertEqual(got.get(t), ("function", wid), t)
 
 

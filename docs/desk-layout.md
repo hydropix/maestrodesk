@@ -33,7 +33,6 @@ Outside the table:
 | What | Why |
 |---|---|
 | `CORE_TYPES` (`app.js`): `decide`, `todo`, `gal`, `mindmap`, `decision` | Own lines in the functions above; their source is checked word for word by `test_chantiers.py` and `test_mindmap_ui.py`. `decision` is an old kind, dropped at load; `mindmap` shares its prefix `m:` with the PC cards |
-| `CORE_TYPES`: `task`, `report`, `meeting`, `talk`, `note`, `box`, `pile`, `mbox`, `aside` | Not moved to the table yet |
 | Unknown type | Set aside for the modules (`MOD.parked`), forgotten if none declares it |
 | Filing in a box (`boxWin`, `boxFill`, `boxTabOf`, `boxCard`, `boxOpenIt`, `boxItemOf`) | Its own list of card kinds (`it.k`), kept on the host by `web/boxes.py` |
 | Drawing of the single windows in `poll` (`renderAd`, `renderTodo`, `renderUpd`, `renderHist`, `renderTalkList`, `renderBox`) | Some draw a button or close their window too: order kept |
