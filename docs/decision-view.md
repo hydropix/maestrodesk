@@ -1,7 +1,7 @@
 # Decision card: display ("big view")
 
 Parent: [decision card](decision-card.md). Code: `web/static/decision-view.js` (one global, `BV`), `web/static/app.js` (`cardHtml`,
-`adBlockHtml`, `renderAd`, `renderQuestions`), `web/static/decision-parse.js` (`optRun`), `web/static/app.css` (`bv-*`). Tests: `tests/test_decision_view.py`,
+`renderQuestions`), `web/static/win-decide.js` (`adBlockHtml`, `renderAd`), `web/static/decision-parse.js` (`optRun`), `web/static/app.css` (`bv-*`). Tests: `tests/test_decision_view.py`,
 `tests/test_decisions.py`, `tests/test_chantiers_ui.py`.
 
 Same HTML in the "To decide" window (PC, `ad`, 1240 × 780, list 270 px) and in the phone panel `decision`.

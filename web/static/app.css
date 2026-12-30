@@ -1829,7 +1829,7 @@ html.phone .ph-body .dl-note{display:none} /* phone: buttons on one line */
 /* Slate tray of "To decide" (.ad-tray, docs/registry-desk.md#slate-tray): the PC card's tray (thick top with the engraved
    name) tinted slate, slate rim outside, dark groove around the window. Drawn as stacked box-shadow rings (window size
    unchanged; ::before / ::after are taken by arrive / unseen, recoloured slate here); overflow visible: band and body
-   clipped to the radius. --ad-ring = contour, --ad-hi = halo of a window opened by itself; AD_RIM in app.js = 14 / 42 px */
+   clipped to the radius. --ad-ring = contour, --ad-hi = halo of a window opened by itself; AD_RIM in win-decide.js = 14 / 42 px */
 .adwin.ad-tray{--unseen:var(--sig);--unseen-glow:var(--sig-halo);--ad-hl:inset 0 1px 0 rgba(255,255,255,.09);--ad-drop:0 30px 60px rgba(0,0,0,.5),0 4px 10px rgba(0,0,0,.4);--ad-hi:0 0 0 0 transparent;
   --ad-t:14px;--ad-top:42px;--ad-dy:calc(var(--ad-t) - var(--ad-top));--ad-tray:color-mix(in srgb,var(--sig) 15%,#222327);--ad-in:rgba(0,0,0,.6);
   --ad-ring:0 0 0 1.5px var(--ad-in),0 0 0 var(--ad-t) var(--ad-tray),0 var(--ad-dy) 0 var(--ad-t) var(--ad-tray),0 0 0 calc(var(--ad-t) + 1.5px) var(--sig-rim),0 var(--ad-dy) 0 calc(var(--ad-t) + 1.5px) var(--sig-rim);

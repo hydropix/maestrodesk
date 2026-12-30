@@ -245,6 +245,7 @@ STATIC_FILES = {
     "/win-task.js": ("win-task.js", "text/javascript; charset=utf-8"),
     "/win-meeting.js": ("win-meeting.js", "text/javascript; charset=utf-8"),
     "/win-todo.js": ("win-todo.js", "text/javascript; charset=utf-8"),
+    "/win-decide.js": ("win-decide.js", "text/javascript; charset=utf-8"),
     "/layout.js": ("layout.js", "text/javascript; charset=utf-8"),
     "/theme.js": ("theme.js", "text/javascript; charset=utf-8"),
     "/logo.js": ("logo.js", "text/javascript; charset=utf-8"),
