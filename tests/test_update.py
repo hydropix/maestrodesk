@@ -136,6 +136,8 @@ class Update(unittest.TestCase):
         self.assertEqual(self.claude_md.read_text(encoding="utf-8"), self.prompt_before)
         calls = self.systemctl_calls()
         self.assertIn("systemctl --user try-restart maestro-web maestro-events", calls)
+        self.assertLess(calls.index("systemctl --user reset-failed maestro-web maestro-events"),
+                        calls.index("systemctl --user try-restart maestro-web maestro-events"))
         for c in calls:  # never a restart / stop of the Producer's own unit
             words = c.split()
             if any(w in words for w in ("restart", "try-restart", "stop", "reload-or-restart")):

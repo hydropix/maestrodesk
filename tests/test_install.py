@@ -6,8 +6,10 @@ Python venv is not created (--no-venv): a link to the running interpreter stands
 `systemd-analyze --user verify` runs on the rendered units when available (skipped otherwise).
 Run: python3 -m unittest tests.test_install
 """
+import contextlib
 import importlib.machinery
 import importlib.util
+import io
 import json
 import os
 import pwd
@@ -17,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parent.parent
@@ -30,6 +33,7 @@ case "$(basename "$0") $*" in
   "claude mcp get dispatch") [ -f "$STUB_DIR/mcp-added" ]; exit $? ;;
   "claude mcp add"*) touch "$STUB_DIR/mcp-added"; mkdir -p "$HOME"; echo '{"mcpServers": {"dispatch": {}}}' > "$HOME/.claude.json" ;;
   "claude mcp remove"*) rm -f "$STUB_DIR/mcp-added" ;;
+  "systemctl --user enable"*) [ ! -f "$STUB_DIR/enable-fails" ]; exit $? ;;
   "claude auth status"*) echo '{"loggedIn": false}' ;;
   "claude --version") echo "9.9.9 (Claude Code)" ;;
   "loginctl show-user"*) echo no ;;
@@ -187,6 +191,19 @@ class Install(unittest.TestCase):
         for rel in ("web/app.py", ".dispatch/config.json", "maestro-instance/config.json"):
             self.assertTrue((self.home / rel).exists(), rel)
 
+    def test_unit_that_does_not_start(self):
+        """A Producer that gave up (start limit) must not stop the installation: the rest runs with the new code."""
+        (self.stubs / "enable-fails").touch()
+        out = self.install()  # code 0
+        self.assertIn("a service did not start", out.splitlines()[-1])
+        self.assertIn("result:", out)
+        user = [c for c in self.calls() if c.startswith("systemctl --user ")]
+        reset, enable = (next(i for i, c in enumerate(user) if f" {w} " in c) for w in ("reset-failed", "enable"))
+        self.assertLess(reset, enable)  # past failures forgotten, or systemd refuses for 15 min
+        self.assertIn("maestro.service", user[reset].split())
+        (self.stubs / "enable-fails").unlink()
+        self.assertNotIn("did not start", self.install())
+
     def test_voice_and_options(self):
         self.install("--voice", "--on-failure", "notify-failure@%n.service", "--remote-control", "")
         units = self.home / ".config/systemd/user"
@@ -325,6 +342,49 @@ class Render(unittest.TestCase):
         self.assertIn("StartLimitBurst=10\n", services["maestro-events.service"])
         _, units = self.render(**everything)  # ON_FAILURE empty
         self.assertEqual([n for n, (_, x) in units.items() if re.search(r"^OnFailure=", x, re.M)], [])
+
+    def doctor(self, **states):
+        """Rows of check_services with these states of the units {name: "UnitFileState ActiveState SubState"}."""
+        home = self.tmp / "home"
+        (home / ".claude").mkdir(parents=True, exist_ok=True)
+        t = self.cli.Target({**self.cli.CONF_DEFAULTS, "MODE": "user"}, self.tmp / "inst", home_dir=str(home))
+
+        def run(cmd, **kw):
+            name = cmd[cmd.index("show") + 1]
+            f, a, s = states.get(re.sub(r"[.-]", "_", name), "enabled active running").split()
+            return subprocess.CompletedProcess(cmd, 0, f"UnitFileState={f}\nActiveState={a}\nSubState={s}\n", "")
+        r = self.cli.Report()
+        with unittest.mock.patch.object(self.cli, "run", run), contextlib.redirect_stdout(io.StringIO()), \
+                unittest.mock.patch.object(self.cli, "producer_needs", lambda t: self.needs):
+            self.cli.check_services(t, r)
+        return r, {n: (level, detail) for level, n, detail in r.rows}
+
+    def test_doctor_services(self):
+        self.needs = ""
+        r, rows = self.doctor()
+        self.assertFalse(r.failed())
+        self.assertEqual({level for level, _ in rows.values()}, {"ok"})
+        # The Producer gave up: FAIL, with what it said last and the commands that start it again
+        exit_ = self.tmp / "home/.claude/maestro-last-exit.txt"
+        exit_.parent.mkdir(parents=True, exist_ok=True)
+        exit_.write_text("banner\n\nInvalid API key\n\nPane is dead (status 1, Wed Dec 30)\n\n")
+        r, rows = self.doctor(maestro_service="enabled failed failed")
+        self.assertTrue(r.failed())
+        level, detail = rows["maestro.service"]
+        self.assertEqual(level, "FAIL")
+        self.assertRegex(detail, r"Invalid API key; see journalctl --user -u maestro\.service")
+        self.assertIn("systemctl --user reset-failed maestro.service && systemctl --user start maestro.service", detail)
+        # Between two tries (RestartSec), and for the other services too
+        self.assertEqual(self.doctor(maestro_service="enabled activating auto-restart")[1]["maestro.service"][0], "FAIL")
+        self.assertEqual(self.doctor(maestro_web_service="enabled failed failed")[1]["maestro-web.service"][0], "FAIL")
+        self.assertEqual(self.doctor(maestro_service="enabled activating start-pre")[1]["maestro.service"][0], "warn")  # waits for the API
+        # Not started: a Producer that does not run is never "ok"
+        self.needs = "not logged in"
+        self.assertEqual(self.doctor(maestro_service="enabled inactive dead")[1]["maestro.service"], ("FAIL", "enabled, inactive: not logged in"))
+        self.needs = ""
+        self.assertIn("systemctl --user start maestro", self.doctor(maestro_service="enabled inactive dead")[1]["maestro.service"][1])
+        # A desk stopped by hand, a run of a timer that failed: a warning
+        self.assertFalse(self.doctor(maestro_web_service="enabled inactive dead", maestro_quota_service="static failed failed")[0].failed())
 
     def test_templates_neutral(self):
         """No host-specific value in the templates: addresses, users and domains come from the instance."""

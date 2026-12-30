@@ -529,6 +529,8 @@
  "ui.du_producer": "of the {assistant}",
  "ui.quota_pas_encore_releve": "quota not read yet",
  "ui.producer_hors_ligne": "{assistant} offline",
+ "ui.producer_arrete": "stopped, see on the host",
+ "ui.producer_arrete_aide": "On the host: “maestro status” says what the {assistant} is waiting for, “maestro doctor” checks everything.",
  "ui.le_producer_reflechit": "The {assistant} is thinking",
  "ui.le_producer_est_a_lecoute": "The {assistant} is listening",
  "ui.en_cours_4": "{0} running",

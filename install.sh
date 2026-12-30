@@ -26,7 +26,7 @@ export LC_ALL=C.UTF-8
 
 ENGINE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 MAESTRO_BIN=$ENGINE/bin/maestro
-MODE='' SVC='' INSTANCE='' START=1 VENV=1 UNINSTALL=0
+MODE='' SVC='' INSTANCE='' START=1 VENV=1 UNINSTALL=0 NOT_STARTED=0
 CONF=()
 
 say() { printf '%s\n' "$*"; }
@@ -198,15 +198,17 @@ if [[ -n $user_en ]]; then
 fi
 now=(--now)
 ((START)) || now=()
+# Past failures are forgotten first (systemd refuses more than 5 starts in 15 min). A unit that does not start is reported
+# at the end and does not stop the installation: the others must run, with the new code.
 if [[ -n $sys_en ]]; then
   systemctl daemon-reload
   # shellcheck disable=SC2086
-  systemctl enable "${now[@]}" $sys_en
+  { systemctl reset-failed $sys_en 2>/dev/null || true; systemctl enable "${now[@]}" $sys_en || NOT_STARTED=1; }
 fi
 if [[ -n $user_en ]]; then
   sysctl_user daemon-reload
   # shellcheck disable=SC2086
-  sysctl_user enable "${now[@]}" $user_en
+  { sysctl_user reset-failed $user_en 2>/dev/null || true; sysctl_user enable "${now[@]}" $user_en || NOT_STARTED=1; }
 fi
 
 # ---------- check ----------
@@ -222,3 +224,5 @@ else
 fi
 say "  2. Edit $INSTANCE/config.json and $INSTANCE/env/*.env (desk address: env/web.env), then re-run install.sh"
 say "  3. maestro doctor   (full check: API, desk, worker PCs)"
+((NOT_STARTED)) && warn "a service did not start (message above); everything else is installed. maestro doctor says which one and what to do"
+exit 0

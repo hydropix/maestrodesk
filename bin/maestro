@@ -563,6 +563,43 @@ def ctl_text(t: Target, scope: str) -> str:
     return "sudo systemctl" if scope == "system" else f"sudo systemctl --user -M {t.user}@"
 
 
+def last_words(h: Path) -> str:
+    """Last line the Producer left on its screen when it stopped (maestro-last-exit.txt, written by its unit)."""
+    p = h / ".claude" / "maestro-last-exit.txt"
+    try:
+        lines = [ln.strip() for ln in p.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip()]
+        at = time.strftime("%Y-%m-%d %H:%M", time.localtime(p.stat().st_mtime))
+    except OSError:
+        return ""
+    said = [ln for ln in lines if not ln.startswith("Pane is dead")]  # line added by tmux
+    return f"last screen ({at}, {p}): {said[-1][:160]}" if said else ""
+
+
+def check_services(t: Target, r: Report) -> None:
+    """State of the installed units; one that gave up or keeps stopping, or a Producer that does not run, is a FAIL."""
+    for tp in t.templates():
+        unit, scope = tp.name[:-3], t.scope(tp)
+        out = run([*systemctl_for(t, scope), "show", unit, "-p", "UnitFileState,ActiveState,SubState"]).stdout
+        st = dict(ln.split("=", 1) for ln in out.splitlines() if "=" in ln)
+        enabled, active = st.get("UnitFileState") or "?", st.get("ActiveState") or "?"
+        broken = active == "failed" or st.get("SubState") == "auto-restart"
+        if not t.has_install(tp):  # run by its timer
+            if broken:
+                r.add("warn", unit, f"last run failed: journalctl {'--user ' if scope == 'user' else ''}-u {unit} -n 30")
+            continue
+        ctl, producer = ctl_text(t, scope), unit == "maestro.service"
+        detail = f"{enabled}, {active}"
+        if broken:
+            detail += ": stopped by itself" if active == "failed" else ": keeps stopping"
+            detail += f"; {last_words(t.home) or 'no screen kept'}" if producer else ""
+            detail += (f"; see journalctl {'--user ' if scope == 'user' else ''}-u {unit} -n 30; once the cause is fixed: "
+                       f"{ctl} reset-failed {unit} && {ctl} start {unit}")
+        elif producer and active == "inactive":
+            detail += f": {producer_needs(t) or f'not started: {ctl} start maestro'}"
+        ok = enabled == "enabled" and active == "active"
+        r.add("ok" if ok else ("FAIL" if broken or producer and active == "inactive" else "warn"), unit, detail)
+
+
 def cmd_doctor(a) -> int:
     inst = instance_dir(a.instance)
     conf = read_conf(inst)
@@ -645,13 +682,7 @@ def cmd_doctor(a) -> int:
         else:
             r.add("ok", "units", f"{len(t.templates())} up to date ({t.mode} mode)")
         if not a.offline:
-            for tp in t.templates():
-                if not t.has_install(tp):
-                    continue
-                sc = systemctl_for(t, t.scope(tp))
-                en = run([*sc, "is-enabled", tp.name[:-3]]).stdout.strip()
-                ac = run([*sc, "is-active", tp.name[:-3]]).stdout.strip()
-                r.add("ok" if en == "enabled" and ac == "active" else "warn", tp.name[:-3], f"{en or '?'}, {ac or '?'}")
+            check_services(t, r)
         if t.mode == "user" or any(t.scope(tp) == "user" for tp in t.templates()):
             ln = run(["loginctl", "show-user", t.user, "-p", "Linger", "--value"]).stdout.strip()
             r.add("ok" if ln == "yes" else "warn", "linger",
@@ -837,6 +868,7 @@ def install_and_restart(a, h: Path, inst: Path, conf: dict) -> bool:
     if a.no_restart:
         print(f"not restarted (--no-restart): systemctl --user restart {' '.join(units)}")
     else:
+        run(["systemctl", "--user", "reset-failed", *units])  # past starts forgotten: systemd refuses more than 5 in 15 min
         s = run(["systemctl", "--user", "try-restart", *units], timeout=120)
         if s.returncode:
             print(f"restart failed (maestro update tries again): {(s.stderr or s.stdout).strip()}")

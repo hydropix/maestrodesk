@@ -69,6 +69,8 @@ The installer never writes sudoers rules.
    -- ~/dispatch/.venv/bin/python ~/dispatch/server.py`, only if `claude mcp get dispatch` fails.
 6. **Units**: renders `units/*.in` with `install.conf`, installs and starts them. Linger is enabled for user units when
    possible; otherwise the installer prints the command for an administrator.
+   Past failures are cleared first (`reset-failed`: systemd refuses more than 5 starts in 15 min); a unit that still does not
+   start is announced at the end and does not stop the installation.
    Units and timers are listed by `maestro units --list`.
 7. **Check**: `maestro doctor --offline`.
 
@@ -149,7 +151,8 @@ Create the instance by hand if needed: `maestro init [--instance DIR] [--set key
    `systemctl --user restart maestro-web maestro-events` (system mode: §2.4). The installer alone does not restart
    a unit that is already running.
 4. Check: `maestro doctor` (full check, includes the API, the desk and the worker PCs; exit code 1 if a check fails)
-   and `maestro status` (units, Producer session, desk address).
+   and `maestro status` (units, Producer session, desk address). A service that gave up or keeps stopping, or a Producer that
+   does not run, is a `FAIL` with its last screen, its journal and the commands that start it again.
 
 `maestro doctor --offline` skips the network and the systemd state.
 
@@ -159,7 +162,7 @@ Create the instance by hand if needed: `maestro init [--instance DIR] [--set key
 
 | Step | Rule |
 |---|---|
-| `--check` (`ExecCondition=`) | Before the first conversation only, the unit is **skipped** (`inactive`, `Result=exec-condition`: not failed, not restarted) while Claude Code is missing, not logged in, or `~/maestro` is not trusted: it would wait on a screen that nobody sees. The reason is in `maestro status`, at the end of `install.sh` and in the journal. |
+| `--check` (`ExecCondition=`) | Before the first conversation only, the unit is **skipped** (`inactive`, `Result=exec-condition`: not failed, not restarted) while Claude Code is missing, not logged in, or `~/maestro` is not trusted: it would wait on a screen that nobody sees. The reason is in `maestro status`, `maestro doctor`, at the end of `install.sh` and in the journal. |
 | Never blocked | An installation that already has a conversation; a login or a trust that cannot be read for certain; a token in `env/maestro.env` (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`) counts as a login. |
 | `--run` (in `tmux`) | `claude --continue …`. A new conversation only when Claude Code stopped with an error **and** says `No conversation found to continue` on its last line, or no conversation file exists. |
 
@@ -242,6 +245,8 @@ Global option: `--instance DIR`. Environment: `MAESTRO_INSTANCE`.
 
 | Message | Action |
 |---|---|
+| `a service did not start` | `maestro doctor`: which one, and what to do. |
+| `start of the service was attempted too often` | More than 5 starts in 15 min, those by hand count (desk restarted after each change of `config.json`): `systemctl --user reset-failed maestro-web`, then `systemctl --user start maestro-web`. |
 | `Linux with systemd required` | The installer runs on Linux only. |
 | `missing: ...` | Install the listed tools (command given in the message). |
 | `python3 venv module missing` | `sudo apt-get install python3-venv`. |
