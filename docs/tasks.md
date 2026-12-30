@@ -71,7 +71,7 @@ strings, not translated; see the i18n page.
 ## Usage gauges
 
 The task window of the desk shows, under the request, a "Usage" block: context, tokens and API-equivalent cost
-(`core.task_usage`, `dispatch/token_usage.py`; field `usage` of `GET /api/task/<id>`, `web/app.py` `usage_view`; drawing `app.js` `usageHtml`,
+(`core.task_usage`, `dispatch/token_usage.py`; field `usage` of `GET /api/task/<id>`, `web/app.py` `usage_view`; drawing `web/static/win-task.js` `usageHtml`,
 light and dark colours `--tu-*` in `app.css`). Source: `out.json` only, nothing is read on the worker.
 
 | Figure | `result` line present (exact) | Running, cut, or no `result` (`approx: true`, shown with « ≈ ») |
