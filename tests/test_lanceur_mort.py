@@ -297,7 +297,8 @@ class Isolation(Base):
         port = socket.create_server(("127.0.0.1", 0))  # stands for the PC's SSH port
         self.addCleanup(port.close)
         tool("ssh", f'case "$*" in -G*) printf "hostname 127.0.0.1\\nport {port.getsockname()[1]}\\n" ;; '
-                    '*MAESTRO_TASK=*) exec sleep 8 ;; *) echo DIR_OK ;; esac\n')
+                    '*MAESTRO_TASK=*) exec sleep 8 ;; *) echo DIR_OK; '
+                    'echo "MSTOP found=0 left=0 names= leftnames=" ;; esac\n')  # old worker checked before the relaunch
         self.addCleanup((BIN / "ssh").unlink)
         self.addCleanup(setattr, events, "START_TIMEOUT", events.START_TIMEOUT)
         events.START_TIMEOUT = 7  # a pipe held by the launcher ends here, not after 180 s

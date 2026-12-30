@@ -12,6 +12,8 @@
     "BatchMode=yes",
     "-o",
     "ServerAliveInterval=30",
+    "-o",
+    "ServerAliveCountMax=15",
     "pc-alias",
     "cd /d \"C:\\Users\\al o\\it's\" && set \"MAESTRO_TASK=<ID>\" && set \"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1\" && set \"CLAUDE_CODE_SUBAGENT_MODEL=sonnet\" && claude \"-p\" \"--output-format\" \"stream-json\" \"--verbose\" \"--permission-mode\" \"auto\" \"--session-id\" \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\" \"--allowedTools\" \"Bash(git commit:*)\" \"--disallowedTools\" \"Monitor,Cron X,mcp__x,Read(~/.x)\" \"--input-format\" \"stream-json\" \"--replay-user-messages\" \"--model\" \"opus\" \"--effort\" \"medium\" \"--agents\" \"{\\\"a\\\":{\\\"prompt\\\":\\\"b c\\\"}}\""
    ],
@@ -50,6 +52,8 @@
     "BatchMode=yes",
     "-o",
     "ServerAliveInterval=30",
+    "-o",
+    "ServerAliveCountMax=15",
     "pc-alias",
     "cd /d \"C:\\Users\\al o\\it's\" && set \"MAESTRO_TASK=<ID>\" && set \"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1\" && set \"CLAUDE_CODE_SUBAGENT_MODEL=sonnet\" && claude \"-p\" \"--output-format\" \"stream-json\" \"--verbose\" \"--permission-mode\" \"auto\" \"--resume\" \"11111111-2222-3333-4444-555555555555\" \"--allowedTools\" \"Bash(git commit:*)\" \"--disallowedTools\" \"Monitor,Cron X,mcp__x,Read(~/.x)\" \"--input-format\" \"stream-json\" \"--replay-user-messages\" \"--model\" \"haiku\" \"--effort\" \"high\" \"--agents\" \"{\\\"a\\\":{\\\"prompt\\\":\\\"b c\\\"}}\""
    ],
@@ -88,6 +92,8 @@
     "BatchMode=yes",
     "-o",
     "ServerAliveInterval=30",
+    "-o",
+    "ServerAliveCountMax=15",
     "pc-alias",
     "cd /d \"C:\\Users\\al o\\it's\" && set \"MAESTRO_TASK=r1230-000000-abcd-<ID>\" && set \"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1\" && claude \"-p\" \"--output-format\" \"stream-json\" \"--verbose\" \"--include-partial-messages\" \"--permission-mode\" \"dontAsk\" \"--permission-prompts\" \"none\" \"--setting-sources\" \"\" \"--strict-mcp-config\" \"--allowedTools\" \"WebSearch,WebFetch\" \"--disallowedTools\" \"Edit,Cron X\" \"--add-dir\" \"/pj x\" \"--session-id\" \"11111111-2222-3333-4444-555555555555\" \"--model\" \"opus\""
    ],
@@ -124,6 +130,8 @@
     "BatchMode=yes",
     "-o",
     "ServerAliveInterval=30",
+    "-o",
+    "ServerAliveCountMax=15",
     "pc-alias",
     "cd /d \"C:\\Users\\al o\\it's\" && set \"MAESTRO_TASK=r1230-000000-abcd-<ID>\" && set \"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1\" && claude \"-p\" \"--output-format\" \"stream-json\" \"--verbose\" \"--include-partial-messages\" \"--permission-mode\" \"dontAsk\" \"--permission-prompts\" \"none\" \"--setting-sources\" \"\" \"--strict-mcp-config\" \"--allowedTools\" \"WebSearch,WebFetch\" \"--disallowedTools\" \"Edit,Cron X\" \"--add-dir\" \"/pj x\" \"--resume\" \"11111111-2222-3333-4444-555555555555\" \"--model\" \"opus\""
    ],
@@ -160,6 +168,8 @@
     "BatchMode=yes",
     "-o",
     "ServerAliveInterval=30",
+    "-o",
+    "ServerAliveCountMax=15",
     "pc-alias",
     "Set-Location 'C:\\Users\\al o\\it''s'; $env:MAESTRO_TASK='<ID>'; $env:CLAUDE_CODE_DISABLE_BACKGROUND_TASKS='1'; $env:CLAUDE_CODE_SUBAGENT_MODEL='sonnet'; & claude '-p' '--output-format' 'stream-json' '--verbose' '--permission-mode' 'auto' '--session-id' 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee' '--allowedTools' 'Bash(git commit:*)' '--disallowedTools' 'Monitor,Cron X,mcp__x,Read(~/.x)' '--input-format' 'stream-json' '--replay-user-messages' '--model' 'opus' '--effort' 'medium' '--agents' '{\\\"a\\\":{\\\"prompt\\\":\\\"b c\\\"}}'"
    ],
@@ -198,6 +208,8 @@
     "BatchMode=yes",
     "-o",
     "ServerAliveInterval=30",
+    "-o",
+    "ServerAliveCountMax=15",
     "pc-alias",
     "Set-Location 'C:\\Users\\al o\\it''s'; $env:MAESTRO_TASK='<ID>'; $env:CLAUDE_CODE_DISABLE_BACKGROUND_TASKS='1'; $env:CLAUDE_CODE_SUBAGENT_MODEL='sonnet'; & claude '-p' '--output-format' 'stream-json' '--verbose' '--permission-mode' 'auto' '--resume' '11111111-2222-3333-4444-555555555555' '--allowedTools' 'Bash(git commit:*)' '--disallowedTools' 'Monitor,Cron X,mcp__x,Read(~/.x)' '--input-format' 'stream-json' '--replay-user-messages' '--model' 'haiku' '--effort' 'high' '--agents' '{\\\"a\\\":{\\\"prompt\\\":\\\"b c\\\"}}'"
    ],
@@ -236,6 +248,8 @@
     "BatchMode=yes",
     "-o",
     "ServerAliveInterval=30",
+    "-o",
+    "ServerAliveCountMax=15",
     "pc-alias",
     "Set-Location 'C:\\Users\\al o\\it''s'; $env:MAESTRO_TASK='r1230-000000-abcd-<ID>'; $env:CLAUDE_CODE_DISABLE_BACKGROUND_TASKS='1'; & claude '-p' '--output-format' 'stream-json' '--verbose' '--include-partial-messages' '--permission-mode' 'dontAsk' '--permission-prompts' 'none' '--setting-sources' '' '--strict-mcp-config' '--allowedTools' 'WebSearch,WebFetch' '--disallowedTools' 'Edit,Cron X' '--add-dir' '/pj x' '--session-id' '11111111-2222-3333-4444-555555555555' '--model' 'opus'"
    ],
@@ -272,6 +286,8 @@
     "BatchMode=yes",
     "-o",
     "ServerAliveInterval=30",
+    "-o",
+    "ServerAliveCountMax=15",
     "pc-alias",
     "Set-Location 'C:\\Users\\al o\\it''s'; $env:MAESTRO_TASK='r1230-000000-abcd-<ID>'; $env:CLAUDE_CODE_DISABLE_BACKGROUND_TASKS='1'; & claude '-p' '--output-format' 'stream-json' '--verbose' '--include-partial-messages' '--permission-mode' 'dontAsk' '--permission-prompts' 'none' '--setting-sources' '' '--strict-mcp-config' '--allowedTools' 'WebSearch,WebFetch' '--disallowedTools' 'Edit,Cron X' '--add-dir' '/pj x' '--resume' '11111111-2222-3333-4444-555555555555' '--model' 'opus'"
    ],
@@ -308,6 +324,8 @@
     "BatchMode=yes",
     "-o",
     "ServerAliveInterval=30",
+    "-o",
+    "ServerAliveCountMax=15",
     "pc-alias",
     "cd '/srv/al o/it'\"'\"'s' && MAESTRO_TASK=<ID> CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 CLAUDE_CODE_SUBAGENT_MODEL=sonnet /opt/claude -p --output-format stream-json --verbose --permission-mode auto --session-id aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee --allowedTools 'Bash(git commit:*)' --disallowedTools 'Monitor,Cron X,mcp__x,Read(~/.x)' --input-format stream-json --replay-user-messages --model opus --effort medium --agents '{\"a\":{\"prompt\":\"b c\"}}'"
    ],
@@ -346,6 +364,8 @@
     "BatchMode=yes",
     "-o",
     "ServerAliveInterval=30",
+    "-o",
+    "ServerAliveCountMax=15",
     "pc-alias",
     "cd '/srv/al o/it'\"'\"'s' && MAESTRO_TASK=<ID> CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 CLAUDE_CODE_SUBAGENT_MODEL=sonnet /opt/claude -p --output-format stream-json --verbose --permission-mode auto --resume 11111111-2222-3333-4444-555555555555 --allowedTools 'Bash(git commit:*)' --disallowedTools 'Monitor,Cron X,mcp__x,Read(~/.x)' --input-format stream-json --replay-user-messages --model haiku --effort high --agents '{\"a\":{\"prompt\":\"b c\"}}'"
    ],
@@ -384,6 +404,8 @@
     "BatchMode=yes",
     "-o",
     "ServerAliveInterval=30",
+    "-o",
+    "ServerAliveCountMax=15",
     "pc-alias",
     "cd '/srv/al o/it'\"'\"'s' && MAESTRO_TASK=r1230-000000-abcd-<ID> CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 /opt/claude -p --output-format stream-json --verbose --include-partial-messages --permission-mode dontAsk --permission-prompts none --setting-sources '' --strict-mcp-config --allowedTools WebSearch,WebFetch --disallowedTools 'Edit,Cron X' --add-dir '/pj x' --session-id 11111111-2222-3333-4444-555555555555 --model opus"
    ],
@@ -420,6 +442,8 @@
     "BatchMode=yes",
     "-o",
     "ServerAliveInterval=30",
+    "-o",
+    "ServerAliveCountMax=15",
     "pc-alias",
     "cd '/srv/al o/it'\"'\"'s' && MAESTRO_TASK=r1230-000000-abcd-<ID> CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 /opt/claude -p --output-format stream-json --verbose --include-partial-messages --permission-mode dontAsk --permission-prompts none --setting-sources '' --strict-mcp-config --allowedTools WebSearch,WebFetch --disallowedTools 'Edit,Cron X' --add-dir '/pj x' --resume 11111111-2222-3333-4444-555555555555 --model opus"
    ],
@@ -456,6 +480,8 @@
     "BatchMode=yes",
     "-o",
     "ServerAliveInterval=30",
+    "-o",
+    "ServerAliveCountMax=15",
     "pc-alias",
     "cd '/srv/al o/it'\"'\"'s' && MAESTRO_TASK=<ID> CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 CLAUDE_CODE_SUBAGENT_MODEL=sonnet claude -p --output-format stream-json --verbose --permission-mode auto --session-id aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee --allowedTools 'Bash(git commit:*)' --disallowedTools 'Monitor,Cron X,mcp__x,Read(~/.x)' --input-format stream-json --replay-user-messages --model opus --effort medium --agents '{\"a\":{\"prompt\":\"b c\"}}'"
    ],
@@ -494,6 +520,8 @@
     "BatchMode=yes",
     "-o",
     "ServerAliveInterval=30",
+    "-o",
+    "ServerAliveCountMax=15",
     "pc-alias",
     "cd '/srv/al o/it'\"'\"'s' && MAESTRO_TASK=<ID> CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 CLAUDE_CODE_SUBAGENT_MODEL=sonnet claude -p --output-format stream-json --verbose --permission-mode auto --resume 11111111-2222-3333-4444-555555555555 --allowedTools 'Bash(git commit:*)' --disallowedTools 'Monitor,Cron X,mcp__x,Read(~/.x)' --input-format stream-json --replay-user-messages --model haiku --effort high --agents '{\"a\":{\"prompt\":\"b c\"}}'"
    ],
@@ -532,6 +560,8 @@
     "BatchMode=yes",
     "-o",
     "ServerAliveInterval=30",
+    "-o",
+    "ServerAliveCountMax=15",
     "pc-alias",
     "cd '/srv/al o/it'\"'\"'s' && MAESTRO_TASK=r1230-000000-abcd-<ID> CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 claude -p --output-format stream-json --verbose --include-partial-messages --permission-mode dontAsk --permission-prompts none --setting-sources '' --strict-mcp-config --allowedTools WebSearch,WebFetch --disallowedTools 'Edit,Cron X' --add-dir '/pj x' --session-id 11111111-2222-3333-4444-555555555555 --model opus"
    ],
@@ -568,6 +598,8 @@
     "BatchMode=yes",
     "-o",
     "ServerAliveInterval=30",
+    "-o",
+    "ServerAliveCountMax=15",
     "pc-alias",
     "cd '/srv/al o/it'\"'\"'s' && MAESTRO_TASK=r1230-000000-abcd-<ID> CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 claude -p --output-format stream-json --verbose --include-partial-messages --permission-mode dontAsk --permission-prompts none --setting-sources '' --strict-mcp-config --allowedTools WebSearch,WebFetch --disallowedTools 'Edit,Cron X' --add-dir '/pj x' --resume 11111111-2222-3333-4444-555555555555 --model opus"
    ],
@@ -604,6 +636,8 @@
     "BatchMode=yes",
     "-o",
     "ServerAliveInterval=30",
+    "-o",
+    "ServerAliveCountMax=15",
     "pc-alias",
     "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand <$ErrorActionPreference='Stop';$env:MAESTRO_TASK='<ID>';$env:CLAUDE_CODE_DISABLE_BACKGROUND_TASKS='1';$env:CLAUDE_CODE_SUBAGENT_MODEL='sonnet';Set-Location -LiteralPath 'C:\\Users\\al o\\it''s';Add-Type -TypeDefinition '<JOB_CS>';$j=[MJob]::Make();$c=(Get-Command 'claude' -CommandType Application | Select-Object -First 1).Source;$a='-p --output-format stream-json --verbose --permission-mode auto --session-id aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee --allowedTools \"Bash(git commit:*)\" --disallowedTools \"Monitor,Cron X,mcp__x,Read(~/.x)\" --input-format stream-json --replay-user-messages --model opus --effort medium --agents \"{\\\"a\\\":{\\\"prompt\\\":\\\"b c\\\"}}\"';if($c -match '\\.(cmd|bat)$'){$a='/d /s /c \"\"'+$c+'\" '+$a+'\"';$c=$env:ComSpec};$i=New-Object Diagnostics.ProcessStartInfo $c,$a;$i.UseShellExecute=$false;$p=[Diagnostics.Process]::Start($i);$p.WaitForExit();exit $p.ExitCode>"
    ],
@@ -642,6 +676,8 @@
     "BatchMode=yes",
     "-o",
     "ServerAliveInterval=30",
+    "-o",
+    "ServerAliveCountMax=15",
     "pc-alias",
     "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand <$ErrorActionPreference='Stop';$env:MAESTRO_TASK='<ID>';$env:CLAUDE_CODE_DISABLE_BACKGROUND_TASKS='1';$env:CLAUDE_CODE_SUBAGENT_MODEL='sonnet';Set-Location -LiteralPath 'C:\\Users\\al o\\it''s';Add-Type -TypeDefinition '<JOB_CS>';$j=[MJob]::Make();$c=(Get-Command 'claude' -CommandType Application | Select-Object -First 1).Source;$a='-p --output-format stream-json --verbose --permission-mode auto --resume 11111111-2222-3333-4444-555555555555 --allowedTools \"Bash(git commit:*)\" --disallowedTools \"Monitor,Cron X,mcp__x,Read(~/.x)\" --input-format stream-json --replay-user-messages --model haiku --effort high --agents \"{\\\"a\\\":{\\\"prompt\\\":\\\"b c\\\"}}\"';if($c -match '\\.(cmd|bat)$'){$a='/d /s /c \"\"'+$c+'\" '+$a+'\"';$c=$env:ComSpec};$i=New-Object Diagnostics.ProcessStartInfo $c,$a;$i.UseShellExecute=$false;$p=[Diagnostics.Process]::Start($i);$p.WaitForExit();exit $p.ExitCode>"
    ],
@@ -680,6 +716,8 @@
     "BatchMode=yes",
     "-o",
     "ServerAliveInterval=30",
+    "-o",
+    "ServerAliveCountMax=15",
     "pc-alias",
     "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand <$ErrorActionPreference='Stop';$env:MAESTRO_TASK='r1230-000000-abcd-<ID>';$env:CLAUDE_CODE_DISABLE_BACKGROUND_TASKS='1';Set-Location -LiteralPath 'C:\\Users\\al o\\it''s';Add-Type -TypeDefinition '<JOB_CS>';$j=[MJob]::Make();$c=(Get-Command 'claude' -CommandType Application | Select-Object -First 1).Source;$a='-p --output-format stream-json --verbose --include-partial-messages --permission-mode dontAsk --permission-prompts none --setting-sources \"\" --strict-mcp-config --allowedTools WebSearch,WebFetch --disallowedTools \"Edit,Cron X\" --add-dir \"/pj x\" --session-id 11111111-2222-3333-4444-555555555555 --model opus';if($c -match '\\.(cmd|bat)$'){$a='/d /s /c \"\"'+$c+'\" '+$a+'\"';$c=$env:ComSpec};$i=New-Object Diagnostics.ProcessStartInfo $c,$a;$i.UseShellExecute=$false;$p=[Diagnostics.Process]::Start($i);$p.WaitForExit();exit $p.ExitCode>"
    ],
@@ -716,6 +754,8 @@
     "BatchMode=yes",
     "-o",
     "ServerAliveInterval=30",
+    "-o",
+    "ServerAliveCountMax=15",
     "pc-alias",
     "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand <$ErrorActionPreference='Stop';$env:MAESTRO_TASK='r1230-000000-abcd-<ID>';$env:CLAUDE_CODE_DISABLE_BACKGROUND_TASKS='1';Set-Location -LiteralPath 'C:\\Users\\al o\\it''s';Add-Type -TypeDefinition '<JOB_CS>';$j=[MJob]::Make();$c=(Get-Command 'claude' -CommandType Application | Select-Object -First 1).Source;$a='-p --output-format stream-json --verbose --include-partial-messages --permission-mode dontAsk --permission-prompts none --setting-sources \"\" --strict-mcp-config --allowedTools WebSearch,WebFetch --disallowedTools \"Edit,Cron X\" --add-dir \"/pj x\" --resume 11111111-2222-3333-4444-555555555555 --model opus';if($c -match '\\.(cmd|bat)$'){$a='/d /s /c \"\"'+$c+'\" '+$a+'\"';$c=$env:ComSpec};$i=New-Object Diagnostics.ProcessStartInfo $c,$a;$i.UseShellExecute=$false;$p=[Diagnostics.Process]::Start($i);$p.WaitForExit();exit $p.ExitCode>"
    ],
@@ -752,6 +792,8 @@
     "BatchMode=yes",
     "-o",
     "ServerAliveInterval=30",
+    "-o",
+    "ServerAliveCountMax=15",
     "pc-alias",
     "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand <$ErrorActionPreference='Stop';$env:MAESTRO_TASK='<ID>';$env:CLAUDE_CODE_DISABLE_BACKGROUND_TASKS='1';$env:CLAUDE_CODE_SUBAGENT_MODEL='sonnet';Set-Location -LiteralPath 'C:\\Users\\al o\\it''s';Add-Type -TypeDefinition '<JOB_CS>';$j=[MJob]::Make();$c=(Get-Command 'claude' -CommandType Application | Select-Object -First 1).Source;$a='-p --output-format stream-json --verbose --permission-mode auto --session-id aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee --allowedTools \"Bash(git commit:*)\" --disallowedTools \"Monitor,Cron X,mcp__x,Read(~/.x)\" --input-format stream-json --replay-user-messages --model opus --effort medium --agents \"{\\\"a\\\":{\\\"prompt\\\":\\\"b c\\\"}}\"';if($c -match '\\.(cmd|bat)$'){$a='/d /s /c \"\"'+$c+'\" '+$a+'\"';$c=$env:ComSpec};$i=New-Object Diagnostics.ProcessStartInfo $c,$a;$i.UseShellExecute=$false;$p=[Diagnostics.Process]::Start($i);$p.WaitForExit();exit $p.ExitCode>"
    ],
@@ -790,6 +832,8 @@
     "BatchMode=yes",
     "-o",
     "ServerAliveInterval=30",
+    "-o",
+    "ServerAliveCountMax=15",
     "pc-alias",
     "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand <$ErrorActionPreference='Stop';$env:MAESTRO_TASK='<ID>';$env:CLAUDE_CODE_DISABLE_BACKGROUND_TASKS='1';$env:CLAUDE_CODE_SUBAGENT_MODEL='sonnet';Set-Location -LiteralPath 'C:\\Users\\al o\\it''s';Add-Type -TypeDefinition '<JOB_CS>';$j=[MJob]::Make();$c=(Get-Command 'claude' -CommandType Application | Select-Object -First 1).Source;$a='-p --output-format stream-json --verbose --permission-mode auto --resume 11111111-2222-3333-4444-555555555555 --allowedTools \"Bash(git commit:*)\" --disallowedTools \"Monitor,Cron X,mcp__x,Read(~/.x)\" --input-format stream-json --replay-user-messages --model haiku --effort high --agents \"{\\\"a\\\":{\\\"prompt\\\":\\\"b c\\\"}}\"';if($c -match '\\.(cmd|bat)$'){$a='/d /s /c \"\"'+$c+'\" '+$a+'\"';$c=$env:ComSpec};$i=New-Object Diagnostics.ProcessStartInfo $c,$a;$i.UseShellExecute=$false;$p=[Diagnostics.Process]::Start($i);$p.WaitForExit();exit $p.ExitCode>"
    ],
@@ -828,6 +872,8 @@
     "BatchMode=yes",
     "-o",
     "ServerAliveInterval=30",
+    "-o",
+    "ServerAliveCountMax=15",
     "pc-alias",
     "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand <$ErrorActionPreference='Stop';$env:MAESTRO_TASK='r1230-000000-abcd-<ID>';$env:CLAUDE_CODE_DISABLE_BACKGROUND_TASKS='1';Set-Location -LiteralPath 'C:\\Users\\al o\\it''s';Add-Type -TypeDefinition '<JOB_CS>';$j=[MJob]::Make();$c=(Get-Command 'claude' -CommandType Application | Select-Object -First 1).Source;$a='-p --output-format stream-json --verbose --include-partial-messages --permission-mode dontAsk --permission-prompts none --setting-sources \"\" --strict-mcp-config --allowedTools WebSearch,WebFetch --disallowedTools \"Edit,Cron X\" --add-dir \"/pj x\" --session-id 11111111-2222-3333-4444-555555555555 --model opus';if($c -match '\\.(cmd|bat)$'){$a='/d /s /c \"\"'+$c+'\" '+$a+'\"';$c=$env:ComSpec};$i=New-Object Diagnostics.ProcessStartInfo $c,$a;$i.UseShellExecute=$false;$p=[Diagnostics.Process]::Start($i);$p.WaitForExit();exit $p.ExitCode>"
    ],
@@ -864,6 +910,8 @@
     "BatchMode=yes",
     "-o",
     "ServerAliveInterval=30",
+    "-o",
+    "ServerAliveCountMax=15",
     "pc-alias",
     "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand <$ErrorActionPreference='Stop';$env:MAESTRO_TASK='r1230-000000-abcd-<ID>';$env:CLAUDE_CODE_DISABLE_BACKGROUND_TASKS='1';Set-Location -LiteralPath 'C:\\Users\\al o\\it''s';Add-Type -TypeDefinition '<JOB_CS>';$j=[MJob]::Make();$c=(Get-Command 'claude' -CommandType Application | Select-Object -First 1).Source;$a='-p --output-format stream-json --verbose --include-partial-messages --permission-mode dontAsk --permission-prompts none --setting-sources \"\" --strict-mcp-config --allowedTools WebSearch,WebFetch --disallowedTools \"Edit,Cron X\" --add-dir \"/pj x\" --resume 11111111-2222-3333-4444-555555555555 --model opus';if($c -match '\\.(cmd|bat)$'){$a='/d /s /c \"\"'+$c+'\" '+$a+'\"';$c=$env:ComSpec};$i=New-Object Diagnostics.ProcessStartInfo $c,$a;$i.UseShellExecute=$false;$p=[Diagnostics.Process]::Start($i);$p.WaitForExit();exit $p.ExitCode>"
    ],
