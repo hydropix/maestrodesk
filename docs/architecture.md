@@ -293,7 +293,7 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
 | Producer's tools on the desk: windows, post-its, mind maps | `dispatch/desk_tools.py` | `def desk_show(`, `def postit(`, `def mindmap(` |
 | Producer's tools on the desk that read the meetings | `dispatch/meeting_tools.py` | `def end_meeting(`, `def desk_view(` |
 | Producer's tool on the boxes of the desk | `dispatch/core.py` | `def box_arrange(` |
-| Meetings | `dispatch/meeting_tools.py`, `web/app.py`, `web/static/app.js` | `def meeting_open(`, `def meeting_post(`, `// ---------- meetings:` |
+| Meetings | `dispatch/meeting_tools.py`, `web/app.py`, `web/static/win-meeting.js` | `def meeting_open(`, `def meeting_post(`, `function openMeetWin(`, `function meetInit(` |
 | Signature of a tool of the Producer | `dispatch/server.py` | `_call(` |
 | Instructions given to the workers | `prompts/worker/en.md`, `prompts/worker/fr.md`, `dispatch/prompts.py` | |
 | Setting | `dispatch/settings.py` | |

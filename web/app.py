@@ -217,6 +217,7 @@ STATIC_FILES = {
     "/win-talk.js": ("win-talk.js", "text/javascript; charset=utf-8"),
     "/win-aside.js": ("win-aside.js", "text/javascript; charset=utf-8"),
     "/win-task.js": ("win-task.js", "text/javascript; charset=utf-8"),
+    "/win-meeting.js": ("win-meeting.js", "text/javascript; charset=utf-8"),
     "/layout.js": ("layout.js", "text/javascript; charset=utf-8"),
     "/theme.js": ("theme.js", "text/javascript; charset=utf-8"),
     "/logo.js": ("logo.js", "text/javascript; charset=utf-8"),
