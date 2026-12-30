@@ -215,6 +215,7 @@ STATIC_FILES = {
     "/win-update.js": ("win-update.js", "text/javascript; charset=utf-8"),
     "/win-postits.js": ("win-postits.js", "text/javascript; charset=utf-8"),
     "/win-talk.js": ("win-talk.js", "text/javascript; charset=utf-8"),
+    "/win-aside.js": ("win-aside.js", "text/javascript; charset=utf-8"),
     "/layout.js": ("layout.js", "text/javascript; charset=utf-8"),
     "/theme.js": ("theme.js", "text/javascript; charset=utf-8"),
     "/logo.js": ("logo.js", "text/javascript; charset=utf-8"),
