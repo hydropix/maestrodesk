@@ -258,7 +258,14 @@ waiting=$(mb status | sed -n 's/^ *Producer waiting: //p')
 if [[ -n $waiting ]]; then
   say "  1. Start the Producer, as $SVC: $waiting"
 else
-  say "  1. The Producer is ready (maestro status)"
+  running=1  # a Producer that stops does so in the first seconds, after systemd has said "started"
+  for _ in 1 2 3 4 5 6; do
+    mb status | grep -q 'Producer session: running' || { running=0; break; }
+    sleep 1
+  done
+  if ((running)); then say "  1. The Producer is running (maestro status)"
+  elif ((START)); then say "  1. The Producer does NOT run: maestro doctor says why and what to do"
+  else say "  1. Start the Producer (maestro status): --no-start was given"; fi
 fi
 say "  2. Edit $INSTANCE/config.json and $INSTANCE/env/*.env (desk address: env/web.env), then re-run install.sh"
 say "  3. maestro doctor   (full check: API, desk, worker PCs)"

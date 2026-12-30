@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Start of the Producer (units/maestro.service.in): docs/install.md#first-start-of-the-producer
 
-  producer_start.py --check        ExecCondition: exit 1 while a first session could only wait on a screen nobody sees
+  producer_start.py --check        ExecCondition: exit 75 (WAIT) while a first session could only wait on a screen nobody sees
   producer_start.py --run ARGS...  claude --continue ARGS, without --continue when there is nothing to continue
 
 Stdlib only; also loaded by bin/maestro (status, doctor), which runs before anything is installed.
@@ -14,12 +14,13 @@ import subprocess
 import sys
 from pathlib import Path
 
+WAIT = 75  # only this code holds the unit back: a traceback or a broken venv must fail in sight, in ExecStart
 NOTHING = "No conversation found to continue"  # Claude Code 2.1, exit 1
 TOKENS = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN")
 WHY = {
     "claude": "Claude Code not found: install it (curl -fsSL https://claude.ai/install.sh | bash), then run install.sh again",
-    "login": "not logged in to Claude yet: cd ~/maestro && claude   (/login, trust the folder, then /exit)",
-    "trust": "the folder ~/maestro is not trusted yet: cd ~/maestro && claude   (trust the folder, then /exit)",
+    "login": "not logged in to Claude yet: cd ~/maestro && claude   (/login, \"Yes, I trust this folder\", then /exit)",
+    "trust": "the folder ~/maestro is not trusted yet: cd ~/maestro && claude   (\"Yes, I trust this folder\", then /exit)",
 }
 
 
@@ -40,9 +41,14 @@ def _places(home: Path, env) -> tuple[Path, Path]:
     return (Path(own), Path(own) / ".claude.json") if own else (home / ".claude", home / ".claude.json")
 
 
+def _folders(home: Path) -> set[Path]:
+    """~/maestro as written, and as Claude Code may see it when the home folder is a link."""
+    return {home / "maestro", (home / "maestro").resolve()}
+
+
 def has_conversation(home: Path, env=os.environ) -> bool:
-    folder = _places(home, env)[0] / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(home / "maestro"))
-    return any(folder.glob("*.jsonl"))
+    projects = _places(home, env)[0] / "projects"
+    return any(any((projects / re.sub(r"[^A-Za-z0-9]", "-", str(d))).glob("*.jsonl")) for d in _folders(home))
 
 
 def _logged_in(home: Path, env, claude: str) -> bool:
@@ -63,7 +69,7 @@ def _trusted(home: Path, env) -> bool:
     if state is None:
         return True
     projects = state.get("projects") or {}
-    for d in (home / "maestro", *(home / "maestro").parents):  # a trusted parent folder is enough
+    for d in {p for f in _folders(home) for p in (f, *f.parents)}:  # a trusted parent folder is enough
         entry = projects.get(str(d))
         # an entry without the key: written by a Claude Code that stores it elsewhere, do not block on it
         if isinstance(entry, dict) and entry.get("hasTrustDialogAccepted", True):
@@ -111,4 +117,4 @@ if __name__ == "__main__":
     why = needs(Path.home())
     if why:
         print(f"Producer not started: {WHY[why]}, then restart this service")
-    sys.exit(1 if why else 0)
+    sys.exit(WAIT if why else 0)

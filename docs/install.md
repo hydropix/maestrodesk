@@ -146,7 +146,7 @@ Create the instance by hand if needed: `maestro init [--instance DIR] [--set key
 
 1. Log the Producer in once, as the owner of the installation, then start it (system mode: `sudo systemctl restart maestro`):
    ```sh
-   cd ~/maestro && claude     # /login, trust the folder, then /exit
+   cd ~/maestro && claude     # /login, then "Yes, I trust this folder" (not the default answer), then /exit
    systemctl --user restart maestro
    ```
 2. Edit the instance: `$MAESTRO_INSTANCE/config.json` and `env/*.env` (desk address in `env/web.env`).
@@ -166,7 +166,7 @@ Create the instance by hand if needed: `maestro init [--instance DIR] [--set key
 | Step | Rule |
 |---|---|
 | `--check` (`ExecCondition=`) | Before the first conversation only, the unit is **skipped** (`inactive`, `Result=exec-condition`: not failed, not restarted) while Claude Code is missing, not logged in, or `~/maestro` is not trusted: it would wait on a screen that nobody sees. The reason is in `maestro status`, `maestro doctor`, at the end of `install.sh` and in the journal. |
-| Never blocked | An installation that already has a conversation; a login or a trust that cannot be read for certain; a token in `env/maestro.env` (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`) counts as a login. |
+| Never blocked | Only exit code 75 of `--check` holds the unit back: a check that breaks lets it start, so that the breakage shows. An installation that already has a conversation; a login or a trust that cannot be read for certain; a token in `env/maestro.env` (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`) counts as a login. |
 | `--run` (in `tmux`) | `claude --continue …`. A new conversation only when Claude Code stopped with an error **and** says `No conversation found to continue` on its last line, or no conversation file exists. |
 
 After the login, start it by hand (command above): nothing watches for the login.
@@ -294,7 +294,8 @@ when a service fails. MaestroDesk does not provide it.
 
 ## Not verified
 
-- First start of the Producer after a real `/login` (tried on Debian 13 with a fake token and a closed API address).
+- First start of the Producer after a real `/login` (tried on Debian 13 with a fake token and a closed API address), and in system mode.
+- The steps of [Free discussions](#free-discussions) with a real token.
 - An alert received from a real alert unit; `RestartMode=direct` on a version of systemd other than 255 (tried there with
   small test units: crash, clean exit, failed or timed-out `ExecStartPre`, `forking`).
 

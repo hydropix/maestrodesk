@@ -725,7 +725,7 @@ def cmd_doctor(a) -> int:
             r.add("ok", "units", f"{len(t.templates())} up to date ({t.mode} mode)")
         if t.sandbox == "auto" and any(t.scope(tp) == "user" for tp in temps) and not sandbox_works():
             r.add("warn", "isolation", "off: systemd cannot isolate the user services here. Debian/Ubuntu: sudo apt-get install "
-                                       "dbus-user-session, log out and in, then run install.sh again")
+                                       "dbus-user-session, then run install.sh again")
         if not a.offline:
             check_services(t, r)
         if t.mode == "user" or any(t.scope(tp) == "user" for tp in t.templates()):

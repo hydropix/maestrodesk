@@ -147,7 +147,7 @@ class Install(unittest.TestCase):
         producer = (units / "maestro.service").read_text()
         launcher = f"{self.home}/dispatch/.venv/bin/python {self.home}/dispatch/producer_start.py"
         self.assertIn(f'"{launcher} --run --remote-control maestro --model opus --effort medium"', producer)
-        self.assertIn(f"ExecCondition={launcher} --check\n", producer)
+        self.assertIn(f"ExecCondition=/bin/sh -c '{launcher} --check; [ $$? -ne 75 ]'\n", producer)
         self.assertTrue((self.home / "dispatch/producer_start.py").is_file())
 
         # Second run: same files byte for byte, MCP not declared twice, instance kept
@@ -195,6 +195,19 @@ class Install(unittest.TestCase):
         self.assertFalse((self.home / ".local/bin/maestro").exists())
         for rel in ("web/app.py", ".dispatch/config.json", "maestro-instance/config.json"):
             self.assertTrue((self.home / rel).exists(), rel)
+
+    def test_producer_announced_as_it_is(self):
+        """systemd says "started" as soon as tmux is there: a Producer that dies right after is not announced as running."""
+        conv = self.home / ".claude/projects" / re.sub(r"[^A-Za-z0-9]", "-", str(self.home / "maestro"))
+        conv.mkdir(parents=True)
+        (conv / "a.jsonl").touch()  # nothing to wait for
+        tmux, seen = self.stubs / "tmux", self.stubs / "seen"
+        tmux.write_text(f'#!/bin/sh\n[ -f "{seen}" ] && exit 1\ntouch "{seen}"\n')  # there once, then gone
+        tmux.chmod(0o755)
+        self.assertIn("1. The Producer does NOT run", self.install())
+        self.assertIn("1. Start the Producer", self.install("--no-start"))
+        tmux.write_text("#!/bin/sh\nexit 0\n")
+        self.assertIn("1. The Producer is running", self.install())
 
     def test_missing_packages_listed_at_once(self):
         few = self.tmp / "few"
