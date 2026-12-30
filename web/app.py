@@ -1780,6 +1780,8 @@ def _entries(data):
 
 def received(path, offset, text):
     """Does the message appear in the transcript after `offset` (received, or queued)?"""
+    if not path:  # no conversation yet when the message left: the first one creates its transcript
+        path, offset = latest_transcript(), 0
     if not path:
         return False
     with path.open("rb") as f:
