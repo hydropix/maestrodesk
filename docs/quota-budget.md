@@ -1,7 +1,7 @@
 # Quota budget calculator
 
 Parent: [quota](quota.md). Related: [configuration](configuration.md) · [events](events.md). Code:
-`dispatch/quota_budget.py`, `dispatch/core.py` (`budget`, `quota_route`, `running_specs`), `dispatch/events.py`
+`dispatch/quota_budget.py`, `dispatch/quota_routing.py` (`budget`, `quota_route`, `running_specs`), `dispatch/events.py`
 (`budget_alerts`). Tests: `tests/test_quota_budget.py`, `tests/test_quota.py` (class `BudgetMode`).
 
 How much an account can still spend, in **points of its 5 h window**, combining both windows. Pure computation: no

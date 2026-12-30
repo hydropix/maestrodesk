@@ -192,7 +192,7 @@ cache. Last lines: `tail -n 5 ~/.dispatch/web/web-memory.jsonl`.
 | Path | Role | Deployed to |
 |---|---|---|
 | `dispatch/server.py`, `core.py` | MCP server `dispatch`: stable shell (tools) and logic reloaded on each call | `~/dispatch/` (venv `.venv`, `mcp<2`) |
-| `dispatch/remote_cmd.py`, `denials.py`, `desk_tools.py`, `reports.py`, `task_store.py`, `stream_out.py`, `token_usage.py`, `machine_state.py`, `runner.py`, `task_state.py`, `meeting_tools.py`, `slips.py` | [Parts of core.py](#parts-of-corepy) | `~/dispatch/` |
+| `dispatch/remote_cmd.py`, `denials.py`, `desk_tools.py`, `reports.py`, `task_store.py`, `stream_out.py`, `token_usage.py`, `machine_state.py`, `runner.py`, `task_state.py`, `meeting_tools.py`, `slips.py`, `quota_routing.py` | [Parts of core.py](#parts-of-corepy) | `~/dispatch/` |
 | `dispatch/wait-any.sh` | Blocks until a task ends; run in the background so the Producer is woken up. One at a time: `flock` on `.dispatch/wait-any.lock` (pid in `wait-any.lock.pid`); a second one exits at once naming the running one | `~/dispatch/` |
 | `dispatch/quota_guard.py`, `quota_probe.py`, `quota_budget.py` | Quota levels per account (green, caution, tight, ceiling), survival mode for the Producer's account, budget calculator | `~/dispatch/` |
 | `dispatch/health_check.py`, `metrics_probe.py`, `loops_reminder.py`, `open_loops.py`, `webpush.py` | Timers and helpers | `~/dispatch/` |
@@ -243,8 +243,9 @@ cache. Last lines: `tail -n 5 ~/.dispatch/web/web-memory.jsonl`.
 | `machine_state` | State of a machine before a launch: reachable, project's folder, same repository elsewhere, reservable memory ([memory](memory.md)) |
 | `runner` | Launch and stop of a worker: `WRAPPER` and its waiting times, start on the host or over ssh, identity of a launcher, stop on the host and on the worker's machine ([tasks](tasks.md)) |
 | `task_state` | State of a task read from its folder, dead launcher, launch lock, tasks of a session ([tasks](tasks.md#lost-launcher)) |
-| `meeting_tools` | Meetings: folder, turns, conclusion, thread for the desk, tools of the Producer, `end_meeting` and `desk_view`. `core.py` gives it two rules that stay there: `obsolete_check`, `survival_block` |
-| `slips` | Messages injected into a running task: mailbox, state of each message, relaunch of the unread ones ([tasks](tasks.md#injecting-a-message-into-a-running-task)); reminders to delegate, long-chain advice, sub-agents in `tasks` ([subagents](subagents.md#delegation-signals)). `core.py` gives it `freeze_check`, `survival_block` and, at each call of `slip_flush`, `_follow`, which stay there |
+| `meeting_tools` | Meetings: folder, turns, conclusion, thread for the desk, tools of the Producer, `end_meeting` and `desk_view`. `core.py` gives it two rules of `quota_routing`, loaded later: `obsolete_check`, `survival_block` |
+| `slips` | Messages injected into a running task: mailbox, state of each message, relaunch of the unread ones ([tasks](tasks.md#injecting-a-message-into-a-running-task)); reminders to delegate, long-chain advice, sub-agents in `tasks` ([subagents](subagents.md#delegation-signals)). `core.py` gives it `freeze_check` and `survival_block` of `quota_routing`, loaded later, and, at each call of `slip_flush`, `_follow`, which stays there |
+| `quota_routing` | Account of a machine, freeze, twins, obsolete projects, Unity project in use, quota rule, queue and its start ([quota](quota.md)), tool `budget`, survival mode. `core.py` gives it what stays there: `producer_account`, `check_model`, `check_effort`, `card_lineage`, `_inherit_effort` and, at each call of `start_queued`, `launch` and `resume` (`core.start_queued` and `core.dequeue` keep their signatures) |
 
 | Rule | Why |
 |---|---|
@@ -279,7 +280,9 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
 | Gauges: context, tokens, cost of a task | `dispatch/token_usage.py` | `def task_usage(` |
 | Prompt cache: price tables, warnings and refusal of a follow-up, exact model behind an alias | `dispatch/token_usage.py` | `def cost_guard(`, `MODEL_CURRENT`, `INPUT_PRICE` |
 | Permission refusals of a task shown to the Producer | `dispatch/denials.py` | `def permission_denials(`, `def denials_lines(` |
-| Queue, twins, launch refused by the quota | `dispatch/core.py`, `dispatch/quota_guard.py` | `def quota_route(`, `def dequeue(` |
+| Quota rule before a launch, queue, twins | `dispatch/quota_routing.py`, `dispatch/quota_guard.py` | `def quota_route(`, `def dequeue(`, `def twins_of(` |
+| Survival mode: running tasks cut and queued again | `dispatch/quota_routing.py` | `def survival_sweep(`, `def survival_cut(` |
+| Launch refused: frozen account, obsolete project | `dispatch/quota_routing.py` | `def freeze_check(`, `def obsolete_check(` |
 | Quota budget | `dispatch/quota_budget.py` | |
 | Producer's tools on the desk: windows, post-its, mind maps | `dispatch/desk_tools.py` | `def desk_show(`, `def postit(`, `def mindmap(` |
 | Producer's tools on the desk that read the meetings | `dispatch/meeting_tools.py` | `def end_meeting(`, `def desk_view(` |

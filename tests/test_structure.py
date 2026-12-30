@@ -31,7 +31,7 @@ SLACK = 1.05    # a ceiling more than 5 % above the size must be lowered
 FILES = {
     "bin/maestro": (914, "one command file, runs before anything is installed"),
     "deploy.sh": (937, "one script, copied and run alone; parts of core.py: order of the copy, date"),
-    "dispatch/core.py": (2338, "to be split into dispatch/<part>.py"),
+    "dispatch/core.py": (1655, "to be split into dispatch/<part>.py"),
     "dispatch/events.py": (1620, "one service; not split yet; --check reads the environment of its own unit"),
     "tools/secret-guard/command_guard.py": (1020, "hook copied alone to the PCs"),
     "web/app.py": (3204, "to be split into web/<part>.py"),
@@ -46,9 +46,9 @@ FUNC_LINES, FUNC_BRANCHES = 80, 30
 FUNCTIONS = {
     "bin/maestro::cmd_doctor": (152, 72),
     "dispatch/core.py::launch": (110, 30),
-    "dispatch/core.py::quota_route": (180, 55),
     "dispatch/decision_card.py::build": (108, 85),
     "dispatch/events.py::unreachable_pass": (85, 30),
+    "dispatch/quota_routing.py::quota_route": (180, 55),
     "tools/secret-guard/command_guard.py::Parser.tokenize": (83, 32),
     "voice/backfill.py::suspects": (80, 34),
     "web/app.py::Handler._post": (90, 36),

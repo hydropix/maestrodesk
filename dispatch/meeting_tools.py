@@ -18,7 +18,7 @@ from stream_out import read_output
 from task_state import interruption_of, state_of
 from task_store import TASKS, load_config, read_meta, write_meta
 
-obsolete_check = survival_block = None  # set by core.py, where they stay with the rules on projects and quota
+obsolete_check = survival_block = None  # set by core.py: rules of quota_routing.py, which imports this part
 
 
 def _P(*a, **kw) -> str:

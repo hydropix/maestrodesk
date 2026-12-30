@@ -73,6 +73,8 @@ class Served(unittest.TestCase):
 
 @unittest.skipUnless(HAS_MCP and sys.platform != "win32", "server.py needs mcp (dispatch venv) and Linux")
 class Parts(Served):
+    GIVEN = ("producer_account", "check_model", "check_effort", "card_lineage", "_inherit_effort")  # to quota_routing
+
     def test_every_name_is_still_in_core(self):
         core = self.start()
         for name in ("TASK_MARK", "STOP_TIMEOUT", "MARK_OK", "STOP_PS", "STOP_SH", "stop_marks", "stop_command", "parse_stop",
@@ -145,8 +147,21 @@ class Parts(Served):
         self.assertIs(core._slip_flush, sys.modules["slips"].slip_flush)  # core.slip_flush(task_id) gives it _follow
         self.assertEqual(str(inspect.signature(core.TOOLS["slip_flush"])), "(task_id: str) -> str | None")
         self.assertTrue(core.TOOLS["slip_flush"].__doc__)
+        for name in ("_open_loops", "account_of", "freeze_check", "_quota_guard", "_quota_budget", "running_specs", "budget",
+                     "running_by_account", "DEFAULT_TWINS", "QUEUE_RETRY", "REROUTE_RULE", "obsolete_of",
+                     "obsolete_successor", "obsolete_check", "twins_of", "twins", "new_task_id", "queued_tasks", "_unity_key",
+                     "unity_blocker", "_can_launch", "quota_route", "enqueue", "queue_text", "_update_queued",
+                     "SURVIVAL_RESUME", "survival_state", "survival_block", "survival_cut", "survival_sweep",
+                     "_reroute_prompt"):
+            self.assertIs(getattr(core, name), getattr(sys.modules["quota_routing"], name), name)
+            self.assertIs(getattr(self.server, name), getattr(core, name), name)
+        self.assertIs(core._start_queued, sys.modules["quota_routing"].start_queued)  # core.start_queued gives launch, resume
+        self.assertIs(core._dequeue, sys.modules["quota_routing"].dequeue)  # core.dequeue gives start_queued
+        self.assertEqual(str(inspect.signature(core.start_queued)), "(task_id: str) -> str")
+        self.assertEqual(str(inspect.signature(core.dequeue)), "(start=None, now: float | None = None, stop=None) -> list[str]")
         for part, name in (("meeting_tools", "obsolete_check"), ("meeting_tools", "survival_block"),
-                           ("slips", "freeze_check"), ("slips", "survival_block")):  # the other way: given to the part
+                           ("slips", "freeze_check"), ("slips", "survival_block"),
+                           *(("quota_routing", n) for n in self.GIVEN)):  # the other way: given to the part
             self.assertIs(getattr(sys.modules[part], name), getattr(core, name), name)
 
     def test_reload_keeps_lock_and_paths(self):
@@ -182,6 +197,12 @@ class Parts(Served):
             self.assertIs(mod.slip.__globals__["survival_block"], mod.survival_block)
             self.assertIs(mod.slip_flush.__globals__["_slip_flush"], mod._slip_flush)
             self.assertIs(mod.slip_flush.__globals__["_follow"], mod._follow)
+            for name in self.GIVEN:  # same for a pass of the queue
+                self.assertIs(mod.quota_route.__globals__[name], getattr(mod, name), name)
+            for name in ("quota_route", "queued_tasks", "_LaunchLock", "_quota_guard", "survival_state", "meeting_stop"):
+                self.assertIs(mod._dequeue.__globals__[name], getattr(mod, name), name)
+            for name in ("_start_queued", "_dequeue", "start_queued", "launch", "resume"):
+                self.assertIs(mod.dequeue.__globals__[name], getattr(mod, name), name)
 
     def test_part_changed_then_core_touched(self):
         """Even at the same size and within the same second: no .pyc is read."""

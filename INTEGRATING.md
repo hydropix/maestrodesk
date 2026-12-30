@@ -386,7 +386,7 @@ Each card uses the same fields: **Problem** · **Principle** · **Reference** ·
   checks it before every launch and **refuses**, whatever the coordinator remembers. It is lifted by hand or
   automatically at the reset, computed from the quota windows with a 15 min margin for rounding. The start-up hook
   shows it first.
-- **Reference.** `dispatch/open_loops.py` (`freeze_of`, `freezes`); `dispatch/core.py` (`freeze_check`).
+- **Reference.** `dispatch/open_loops.py` (`freeze_of`, `freezes`); `dispatch/quota_routing.py` (`freeze_check`).
 - **Depends on.** C10; the quota probe for `reset …`.
 - **Tier.** B.
 - **Adapt.** The general pattern is "the human's prohibitions live in a file that code enforces". Reuse it for
@@ -408,7 +408,7 @@ Each card uses the same fields: **Problem** · **Principle** · **Reference** ·
     cut and requeued, resumed after the reset. Only fresh data (< 20 min) triggers it.
   - `quota_override` registry item = the human's pass. Push alerts on tight / ceiling; the coordinator is never
     woken for quota (waking it costs quota).
-- **Reference.** `docs/quota.md`; `dispatch/quota_guard.py`, `dispatch/quota_probe.py`; `dispatch/core.py`
+- **Reference.** `docs/quota.md`; `dispatch/quota_guard.py`, `dispatch/quota_probe.py`; `dispatch/quota_routing.py`
   (`quota_route`, `enqueue`, `start_queued`, survival functions); `dispatch/events.py` (`queue_pass`,
   `quota_alerts`); `prompts/worker/en.md` (`quota_rule`, `reroute_rule`, `survival_resume`); `tests/test_quota.py`.
 - **Depends on.** C2, C8 (cut), C10 (freeze/override), C10b's service (queue start, alerts), C24.

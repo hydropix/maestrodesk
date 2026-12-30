@@ -206,6 +206,9 @@ once releases start.
 
 ### Changed
 
+- Engine: the accounts, the quota queue, the choice of the machine and the survival mode move from `core.py` to its part
+  `dispatch/quota_routing.py`, unchanged; a task queued or cut by the version before is started once by this one, and the
+  reverse (`tests/test_queue_versions.py`). **Upgrading**: deploy `dispatch`, restart `maestro-web` and `maestro-events`.
 - Engine: the messages injected into a running task and the delegation reminders move from `core.py` to its part
   `dispatch/slips.py`, unchanged; the task files keep their format, read by the version before and after
   (`tests/test_slips_versions.py`). **Upgrading**: deploy `dispatch`, restart `maestro-web` and `maestro-events`.

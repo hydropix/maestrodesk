@@ -17,7 +17,7 @@ from task_state import NEW_TURN, scan_stream, session_task, state_of
 from task_store import TASKS, load_config, read_meta, task_dir
 from token_usage import stream_usage
 
-freeze_check = survival_block = None  # set by core.py, where they stay with the rules on accounts and quota
+freeze_check = survival_block = None  # set by core.py: rules of quota_routing.py, which imports this part
 
 
 def _P(*a, **kw) -> str:

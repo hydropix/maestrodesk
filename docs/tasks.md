@@ -4,7 +4,7 @@ Parent: [architecture](architecture.md). Sub-pages: [sub-agents and delegation s
 [reservable memory](memory.md). Related:
 [quota](quota.md) · [events](events.md) ·
 [configuration](configuration.md). Code: `dispatch/server.py` (MCP shell), `dispatch/core.py` (logic, with its
-[parts](architecture.md#parts-of-corepy) `runner.py`, `task_state.py` and `slips.py`),
+[parts](architecture.md#parts-of-corepy) `runner.py`, `task_state.py`, `slips.py` and `quota_routing.py`),
 `dispatch/hygiene.py`. Marker lines (`QUESTION:`, `FILE:`, `WAIT:`, `RESUME:`, `[event]`; French forms `FICHIER:`, `ATTENTE:`, `REPRISE:`,
 `[événement]` are read too, see [i18n](i18n.md#protocol-markers)) are protocol
 strings, not translated; see the i18n page.
