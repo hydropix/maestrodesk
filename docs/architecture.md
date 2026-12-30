@@ -287,8 +287,10 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
 | Map: zoom, drag, mini-map | `web/static/app.js`, `web/static/lod.js` | `---------- vue`, `---------- pointer`, `---------- mini-carte` |
 | Gauges of the PC cards: quota dials and chips, PC resources | `web/static/pc-gauges.js`, `web/static/seuils.js` | `function quotaParts(`, `function resHtml(` |
 | Conversation window, message field | `web/static/app.js` | `---------- rendu`, `---------- envoyer` |
+| Markdown on the desk: messages, code blocks, documents | `web/static/desk-md.js` | `function md(`, `function mdDoc(` |
 | Dictation in the fields | `web/static/app.js` | `---------- dictation` |
 | "To decide" | `web/static/app.js`, `web/static/decision-view.js`, `dispatch/decision_card.py` | `---------- TO DECIDE` |
+| Questions read by the desk: options, recommendation, answers chosen | `web/static/decision-parse.js`, `dispatch/decision_card.py` | `function parseQuestion(`, `function loopOptions(` |
 | Mind map window | `web/static/mindmap-ui.js`, `web/static/mindmap.js` | |
 | Phone layout: conversation, panels | `web/static/app.js`, `web/static/app.css` | `---------- phone` |
 | Phone: menu, reports to read, open documents ([phone](phone.md)) | `web/static/phone-menu.js`, `web/static/phone-menu.css` | `function phMenuHtml(`, `const phUnread` |

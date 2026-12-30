@@ -1,7 +1,7 @@
 # Decision card: display ("big view")
 
 Parent: [decision card](decision-card.md). Code: `web/static/decision-view.js` (one global, `BV`), `web/static/app.js` (`cardHtml`,
-`adBlockHtml`, `renderAd`, `renderQuestions`, `optRun`), `web/static/app.css` (`bv-*`). Tests: `tests/test_decision_view.py`,
+`adBlockHtml`, `renderAd`, `renderQuestions`), `web/static/decision-parse.js` (`optRun`), `web/static/app.css` (`bv-*`). Tests: `tests/test_decision_view.py`,
 `tests/test_decisions.py`, `tests/test_chantiers_ui.py`.
 
 Same HTML in the "To decide" window (PC, `ad`, 1240 × 780, list 270 px) and in the phone panel `decision`.
@@ -46,7 +46,7 @@ never render one of them conditionally ([pitfalls](pitfalls.md)).
 
 ## Options written in another order
 
-`optRun` (`app.js`) and `_run` (`dispatch/decision_card.py`), same rule: consecutive option lines are a list when their letters are
+`optRun` (`decision-parse.js`) and `_run` (`dispatch/decision_card.py`), same rule: consecutive option lines are a list when their letters are
 exactly A, B, C… (or 1, 2, 3…) in any order. Letters and order of the text are kept. With a letter missing or repeated, the line stays in the text and the reading starts again at the
 next line (`B, B, A`: options B and A, the first B in the text).
 

@@ -12,7 +12,7 @@ visible. Shared by every screen (PC and phone), stored by the desk server, never
 |---|---|
 | `id` | `n` + 8 hex, made by the server (`web/postits.py` `ID_RE`) |
 | `title` | ≤ `TITLE_MAX` = 120 characters, blanks folded; empty = first line of the body is shown |
-| `body` | Markdown, ≤ `BODY_MAX` = 20000 characters; rendered by `mdDoc()` (`app.js`), code blocks by `codeBlock()` |
+| `body` | Markdown, ≤ `BODY_MAX` = 20000 characters; rendered by `mdDoc()` (`web/static/desk-md.js`), code blocks by `codeBlock()` |
 | `by` / `mby` | Who created it / changed it last: `director` (the page) or `producer` (dispatch); anything else = `director` |
 | `at` / `mt` | Creation / last change, epoch ms; `mt` strictly increases at each change (concurrent-edit check) |
 | `gone` | Deletion time (epoch ms): still listed (toast Undo, « Supprimés » of the list), removed after `GONE_KEEP` = 7 days (1 day before 2026-12-16), id then kept in `dead` |

@@ -2,7 +2,7 @@
 
 Parent: [registry on the desk](registry-desk.md). Code: `dispatch/filepaths.py` (`lines`, `TAGGED`, `CAPTIONED`),
 `dispatch/decision_card.py` (pure: no disk, no network), `web/cards.py` (files known on the host), `web/app.py` `state`,
-`app.js` `cardOpts`; `dispatch/core.py` (`card_return`, `decision`), `dispatch/events.py` (`card_pass`). Tests:
+`web/static/decision-parse.js` `cardOpts`; `dispatch/core.py` (`card_return`, `decision`), `dispatch/events.py` (`card_pass`). Tests:
 `tests/test_decision_card.py`, `tests/test_decision_page.py`, `tests/test_card_return.py`.
 
 The leads are told the format (slot `choice_rule` of `prompts/worker/<lang>.md`, first launch of a session). The card is computed,
