@@ -1962,12 +1962,19 @@ RECOVER_WAIT = 20    # s for the trace of an Enter that may have gone (new trans
 RECOVER_MAX = 120    # s for a readable input area, then the cleanup is abandoned and nothing is touched
 
 
-def iso_age(ts):
-    """Seconds elapsed since an ISO timestamp of the transcript (None if absent)."""
+def iso_epoch(ts):
+    """Epoch of an ISO timestamp of the transcript (None if absent): two dates are compared with this one, never with an age,
+    which moves between two readings of the clock."""
     try:
-        return time.time() - dt.datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
+        return dt.datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
     except (AttributeError, ValueError):
         return None
+
+
+def iso_age(ts):
+    """Seconds elapsed since an ISO timestamp of the transcript (None if absent)."""
+    t = iso_epoch(ts)
+    return None if t is None else time.time() - t
 
 
 class SessionReset:
@@ -2234,7 +2241,7 @@ class SessionReset:
                 written = HANDOFF.stat().st_mtime >= self.sent - 2
             except OSError:
                 written = False
-            ended = (iso_age(chat["turn_end"]) or 1e9) < now - self.sent
+            ended = (iso_epoch(chat["turn_end"]) or 0) > self.sent
             if written and ended and note_stale(chat):
                 with self.lock:
                     if self.step == "handoff":
@@ -2334,9 +2341,9 @@ def utc_iso(t):
 def note_stale(chat):
     """Did the Producer receive anything after writing its note ([event], end of a background wait…)? The note no
     longer says everything: another one is asked before /clear."""
-    age = iso_age(chat["last_prompt"])
+    at = iso_epoch(chat["last_prompt"])
     try:
-        return age is not None and time.time() - age > HANDOFF.stat().st_mtime
+        return at is not None and at > HANDOFF.stat().st_mtime
     except OSError:
         return True
 

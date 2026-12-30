@@ -161,7 +161,9 @@ Header of an injected message (`slips.slip_text`, slots of `prompts/worker/<lang
 
 Why: on 2026-12-19 two injected instructions were refused by the worker's permission classifier as actions not
 wanted by the user; the old header never named the user. `slip_flush` wraps the unread messages again with
-`slip_wrap` (by dispatch's relaunch), each keeping its own header inside. `relay` is ignored when the session is
+`slip_wrap` (by dispatch's relaunch), each keeping its own header inside. Before it sends them it writes `slips_sending.json`
+(ids, text, time), removed once `slips_sent.json` is written: a pass that finds this file first looks for the text in the prompt or
+mailbox of the tasks written since, and records the relaunch instead of sending it again. `relay` is ignored when the session is
 resumed (the message is the user turn). An instance overriding `slip_wrap` gets the engine's `slip_wrap_user`
 unless it overrides that too. Tests: `tests/test_glisser.py` (`test_entete_*`);
 files written by another version of the engine: `tests/test_slips_versions.py`. Not verified: the effect on the

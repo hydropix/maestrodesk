@@ -10,6 +10,7 @@ import lang_fr  # noqa: E402,F401  (French texts verified: MAESTRO_LANG=fr, test
 import importlib
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -315,6 +316,91 @@ class Fin(Base):
         (s,) = core.slips_of(d)
         self.assertEqual((s["state"], s["sent_to"]), ("sent", "1209-999999-xxxx"))
         self.assertIsNone(core.slip_flush(tid), "relancé une seule fois")
+
+    def finished(self):
+        """Task over, without running a worker."""
+        tid, d = new_task("VITE")
+        (d / "out.json").write_text(json.dumps({"type": "result", "result": "Fait.", "is_error": False, "session_id": "s1"}) + "\n", encoding="utf-8")
+        (d / "inbox.closed").touch()
+        (d / "exit").write_text("0")
+        return tid, d
+
+    def cut_flush(self, tid, follow):
+        """slip_flush whose process dies before slips_sent.json is written; then the next pass. Returns its answer."""
+        class Killed(BaseException):
+            pass
+
+        def killed(*a):
+            raise Killed
+        flush = core.slip_flush.__globals__["_slip_flush"]
+        g, orig = flush.__globals__, core._follow
+        mark, g["_mark_sent"], core._follow = g["_mark_sent"], killed, follow
+        try:
+            with self.assertRaises(Killed):
+                core.slip_flush(tid)
+            g["_mark_sent"] = mark
+            return core.slip_flush(tid)
+        finally:
+            g["_mark_sent"], core._follow = mark, orig
+
+    def test_relance_coupee_avant_sa_marque(self):
+        """Process killed between the relaunch and its record: the message is not sent twice."""
+        tid, d = self.finished()
+        core.slip(tid, "une seule fois M6")
+        sent = []
+
+        def follow(task_id, msg, **kw):
+            nid, nd = new_task(f"Consigne\n\n{msg}")
+            (nd / "exit").write_text("0")
+            sent.append(nid)
+            return "Tâche lancée", nid
+        self.assertIsNone(self.cut_flush(tid, follow))
+        self.assertEqual(len(sent), 1)
+        (s,) = core.slips_of(d)
+        self.assertEqual((s["state"], s["sent_to"]), ("sent", sent[0]))
+        self.assertFalse((d / "slips_sending.json").exists())
+        # a second message, arrived later, still leaves
+        core.slip(tid, "encore un M7")
+        self.assertIsNotNone(self.flush_with(tid, follow))
+        self.assertEqual(len(sent), 2)
+
+    def flush_with(self, tid, follow):
+        orig, core._follow = core._follow, follow
+        try:
+            return core.slip_flush(tid)
+        finally:
+            core._follow = orig
+
+    def test_glisse_coupe_avant_sa_marque(self):
+        """Same cut when the messages go into the task that already goes on with the session."""
+        tid, d = self.finished()
+        live, ld = new_task("TRAVAIL")
+        self.addCleanup((ld / "exit").write_text, "0")  # not running any more for the other tests
+        core.slip(tid, "dans la suite M8")
+        g = core.slip_flush.__globals__["_slip_flush"].__globals__
+        orig, g["live_task"] = g["live_task"], lambda t: live
+        try:
+            self.assertIsNone(self.cut_flush(tid, None))
+        finally:
+            g["live_task"] = orig
+        self.assertEqual((ld / "inbox.jsonl").read_text(encoding="utf-8").count("M8"), 1)
+        self.assertEqual(core.slips_of(d)[0]["sent_to"], live)
+
+    def test_lancement_rate_message_renvoye(self):
+        """Launch that failed before the worker started, its folder left behind: the message is sent again."""
+        tid, d = self.finished()
+        core.slip(tid, "à renvoyer M9")
+
+        def fails(task_id, msg, **kw):
+            nd = core.TASKS / "1209-999999-dead"
+            nd.mkdir()
+            self.addCleanup(shutil.rmtree, nd, True)
+            (nd / "prompt.txt").write_text(msg, encoding="utf-8")
+            raise OSError("no process")
+        with self.assertRaises(OSError):
+            self.flush_with(tid, fails)
+        self.assertEqual(self.flush_with(tid, lambda t, m, **kw: ("ok", "1209-999998-good")), "ok")
+        self.assertEqual(core.slips_of(d)[0]["sent_to"], "1209-999998-good")
 
     def test_boite_fermee_va_dans_after(self):
         tid, d = new_task("VITE")

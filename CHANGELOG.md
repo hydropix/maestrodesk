@@ -319,6 +319,10 @@ once releases start.
 
 ### Fixed
 
+- Unread injected messages: a relaunch cut just after it left (process killed, end of the launch not known) is no longer sent a
+  second time. See [docs/tasks.md](docs/tasks.md#injecting-a-message-into-a-running-task). A task id already taken in the same
+  second is drawn again instead of making the launch fail. **Upgrading**: deploy `dispatch`, restart `maestro-web` and `maestro-events`.
+- Session cleanup: on a busy machine, the handoff note could be seen as out of date for one round. **Upgrading**: restart `maestro-web`.
 - Questions: a recommendation written in English in a sentence ("Recommendation: B", "My recommendation is B", "I recommend B")
   marks its option, like the French ones; only "(recommended)" did. **Upgrading**: deploy `dispatch` and `web` together, restart
   `maestro-web` and `maestro-events`, reload the pages.

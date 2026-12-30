@@ -231,7 +231,11 @@ def twins(groups: list[list[str]] | None = None) -> str:
 
 
 def new_task_id() -> str:
-    return time.strftime("%m%d-%H%M%S-") + uuid.uuid4().hex[:4]
+    for _ in range(20):  # 4 characters at random: an id of the same second may be taken
+        tid = time.strftime("%m%d-%H%M%S-") + uuid.uuid4().hex[:4]
+        if not (TASKS / tid).exists():
+            break
+    return tid
 
 
 def queued_tasks() -> list[dict]:
