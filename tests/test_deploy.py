@@ -839,6 +839,7 @@ class Deploy(unittest.TestCase):
             call = re.compile(rf'^_part\("{name}"\)\nfrom {name} import \([^)]*\).*\n', re.M)
             self.assertEqual(len(call.findall(whole)), 1, name)
             body = text[[m.end() for m in re.finditer(r"^(?:import|from) .*\n", text, re.M)][-1]:]
+            body += "".join(f"{new} = {old}\n" for old, new in re.findall(r"(\w+) as (\w+)", call.search(whole).group()))
             whole = call.sub(lambda _: body, whole)
             (self.repo / path).unlink()
         whole = re.sub(r'^sys\.modules\["\w+"\]\.\w+ = \w+\n', "", whole, flags=re.M)  # what core.py gives to a part
