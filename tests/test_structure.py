@@ -52,7 +52,6 @@ FUNCTIONS = {
     "web/app.py::Handler._post": (90, 36),
     "web/app.py::Handler.do_GET": (80, 34),
     "web/app.py::SessionReset.tick": (85, 36),
-    "web/transcript.py::Transcript._add": (134, 56),
     "web/boxes.py::Store._apply": (83, 35),
     "web/mindmaps.py::Store._apply": (126, 41),
 }

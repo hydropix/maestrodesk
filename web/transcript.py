@@ -119,6 +119,7 @@ class Transcript:
             del self.items[:-CHAT_LIMIT * 2]
 
     def _add(self, d):
+        """One line of the transcript. A malformed one raises (_ingest skips it): what was read before the fault stays."""
         t, msg = d.get("type"), d.get("message")
         ts = d.get("timestamp")
         if ts:
@@ -136,119 +137,151 @@ class Transcript:
             # Summary unreadable for the Director: a discreet line, without the content
             self.items.append({"id": d.get("uuid"), "k": "compact", "ts": ts})
         elif t == "user" and isinstance(msg, dict) and not d.get("isMeta"):
-            content = msg.get("content")
-            if isinstance(content, str):
-                texts = [content]
-            else:
-                texts = [b.get("text", "") for b in content if b.get("type") == "text"]
-                for b in content:
-                    if b.get("type") == "tool_result" and b.get("tool_use_id") in self.tasks_by_tool:
-                        res = _flatten(b.get("content"))
-                        it = self.tasks_by_tool[b["tool_use_id"]]
-                        if (m := SLIPPED.search(res)) and it.get("msg"):
-                            it["slip"] = next(g for g in m.groups() if g)
-                        elif m := LAUNCHED.search(res) or QUEUED.search(res):
-                            it["task_id"] = m.group(1)
-                        else:  # nothing started (cost_guard, validation error, denied call…): card "refused"
-                            why = next((ln.strip() for ln in REFUSAL_WRAP.sub("", res).splitlines() if ln.strip()), "")
-                            it["refused"] = why[:300] or "?"
-                if any(b.get("type") == "tool_result" for b in content):
-                    self.busy = True
-            for text in texts:
-                text = unpaste(text)
-                origin = (d.get("origin") or {}).get("kind")
-                tech = tech_kind(text, origin) if text else "hide"
-                if tech == "hide":
-                    if text.startswith("<task-notification") or origin == "task-notification":
-                        self.busy, self.last_prompt = True, ts  # Maestro takes over again (end of wait-any.sh...)
-                    continue
-                if tech:
-                    # Discreet grey line, does not count as a Director message
-                    self.items.append({"id": d.get("uuid"), "k": tech, "text": text[:400], "ts": ts})
-                    if tech == "interrupt":
-                        self.busy = False
-                        continue
-                elif text.startswith(HANDOFF_TAGS):
-                    # Desk instruction before a cleanup: a discreet line; the reply ("ready") is silenced
-                    self.items.append({"id": d.get("uuid"), "k": "handoff", "ts": ts})
-                    self.handoff_turn, self.handoff_at = True, ts
-                elif tag := i18n.starts("event", text):
-                    # Wake-up by the observer: discreet line, does not count as a Director message
-                    self.items.append({"id": d.get("uuid"), "k": "event", "text": text[len(tag):].strip(), "ts": ts})
-                elif tag := i18n.starts("meeting", text):
-                    # Plan of a meeting handed over by the desk: discreet line (opens the meeting), not the Director
-                    m = MEETING_ID.search(text)
-                    self.items.append({"id": d.get("uuid"), "k": "meeting", "text": text[len(tag):].strip()[:400],
-                                       "meeting": m.group(0) if m else None, "ts": ts})
-                else:
-                    self.items.append({"id": d.get("uuid"), "k": "user", "text": text, "ts": ts})
-                    self.last_human, self.handoff_turn = ts, False
-                    self.last_user = ts
-                if not text.startswith(HANDOFF_TAGS):
-                    self.last_prompt = ts
-                self.busy = True
+            self._add_user(d, msg.get("content"), ts)
         elif t == "queue-operation":
             op = d.get("operation")
             self.queued = self.queued + 1 if op == "enqueue" else max(0, self.queued - 1) if op in ("dequeue", "remove") else self.queued
             self.queue_ts = ts
-        elif t == "attachment" and (mid_turn_prompt(d) or "").startswith(HANDOFF_TAGS):
-            # Instruction absorbed during a turn: never counted as a Director message
-            self.items.append({"id": d.get("uuid"), "k": "handoff", "ts": ts})
-            self.handoff_turn, self.handoff_at = True, ts
-        elif t == "attachment" and mid_turn_prompt(d) and not mid_turn_prompt(d).startswith((*EVENT_TAGS, *MEETING_TAGS)) \
-                and not tech_kind(unpaste(mid_turn_prompt(d))):
-            # Director message that arrived during a turn: never written as a "user" line
-            self.items.append({"id": d.get("uuid"), "k": "user", "text": unpaste(mid_turn_prompt(d)), "ts": ts})
-            self.last_human, self.handoff_turn = ts, False
-            self.last_user = ts
+        elif t == "attachment":
+            self._add_absorbed(d, ts)
         elif t == "assistant" and isinstance(msg, dict):
-            m = msg.get("model") or ""
-            if m.startswith("claude-") and not d.get("isSidechain"):  # not "<synthetic>" (API error), not a sub-agent
-                self.model, self.model_ts = m, ts
-            u = msg.get("usage")
-            if isinstance(u, dict) and not d.get("isSidechain"):
-                ctx = sum(int(u.get(k) or 0) for k in
-                          ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
-                if ctx and (msg.get("id") is None or msg.get("id") != self._mid):
-                    self._mid = msg.get("id")
-                    if self.base is None or (self.context and ctx < self.context * COMPACT_DROP):  # start or compaction
-                        self.base, self.calls = ctx, 1
-                        print(i18n.t("srv.nettoyage_auto_b_premier_appel_apres", ctx), file=sys.stderr, flush=True)
-                    else:
-                        self.calls += 1
-                self.context = ctx or self.context
-            for i, b in enumerate(msg.get("content") or []):
-                if b.get("type") == "text" and b.get("text", "").strip() and self.handoff_turn:
-                    continue
-                if b.get("type") == "text" and b.get("text", "").strip():
-                    text, say, about = split_say(b["text"].strip())
-                    text, sugg = split_suggestion(text)
-                    extra = {**({"suggest": sugg} if sugg else {}), **({"say": {"text": say, "at": ts, "about": about}} if say else {})}
-                    if text:
-                        item = {"id": f"{d.get('uuid')}-{i}", "k": "maestro", "text": text, "ts": ts, **extra}
-                        self.items.append(item)
-                    elif extra:  # block reduced to hidden comments: they go to the preceding Maestro message
-                        prev = next((x for x in reversed(self.items) if x["k"] == "maestro"), None)
-                        if prev is not None:
-                            prev.update(extra)
-                elif b.get("type") == "tool_use" and b.get("name", "").endswith(("__run_task", "__follow_up")):
-                    inp = b.get("input") or {}
-                    item = {"id": b.get("id"), "k": "task", "ts": ts, "task_id": None,
-                            "project": inp.get("project"), "parent": inp.get("task_id"),
-                            "text": (inp.get("prompt") or inp.get("message") or "")[:400]}
-                    if inp.get("message"):  # follow_up: full text kept in case the message is injected (chat card)
-                        item["msg"] = str(inp["message"]).replace("\r\n", "\n").strip()[:4000]  # normalized like dispatch.slip
-                    self.tasks_by_tool[b.get("id")] = item
-                    self.items.append(item)
-            self.busy = msg.get("stop_reason") != "end_turn"
-            if not self.busy:
-                self.turn_end = ts
+            self._add_reply(d, msg, ts)
         elif t == "system" and d.get("subtype") == "turn_duration":
             self.busy, self.turn_end = False, ts
         elif t == "system" and d.get("subtype") == "bridge_status":
             url = d.get("url") or ""
             if RC_URL.fullmatch(url):
                 self.rc_url = url
+
+    def _add_user(self, d, content, ts):
+        """`user` line: results of tools, then texts."""
+        if isinstance(content, str):
+            texts = [content]
+        else:
+            texts = [b.get("text", "") for b in content if b.get("type") == "text"]
+            for b in content:
+                if b.get("type") == "tool_result" and b.get("tool_use_id") in self.tasks_by_tool:
+                    res = _flatten(b.get("content"))
+                    self._add_result(self.tasks_by_tool[b["tool_use_id"]], res)
+            if any(b.get("type") == "tool_result" for b in content):
+                self.busy = True
+        for text in texts:
+            self._add_text(d, text, ts)
+
+    @staticmethod
+    def _add_result(it, res):
+        """Answer `res` of run_task / follow_up, on the card `it` of the call."""
+        if (m := SLIPPED.search(res)) and it.get("msg"):
+            it["slip"] = next(g for g in m.groups() if g)
+        elif m := LAUNCHED.search(res) or QUEUED.search(res):
+            it["task_id"] = m.group(1)
+        else:  # nothing started (cost_guard, validation error, denied call…): card "refused"
+            why = next((ln.strip() for ln in REFUSAL_WRAP.sub("", res).splitlines() if ln.strip()), "")
+            it["refused"] = why[:300] or "?"
+
+    def _add_text(self, d, text, ts):
+        """One text of a `user` line: message of the Director, or a line of the desk, of the observer, of Claude Code."""
+        text = unpaste(text)
+        origin = (d.get("origin") or {}).get("kind")
+        tech = tech_kind(text, origin) if text else "hide"
+        if tech == "hide":
+            if text.startswith("<task-notification") or origin == "task-notification":
+                self.busy, self.last_prompt = True, ts  # Maestro takes over again (end of wait-any.sh...)
+            return
+        if tech:
+            # Discreet grey line, does not count as a Director message
+            self.items.append({"id": d.get("uuid"), "k": tech, "text": text[:400], "ts": ts})
+            if tech == "interrupt":
+                self.busy = False
+                return
+        elif text.startswith(HANDOFF_TAGS):
+            # Desk instruction before a cleanup: a discreet line; the reply ("ready") is silenced
+            self.items.append({"id": d.get("uuid"), "k": "handoff", "ts": ts})
+            self.handoff_turn, self.handoff_at = True, ts
+        elif tag := i18n.starts("event", text):
+            # Wake-up by the observer: discreet line, does not count as a Director message
+            self.items.append({"id": d.get("uuid"), "k": "event", "text": text[len(tag):].strip(), "ts": ts})
+        elif tag := i18n.starts("meeting", text):
+            # Plan of a meeting handed over by the desk: discreet line (opens the meeting), not the Director
+            m = MEETING_ID.search(text)
+            self.items.append({"id": d.get("uuid"), "k": "meeting", "text": text[len(tag):].strip()[:400],
+                               "meeting": m.group(0) if m else None, "ts": ts})
+        else:
+            self.items.append({"id": d.get("uuid"), "k": "user", "text": text, "ts": ts})
+            self.last_human, self.handoff_turn = ts, False
+            self.last_user = ts
+        if not text.startswith(HANDOFF_TAGS):
+            self.last_prompt = ts
+        self.busy = True
+
+    def _add_absorbed(self, d, ts):
+        """`attachment` line: message absorbed during a turn."""
+        if (mid_turn_prompt(d) or "").startswith(HANDOFF_TAGS):
+            # Instruction absorbed during a turn: never counted as a Director message
+            self.items.append({"id": d.get("uuid"), "k": "handoff", "ts": ts})
+            self.handoff_turn, self.handoff_at = True, ts
+        elif mid_turn_prompt(d) and not mid_turn_prompt(d).startswith((*EVENT_TAGS, *MEETING_TAGS)) \
+                and not tech_kind(unpaste(mid_turn_prompt(d))):
+            # Director message that arrived during a turn: never written as a "user" line
+            self.items.append({"id": d.get("uuid"), "k": "user", "text": unpaste(mid_turn_prompt(d)), "ts": ts})
+            self.last_human, self.handoff_turn = ts, False
+            self.last_user = ts
+
+    def _add_reply(self, d, msg, ts):
+        """`assistant` line: model, context, then texts and calls of run_task / follow_up."""
+        m = msg.get("model") or ""
+        if m.startswith("claude-") and not d.get("isSidechain"):  # not "<synthetic>" (API error), not a sub-agent
+            self.model, self.model_ts = m, ts
+        u = msg.get("usage")
+        if isinstance(u, dict) and not d.get("isSidechain"):
+            self._count_context(msg, u)
+        for i, b in enumerate(msg.get("content") or []):
+            if b.get("type") == "text" and b.get("text", "").strip() and self.handoff_turn:
+                continue
+            if b.get("type") == "text" and b.get("text", "").strip():
+                self._add_said(f"{d.get('uuid')}-{i}", b["text"].strip(), ts)
+            elif b.get("type") == "tool_use" and b.get("name", "").endswith(("__run_task", "__follow_up")):
+                self._add_call(b, ts)
+        self.busy = msg.get("stop_reason") != "end_turn"
+        if not self.busy:
+            self.turn_end = ts
+
+    def _count_context(self, msg, u):
+        """Context of the call from its `usage`: B, number of calls."""
+        ctx = sum(int(u.get(k) or 0) for k in
+                  ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+        if ctx and (msg.get("id") is None or msg.get("id") != self._mid):
+            self._mid = msg.get("id")
+            if self.base is None or (self.context and ctx < self.context * COMPACT_DROP):  # start or compaction
+                self.base, self.calls = ctx, 1
+                print(i18n.t("srv.nettoyage_auto_b_premier_appel_apres", ctx), file=sys.stderr, flush=True)
+            else:
+                self.calls += 1
+        self.context = ctx or self.context
+
+    def _add_said(self, iid, text, ts):
+        """Text of the Producer, without its hidden comments (suggestion, sentence to say)."""
+        text, say, about = split_say(text)
+        text, sugg = split_suggestion(text)
+        extra = {**({"suggest": sugg} if sugg else {}), **({"say": {"text": say, "at": ts, "about": about}} if say else {})}
+        if text:
+            item = {"id": iid, "k": "maestro", "text": text, "ts": ts, **extra}
+            self.items.append(item)
+        elif extra:  # block reduced to hidden comments: they go to the preceding Maestro message
+            prev = next((x for x in reversed(self.items) if x["k"] == "maestro"), None)
+            if prev is not None:
+                prev.update(extra)
+
+    def _add_call(self, b, ts):
+        """Call of run_task / follow_up: its card, completed by the answer (_add_result)."""
+        inp = b.get("input") or {}
+        item = {"id": b.get("id"), "k": "task", "ts": ts, "task_id": None,
+                "project": inp.get("project"), "parent": inp.get("task_id"),
+                "text": (inp.get("prompt") or inp.get("message") or "")[:400]}
+        if inp.get("message"):  # follow_up: full text kept in case the message is injected (chat card)
+            item["msg"] = str(inp["message"]).replace("\r\n", "\n").strip()[:4000]  # normalized like dispatch.slip
+        self.tasks_by_tool[b.get("id")] = item
+        self.items.append(item)
 
     def snapshot(self):
         self.refresh()

@@ -302,7 +302,7 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
 | `when` conditions, waking the Producer | `dispatch/events.py` | |
 | Route of the desk API | `web/app.py` | `def do_GET(`, `def _post(` |
 | Content of `/api/state` | `web/app.py` | `def state(` |
-| Reading of the Producer's conversation | `web/transcript.py` | `class Transcript` |
+| Reading of the Producer's conversation, by kind of line | `web/transcript.py` | `class Transcript`, `def _add_user(`, `def _add_absorbed(`, `def _add_reply(` |
 | Texts of the Producer's conversation: messages hidden or shown in grey, suggestion and sentence to say | `web/transcript_text.py` | `def tech_kind(`, `def unpaste(`, `def split_suggestion(`, `def split_say(` |
 | Sending to the Producer, tmux keys | `web/app.py`, `dispatch/tmuxscreen.py` | `def send_to_maestro(` |
 | Answers to decision cards, one per turn | `web/answer_queue.py`, `web/app.py` | `class Queue`, `class AnswerPort` |
