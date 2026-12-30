@@ -23,6 +23,7 @@ spec.loader.exec_module(power)
 try:
     import fcntl  # noqa: F401
     import test_layout as tl
+    from pc_cards import own_cards  # noqa: E402
     from test_cartes_pc import task
 except ImportError:  # Windows: pure part only
     tl = None
@@ -311,10 +312,11 @@ class Page(unittest.TestCase):
         b.page("Page.addScriptToEvaluateOnNewDocument", source="window.__errs = []; addEventListener('error', (e) => __errs.push(e.message)); for (const f of ['alert', 'confirm', 'prompt']) window[f] = () => { __errs.push('native ' + f); }")
         b.screen(*((390, 844, True) if phone else (1500, 950)))
         b.goto(self.d.w.base + "/")
-        b.wait("Maestro.modules.ready && document.querySelectorAll('.machine').length === 5")
+        b.wait("window.Maestro?.modules?.ready && document.querySelectorAll('.pcs-ln').length === 5")
         if phone:
             self.card_on_phone("pc-a")
         else:
+            own_cards(b, 5)
             b.js("""(() => { ['m:pc-a', 'm:pc-off', 'm:pc-out', 'm:hote'].forEach((id, i) => { pos[id] = [60 + (i % 2) * 640, -1400 + Math.floor(i / 2) * 420]; placeObj(id); });
               fit({x: 30, y: -1430, w: 1300, h: 860}, 1, true); })()""")
         b.settle()

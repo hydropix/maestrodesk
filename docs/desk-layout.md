@@ -7,6 +7,8 @@ The layout (open windows, positions, view, map) is written whole by the browser 
 `web/layout.py`, `web/static/layout.js`). Any page that loads the desk writes it, including a test or measuring
 browser: two guards keep the Director's layout.
 
+Key `pcs`: order, choice and detached PCs of the card « Machines » ([machines-card](machines-card.md#rules)).
+
 Key of the phone layout only: `inbox` (`{since, ko}`, failures not read yet: [phone](phone.md#reports-to-read)).
 
 ## Kinds of window

@@ -19,6 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_layout as tl  # noqa: E402
+from pc_cards import own_cards  # noqa: E402
 import test_decisions as td  # noqa: E402  (Server)
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -161,7 +162,7 @@ class TestFicheNavigateur(unittest.TestCase):
         b = self.b
         b.screen(1500, 950)
         b.goto(self.s.base + "/")
-        b.wait("!!document.querySelector('[data-obj=\"m:labo\"] .m-tab[data-mtab=tasks]')")
+        own_cards(b, 1)
         b.js("window.__errs = []; addEventListener('error', (e) => window.__errs.push(String(e.message)))")
         b.js("centerOn('m:labo')")
         time.sleep(1.2)

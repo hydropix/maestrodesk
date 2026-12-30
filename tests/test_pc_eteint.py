@@ -13,6 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_layout as tl  # noqa: E402
+from pc_cards import own_cards  # noqa: E402
 import test_decisions as td  # noqa: E402  (Server)
 
 SHOTS = os.environ.get("MAESTRO_SHOTS")
@@ -82,6 +83,7 @@ class TestPcEteint(unittest.TestCase):
         b.goto(self.s.base + "/")
         b.js(f"localStorage.setItem('maestro-theme', '{theme}')")
         b.goto(self.s.base + "/")
+        own_cards(b, 2)
         b.wait("!!document.querySelector('[data-obj=\"m:eteint\"] .machine') && !!document.querySelector('[data-obj=\"m:allume\"] .machine')")
         # The two cards side by side on screen
         b.js("""(() => { pos['m:allume'] = [60, -1400]; pos['m:eteint'] = [720, -1400]; placeObj('m:allume'); placeObj('m:eteint');

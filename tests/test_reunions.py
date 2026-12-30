@@ -25,6 +25,7 @@ from tests.core_names import follow_parts
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 import test_layout as tl  # noqa: E402  (Cdp, free_port, CHROMIUM, VENV_PY)
+from pc_cards import own_cards  # noqa: E402
 
 FAKE = ROOT / "tests" / "fake_claude_meeting.py"
 SHOTS = os.environ.get("MAESTRO_SHOTS")
@@ -599,6 +600,8 @@ class Navigateur(unittest.TestCase):
             b.page("Emulation.setTouchEmulationEnabled", enabled=True, maxTouchPoints=5)
         b.goto(self.w.base + "/")
         b.wait("typeof MaestroLayout === 'object' && !!document.querySelector('[data-meet-new]')")
+        if not mobile:
+            own_cards(b, b.js("D.machines.length"))
         b.js("window.__errs = []; addEventListener('error', (e) => window.__errs.push(String(e.message))); window.__confirms = []; window.confirm = (m) => { window.__confirms.push(m); return true; };"
              "window.__sent = []; const f = window.fetch; window.fetch = (u, o) => { if (u === '/api/send') window.__sent.push(o.body); return f(u, o); };")
 

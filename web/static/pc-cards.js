@@ -58,16 +58,16 @@ const oneLine = (x, n = 160) => String(x || '').replace(/\s+/g, ' ').trim().slic
 function projRows(m) {
   const tasks = (D?.tasks || []).filter((t) => t.machine === m.name);
   const meets = (D?.meetings || []).filter((x) => x.machine === m.name && meetLive(x));
-  const act = [], recent = [], seen = new Set();
+  const act = [], recent = [], seen = new Set(); // s: seconds since the start (pane of pc-list.js: oldest first)
   // One tile per running task (more than one per project possible), oldest first; click = task window.
   // Never a question on the card (they have their own "TO DECIDE" card): a project waiting for an answer does not rise to the top.
   let ask = false, blk = false;
   for (const t of tasks.slice().reverse()) {
-    if (t.state === 'running' && t.blocked) { act.push({ k: 'blk', n: t.project, t: oneLine(taskTitle(t)), d: dur(Math.max(0, Date.now() / 1000 - t.blocked.since)), id: t.id, a: t.blocked.action }); seen.add(t.project); blk = true; }
-    else if (t.state === 'running') { act.push({ k: 'run', n: t.project, t: oneLine(taskTitle(t)), d: dur(t.duration), id: t.id }); seen.add(t.project); }
+    if (t.state === 'running' && t.blocked) { act.push({ k: 'blk', n: t.project, t: oneLine(taskTitle(t)), d: dur(Math.max(0, Date.now() / 1000 - t.blocked.since)), id: t.id, a: t.blocked.action, s: t.duration }); seen.add(t.project); blk = true; }
+    else if (t.state === 'running') { act.push({ k: 'run', n: t.project, t: oneLine(taskTitle(t)), d: dur(t.duration), id: t.id, s: t.duration }); seen.add(t.project); }
     else if (t.state === 'needs_input' && !t.answered) ask = true;
   }
-  for (const x of meets) { act.push({ k: 'meet', n: x.project, t: oneLine(x.subject, 120), st: meetStateTxt(x), pj: meetProjects(x), d: dur(meetAge(x)), meet: x.id, led: x.turn === 'running' ? 'mt-busy' : meetSt(x)[2] }); seen.add(x.project); }
+  for (const x of meets) { act.push({ k: 'meet', n: x.project, t: oneLine(x.subject, 120), st: meetStateTxt(x), pj: meetProjects(x), d: dur(meetAge(x)), s: meetAge(x), meet: x.id, led: x.turn === 'running' ? 'mt-busy' : meetSt(x)[2] }); seen.add(x.project); }
   const W = { blk: 0, run: 1, meet: 2 }; // blocked (waiting for a Director action) on top
   act.sort((a, b) => W[a.k] - W[b.k]);
   const idle = [];
@@ -154,7 +154,8 @@ function cardsChanged() {
   cardsDue = true;
   queueMicrotask(() => { cardsDue = false; if (D) renderMachines(); });
 }
-function machineHtml(m) {
+// What the card of a PC, its row and its pane in the card « Machines » (pc-list.js) all show
+function machFacts(m) {
   const h = m.health || {};
   const Q = quotaParts(m.quota, m.account);
   const R = resParts(m.metrics);
@@ -163,66 +164,68 @@ function machineHtml(m) {
   const lastTxt = l && l.state !== 'running' ? `${esc(l.title || l.project)} · ${LAST[l.state] || esc(l.state)} ${tm(esc(ago(l.ended_ago ?? l.age)))}` : '';
   // Connection: only if it requires an action
   const days = h.expires ? (Date.parse(h.expires) - Date.now()) / 864e5 : null;
-  let badge = '';
-  if (days != null && days < 7) badge = `<span class="m-badge" title="${i18n.t('ui.lancer_claude_auth_login_sur_ce')}">${i18n.t('ui.connexion_0', days < 1 ? i18n.t('ui.expire_aujourdhui') : i18n.t('ui.0_j', Math.floor(days)))}</span>`;
-  else if (h.state === 'error') badge = `<span class="m-badge" title="${i18n.t('ui.lancer_claude_auth_login_sur_ce')}">${i18n.t('ui.connexion_a_refaire')}</span>`;
+  const signin = days != null && days < 7 ? i18n.t('ui.connexion_0', days < 1 ? i18n.t('ui.expire_aujourdhui') : i18n.t('ui.0_j', Math.floor(days))) : h.state === 'error' ? i18n.t('ui.connexion_a_refaire') : '';
   const conn = days != null ? i18n.t('ui.connexion_valable_jusquau_0', new Date(h.expires).toLocaleDateString(i18n.locale, { day: 'numeric', month: 'long' })) : '';
-  const alerts = (R && !R.offline ? R.alerts : []).map((a) => `<span class="m-badge" title="${i18n.t('ui.limite_atteinte_les_performances_peuvent')}">${esc(a)}</span>`).join('');
-  const P = projRows(m);
+  const badges = [...(R && !R.offline ? R.alerts : []).map((t) => ({ t, title: i18n.t('ui.limite_atteinte_les_performances_peuvent') })),
+    ...(signin ? [{ t: signin, title: i18n.t('ui.lancer_claude_auth_login_sur_ce') }] : [])];
   const offTxt = R ? i18n.t('ui.eteint_ou_injoignable') : i18n.t('ui.eteint_a_la_derniere_verification');
-  const badges = alerts + badge ? `<div class="m-badges">${alerts}${badge}</div>` : '';
-  return `<div class="dev machine${off ? ' is-off' : ''}${P.ask || P.blk ? ' c-ask' : ''}${P.blk ? ' c-blk' : ''}" style="${phase()}">
+  return { Q, R, off, ok, lastTxt, conn, badges, offTxt, P: projRows(m) };
+}
+const badgeHtml = (b) => `<span class="m-badge" title="${b.title}">${esc(b.t)}</span>`;
+const machDial = (m, f, cls) => dialHtml(f.Q, m.running, f.Q.aria + f.Q.seen + (f.conn ? ' · ' + f.conn : ''), cls);
+const machChips = (m, f) => `<div class="m-q" data-tm title="${esc((i18n.t('ui.compte') + ' ') + (m.account || m.name) + f.Q.seen)}">${chipsHtml(f.Q, i18n.t('ui.quota_releve_a_la_prochaine_tache'))}</div>`;
+// Name of a PC: click = write to the Producer about it, Shift + click = rename (pcCardsInit)
+const machName = (m) => `<button type="button" class="eng eng-btn" data-rename="${esc(m.name)}" title="${i18n.t('ui.ecrire_au_producer_a_propos_de_2', esc(m.name))}">${esc(m.place || m.name)}</button>`;
+function machineHtml(m) {
+  const f = machFacts(m), { P } = f;
+  return `<div class="dev machine${f.off ? ' is-off' : ''}${P.ask || P.blk ? ' c-ask' : ''}${P.blk ? ' c-blk' : ''}" style="${phase()}">
     <div class="m-head">
-      ${dialHtml(Q, m.running, Q.aria + Q.seen + (conn ? ' · ' + conn : ''))}
+      ${machDial(m, f)}
       <div class="m-id">
-        ${heroHtml(m, P.act, off, offTxt, lastTxt, ok)}${cardNotesHtml(m)}${badges}
-        <div class="m-q" data-tm title="${esc((i18n.t('ui.compte') + ' ') + (m.account || m.name) + Q.seen)}">${chipsHtml(Q, i18n.t('ui.quota_releve_a_la_prochaine_tache'))}</div>${cardLinksHtml(m)}
+        ${heroHtml(m, P.act, f.off, f.offTxt, f.lastTxt, f.ok)}${cardNotesHtml(m)}${f.badges.length ? `<div class="m-badges">${f.badges.map(badgeHtml).join('')}</div>` : ''}
+        ${machChips(m, f)}${cardLinksHtml(m)}
       </div>
     </div>
-    ${resHtml(R)}
-    <div class="m-proj">${P.act.length ? `<div class="runs"><div class="lbl runs-h">${i18n.t('ui.en_cours_5')}</div>${P.act.map(rowHtml).join('')}</div>` : ''}${P.recent.map(recentHtml).join('')}${drawerHtml(m, P.idle)}</div>
-    ${mTabsHtml(m)}</div>`;
+    ${resHtml(f.R)}
+    <div class="m-low"><div class="m-proj">${P.act.length ? `<div class="runs"><div class="lbl runs-h">${i18n.t('ui.en_cours_5')}</div>${P.act.map(rowHtml).join('')}</div>` : ''}${P.recent.map(recentHtml).join('')}${drawerHtml(m, P.idle)}</div>
+    ${mTabsHtml(m)}</div></div>`;
 }
 // Card HTML without the animation phases (--ph / --pc, read from the animation clock at each build) nor the
 // time strings (tm / data-tm, patched in place by tmPatch): the key that says whether a PC card must be rewritten
 const machKey = (html) => tmKey(html).replace(/--p[hc]:-\d+ms/g, '');
+// Writes the HTML of a PC (card, row, pane) only if what it shows changed: the signature of renderMachines moves at every
+// reading (task ages in seconds, metrics), and a rebuilt card is repainted whole (visible flicker on big desks,
+// 2026-12-14). Same key: only durations / ages moved -> patched in place (2026-12-15). -> true if something was rewritten
+function machPut(el, html) {
+  if (el.querySelector('.eng-in')) { el._mk = null; return false; } // being renamed
+  const key = machKey(html);
+  if (el._mk === key && tmPatch(el, html)) return false;
+  el._mk = key; domPatch(el, html); // in place: a changed metric does not recreate the card
+  return true;
+}
+// The card « Machines » (pc-list.js), then the PCs that have a card of their own: the detached ones; on the phone, all (panel of a PC)
 function renderMachines() {
-  if (!changed('machines', [D.machines, D.machines.map((m) => [cardLinks(m), cardNotes(m)]), D.machines.map((m) => machineTasks(m.name).map((t) => [t.id, t.state, t.answered, tasksRead.has(t.id), t.title, t.blocked])), D.meetings, mhShown, Math.floor(Date.now() / 6e4)])) return;
-  const fresh = [];
-  let dirty = false;
-  for (const m of D.machines) {
+  if (!changed('machines', [D.machines, D.machines.map((m) => [cardLinks(m), cardNotes(m)]), D.machines.map((m) => machineTasks(m.name).map((t) => [t.id, t.state, t.answered, tasksRead.has(t.id), t.title, t.blocked])), D.meetings, mhShown, pcsSaved(), pcs.common, pcs.cols, isPhone(), Math.floor(Date.now() / 6e4)])) return;
+  let dirty = renderPcs();
+  const ph = isPhone(), own = D.machines.filter((m) => ph || pcs.out.has(m.name));
+  for (const m of own) {
     const id = 'm:' + m.name;
     let el = objs.get(id);
     if (!el) {
       el = document.createElement('section');
-      el.className = 'mat obj';
+      el.className = 'mat obj pc-own';
       el.setAttribute('aria-label', (i18n.t('ui.machine') + ' ') + m.name);
       world.appendChild(el);
-      fresh.push([id, el]);
+      pcsOwnSize(id, el);
+      register(id, el, () => pcsOwnPlace());
+      dirty = true;
     }
-    if (el.querySelector('.eng-in')) { el._mk = null; continue; }
-    const html = `<div class="grip" title="${i18n.t('html.deplacer_double_clic_cadrer')}"><i></i></div><button type="button" class="eng eng-btn" data-rename="${esc(m.name)}" title="${i18n.t('ui.ecrire_au_producer_a_propos_de_2', esc(m.name))}">${esc(m.place || m.name)}</button>${machineHtml(m)}`;
-    // Rewritten only if what is shown changed: the signature above moves at every reading (task ages in
-    // seconds, metrics), and a rebuilt card is repainted whole (visible flicker on big desks, 2026-12-14)
-    // Same key: only durations / ages moved → patched in place (2026-12-15: a task's seconds rewrote the card every reading)
-    const key = machKey(html);
-    if (el._mk === key && tmPatch(el, html)) continue;
-    el._mk = key; domPatch(el, html); dirty = true; // in place: a changed metric does not recreate the card
+    if (el._ph !== ph) { el._ph = ph; el._mk = null; el.textContent = ''; } // the phone has its own drawing
+    if (machPut(el, ph ? paneHtml(m) : `<div class="grip" title="${i18n.t('html.deplacer_double_clic_cadrer')}"><i></i></div>${machName(m)}${pcsBackHtml(m)}${machineHtml(m)}<div class="win-rs" title="${i18n.t('ui.redimensionner')}"></div>`)) dirty = true;
   }
-  const gone = [...objs.keys()].filter((id) => isMach(id) && !D.machines.some((m) => 'm:' + m.name === id));
-  if (!dirty && !fresh.length && !gone.length) return; // nothing rewritten: no layout reads (offsetHeight, restack, minimap)
-  // New machines: half on the left, half on the right of the console, stacked
-  const names = D.machines.map((m) => 'm:' + m.name);
-  const left = Math.ceil(names.length / 2);
-  let yl = 60, yr = 60;
-  names.forEach((id, i) => {
-    const el = objs.get(id) || fresh.find((f) => f[0] === id)[1];
-    const h = el.offsetHeight;
-    const def = i < left ? [60, yl] : [1900, yr];
-    if (i < left) yl += h + 40; else yr += h + 40;
-    if (!objs.has(id)) register(id, el, def);
-  });
-  for (const id of gone) { untrack(id); objs.get(id).remove(); objs.delete(id); }
+  const gone = [...objs.keys()].filter((id) => isMach(id) && !own.some((m) => 'm:' + m.name === id));
+  if (!dirty && !gone.length) return; // nothing rewritten: no layout reads (restack, minimap)
+  for (const id of gone) { untrack(id); objs.get(id).remove(); objs.delete(id); } // its place stays in the layout (pos)
   restack(); drawMini();
   if (tipFor) placeTip(); // anchor rebuilt with its card
 }
@@ -245,7 +248,7 @@ function pcCardsInit() {
       if (save && v && v !== old) {
         try { await post('/api/machine', { name, place: v }); } catch (err) { toast((i18n.t('ui.renommage_impossible') + ' ') + err.message); }
       }
-      const card = inp.closest('.obj'); if (card) card._mk = null; // name button to put back: rewrite even if nothing else changed
+      const card = inp.closest('.pcs-ln,.pcs-pane,.obj'); if (card) card._mk = null; // name button to put back: rewrite even if nothing else changed
       inp.remove(); delete sigs.machines; renderMachines();
     };
     inp.addEventListener('keydown', (k) => { if (k.key === 'Enter') finish(true); if (k.key === 'Escape') finish(false); });
@@ -254,7 +257,7 @@ function pcCardsInit() {
   world.addEventListener('click', (e) => {
     const bd = e.target.closest('[data-blk-done]');
     if (bd) { blkDone(bd); return; } // "Done" of a blocked task (PC card, task window)
-    const cb = e.target.closest('.machine [data-card-btn]');
+    const cb = e.target.closest(':is(.machine,.pcs-ln) [data-card-btn]');
     if (cb) { // button of a module (desk.cardButton)
       const c = MOD.cards.find((x) => x.click && x.module + ':' + x.id === cb.dataset.cardBtn), m = D.machines.find((x) => x.name === cb.dataset.machine);
       if (c && m) c.click(m, D);
@@ -274,5 +277,5 @@ function pcCardsInit() {
     const mt = e.target.closest('.machine [data-meet]');
     if (mt) openMeetWin(mt.dataset.meet);
   });
-  world.addEventListener('keydown', (e) => { const k = (e.key === 'Enter' || e.key === ' ') && e.target.closest('.prow'); if (k && e.target === k) { e.preventDefault(); k.click(); } });
+  world.addEventListener('keydown', (e) => { const k = (e.key === 'Enter' || e.key === ' ') && e.target.closest('.prow,.pcs-t'); if (k && e.target === k) { e.preventDefault(); k.click(); } });
 }

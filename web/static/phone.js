@@ -18,6 +18,7 @@ function phTitle(id, long) {
   const panel = winKind(id)?.panelTitle; if (panel) return panel();
   if (PH_LISTS.has(id)) return id === PH_DOCS ? i18n.t('ui.ph_docs_titre') : i18n.t('ui.boites_2');
   if (PH_TITLES[id]) return PH_TITLES[id];
+  if (isMach(id)) return placeOf(id.slice(2)); // one machine, from the list
   const w = wins[id];
   const k = WIN_KINDS[w?.type];
   if (long && k?.name) return k.name(w);
@@ -26,7 +27,7 @@ function phTitle(id, long) {
   if (w?.type === 'mindmap') return MMUI.titleOf(MMUI.sum(w.map));
   return w?.name || '';
 }
-const phEls = (id) => (PH_LISTS.has(id) ? [phListEl(id)] : id === 'pc' ? [...objs.keys()].filter((k) => isMach(k)).map((k) => objs.get(k)) : id === 'questions' || id === 'decision' ? [$('#o-questions')] : objs.has(id) ? [objs.get(id)] : []);
+const phEls = (id) => (PH_LISTS.has(id) ? [phListEl(id)] : id === 'pc' ? [objs.get(PCS_ID)].filter(Boolean) : id === 'questions' || id === 'decision' ? [$('#o-questions')] : objs.has(id) ? [objs.get(id)] : []);
 const PH_FIXED = new Set(['pc', 'questions', 'decision', ...PH_LISTS]); // panels that are not windows
 function phOpen(id) {
   if (!isPhone()) return;
@@ -69,6 +70,7 @@ function phRender(move) {
       phBody.classList.toggle('fill', isWin || id === 'decision'); phBody.classList.toggle('ph-dec', id === 'decision');
       if (id === 'questions' || id === 'decision') { const a = document.activeElement; if (phBody.contains(a)) a.blur(); if (D) renderQuestions(); }
       winKind(id)?.panel?.();
+      if (id === 'pc') pcsCommon();
       $('#ph-close').hidden = !isWin || id === AF_ID || MOD.tools.has(id) || !!winKind(id)?.stay;
       $('#ph-file').hidden = !boxStorable(id) || id === peekId;
       $('#ph-pin').hidden = id !== peekId;
@@ -192,6 +194,7 @@ function phMode() {
   document.documentElement.classList.toggle('phone', on);
   msgEl.rows = on ? 1 : 2;
   if (!on) { phMenuClose(); phNote.hidden = true; phStack.length = 0; phRender(true); applyView(); }
+  if (D) renderMachines(); // the list of the machines and their panels are drawn differently
   phViewport();
 }
 

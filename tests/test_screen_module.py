@@ -38,6 +38,7 @@ try:
     import fcntl  # noqa: F401
     import test_decisions as td
     import test_layout as tl
+    from pc_cards import own_cards  # noqa: E402
 except ImportError:  # Windows: pure part only
     td = tl = None
 
@@ -697,7 +698,9 @@ class Desk(unittest.TestCase):
         self.addCleanup(self.b.close)
         self.b.screen(w, h, mobile)
         self.b.goto(self.s.base + "/")
-        self.b.wait("!!window.Maestro?.modules?.ready && document.querySelectorAll('.machine').length === 3", 30)
+        self.b.wait("!!window.Maestro?.modules?.ready && document.querySelectorAll('.pcs-ln').length === 3", 30)
+        if not self.b.js("isPhone()"):
+            own_cards(self.b, 3)
 
     def actions(self, sel=BTN):
         return self.b.js(f"[...document.querySelectorAll('{sel}')].map((a) => [a.closest('[data-obj]').dataset.obj, a.tagName])")
@@ -752,7 +755,9 @@ class Window(unittest.TestCase):
 
     def load(self):
         self.b.goto(self.s.base + "/")
-        self.b.wait("!!window.Maestro?.modules?.ready && document.querySelectorAll('.machine').length === 3", 30)
+        self.b.wait("!!window.Maestro?.modules?.ready && document.querySelectorAll('.pcs-ln').length === 3", 30)
+        if not self.b.js("isPhone()"):
+            own_cards(self.b, 3)
         # keyboard capture recorded, never real
         self.b.js("""window.__kb = []; Object.defineProperty(navigator, 'keyboard', {configurable: true, value: {
           lock: (k) => { window.__kb.push(['lock', k ?? null]); return Promise.resolve(); }, unlock: () => { window.__kb.push(['unlock']); }}}); 1""")
@@ -1759,7 +1764,7 @@ class Window(unittest.TestCase):
         self.assertEqual(self.frames(), [])
 
     def actions(self):
-        return self.b.js("[...document.querySelectorAll('.machine .hero .h1 > .hact')].map((x) => [x.closest('[data-obj]').dataset.obj, x.tagName])")
+        return self.b.js("[...document.querySelectorAll('.machine :is(.hero .h1, .pcs-l1) > .hact')].map((x) => [x.closest('[data-obj]').dataset.obj, x.tagName])")
 
     def is_open(self, want):
         """State of the button: icon filled, title. Drawn again right after the change, without a refresh of the desk."""
@@ -1861,20 +1866,18 @@ class Window(unittest.TestCase):
         self.assertEqual(self.b.js(f"getComputedStyle(document.querySelector('{self.BTN} .w')).transitionProperty"), "none")
 
     def test_first_line_on_a_phone(self):
+        """Panel of a PC: icon alone at the right edge, 44 px to touch, the state never under it nor cut."""
         self.open(390, 844, mobile=True)
         self.b.js("phOpen('m:pc-a'); 1")
-        for width, svg in ((390, True), (340, False)):
+        for width in (390, 340):
             self.b.screen(width, 844, True)
-            self.b.js("delete sigs.machines; objs.get('m:pc-a')._mk = null; renderMachines(); 1")
             self.b.wait("!!document.querySelector('.ph-body [data-obj=\"m:pc-a\"] .hact')", 5)
             self.b.settle()
-            x = self.b.js(self.LINE)
-            self.assertEqual({k: x[k] for k in ("right", "apart", "same", "svg")}, {"right": 0, "apart": True, "same": True, "svg": svg}, width)
-            self.assertGreater(x["word"], 25)
-            self.assertGreaterEqual(x["touch"], 44)
-            self.b.js("document.querySelector('[data-obj=\"m:pc-a\"] .st').textContent = 'Off or not reachable now'; 1")
-            x = self.b.js(self.LINE)
-            self.assertEqual([x["right"], x["cut"], x["apart"], x["lines"]], [0, False, True, 2], width)
+            for text in ("", "Off or not reachable now"):
+                x = self.b.js("""((text) => { const c = document.querySelector('[data-obj="m:pc-a"]'), st = c.querySelector('.pcs-l1 .st'), a = c.querySelector('.hact'), R = (e) => e.getBoundingClientRect(), g = getComputedStyle(a, '::after');
+                  if (text) st.textContent = text;
+                  return {right: Math.round(R(c.querySelector('.pcs-id')).right - R(a).right), cut: st.scrollWidth > st.clientWidth, apart: R(st).right <= R(a).left, touch: R(a).height - parseFloat(g.top) - parseFloat(g.bottom) >= 44}; })(%s)""" % json.dumps(text))
+                self.assertEqual(x, {"right": 0, "cut": False, "apart": True, "touch": True}, (width, text))
 
     def test_filed_in_a_box_like_any_card(self):
         self.open()

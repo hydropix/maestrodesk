@@ -159,6 +159,7 @@ function openSet(k, ls) {
   try { return new Set(JSON.parse(localStorage.getItem(ls) || '[]')); } catch (e) { return new Set(); }
 }
 const mhOpen = openSet('mh', 'maestro-mhist-open-v1'), meetOldOpen = openSet('mo', 'maestro-meet-old-open-v1');
+pcsLoad(saved.pcs); // pc-list.js: card « Machines »
 let order = saved.order || [];
 const view = saved.view || null;
 const V = view || { x: 30, y: 20, z: 0.5 };
@@ -169,7 +170,7 @@ let saveTimer = 0, layoutReady = false; // layoutReady: first display done, chan
 let peekId = null, peekHov = null; // declared here: read by snapshot / closeWin during restoration
 const layWins = () => { const id = peekId; if (!id || !wins[id]) return { pos, order, wins }; const w = { ...wins }, p = { ...pos }; delete w[id]; delete p[id]; return { pos: p, order: order.filter((o) => o !== id), wins: w }; };
 const snapshot = () => JSON.stringify({ ...layWins(), view: V, sizes, memo, nav: navShown, dec, auto: autoSeen, read: [...tasksRead].slice(-READ_MAX),
-  open: { mh: [...mhOpen], mo: [...meetOldOpen] }, ...(BOOT.cls === 'phone' ? { inbox: phIn } : {}), screen: { w: vp.clientWidth, h: vp.clientHeight } });
+  open: { mh: [...mhOpen], mo: [...meetOldOpen] }, pcs: pcsSaved(), ...(BOOT.cls === 'phone' ? { inbox: phIn } : {}), screen: { w: vp.clientWidth, h: vp.clientHeight } });
 function saveNow() {
   clearTimeout(saveTimer); saveTimer = 0;
   const s = snapshot();
@@ -602,7 +603,7 @@ function drawMini() {
   for (const id of order) {
     if (!objs.has(id)) continue;
     const r = rectKept(id);
-    const cls = id === 'console' ? 'mm-console' : id === AD_ID || id === AF_ID ? 'mm-q' : isMach(id) ? 'mm-mat' : 'mm-obj';
+    const cls = id === 'console' ? 'mm-console' : id === AD_ID || id === AF_ID ? 'mm-q' : isMach(id) || id === PCS_ID ? 'mm-mat' : 'mm-obj';
     html += box(r.x, r.y, r.w, r.h, cls);
     if (isMach(id)) { const d = objs.get(id).querySelector('.dev'); html += box(r.x + d.offsetLeft, r.y + d.offsetTop, d.offsetWidth, d.offsetHeight, 'mm-obj'); }
   }
@@ -717,7 +718,7 @@ vp.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault()
 vp.addEventListener('auxclick', (e) => { if (e.button === 1) e.preventDefault(); });
 vp.addEventListener('pointercancel', endPointer);
 // Double-click on a card: neither controls nor fields, nor selectable text
-const DBL_KEEP = 'button,input,textarea,select,a,label,summary,[contenteditable],[role=button]:not(.fcard),.con-rs,' + PI_INERT;
+const DBL_KEEP = 'button,input,textarea,select,a,label,summary,[contenteditable],[role=button]:not(.fcard),.con-rs,.pcs-ln,' + PI_INERT;
 // Is the point on a selectable line of text (direct text of the targeted element, user-select ≠ none)?
 function overText(el, x, y) {
   if (getComputedStyle(el).userSelect === 'none') return false;
@@ -746,7 +747,7 @@ vp.addEventListener('dblclick', (e) => {
 vp.addEventListener('wheel', (e) => {
   if (isPhone()) return;
   if (fullId) { if (e.ctrlKey) e.preventDefault(); return; }
-  const ZONE = '[data-scroll],.task-detail,.q-text,.twin-body';
+  const ZONE = '[data-scroll],.task-detail,.q-text,.twin-body,.m-low';
   if (!e.ctrlKey) for (let sc = e.target.closest(ZONE); sc; sc = sc.parentElement?.closest(ZONE)) if (sc.scrollHeight > sc.clientHeight) return; // native scrolling (a short text inside a zone that scrolls too)
   e.preventDefault();
   zoomWheel(e);
@@ -1282,8 +1283,10 @@ vp.addEventListener('pointerdown', (e) => {
   const move = (ev) => {
     const h = s.h + (ev.clientY - s.py) / V.z;
     if (con) { el.style.height = clamp(h, ...CON_H) + 'px'; drawMini(); return; }
-    el.style.width = Math.max(300, s.w + (ev.clientX - s.px) / V.z) + 'px';
-    el.style.height = Math.max(220, h) + 'px';
+    const [mw, mh] = id === PCS_ID || isMach(id) ? PCS_MIN : [300, 220];
+    el.style.width = Math.max(mw, s.w + (ev.clientX - s.px) / V.z) + 'px';
+    el.style.height = Math.max(mh, h) + 'px';
+    if (id === PCS_ID) pcsFit();
     drawMini();
   };
   const up = () => {
@@ -1294,6 +1297,7 @@ vp.addEventListener('pointerdown', (e) => {
     if (con) sizes.console = h;
     else el.style.width = w + 'px';
     if (wins[id]) { wins[id].w = w; wins[id].h = h; }
+    else if (!con) { sizes[id] = [w, h]; if (id === PCS_ID) pcsFit(); } // card « Machines », PC in its own card
     el.classList.toggle('dwin-h', el.classList.contains('dwin')); // TO DECIDE: the text takes the chosen height
     if (id === peekId) peekKeep(id); // resized preview: kept
     drawMini(); save();
@@ -1922,6 +1926,7 @@ pushBtn.addEventListener('click', async () => {
 pushState();
 
 pcCardsInit(); // pc-cards.js: listeners of the PC cards
+pcsInit(); // pc-list.js: listeners of the card « Machines »
 
 // ---------- tooltip: running tasks of a PC (mouse hover, touch on mobile) ----------
 // Placed in the HUD (outside the map): readable at any zoom, survives card re-rendering.
@@ -2160,7 +2165,7 @@ function layInUse() { return Date.now() - lastUse < LAY_IDLE; }
 // A module window that a reload would interrupt (live screen: the page sees no gesture made inside the frame)
 const modBusy = (one) => Object.entries(wins).some(([id, w]) => { try { return (!one || id === one) && !!MOD.types[w.type]?.busy?.(id, !!one); } catch (e) { return false; } });
 function laySafe() {
-  return !(fullId || modBusy() || mode || boxDrag || rec || dictDirect || !dpEl.hidden || sending || pieces.length || asides.size || mbPend.length || mbFlight);
+  return !(fullId || pcs.drag || modBusy() || mode || boxDrag || rec || dictDirect || !dpEl.hidden || sending || pieces.length || asides.size || mbPend.length || mbFlight);
 }
 function layRefresh() {
   if (layReloading || !laySafe()) return false;
@@ -2267,7 +2272,7 @@ window.__stab = { report: () => stabReport(), reset: () => { stab.t0 = Date.now(
 // card, with icon and active(m, D)), desk.cardNote({id, text(m, D), tone(m, D), click(m, D), clickable(m, D)}), desk.cardsChanged(), desk.messageButton({id, label(it), icon(it), title(it), visible(it),
 // active(it), click(it)}), desk.messagesChanged(), desk.onMic(fn), desk.onState(fn(D)), desk.onPoll(fn({idle})),
 // desk.icon(name, svgPaths), desk.dictKind(name, spec). Exports: Maestro.modules.get(id).
-const MOD_RESERVED = ['d:', 'f:', 'u:', 'm:', 'q:', 'g:', ...Object.values(WIN_KINDS).map((k) => k.pfx).filter(Boolean)]; // window keys of the core
+const MOD_RESERVED = ['d:', 'f:', 'u:', 'm:', 'q:', 'g:', PCS_ID, ...Object.values(WIN_KINDS).map((k) => k.pfx).filter(Boolean)]; // window keys of the core
 const modShown = (x, d) => { try { return x.visible ? !!x.visible(d) : true; } catch (e) { return false; } };
 function modWindow(mid, type, spec) {
   const pre = spec.prefix || '';
@@ -2300,7 +2305,7 @@ function deskFind(ref) {
   const ask = kind === '' || kind === 'question' || kind === 'decision' || kind === 'todo';
   // inside: item in the window; ways: what leads there (PC); phWays: same on the phone; also: other windows that show it
   const spot = (k, title, win, { inside = [], ways = [], phWays = ['#ph-menu-btn'], also = [], box = [], open }) => {
-    const seen = (w) => (ph ? phStack.at(-1) === w || (w === AD_ID && ['questions', 'decision'].includes(phStack.at(-1))) || (isMach(w) && phStack.at(-1) === 'pc') || (w === 'console' && !phStack.length)
+    const seen = (w) => (ph ? phStack.at(-1) === w || (w === AD_ID && ['questions', 'decision'].includes(phStack.at(-1))) || ((isMach(w) || w === PCS_ID) && phStack.at(-1) === 'pc') || (w === 'console' && !phStack.length)
       : objs.has(w) && !wins[w]?.min && (!fullId || fullId === w) && (fullId === w || isVisible(w)));
     const at = [win, ...also].find(seen), shown = !!at;
     const rim = at === AD_ID ? '.adwin.ad-tray>.ad-rim' : q('data-obj', at || ''); // "To decide": around its tray
@@ -2326,17 +2331,17 @@ function deskFind(ref) {
     } }) : null;
   }
   if (kind === 'back') {
-    const m = D.machines.find((x) => x.name === id), w = 'm:' + id;
-    return m ? spot('machine', m.place || id, w, { phWays: ['#ph-menu-btn', '[data-ph="pc"]'], open: () => { if (ph) phOpen('pc'); else { winFull(null); toFront(w); if (!isVisible(w)) centerOn(w); wave(w); } } }) : null;
+    const m = D.machines.find((x) => x.name === id), own = !ph && pcs.out.has(id), w = own ? 'm:' + id : PCS_ID; // its own card, else its row in « Machines »
+    return m ? spot('machine', m.place || id, w, { inside: own ? [] : [pcsRow(id)], phWays: ['#ph-menu-btn', '[data-ph="pc"]'], open: () => { if (ph) phOpen('pc'); else { if (!own) pcsPick(id); pcsGo(w); } } }) : null;
   }
   if (kind === 'ready') return spot('memory', '', MEM_ID, { ways: ['#mem-btn'], phWays: ['#ph-menu-btn', '[data-ph="' + MEM_ID + '"]'], open: () => openMemWin() });
   const m = kind === '' && meetById(id);
-  if (m) return spot('meeting', m.subject, 'mt:' + id, { box: ['mt:' + id], ways: ['.mat ' + q('data-meet', id)], open: () => openMeetWin(id) });
+  if (m) return spot('meeting', m.subject, 'mt:' + id, { box: ['mt:' + id], ways: ['.mat ' + (world.querySelector('.mat ' + q('data-meet', id)) ? q('data-meet', id) : pcsRow(m.machine))], open: () => openMeetWin(id) });
   const t = [...D.tasks, ...(D.older || [])].find((x) => x.id === id);
   if (!t || (kind === 'blocked' && !(t.state === 'running' && t.blocked))) return null;
-  const row = '.mat ' + q('data-task', id); // line of the task on the card of its PC, else the History button
+  const row = '.mat ' + q('data-task', id), pc = pcsRow(t.machine); // the task on its PC, else the row of that PC, else the History button
   return spot(t.state === 'running' && t.blocked ? 'blocked' : 'task', taskTitle(t), 't:' + id, { also: ['r:' + id], box: ['t:' + id, 'r:' + id],
-    ways: [world.querySelector(row) ? row : '#hist-btn'], phWays: ['#ph-menu-btn', '[data-ph="' + HIST_ID + '"]'], open: () => openTaskWin(id) });
+    ways: [world.querySelector(row) ? row : t.state === 'running' && world.querySelector(pc) ? pc : '#hist-btn'], phWays: ['#ph-menu-btn', '[data-ph="' + HIST_ID + '"]'], open: () => openTaskWin(id) });
 }
 const DESK = {
   get D() { return D; }, get zoom() { return V.z; }, find: deskFind, wins, objs, pos, phStack, world, msgEl,

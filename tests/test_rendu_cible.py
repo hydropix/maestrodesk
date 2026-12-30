@@ -93,7 +93,7 @@ class TestRenduCible(unittest.TestCase):
       D.machines = [{ name: 'pcx', place: 'PCX', projects: [{ name: 'appli-x', state: 'running' }], running: true, health: {}, quota: null, metrics: null,
         last: { state: 'running', project: 'appli-x', title: 'T', age: dur, ended_ago: null } }];
       D.tasks = [{ id: '1215-000001-0001', project: 'appli-x', machine: 'pcx', state: 'running', title: 'Tâche longue', age: dur, duration: dur, ended_ago: null }];
-      D.meetings = []; }"""
+      D.meetings = []; pcs.out.add('pcx'); }"""
 
     def frozen(self, body):
         """Runs body with a fake D in one synchronous call (no reading in between), then puts D back."""
@@ -154,7 +154,7 @@ class TestRenduCible(unittest.TestCase):
         b = self.b
         b.js("""(() => { __stab.reset(); const was = D; D = JSON.parse(JSON.stringify(D));
           D.machines = [{ name: 'pcy', place: 'PCY', projects: [], running: false, health: {}, quota: null, metrics: null, last: null }];
-          delete sigs.machines; renderMachines(); const el = objs.get('m:pcy'); el.innerHTML = el.innerHTML; D = was; })()""")
+          pcs.out.add('pcy'); delete sigs.machines; renderMachines(); const el = objs.get('m:pcy'); el.innerHTML = el.innerHTML; D = was; })()""")
         b.wait("__stab.report().objects.some((o) => o.id === 'm:pcy' && o.rebuilds >= 1 && o.opens >= 1)")
         r = b.js("""(() => { stab.gest = 0; stabTick(); __stab.reset(); const id = 'console', p0 = pos[id].slice();
           pos[id] = [p0[0] + 40, p0[1]]; stabTick(); const after = __stab.report(); pos[id] = p0; placeObj(id);

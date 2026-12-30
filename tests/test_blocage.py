@@ -182,6 +182,7 @@ class Evenements(unittest.TestCase):
 
 try:
     import test_layout as tl
+    from pc_cards import own_cards  # noqa: E402
     import test_decisions as td
 except Exception:  # noqa: BLE001
     tl = td = None
@@ -223,7 +224,7 @@ class FichePc(unittest.TestCase):
         b = self.b
         b.screen(1400, 900)
         b.goto(self.s.base + "/")
-        b.wait("document.querySelectorAll('.machine').length === 1")
+        own_cards(b, 1)
         b.wait("document.querySelector('.machine .prow.blk') !== null")
         b.js("""(() => { pos['m:pc-gpu'] = [60, -1400]; placeObj('m:pc-gpu'); fit({x: 40, y: -1420, w: 620, h: 760}, 1, true); })()""")
         time.sleep(1)
@@ -239,6 +240,7 @@ class FichePc(unittest.TestCase):
         self.shot("fiche-pc-bloquee-clair")
         b.js("localStorage.setItem('maestro-theme', 'dark')")
         b.goto(self.s.base + "/")
+        own_cards(b, 1)
         b.wait("document.querySelector('.machine .prow.blk') !== null")
         b.js("""(() => { pos['m:pc-gpu'] = [60, -1400]; placeObj('m:pc-gpu'); fit({x: 40, y: -1420, w: 620, h: 760}, 1, true); })()""")
         time.sleep(1)

@@ -16,6 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_layout as tl  # noqa: E402
+from pc_cards import own_cards  # noqa: E402
 import test_decisions as td  # noqa: E402  (Server)
 from test_historique_pc import mouse  # noqa: E402
 
@@ -88,7 +89,7 @@ class TestCartesPc(unittest.TestCase):
         b.goto(self.s.base + "/")
         b.js(f"localStorage.setItem('maestro-theme', '{theme}')")
         b.goto(self.s.base + "/")
-        b.wait("document.querySelectorAll('.machine').length === 4")
+        own_cards(b, 4)
         b.js("""(() => { const ids = ['m:repos', 'm:actif', 'm:attente', 'm:eteint']; ids.forEach((id, i) => { pos[id] = [60 + (i % 2) * 640, -1400 + Math.floor(i / 2) * 760]; placeObj(id); });
           fit({x: 30, y: -1430, w: 1300, h: 1560}, 1, true); })()""")
         time.sleep(1)
@@ -312,18 +313,24 @@ class TestCartesPc(unittest.TestCase):
         b.js("localStorage.setItem('maestro-theme', 'dark')")
         b.goto(self.s.base + "/")
         b.wait("document.documentElement.classList.contains('phone')")
-        b.wait("document.querySelectorAll('.machine').length === 4")
+        b.wait("document.querySelectorAll('.pcs-ln').length === 4")
         b.js("phOpen('pc')")
         time.sleep(1)
-        # Nothing overflows the card; active and waiting readable
-        over = b.js("""[...document.querySelectorAll('.ph-body .machine')].map((m) => m.scrollWidth - m.clientWidth)""")
+        # The list: one row per PC, nothing overflows; active and waiting readable
+        over = b.js("""[...document.querySelectorAll('.ph-body .pcs-ln')].map((m) => m.scrollWidth - m.clientWidth)""")
+        self.assertEqual(len(over), 4)
         self.assertTrue(all(o <= 1 for o in over), over)
-        self.assertTrue(b.js("!!document.querySelector('.ph-body .machine.c-ask')"))
-        self.assertTrue(b.js("!!document.querySelector('.ph-body .runs .prow')"))
-        self.assertEqual(b.js("document.querySelectorAll('.ph-body .hero.ask, .ph-body .prow.ask, .ph-body .pw').length"), 0)
-        self.assertFalse(b.js("!!document.querySelector('.ph-body .reply')"))
-        self.assertTrue(b.js("[...document.querySelectorAll('.ph-body .drawer > summary')].length >= 3"))
+        self.assertTrue(b.js("document.querySelector('.ph-body .pcs-ln[data-pc=attente]').classList.contains('nd')"))
+        self.assertEqual(self.text(".ph-body .pcs-ln[data-pc=actif] .pcs-cn"), "3 tâches, 1 réunion")
         self.shot("cartes-pc-telephone")
+        # A touch on a row: the panel of the PC, with its tasks and meetings; back: the list
+        b.js("document.querySelector('.ph-body .pcs-ln[data-pc=actif] .pcs-av').click()")
+        b.wait("phStack.at(-1) === 'm:actif' && document.querySelectorAll('.ph-body .pcs-t:not(.done)').length === 4")
+        self.assertEqual(self.text("#ph-title").upper(), "ACTIF")
+        self.assertLessEqual(b.js("(() => { const m = document.querySelector('.ph-body .machine'); return m.scrollWidth - m.clientWidth; })()"), 1)
+        b.js("phBack()")
+        b.wait("phStack.at(-1) === 'pc' && document.querySelectorAll('.ph-body .pcs-ln').length === 4")
+        self.shot("cartes-pc-telephone-retour")
 
 
 if __name__ == "__main__":

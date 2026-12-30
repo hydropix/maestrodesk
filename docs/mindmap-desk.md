@@ -14,7 +14,7 @@ classes `.mmap-*` (`.mm-*` belongs to the mini-map), tokens `--mmap-*` in both t
 | Item | Behaviour |
 |---|---|
 | Window | Layout window `m:<map id>` (`wins` type `mindmap`: `{map}`), 240 px wide: kicker « Mind map », ×, root text (3 lines), « n idées », badge « n propositions » when proposals wait. Moved, filed in boxes (box kind `mindmap`), restored at reload; closed at the first read if the map no longer exists (`MMUI` sync) |
-| PC cards | Machines are `m:<machine>` too: `isMach(id)` (`app.js`) = `m:` **and** not a `mindmap` window (mini-map, phone « PC » list, removal of machines that left) |
+| PC cards | Detached machines (phone: all) are `m:<machine>` too: `isMach(id)` (`app.js`) = `m:` **and** not a `mindmap` window (mini-map, phone « PC » list, removal of machines that left) |
 | Unfold | Double-click on the card (capture listener on `#vp`, element under the pointer: the drag captures the pointer there), or Enter / Space on its face (a click without moving focuses it). The unfolded state is not stored |
 | Create | Floor menu « + Nouvelle mind map » (shown when `/api/state` has `mindmaps_rev`): `new` with the title « Sans titre », card centred on the clicked spot, unfolded with the root in edit mode (text selected) |
 | Close | ×: the window closes, the map stays; toast « Mind map fermée · Rouvrir » (8 s). The floor menu lists up to 6 closed maps (live, neither on the desk nor in a box, most recent first): « Rouvrir « titre » » |

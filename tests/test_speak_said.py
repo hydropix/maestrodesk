@@ -24,6 +24,7 @@ let phone = false, fullId = null, view = new Set(), rows = new Set(), calls = []
 const isPhone = () => phone, phStack = [], wins = {}, objs = new Map(), V = { z: 0.5 };
 const D = { tasks: [], older: [], machines: [], meetings: [], chat: [], dec: [], todo: [], speak_said: [] };
 const isMach = (id) => id.startsWith('m:');
+const PCS_ID = 'pcs', pcs = { out: new Set() }, pcsRow = (n) => `.pcs-ln[data-pc="${n}"]`, pcsPick = (n) => calls.push(['pick', n]), pcsGo = (w) => calls.push(['go', w]);
 const isVisible = (id) => view.has(id), adItems = () => D.dec, todoItems = () => D.todo, adTarget = (k) => k, decId = (k) => 'd:' + k;
 const todoTitle = (l) => l.label, taskTitle = (t) => t.title, meetById = (id) => D.meetings.find((m) => m.id === id);
 const world = { querySelector: (s) => rows.has(s) };
@@ -78,7 +79,7 @@ console.log(JSON.stringify(out));""", dom=False)
         got = self.js("""
 D.tasks = [{ id: 't1', title: 'Rendu', state: 'done' }, { id: 't2', title: 'Scène', state: 'running', blocked: {} }];
 D.meetings = [{ id: 'r1', subject: 'Point' }]; D.dec = [{ key: 'l:c', task: 't1', title: 'Couleur' }]; D.chat = [{ id: 'n1' }]; D.machines = [{ name: 'pc-a', place: 'Atelier' }];
-rows.add('.mat [data-task="t2"]');
+rows.add('.mat [data-task="t2"]'); rows.add('.mat [data-meet="r1"]');
 const k = (kind, id) => { const s = deskFind({ kind, id }); return s && [s.kind, s.title, s.win, s.marks.at(-1)]; };
 const out = [k('', 'c'), k('', 't1'), k('done', 't1'), k('', 't2'), k('', 'r1'), k('', 'zz'), k('message', 'n1'), k('back', 'pc-a')];
 deskFind({ kind: '', id: 'c' }).open(); deskFind({ kind: 'done', id: 't1' }).open();
@@ -86,9 +87,25 @@ phone = true; out.push(k('', 'c'), k('done', 't1')); phStack.push('questions'); 
 console.log(JSON.stringify([out, calls]));""", dom=False)
         self.assertEqual(got[0], [["decision", "Couleur", "ad", "#c-pend"], ["decision", "Couleur", "ad", "#c-pend"], ["task", "Rendu", "t:t1", "#hist-btn"],
                                   ["blocked", "Scène", "t:t2", '.mat [data-task="t2"]'], ["meeting", "Point", "mt:r1", '.mat [data-meet="r1"]'], None,
-                                  ["message", "", "console", None], ["machine", "Atelier", "m:pc-a", None],
+                                  ["message", "", "console", None], ["machine", "Atelier", "pcs", None],
                                   ["decision", "Couleur", "ad", "#ph-q"], ["task", "Rendu", "t:t1", '[data-ph="hist"]'], True])
         self.assertEqual(got[1], [["dec", "l:c"], ["task", "t1"]])
+
+    def test_machine_in_the_card_or_detached(self):
+        """A PC: its row in « Machines », or its own card; a task that no pane shows: the row of its PC."""
+        got = self.js("""
+D.machines = [{ name: 'pc-a', place: 'Atelier' }];
+D.tasks = [{ id: 't1', title: 'Rendu', state: 'running', machine: 'pc-a' }, { id: 't2', title: 'Fini', state: 'done', machine: 'pc-a' }];
+D.meetings = [{ id: 'r1', subject: 'Point', machine: 'pc-a' }];
+rows.add('.pcs-ln[data-pc="pc-a"]'); show('pcs');
+const back = () => { const s = deskFind({ kind: 'back', id: 'pc-a' }); s.open(); return [s.win, s.shown, s.marks]; };
+const out = [back(), ...['t1', 't2', 'r1'].map((id) => deskFind({ kind: '', id }).marks.at(-1))];
+pcs.out.add('pc-a'); show('m:pc-a'); out.push(back());
+phone = true; phStack.push('pc'); out.push(back().slice(0, 2));
+console.log(JSON.stringify([out, calls]));""", dom=False)
+        row = '.pcs-ln[data-pc="pc-a"]'
+        self.assertEqual(got[0], [["pcs", True, ['[data-obj="pcs"]', row]], row, "#hist-btn", ".mat " + row, ["m:pc-a", True, ['[data-obj="m:pc-a"]']], ["pcs", True]])
+        self.assertEqual(got[1], [["pick", "pc-a"], ["go", "pcs"], ["go", "m:pc-a"], ["ph", "pc"]])
 
     def test_banner_outline_and_looked_at(self):
         got = self.js("""

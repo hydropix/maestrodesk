@@ -15,7 +15,7 @@ Fits in 360 × 780 without scrolling, with 12 tools. From top to bottom:
 |---|---|
 | Quota line | "Quota: 5 h 13 % · 7 d 42 %"; above 95 % in red |
 | Counters | To decide (`questions`, blue above 0), To do (`af`), Running (`run`: running and queued), To read (`unread`). A touch opens the list |
-| Tools, 3 per line | PC (`pc`), History (`hist`), Journal (`jr`) / Discussions (`talks`), Memory (`mem`), Documents (`ph-docs`) / Post-its (`pis`), New post-it (`pi-new`), Boxes (`ph-boxes`), then the entries of the active modules (`mod:<module>:<id>`; their `sub` is a tooltip), then Update (`upd`), only when there is one |
+| Tools, 3 per line | PC (`pc`: list of the machines, then one panel per machine, [machines-card](machines-card.md#phone)), History (`hist`), Journal (`jr`) / Discussions (`talks`), Memory (`mem`), Documents (`ph-docs`) / Post-its (`pis`), New post-it (`pi-new`), Boxes (`ph-boxes`), then the entries of the active modules (`mod:<module>:<id>`; their `sub` is a tooltip), then Update (`upd`), only when there is one |
 | Settings | Theme (`theme`), Notifications (`push`) |
 
 A panel opened from the menu goes back to it ("‹ Menu", the phone's own back, Escape: `phVia`, `phUp`); opened from elsewhere, or

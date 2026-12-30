@@ -1,0 +1,50 @@
+# Card « Machines »
+
+Parent: [architecture](architecture.md). Related: [desk-layout](desk-layout.md) · [phone](phone.md) · [modules](modules.md#desk-side).
+
+One card for all the PCs (`pcs`, `PCS_ID`): a row of fixed height per PC and a pane for the chosen one. Its size and place only
+change by the user's hand. Code: `web/static/pc-list.js`, `web/static/pc-list.css`; what a PC says (state, tasks, badges, notes) and
+the card of one PC: `web/static/pc-cards.js`; dials and gauges: `web/static/pc-gauges.js`.
+
+## What goes where
+
+| Element | Row | Pane |
+|---|---|---|
+| Name | Click = write to the Producer, Shift + click = rename | Same |
+| Buttons of the modules on the first line (`place: 'state'`) | Icon, word in the title | Icon, word on hover |
+| Quota | Small dial | Dial, 5 h and week with their reset |
+| CPU, memory, GPU, disk | Four small gauges (`pcsMini`) | Gauges with peaks and amounts |
+| Your turn, lines of the modules (shutting down…), alerts, sign-in to redo (`pcsNotice`) | Third line: the first of them, `+n` for the others; else the oldest task, else the last one | One line kept free for them, all of them, with their buttons |
+| Running tasks and meetings | Their number | Tiles, oldest first: one that starts goes last, a blocked one stays in place |
+| Ended less than an hour ago | — | Tiles after the running ones |
+| Tasks, Meetings, Asleep, links of the modules, « + Meeting » | — | Bottom line; the open list scrolls above it. Same keys of the layout as the tabs of the card of a PC (`open.mh`, `open.mo`) |
+| Question or action waiting | Thin slate outline | Same |
+
+## Rules
+
+| Subject | Rule |
+|---|---|
+| Columns | From the width of the card only (`PCS_COLS`): pane under the list below 900 px, beside it from 900, second pane from 1500 (the PC chosen before) |
+| Size | 1000 × 560 at first, 380 × 320 at least; corner `.win-rs`; kept in `sizes.pcs`. Place in `pos.pcs`; first one: a free place beside the console |
+| Order | Drag of a row (mouse: anywhere but on its buttons; finger, stylus: its handle), Escape cancels. Keyboard: ↑ ↓ on the handle, or Alt + ↑ ↓ on the row; ↑ ↓ alone move the focus, Enter chooses |
+| | A PC never seen goes last; one gone from the registry finds its place again when it comes back. The activity never moves a row |
+| Own card | « Detach » in the pane: card `m:<machine>`, at the place it had last, 580 × 620 at first, its own size (`sizes['m:<machine>']`), what does not fit scrolls. Its row stays; a click on it goes to the card; « Put back » on both |
+| Redraw | Each row and each pane is written alone, only if what it says changed (`machPut`): scroll, focus and name being typed stay. During a drag the rows slide (`transform`); a PC that comes or goes waits for the drop, and so does the reload after a change on another PC (`laySafe`) |
+
+Layout key `pcs`: `{order, sel, prev, out}` (`pcsSaved`).
+
+## Phone
+
+« PC » opens the list, in words instead of gauges; a touch on a row opens the panel `m:<machine>` (`paneHtml` too). The phone has its own
+layout: it reads the order of the desktop one (`pcsCommon`, `GET /api/layout?c=desktop`) and never writes it; no reordering nor
+detaching there.
+
+## Going back
+
+`pos['m:<machine>']` of the layouts written before this card is never removed: an older desk puts its cards back where they were,
+unless a PC has been detached and moved since.
+
+## Not verified
+
+- With a finger or a stylus: handle, scroll of the list, phone panels.
+- A real desk with its many windows: first place of the card.
