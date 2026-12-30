@@ -260,6 +260,15 @@ class MachinesCard(unittest.TestCase):
         self.b.wait(f"D.tasks.some((t) => t.id === '{i}') && document.querySelector('.pcs-ln[data-pc=cave] .pcs-cn')", 20)
         self.b.settle()
         self.assertEqual(self.b.js(ROWS_PH), before, "une tâche qui arrive ne décale pas la liste du téléphone")
+        for w in (390, 360):  # nor do longer figures
+            with self.subTest(width=w):
+                self.b.screen(w, 844, mobile=True)
+                self.b.settle()
+                r = self.b.js(f"""(() => {{ const read = () => {ROWS_PH}, e = document.querySelector('.pcs-ln .pcs-tx'), a = read();
+                  e.innerHTML = 'CPU <b>100 %</b>, mém. <b>100 %</b>, VRAM <b>100 %</b>, disque <b>96,0 Go</b>';
+                  return [a, read(), e.scrollHeight <= e.clientHeight && e.scrollWidth <= e.clientWidth]; }})()""")
+                self.assertEqual(r[0], r[1])
+                self.assertTrue(r[2], "chiffres coupés")
 
 
 if __name__ == "__main__":

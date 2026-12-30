@@ -37,7 +37,7 @@ Layout key `pcs`: `{order, sel, prev, out}` (`pcsSaved`).
 
 « PC » opens the list, in words instead of gauges; a touch on a row opens the panel `m:<machine>` (`paneHtml` too). The phone has its own
 layout: it reads the order of the desktop one (`pcsCommon`, `GET /api/layout?c=desktop`) and never writes it; no reordering nor
-detaching there.
+detaching there. The rows keep their height there too: three lines of text, then the figures on one line (two kept free below 390 px wide).
 
 ## Going back
 

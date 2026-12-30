@@ -138,6 +138,9 @@
 .ph-body .pcs-m .pcs-av{flex-wrap:wrap;white-space:normal}
 .ph-body .blk-done{height:32px;padding:0 12px;font-size:13.5px}
 .pcs-tx{font:500 13px/19px Inter,sans-serif;color:var(--txt2)}
+/* list of the phone: a longer value never changes the height of a row (one line; two kept on the narrowest screens) */
+.pcs-ln .pcs-tx{height:19px;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:389px){.pcs-ln .pcs-tx{height:38px;white-space:normal}}
 .pcs-tx b{font-weight:600;color:var(--txt-h)}
 .pcs-tx b.warn{color:var(--o3)}
 .pcs-tx b.alert{color:var(--r3)}
