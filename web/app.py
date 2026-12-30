@@ -53,7 +53,6 @@ import answered  # noqa: E402  (decisions answered, shared by every browser: ans
 import todo  # noqa: E402  (steps of the things to do ticked by the Director, shared by every browser: todo.json)
 import fiches  # noqa: E402  (card identity: a document delivered several times = a single card)
 import agenda  # noqa: E402  (upcoming deadlines of the clock: quota resets, dated registry, timers)
-import lines  # noqa: E402  (complete lines of a growing file, one at a time)
 import memlog  # noqa: E402  (memory record of this service, docs/architecture.md#memory-record)
 import journal  # noqa: E402  (consolidated journal: view computed at read time from the traces, re-read live)
 import chats  # noqa: E402  (free discussions: disposable isolated sessions on the host)
@@ -78,6 +77,8 @@ from page import (STATIC, _I18N_SLOT, _LOCALES, _PAGE_CACHE, _PLACEHOLDER, _page
 from task_titles import (DIRECT_SUFFIX, OLD_DIRECT_SUFFIXES, PREAMBLE, QUOTE, TASK_SPLIT, TITLE_MAX, TITLES,  # noqa: E402,F401
                          USER_ALIASES, USER_LABEL, USER_QUOTE, USER_TITLE, _NAMES_ALT, _TITLE_ALT, _clean, _persona_alt,
                          _sentences, _shorten, guess_title, task_title)
+from machines_view import (CONFIG_LOCK, PLACE_RE, QUOTAS, QuotaScan, machines, quotas, read_json,  # noqa: E402,F401
+                           rename_machine)
 import transcript  # noqa: E402  (reading of the Producer's conversation)
 from transcript import CHAT_LIMIT, COMPACT_DROP, Transcript, iso_age, iso_epoch  # noqa: E402,F401
 from transcript_text import (COMPACT_PREFIX, EVENT_TAGS, FIX_NOTE, HANDOFF_TAG, HANDOFF_TAGS, HIDDEN, INTERRUPTED,  # noqa: E402,F401
@@ -805,131 +806,6 @@ def dismiss_task(task_id, note=""):
         msg = dispatch.dismiss_question(task_id, note)
         d = dispatch.task_dir(task_id)
         return {"ok": True, "message": msg, "dismissed": dismissed_of(dispatch.read_meta(d))}
-
-
-def read_json(path):
-    try:
-        return json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {}
-
-
-class QuotaScan:
-    """Last Anthropic quota seen in the stream-json flow of each task (rate_limit_event).
-    Incremental reading: only the bytes added since the last pass are read."""
-
-    def __init__(self):
-        self.seen = {}  # task_id -> [offset, quota, at]
-        self.lock = threading.Lock()
-
-    def latest(self, rows):
-        res = {}  # machine -> {five_hour, seven_day, at}
-        with self.lock:
-            for r in rows:
-                out = dispatch.TASKS / r["id"] / "out.json"
-                try:
-                    size, mtime = out.stat().st_size, out.stat().st_mtime
-                except OSError:
-                    continue
-                entry = self.seen.setdefault(r["id"], [0, None, None])
-                if size > entry[0]:
-                    new = lines.Lines(out, entry[0])
-                    for line in new:
-                        if b'"rate_limit_event"' in line:
-                            try:
-                                q = dispatch.quota_of(json.loads(line))
-                            except (json.JSONDecodeError, AttributeError):
-                                q = None
-                            if q:
-                                entry[1], entry[2] = q, mtime
-                    entry[0] = new.offset
-                if entry[1] and (r["machine"] not in res or entry[2] > res[r["machine"]]["at"]):
-                    res[r["machine"]] = {**entry[1], "at": entry[2]}
-        return res
-
-
-QUOTAS = QuotaScan()
-
-
-def quotas(cfg, tasks, health):
-    """Most recent quota of each account: task flows, daily check,
-    periodic reading (quota.json, maestro-quota.timer). Shared by the machines of the account."""
-    by_account = {}
-
-    def keep(acc, q):
-        if q and q.get("at") and (acc not in by_account or q["at"] > by_account[acc]["at"]):
-            by_account[acc] = q
-
-    account_of = lambda name: cfg["machines"].get(name, {}).get("account") or name
-    for name, q in QUOTAS.latest(tasks).items():
-        keep(account_of(name), q)
-    for name, h in health.get("machines", {}).items():
-        keep(account_of(name), h.get("quota"))
-    for acc, q in read_json(dispatch.HOME / "quota.json").get("accounts", {}).items():
-        keep(acc, q)
-    return by_account
-
-
-def machines(tasks):
-    cfg = dispatch.load_config()
-    health = read_json(dispatch.HOME / "health.json")
-    by_account = quotas(cfg, tasks, health)
-    metrics = read_json(dispatch.HOME / "metrics.json").get("machines", {})
-    for name, m in metrics.items():  # same rule as the launches (docs/memory.md), not a second threshold in the page
-        if name in cfg["machines"] and dispatch.memory_state(cfg, name)["state"] == "low":
-            m["commit_low"] = True
-    latest = {}
-    for t in tasks:  # from most recent to oldest
-        latest.setdefault(t["project"], t)
-    res = []
-    for name, m in cfg["machines"].items():
-        projects = []
-        for pname, p in cfg["projects"].items():
-            if p["machine"] != name:
-                continue
-            t = latest.get(pname)
-            st = "idle"
-            if t:
-                if t["state"] == "running":
-                    st = "running"
-                elif t["state"] == "needs_input" and not t["answered"]:
-                    st = "question"
-                elif t["state"] in ("done", "failed", "interrupted") and (not t["seen"] or (t["ended_ago"] or 1e9) < 3600):
-                    st = t["state"]
-            row = {"name": pname, "state": st}
-            if dispatch.obsolete_of(p) is not None:  # hidden from the desk's project choices (docs/tasks.md#obsolete-projects)
-                row["obsolete"] = True
-            projects.append(row)
-        mine = [t for t in tasks if t["machine"] == name]
-        last = mine[0] if mine else None
-        res.append({"name": name, "place": m.get("place", ""), "account": m.get("account", ""),
-                    "health": health.get("machines", {}).get(name, {}), "projects": projects,
-                    "running": sum(t["state"] == "running" for t in mine),
-                    "last": last and {"project": last["project"], "title": last["title"], "state": last["state"], "age": last["age"],
-                                      "ended_ago": last["ended_ago"]},
-                    "quota": by_account.get(m.get("account") or name), "metrics": metrics.get(name)})
-    maestro = by_account.get(dispatch.producer_account(cfg))
-    return res, health.get("checked"), maestro
-
-
-PLACE_RE = re.compile(r"[^\x00-\x1f\x7f<>]{1,40}")
-
-
-def rename_machine(name, place):
-    """Display name of a machine (place field of config.json). In-place write (same inode):
-    the web service may only write this file (ReadWritePaths), not its folder."""
-    place = " ".join(place.split())
-    if not PLACE_RE.fullmatch(place):
-        raise ValueError(i18n.t("srv.nom_vide_trop_long_40_max"))
-    with CONFIG_LOCK:
-        cfg = dispatch.load_config()
-        if name not in cfg["machines"]:
-            raise ValueError(i18n.t("srv.machine_inconnue_2"))
-        cfg["machines"][name]["place"] = place
-        dispatch.save_config(cfg)
-
-
-CONFIG_LOCK = threading.Lock()
 
 
 def maestro_expiry():

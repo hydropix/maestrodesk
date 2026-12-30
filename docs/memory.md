@@ -2,7 +2,7 @@
 
 Parent: [tasks](tasks.md). Related: [configuration](configuration.md#settings) · [architecture](architecture.md). Code:
 `dispatch/metrics_probe.py` (`commit_of`, `commit_local`), `dispatch/machine_state.py` (`memory_state`, `memory_check`,
-`memory_note`), `web/app.py` (`machines`), slot `memory_low` of `prompts/worker/<lang>.md`. Tests:
+`memory_note`), `web/machines_view.py` (`machines`), slot `memory_low` of `prompts/worker/<lang>.md`. Tests:
 `tests/test_memory.py`.
 
 Windows refuses an allocation when the **commit** limit (RAM + page file) is reached, even with a lot of free RAM: an

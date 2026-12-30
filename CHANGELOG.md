@@ -259,6 +259,8 @@ once releases start.
 - Desk: the reading of the Producer's conversation moves from `app.py` to `web/transcript.py`, the functions on its texts to
   `web/transcript_text.py`, unchanged.
   **Upgrading**: deploy `web`, restart `maestro-web`.
+- Desk: the data of the PC cards moves from `app.py` to `web/machines_view.py`, unchanged. **Upgrading**: deploy `web`, restart
+  `maestro-web`.
 - Desk: the gauges of the PC cards (quota dials and chips, PC resources) move from `app.js` to `web/static/pc-gauges.js`,
   unchanged. **Upgrading**: deploy `web`, restart `maestro-web`, reload the pages.
 - Desk: the display of Markdown moves from `app.js` to `web/static/desk-md.js`, the reading of the questions (options,
