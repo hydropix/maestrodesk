@@ -1,0 +1,60 @@
+{
+ "mailbox": {
+  "files": {
+   "inbox.jsonl": "{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"the task\"}}\n{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"[<slip_by_default>, 08:00] read in time\"}}\n{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"[user, <slip_by_relay>, 08:00] never read é\"}}\n{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"[user, <slip_by_desk>, 08:00] nor this\\none\"}}\n",
+   "slips.jsonl": "{\"id\": \"00000001\", \"at\": 1800000000.5, \"by\": \"<slip_by_default>\", \"text\": \"read in time\", \"n\": 2, \"via\": \"inbox\"}\n{\"id\": \"00000002\", \"at\": 1800000000.5, \"by\": \"<slip_by_default>\", \"text\": \"never read é\", \"relay\": true, \"n\": 3, \"via\": \"inbox\"}\n{\"id\": \"00000003\", \"at\": 1800000000.5, \"by\": \"desk\", \"text\": \"nor this\\none\", \"desk\": true, \"n\": 4, \"via\": \"inbox\"}\n"
+  },
+  "relaunch": {
+   "prompts": [
+    "<late>\n\n[user, <slip_by_relay>, 08:00] never read é\n\n---\n\n[user, <slip_by_desk>, 08:00] nor this\none"
+   ],
+   "sent": "{\"00000002\": {\"to\": \"1230-000000-0001\", \"at\": 1800000000.5}, \"00000003\": {\"to\": \"1230-000000-0001\", \"at\": 1800000000.5}}"
+  }
+ },
+ "older_task": {
+  "files": {
+   "after.jsonl": "{\"id\": \"00000004\", \"at\": 1800000000.5, \"by\": \"<slip_by_default>\", \"text\": \"for later\", \"relay\": true, \"via\": \"after\"}\n{\"id\": \"00000005\", \"at\": 1800000000.5, \"by\": \"<slip_by_default>\", \"text\": \"and this\", \"via\": \"after\"}\n",
+   "slips.jsonl": "{\"id\": \"00000004\", \"at\": 1800000000.5, \"by\": \"<slip_by_default>\", \"text\": \"for later\", \"relay\": true, \"via\": \"after\"}\n{\"id\": \"00000005\", \"at\": 1800000000.5, \"by\": \"<slip_by_default>\", \"text\": \"and this\", \"via\": \"after\"}\n"
+  },
+  "relaunch": {
+   "prompts": [
+    "<late>\n\n[user, <slip_by_relay>, 08:00] for later\n\n---\n\n[<slip_by_default>, 08:00] and this"
+   ],
+   "sent": "{\"00000004\": {\"to\": \"1230-000000-0001\", \"at\": 1800000000.5}, \"00000005\": {\"to\": \"1230-000000-0001\", \"at\": 1800000000.5}}"
+  }
+ },
+ "partly_sent": {
+  "files": {
+   "inbox.jsonl": "{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"the task\"}}\n{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"[<slip_by_default>, 08:00] sent before\"}}\n{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"[<slip_by_default>, 08:00] still to send\"}}\n",
+   "slips.jsonl": "{\"id\": \"00000006\", \"at\": 1800000000.5, \"by\": \"<slip_by_default>\", \"text\": \"sent before\", \"n\": 2, \"via\": \"inbox\"}\n{\"id\": \"00000007\", \"at\": 1800000000.5, \"by\": \"<slip_by_default>\", \"text\": \"still to send\", \"n\": 3, \"via\": \"inbox\"}\n",
+   "slips_sent.json": "{\"00000006\": {\"to\": \"1229-000000-aaaa\", \"at\": 1800000000.5}}"
+  },
+  "relaunch": {
+   "prompts": [
+    "<late>\n\n[<slip_by_default>, 08:00] still to send"
+   ],
+   "sent": "{\"00000006\": {\"to\": \"1229-000000-aaaa\", \"at\": 1800000000.5}, \"00000007\": {\"to\": \"1230-000000-0001\", \"at\": 1800000000.5}}"
+  }
+ },
+ "all_sent": {
+  "files": {
+   "after.jsonl": "{\"id\": \"00000008\", \"at\": 1800000000.5, \"by\": \"<slip_by_default>\", \"text\": \"sent before\", \"via\": \"after\"}\n",
+   "slips.jsonl": "{\"id\": \"00000008\", \"at\": 1800000000.5, \"by\": \"<slip_by_default>\", \"text\": \"sent before\", \"via\": \"after\"}\n",
+   "slips_sent.json": "{\"00000008\": {\"to\": \"1229-000000-aaaa\", \"at\": 1800000000.5}}"
+  },
+  "relaunch": {
+   "prompts": [],
+   "sent": "{\"00000008\": {\"to\": \"1229-000000-aaaa\", \"at\": 1800000000.5}}"
+  }
+ },
+ "reminder": {
+  "files": {
+   "inbox.jsonl": "{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"the task\"}}\n{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"[dispatch, 08:00] dispatch's own\"}}\n",
+   "slips.jsonl": "{\"id\": \"00000009\", \"at\": 1800000000.5, \"by\": \"dispatch\", \"text\": \"dispatch's own\", \"auto\": true, \"n\": 2, \"via\": \"inbox\"}\n"
+  },
+  "relaunch": {
+   "prompts": [],
+   "sent": null
+  }
+ }
+}

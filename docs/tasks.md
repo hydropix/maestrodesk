@@ -4,7 +4,7 @@ Parent: [architecture](architecture.md). Sub-pages: [sub-agents and delegation s
 [reservable memory](memory.md). Related:
 [quota](quota.md) · [events](events.md) ·
 [configuration](configuration.md). Code: `dispatch/server.py` (MCP shell), `dispatch/core.py` (logic, with its
-[parts](architecture.md#parts-of-corepy) `runner.py` and `task_state.py`),
+[parts](architecture.md#parts-of-corepy) `runner.py`, `task_state.py` and `slips.py`),
 `dispatch/hygiene.py`. Marker lines (`QUESTION:`, `FILE:`, `WAIT:`, `RESUME:`, `[event]`; French forms `FICHIER:`, `ATTENTE:`, `REPRISE:`,
 `[événement]` are read too, see [i18n](i18n.md#protocol-markers)) are protocol
 strings, not translated; see the i18n page.
@@ -149,7 +149,7 @@ neither limited by nor killed with the events service. A refusal (frozen account
 every 120 s; only a `systemd-run` that cannot start falls back to the service's own process. A cancelled task is never restarted. `"glisser": false` in `config.json` restores the older
 behaviour. Injecting is refused for a frozen account and in survival mode ([quota](quota.md#alerts-and-hard-limit)).
 
-Header of an injected message (`core.slip_text`, slots of `prompts/worker/<lang>.md`), chosen by the record of
+Header of an injected message (`slips.slip_text`, slots of `prompts/worker/<lang>.md`), chosen by the record of
 `slips.jsonl` so a relaunch keeps it:
 
 | Record | Slot | Says |
@@ -162,7 +162,8 @@ Why: on 2026-12-19 two injected instructions were refused by the worker's permis
 wanted by the user; the old header never named the user. `slip_flush` wraps the unread messages again with
 `slip_wrap` (by dispatch's relaunch), each keeping its own header inside. `relay` is ignored when the session is
 resumed (the message is the user turn). An instance overriding `slip_wrap` gets the engine's `slip_wrap_user`
-unless it overrides that too. Tests: `tests/test_glisser.py` (`test_entete_*`). Not verified: the effect on the
+unless it overrides that too. Tests: `tests/test_glisser.py` (`test_entete_*`);
+files written by another version of the engine: `tests/test_slips_versions.py`. Not verified: the effect on the
 mode `auto` classifier of a real worker.
 
 On the desk, a `follow_up` that was injected (reply of `slip_reply`, recognized in French and English by `SLIPPED`

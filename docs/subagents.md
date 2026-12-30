@@ -1,7 +1,8 @@
 # Sub-agents of a task and delegation signals
 
 Parent: [tasks](tasks.md). Related: [configuration](configuration.md) · [events](events.md). Code:
-`dispatch/core.py` (`worker_agents`, `worker_env`, `nudge_sweep`, `chain_note`, `subagent_flag`), `dispatch/token_usage.py` (`stream_usage`),
+`dispatch/core.py` (`worker_agents`, `worker_env`), its parts `dispatch/slips.py` (`nudge_sweep`, `chain_note`,
+`subagent_flag`) and `dispatch/token_usage.py` (`stream_usage`),
 `dispatch/events.py` (`nudge_pass`), slots `subagent_rule`, `delegate_reminder`, `subagent_nudge_*` of
 `prompts/worker/<lang>.md`.
 

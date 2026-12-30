@@ -206,6 +206,9 @@ once releases start.
 
 ### Changed
 
+- Engine: the messages injected into a running task and the delegation reminders move from `core.py` to its part
+  `dispatch/slips.py`, unchanged; the task files keep their format, read by the version before and after
+  (`tests/test_slips_versions.py`). **Upgrading**: deploy `dispatch`, restart `maestro-web` and `maestro-events`.
 - Engine: the meetings, with `end_meeting` and `desk_view`, move from `core.py` to its part `dispatch/meeting_tools.py`,
   unchanged. **Upgrading**: deploy `dispatch`, restart `maestro-web` and `maestro-events`.
 - Engine: the `ssh` start of a worker, written twice (task, turn of a meeting), is one function, `runner.launch_remote`; same

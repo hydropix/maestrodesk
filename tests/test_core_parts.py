@@ -6,6 +6,7 @@ import os, sys  # noqa: E401
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import contextlib
 import importlib.util
+import inspect
 import io
 import shutil
 import subprocess
@@ -135,8 +136,18 @@ class Parts(Served):
             self.assertIs(getattr(core, name), getattr(sys.modules["meeting_tools"], name), name)
             if name not in ("open_meeting", "meetings", "end_meeting", "desk_view"):  # server.py: its own tools
                 self.assertIs(getattr(self.server, name), getattr(core, name), name)
-        for name in ("obsolete_check", "survival_block"):  # the other way: given to the part
-            self.assertIs(getattr(sys.modules["meeting_tools"], name), getattr(core, name), name)
+        for name in ("SLIP_MAX", "SLIP_WRAP", "SLIP_WRAP_USER", "SLIP_LATE", "_inbox_line", "_InboxLock", "_replays",
+                     "slip_text", "slips_of", "slips_flag", "slips_lines", "live_task", "slip", "slip_reply", "_mark_sent",
+                     "late_slips", "NUDGE_BY", "_nudge_marks", "nudge_of", "_turn_ended", "nudge_sweep", "chain_of",
+                     "chain_note", "subagent_flag"):
+            self.assertIs(getattr(core, name), getattr(sys.modules["slips"], name), name)
+            self.assertIs(getattr(self.server, name), getattr(core, name), name)
+        self.assertIs(core._slip_flush, sys.modules["slips"].slip_flush)  # core.slip_flush(task_id) gives it _follow
+        self.assertEqual(str(inspect.signature(core.TOOLS["slip_flush"])), "(task_id: str) -> str | None")
+        self.assertTrue(core.TOOLS["slip_flush"].__doc__)
+        for part, name in (("meeting_tools", "obsolete_check"), ("meeting_tools", "survival_block"),
+                           ("slips", "freeze_check"), ("slips", "survival_block")):  # the other way: given to the part
+            self.assertIs(getattr(sys.modules[part], name), getattr(core, name), name)
 
     def test_reload_keeps_lock_and_paths(self):
         """A call still in the old core.py and one in the new: same launch lock, same folders; caches start empty."""
@@ -153,6 +164,11 @@ class Parts(Served):
         with core._LaunchLock():  # free again, and held by the new one
             with open(old.TASKS / "locks" / "launch.lock") as f:
                 self.assertRaises(BlockingIOError, fcntl.flock, f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        box = old.TASKS / "1230-000000-lock"  # mailbox of a task: same rule
+        box.mkdir(exist_ok=True)
+        for one, other in ((old, core), (core, old)):
+            with one._InboxLock(box), open(other._InboxLock(box).path) as f:
+                self.assertRaises(BlockingIOError, fcntl.flock, f, fcntl.LOCK_EX | fcntl.LOCK_NB)
         for name in ("HOME", "CONFIG", "TASKS", "OUTPUTS", "METRICS", "MAESTRO_DIR", "LOCAL_PATH", "WRAPPER"):
             self.assertEqual(getattr(core, name), getattr(old, name), name)
         self.assertEqual(core._OUT_CACHE, {})
@@ -161,6 +177,11 @@ class Parts(Served):
         self.assertIs(sys.modules["task_state"].stop_worker, core.stop_worker)
         self.assertIsNot(core.stop_worker, old.stop_worker)
         self.assertIs(old.settle.__globals__["stop_worker"], old.stop_worker)
+        for mod in (old, core):  # a message in progress in the old version keeps the rules of the old version
+            self.assertIs(mod.slip.__globals__["freeze_check"], mod.freeze_check)
+            self.assertIs(mod.slip.__globals__["survival_block"], mod.survival_block)
+            self.assertIs(mod.slip_flush.__globals__["_slip_flush"], mod._slip_flush)
+            self.assertIs(mod.slip_flush.__globals__["_follow"], mod._follow)
 
     def test_part_changed_then_core_touched(self):
         """Even at the same size and within the same second: no .pyc is read."""

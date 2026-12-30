@@ -222,7 +222,7 @@ Each card uses the same fields: **Problem** · **Principle** · **Reference** ·
   - The message is wrapped: "take it into account without abandoning the work; it prevails if it contradicts; if
     you had finished, do it and give a complete final report again".
   - Unread at the end → resent automatically as a follow-up. Never resent for a cancelled task.
-- **Reference.** `docs/tasks.md` ("Injecting a message"); `dispatch/core.py` (`slip`, `slips_of`, `slip_flush`,
+- **Reference.** `docs/tasks.md` ("Injecting a message"); `dispatch/slips.py` (`slip`, `slips_of`, `slip_flush`,
   `live_task`); `dispatch/events.py` (`slip_pass`); `prompts/worker/en.md` (`slip_wrap`, `slip_late`).
 - **Depends on.** C2. C10b if you want unread messages resent automatically.
 - **Tier.** B.

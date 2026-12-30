@@ -192,7 +192,7 @@ cache. Last lines: `tail -n 5 ~/.dispatch/web/web-memory.jsonl`.
 | Path | Role | Deployed to |
 |---|---|---|
 | `dispatch/server.py`, `core.py` | MCP server `dispatch`: stable shell (tools) and logic reloaded on each call | `~/dispatch/` (venv `.venv`, `mcp<2`) |
-| `dispatch/remote_cmd.py`, `denials.py`, `desk_tools.py`, `reports.py`, `task_store.py`, `stream_out.py`, `token_usage.py`, `machine_state.py`, `runner.py`, `task_state.py`, `meeting_tools.py` | [Parts of core.py](#parts-of-corepy) | `~/dispatch/` |
+| `dispatch/remote_cmd.py`, `denials.py`, `desk_tools.py`, `reports.py`, `task_store.py`, `stream_out.py`, `token_usage.py`, `machine_state.py`, `runner.py`, `task_state.py`, `meeting_tools.py`, `slips.py` | [Parts of core.py](#parts-of-corepy) | `~/dispatch/` |
 | `dispatch/wait-any.sh` | Blocks until a task ends; run in the background so the Producer is woken up. One at a time: `flock` on `.dispatch/wait-any.lock` (pid in `wait-any.lock.pid`); a second one exits at once naming the running one | `~/dispatch/` |
 | `dispatch/quota_guard.py`, `quota_probe.py`, `quota_budget.py` | Quota levels per account (green, caution, tight, ceiling), survival mode for the Producer's account, budget calculator | `~/dispatch/` |
 | `dispatch/health_check.py`, `metrics_probe.py`, `loops_reminder.py`, `open_loops.py`, `webpush.py` | Timers and helpers | `~/dispatch/` |
@@ -244,6 +244,7 @@ cache. Last lines: `tail -n 5 ~/.dispatch/web/web-memory.jsonl`.
 | `runner` | Launch and stop of a worker: `WRAPPER` and its waiting times, start on the host or over ssh, identity of a launcher, stop on the host and on the worker's machine ([tasks](tasks.md)) |
 | `task_state` | State of a task read from its folder, dead launcher, launch lock, tasks of a session ([tasks](tasks.md#lost-launcher)) |
 | `meeting_tools` | Meetings: folder, turns, conclusion, thread for the desk, tools of the Producer, `end_meeting` and `desk_view`. `core.py` gives it two rules that stay there: `obsolete_check`, `survival_block` |
+| `slips` | Messages injected into a running task: mailbox, state of each message, relaunch of the unread ones ([tasks](tasks.md#injecting-a-message-into-a-running-task)); reminders to delegate, long-chain advice, sub-agents in `tasks` ([subagents](subagents.md#delegation-signals)). `core.py` gives it `freeze_check`, `survival_block` and, at each call of `slip_flush`, `_follow`, which stay there |
 
 | Rule | Why |
 |---|---|
@@ -273,7 +274,8 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
 | Command sent to a worker PC | `dispatch/remote_cmd.py` | `def remote_command(`, `def job_launcher(` |
 | Question, options, cut of a report | `dispatch/reports.py` | `def question_of(`, `def cut_report(` |
 | Blocked task: `ATTENTE:` / `REPRISE:` lines | `dispatch/reports.py` | `def blocked_of(`, `def _scan_block(` |
-| Message injected into a running task | `dispatch/core.py` | `def slip(` |
+| Message injected into a running task, relaunch of the unread ones | `dispatch/slips.py` | `def slip(`, `def slips_of(`, `def slip_flush(` |
+| Reminder to delegate, advice on a long chain | `dispatch/slips.py` | `def nudge_of(`, `def chain_note(` |
 | Gauges: context, tokens, cost of a task | `dispatch/token_usage.py` | `def task_usage(` |
 | Prompt cache: price tables, warnings and refusal of a follow-up, exact model behind an alias | `dispatch/token_usage.py` | `def cost_guard(`, `MODEL_CURRENT`, `INPUT_PRICE` |
 | Permission refusals of a task shown to the Producer | `dispatch/denials.py` | `def permission_denials(`, `def denials_lines(` |
