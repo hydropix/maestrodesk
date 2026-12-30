@@ -144,7 +144,7 @@ attente (n) » (`#c-todo`, hidden at 0), phone menu entry (list, then detail wit
 
 ## Gallery of images
 
-A Producer message citing at least two images (`OUVRIR:` and / or `FICHIER:` lines, `galOf`, in message order) opens ONE gallery
+A Producer message citing at least two images (`OUVRIR:` and / or `FICHIER:` lines, `galOf` in `web/static/win-update.js`, in message order) opens ONE gallery
 window (`g:<message id>`, layout type `gal`, kicker `IMAGES · n`, grid with names) instead of one window per image;
 a single image keeps its own rules (window only for `OUVRIR:`). Click = viewer with ‹ › over the gallery. For the automatic open and the boxes it is one card (`{k: 'gal', id, files}`,
 `boxes.KEY_RE` `g:…`, `fiches.item_key`); all its image keys are marked in `auto` (never reopened one by one). Other

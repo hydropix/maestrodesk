@@ -39,7 +39,7 @@ Answer (same authentication as every `/api` route): `{enabled, available, behind
 [{sha, title, date}], changelog_url, command: "maestro update", checked_at, error}`. `available` = `behind > 0` and no
 error. `changelog_url` = `https://github.com/<repo>/blob/<branch>/CHANGELOG.md`.
 
-## Desk (`web/static/app.js`)
+## Desk (`web/static/win-update.js`)
 
 | Element | Behaviour |
 |---|---|

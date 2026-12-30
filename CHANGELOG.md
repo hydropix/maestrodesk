@@ -226,6 +226,8 @@ once releases start.
   restart `maestro-web`, reload the pages.
 - Desk: the Memory and History windows move from `app.js` to `web/static/win-memory.js`, unchanged. **Upgrading**: deploy
   `web`, restart `maestro-web`, reload the pages.
+- Desk: the Update window and the galleries of images move from `app.js` to `web/static/win-update.js`, unchanged.
+  **Upgrading**: deploy `web`, restart `maestro-web`, reload the pages.
 - Engine: `dispatch/core.py` can be made of several files, reloaded together without a Reconnect; first part
   `dispatch/remote_cmd.py`. `deploy.sh` copies `core.py` last, at the deployment and at the rollback, and refreshes its date when
   only a part changed. **Upgrading**: deploy `dispatch`, restart `maestro-web` and `maestro-events`. See
