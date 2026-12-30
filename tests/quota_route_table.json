@@ -1089,6 +1089,17 @@
    "sonnet": "With model=\"sonnet\" (≈ 3 pts) it would start now: cancel it (cancel_task) and relaunch it if Sonnet is enough.",
    "asked": []
   },
+  "budget too small, lighter twin on the same account": {
+   "action": "queue",
+   "project": "p",
+   "account": "Main",
+   "level": "tendu",
+   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).\nWith model=\"sonnet\" (≈ 3 pts) it would start now: cancel it (cancel_task) and relaunch it if Sonnet is enough.",
+   "why": "budget too small: Task opus/medium ≈ 8 pts of 5 h (P80, default value, not enough measured tasks), available 4 pts (limiting factor: 5 h)",
+   "text": "Main: tendu — 5h 81 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "sonnet": "With model=\"sonnet\" (≈ 3 pts) it would start now: cancel it (cancel_task) and relaunch it if Sonnet is enough.",
+   "asked": []
+  },
   "budget, chosen model": {
    "action": "launch",
    "project": "p",
@@ -1279,6 +1290,16 @@
    "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
    "why": "ceiling reached (Producer's adaptive reserve: 4 pts until the reset 08:30)",
    "text": "Main: plafond — 5h 86 % (goal 90 %), reset 08:30; 7d 70 % (goal 57 %), reset 18/01 08:00",
+   "asked": []
+  },
+  "adaptive, fits before the reset but not in the week": {
+   "action": "launch",
+   "project": "p",
+   "account": "Main",
+   "level": "plafond",
+   "note": "\n⚠ quota Main: plafond — 5h 86 % (goal 90 %), reset 08:30; 7d 90 % (goal 57 %), reset 18/01 08:00. Producer's adaptive reserve: 4 pts kept until the reset 08:30; the task starts.\nBudget Main: 2 pts of 5 h until 08:30 (limiting factor: weekly)",
+   "why": "",
+   "text": "Main: plafond — 5h 86 % (goal 90 %), reset 08:30; 7d 90 % (goal 57 %), reset 18/01 08:00",
    "asked": []
   },
   "adaptive, ahead of the goal only": {
