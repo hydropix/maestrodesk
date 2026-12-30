@@ -1775,6 +1775,10 @@ world.addEventListener('keydown', (e) => {
 // Object bx:<id>, wins {type:'mbox', box, min} (fold is per PC); position, name and cards come from the server.
 // Display = server state + operations not yet confirmed (mbCompose). A card is in only one box.
 const MB_PFX = 'bx:', MB_H = 300;
+WIN_KINDS.mbox = {
+  pfx: MB_PFX, title: i18n.t('ui.boite_2'), name: (w) => mbBox(w.box)?.name || i18n.t('ui.boite_2'), stay: true, docs: false,
+  restore: () => {}, // built at the first /api/boxes (mbSync)
+};
 const mbSrvEmpty = { rev: -1, boxes: [] };
 let mbSrv = mbSrvEmpty, mbPend = [], mbFlight = null, mbTimer = 0, mbGetting = false, mbView = [], mbLoaded = false;
 const mbName = (v) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, 60) || i18n.t('html.nouvelle_boite');
@@ -2726,12 +2730,11 @@ document.addEventListener('keydown', (e) => { // after the viewer, the dictation
 // Windows open before the reload (the file comes from the homelab cache, otherwise re-copied)
 // Restoration: an invalid entry of the layout (shared between PCs) is forgotten instead of stopping the script
 // Kinds of the core that are not in WIN_KINDS (docs/desk-layout.md#kinds-of-window): their lines are below
-const CORE_TYPES = new Set(['aside', 'mbox', 'decision', 'decide', 'todo', 'gal', 'mindmap']);
+const CORE_TYPES = new Set(['aside', 'decision', 'decide', 'todo', 'gal', 'mindmap']);
 function restoreWin(id, w) {
   const k = WIN_KINDS[w.type]; if (k) { k.restore(id, w); return; }
   if (w.type && !CORE_TYPES.has(w.type)) { MOD.parked.push(id); return; } // module window: reopened once its script ran (modLoad)
   if (w.type === 'aside') { delete wins[id]; delete pos[id]; }
-  else if (w.type === 'mbox') { /* Director box: built at the first /api/boxes (mbSync) */ }
   else if (w.type === 'decision') { delete wins[id]; delete pos[id]; order = order.filter((o) => o !== id); layMigrated = true; } // window of one decision (before the "To decide" window): removed, never shown
   else if (w.type === 'decide') { if (isPhone()) { delete wins[id]; delete pos[id]; } else openDecWin(null, true); } // rebuilt now, emptied / closed at the 1st poll if nothing is pending
   else if (w.type === 'todo') openTodoWin(true);
@@ -4654,8 +4657,7 @@ function phTitle(id, long) {
   const w = wins[id];
   const k = WIN_KINDS[w?.type];
   if (long && k?.name) return k.name(w);
-  if (!long) return k?.title || { mbox: i18n.t('ui.boite_2'), aside: i18n.t('ui.aparte_2'), gal: i18n.t('ui.gal_images'), mindmap: i18n.t('ui.mm_kicker') }[w?.type] || MOD.types[w?.type]?.title || (MD_EXT.has(w?.ext) ? i18n.t('ui.document') : i18n.t('ui.fichier'));
-  if (w?.type === 'mbox') return mbBox(w.box)?.name || i18n.t('ui.boite_2');
+  if (!long) return k?.title || { aside: i18n.t('ui.aparte_2'), gal: i18n.t('ui.gal_images'), mindmap: i18n.t('ui.mm_kicker') }[w?.type] || MOD.types[w?.type]?.title || (MD_EXT.has(w?.ext) ? i18n.t('ui.document') : i18n.t('ui.fichier'));
   if (w?.type === 'gal') return i18n.t('ui.gal_images_n', (w.files || []).length);
   if (w?.type === 'mindmap') return MMUI.titleOf(MMUI.sum(w.map));
   return w?.name || '';
@@ -4708,7 +4710,7 @@ function phRender(move) {
       phBody.classList.toggle('fill', isWin || id === 'decision'); phBody.classList.toggle('ph-dec', id === 'decision');
       if (id === 'questions' || id === 'decision') { const a = document.activeElement; if (phBody.contains(a)) a.blur(); if (D) renderQuestions(); }
       winKind(id)?.panel?.();
-      $('#ph-close').hidden = !isWin || id === AF_ID || MOD.tools.has(id) || !!winKind(id)?.stay || id.startsWith(MB_PFX);
+      $('#ph-close').hidden = !isWin || id === AF_ID || MOD.tools.has(id) || !!winKind(id)?.stay;
       $('#ph-file').hidden = !boxStorable(id) || id === peekId;
       $('#ph-pin').hidden = id !== peekId;
       $('#ph-sheet').classList.toggle('peek', id === peekId);
@@ -5064,7 +5066,7 @@ window.__stab = { report: () => stabReport(), reset: () => { stab.t0 = Date.now(
 // card, with icon and active(m, D)), desk.cardNote({id, text(m, D), tone(m, D), click(m, D), clickable(m, D)}), desk.cardsChanged(), desk.messageButton({id, label(it), icon(it), title(it), visible(it),
 // active(it), click(it)}), desk.messagesChanged(), desk.onMic(fn), desk.onState(fn(D)), desk.onPoll(fn({idle})),
 // desk.icon(name, svgPaths), desk.dictKind(name, spec). Exports: Maestro.modules.get(id).
-const MOD_RESERVED = ['d:', 'a:', 'f:', 'u:', 'm:', 'q:', 'g:', MB_PFX, ...Object.values(WIN_KINDS).map((k) => k.pfx).filter(Boolean)]; // window keys of the core
+const MOD_RESERVED = ['d:', 'a:', 'f:', 'u:', 'm:', 'q:', 'g:', ...Object.values(WIN_KINDS).map((k) => k.pfx).filter(Boolean)]; // window keys of the core
 const modShown = (x, d) => { try { return x.visible ? !!x.visible(d) : true; } catch (e) { return false; } };
 function modWindow(mid, type, spec) {
   const pre = spec.prefix || '';

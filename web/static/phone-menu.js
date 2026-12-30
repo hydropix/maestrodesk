@@ -107,7 +107,7 @@ const phList = { el: null, id: '', html: '' };
 // Windows left open that are contents: no tool window, no box, no "To decide"
 function phDocs() {
   const tool = new Set([AF_ID]), kept = (k) => !k || !(k.tool || k.docs === false);
-  return Object.entries(wins).filter(([id, w]) => objs.has(id) && kept(WIN_KINDS[w.type]) && !tool.has(id) && !MOD.tools.has(id) && !['decision', 'decide', 'mbox'].includes(w.type));
+  return Object.entries(wins).filter(([id, w]) => objs.has(id) && kept(WIN_KINDS[w.type]) && !tool.has(id) && !MOD.tools.has(id) && !['decision', 'decide'].includes(w.type));
 }
 function phDocsHtml() {
   const by = { task: [], file: [], more: [] }, rows = new Map(phTasks().map((t) => [t.id, t]));
