@@ -248,6 +248,7 @@ STATIC_FILES = {
     "/win-decide.js": ("win-decide.js", "text/javascript; charset=utf-8"),
     "/dictation.js": ("dictation.js", "text/javascript; charset=utf-8"),
     "/composer.js": ("composer.js", "text/javascript; charset=utf-8"),
+    "/decisions-chat.js": ("decisions-chat.js", "text/javascript; charset=utf-8"),
     "/layout.js": ("layout.js", "text/javascript; charset=utf-8"),
     "/theme.js": ("theme.js", "text/javascript; charset=utf-8"),
     "/logo.js": ("logo.js", "text/javascript; charset=utf-8"),

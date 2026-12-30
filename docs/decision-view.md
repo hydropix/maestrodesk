@@ -1,6 +1,6 @@
 # Decision card: display ("big view")
 
-Parent: [decision card](decision-card.md). Code: `web/static/decision-view.js` (one global, `BV`), `web/static/app.js` (`cardHtml`,
+Parent: [decision card](decision-card.md). Code: `web/static/decision-view.js` (one global, `BV`), `web/static/decisions-chat.js` (`cardHtml`,
 `renderQuestions`), `web/static/win-decide.js` (`adBlockHtml`, `renderAd`), `web/static/decision-parse.js` (`optRun`), `web/static/app.css` (`bv-*`). Tests: `tests/test_decision_view.py`,
 `tests/test_decisions.py`, `tests/test_chantiers_ui.py`.
 

@@ -345,7 +345,7 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
 | Markdown on the desk: messages, code blocks, documents | `web/static/desk-md.js` | `function md(`, `function mdDoc(` |
 | Dictation: microphone, review pop-up, visualizer | `web/static/dictation.js` | `function startRec(`, `function dpOpen(`, `function listen(`, `function dictationInit(` |
 | "To decide" window: list, chantier pane, answers sent together | `web/static/win-decide.js` | `function openDecWin(`, `function adBlockHtml(`, `function decideInit(` |
-| Decisions: cards, answers, marks, automatic opening | `web/static/app.js`, `web/static/decision-view.js`, `dispatch/decision_card.py` | `---------- TO DECIDE` |
+| Decisions: cards, answers, marks, automatic opening | `web/static/decisions-chat.js`, `web/static/decision-view.js`, `dispatch/decision_card.py` | `function cardHtml(`, `function autoDecs(`, `function decSent(`, `function decisionsInit(` |
 | "To do" window | `web/static/win-todo.js`, `web/todo.py` | `function openTodoWin(`, `function todoInit(` |
 | Questions read by the desk: options, recommendation, answers chosen | `web/static/decision-parse.js`, `dispatch/decision_card.py` | `function parseQuestion(`, `function loopOptions(` |
 | Mind map window | `web/static/mindmap-ui.js`, `web/static/mindmap.js` | |

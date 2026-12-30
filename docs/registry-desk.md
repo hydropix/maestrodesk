@@ -2,7 +2,7 @@
 
 Parent: [registry](registry.md). Code: `dispatch/open_loops.py` (`open_items`, `options_of`, `steps_of`, `is_action`),
 `web/answered.py`, `web/todo.py`, `web/registry_view.py`, `web/app.py` (`/api/state`, `/api/decision/answered`, `/api/todo/step`,
-`/api/loop/image`), `web/static/win-decide.js`, `web/static/win-todo.js`, `web/static/app.js`. Tests: `tests/test_chantiers.py`, `tests/test_decision_repondue.py`
+`/api/loop/image`), `web/static/win-decide.js`, `web/static/win-todo.js`, `web/static/decisions-chat.js`. Tests: `tests/test_chantiers.py`, `tests/test_decision_repondue.py`
 (server); `tests/test_decision_grisee.py` (page functions in node); `tests/test_decisions.py`, `tests/test_chantiers_ui.py` (browser).
 
 What the desk makes of a question, its options and its pictures (letters corrected, defects, data `card` of `/api/state`):
