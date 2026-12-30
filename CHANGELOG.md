@@ -256,6 +256,8 @@ once releases start.
   `dispatch/desk_tools.py`, unchanged. **Upgrading**: deploy `dispatch`, restart `maestro-web` and `maestro-events`.
 - Engine: the reading of a worker's permission refusals moves from `core.py` to its part `dispatch/denials.py`, unchanged.
   **Upgrading**: deploy `dispatch`, restart `maestro-web` and `maestro-events`.
+- Desk: the functions on the texts of the Producer's conversation move from `app.py` to `web/transcript_text.py`, unchanged.
+  **Upgrading**: deploy `web`, restart `maestro-web`.
 - Desk: the gauges of the PC cards (quota dials and chips, PC resources) move from `app.js` to `web/static/pc-gauges.js`,
   unchanged. **Upgrading**: deploy `web`, restart `maestro-web`, reload the pages.
 - Desk: the display of Markdown moves from `app.js` to `web/static/desk-md.js`, the reading of the questions (options,

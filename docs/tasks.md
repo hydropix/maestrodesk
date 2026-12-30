@@ -170,7 +170,7 @@ files written by another version of the engine: `tests/test_slips_versions.py`. 
 mode `auto` classifier of a real worker.
 
 On the desk, a `follow_up` that was injected (reply of `slip_reply`, recognized in French and English by `SLIPPED`
-in `web/app.py`, checked before `LAUNCHED`) shows in the Producer's conversation as a card `.card.slip`: the message
+in `web/transcript_text.py`, checked before `LAUNCHED`) shows in the Producer's conversation as a card `.card.slip`: the message
 as title (2 lines; full text in the tooltip and in the task window on click), "Injected into · <task> · <place>",
 and the message state in small on the right (not read yet / read at HH:MM / unread · auto follow-up / unread ·
 followed up / never read; "injected" when not found). `Transcript` keeps the full message (`msg`, 4000 chars,
