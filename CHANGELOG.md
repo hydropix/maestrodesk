@@ -206,6 +206,8 @@ once releases start.
 
 ### Changed
 
+- Engine: the context, tokens and cost of a task and the warnings on the prompt cache move from `core.py` to its part
+  `dispatch/token_usage.py`, unchanged. **Upgrading**: deploy `dispatch`, restart `maestro-web` and `maestro-events`.
 - Engine: the reading of a task's output (final result, model) moves from `core.py` to its part
   `dispatch/stream_out.py`, unchanged. **Upgrading**: deploy `dispatch`, restart `maestro-web` and `maestro-events`.
 - Engine: the paths, the registry `config.json` and the task files (`meta.json`) move from `core.py` to its part

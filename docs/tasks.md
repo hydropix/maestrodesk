@@ -70,7 +70,7 @@ strings, not translated; see the i18n page.
 ## Usage gauges
 
 The task window of the desk shows, under the request, a "Usage" block: context, tokens and API-equivalent cost
-(`core.task_usage`, field `usage` of `GET /api/task/<id>`, `web/app.py` `usage_view`; drawing `app.js` `usageHtml`,
+(`core.task_usage`, `dispatch/token_usage.py`; field `usage` of `GET /api/task/<id>`, `web/app.py` `usage_view`; drawing `app.js` `usageHtml`,
 light and dark colours `--tu-*` in `app.css`). Source: `out.json` only, nothing is read on the worker.
 
 | Figure | `result` line present (exact) | Running, cut, or no `result` (`approx: true`, shown with « ≈ ») |
@@ -100,7 +100,7 @@ else that of the previous task, else the project's. Measured 2026-12-21 with cla
 | No `--model` (no model in the call, the task or the project) | `claude-opus-5-5` | kept |
 | `--model opus` | `claude-opus-5-6` | lost |
 
-- Exact model of an alias: table `MODEL_CURRENT` (`dispatch/core.py`), **to update when an alias moves to a new
+- Exact model of an alias: table `MODEL_CURRENT` (`dispatch/token_usage.py`), **to update when an alias moves to a new
   version**. An alias counts as a switch only when the table is newer than the last run, so a late table misses a
   switch but never refuses wrongly.
 - Limit: on a PC whose Claude Code is too old for the version of the table, the alias still gives the old model and

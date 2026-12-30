@@ -43,7 +43,8 @@ class Base(unittest.TestCase):
     def setUp(self):
         global _n
         _n += 1
-        core.TASKS = core.task_dir.__globals__["TASKS"] = HOME / ".dispatch" / f"tasks{_n}"  # also in its part
+        core.TASKS = core.task_dir.__globals__["TASKS"] = HOME / ".dispatch" / f"tasks{_n}"  # also in its parts
+        core.task_usage.__globals__["TASKS"] = core.TASKS
         core.TASKS.mkdir(parents=True)
         core.CONFIG.write_text(json.dumps({"machines": {"pc": {"transport": "local", "claude": "true", "account": "Personal"}},
                                            "projects": {"site": {"machine": "pc", "path": str(HOME)}}}), encoding="utf-8")

@@ -192,7 +192,7 @@ cache. Last lines: `tail -n 5 ~/.dispatch/web/web-memory.jsonl`.
 | Path | Role | Deployed to |
 |---|---|---|
 | `dispatch/server.py`, `core.py` | MCP server `dispatch`: stable shell (tools) and logic reloaded on each call | `~/dispatch/` (venv `.venv`, `mcp<2`) |
-| `dispatch/remote_cmd.py`, `denials.py`, `desk_tools.py`, `reports.py`, `task_store.py`, `stream_out.py` | [Parts of core.py](#parts-of-corepy) | `~/dispatch/` |
+| `dispatch/remote_cmd.py`, `denials.py`, `desk_tools.py`, `reports.py`, `task_store.py`, `stream_out.py`, `token_usage.py` | [Parts of core.py](#parts-of-corepy) | `~/dispatch/` |
 | `dispatch/wait-any.sh` | Blocks until a task ends; run in the background so the Producer is woken up. One at a time: `flock` on `.dispatch/wait-any.lock` (pid in `wait-any.lock.pid`); a second one exits at once naming the running one | `~/dispatch/` |
 | `dispatch/quota_guard.py`, `quota_probe.py`, `quota_budget.py` | Quota levels per account (green, caution, tight, ceiling), survival mode for the Producer's account, budget calculator | `~/dispatch/` |
 | `dispatch/health_check.py`, `metrics_probe.py`, `loops_reminder.py`, `open_loops.py`, `webpush.py` | Timers and helpers | `~/dispatch/` |
@@ -239,6 +239,7 @@ cache. Last lines: `tail -n 5 ~/.dispatch/web/web-memory.jsonl`.
 | `reports` | Reading of a worker's report and messages: `QUESTION:` and its options, report cut for `task_result`, `ATTENTE:` / `REPRISE:` of a blocked task ([tasks](tasks.md#blocked-tasks)) |
 | `task_store` | Paths under `$DISPATCH_HOME`, registry `config.json`, folder and `meta.json` of a task |
 | `stream_out` | Reading of a task's `out.json`: final `result` (only the appended part read again), model of the `init` event |
+| `token_usage` | Context, tokens and API-equivalent cost of a task (desk gauges), price of the prompt cache: warnings and refusal of a follow-up ([tasks](tasks.md#consumption)) |
 
 | Rule | Why |
 |---|---|
@@ -266,7 +267,8 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
 | Question, options, cut of a report | `dispatch/reports.py` | `def question_of(`, `def cut_report(` |
 | Blocked task: `ATTENTE:` / `REPRISE:` lines | `dispatch/reports.py` | `def blocked_of(`, `def _scan_block(` |
 | Message injected into a running task | `dispatch/core.py` | `def slip(` |
-| Gauges: context, tokens, cost of a task | `dispatch/core.py` | `def task_usage(` |
+| Gauges: context, tokens, cost of a task | `dispatch/token_usage.py` | `def task_usage(` |
+| Prompt cache: price tables, warnings and refusal of a follow-up, exact model behind an alias | `dispatch/token_usage.py` | `def cost_guard(`, `MODEL_CURRENT`, `INPUT_PRICE` |
 | Permission refusals of a task shown to the Producer | `dispatch/denials.py` | `def permission_denials(`, `def denials_lines(` |
 | Queue, twins, launch refused by the quota | `dispatch/core.py`, `dispatch/quota_guard.py` | `def quota_route(`, `def dequeue(` |
 | Quota budget | `dispatch/quota_budget.py` | |

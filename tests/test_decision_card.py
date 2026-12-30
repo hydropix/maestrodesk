@@ -287,14 +287,15 @@ class Desk(unittest.TestCase):
         cls.old = (core.TASKS, open_loops.PATH, core.load_config)
         cls.store = sys.modules["task_store"]
         assert cls.store.task_dir is core.task_dir  # the part of this core
-        core.TASKS = cls.store.TASKS = cls.home / "tasks"
+        cls.usage = core.task_usage.__globals__  # the other part that reads TASKS
+        core.TASKS = cls.store.TASKS = cls.usage["TASKS"] = cls.home / "tasks"
         open_loops.PATH = cls.home / "open-loops.json"
         core.load_config = lambda: {"machines": {"host": {"transport": "local"}, "pc": {"host": "pc", "shell": "cmd"}}, "projects": {}}
 
     @classmethod
     def tearDownClass(cls):
         cls.core.TASKS, cls.loops.PATH, cls.core.load_config = cls.old
-        cls.store.TASKS = cls.core.TASKS
+        cls.store.TASKS = cls.usage["TASKS"] = cls.core.TASKS
         cls.tmp.cleanup()
 
     def png(self, name, w=16, h=9):

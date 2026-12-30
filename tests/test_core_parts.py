@@ -101,6 +101,14 @@ class Parts(Served):
         for name in ("_OUT_CACHE", "OUT_CACHE_MAX", "OUT_CHUNK", "_lines_back", "_result_obj", "read_output", "run_model"):
             self.assertIs(getattr(core, name), getattr(sys.modules["stream_out"], name), name)
             self.assertIs(getattr(self.server, name), getattr(core, name), name)
+        for name in ("MODEL_ALIASES", "MODEL_CURRENT", "MODEL_VERSION", "CACHE_SWITCH_MIN", "CACHE_TAIL", "INPUT_PRICE",
+                     "_setting", "cache_ttl", "model_family", "model_version", "context_window", "last_context",
+                     "TOKEN_WEIGHT", "USAGE_KINDS", "_USAGE_CACHE", "USAGE_CACHE_MAX", "_tok", "_tok_sum", "_tok_minus",
+                     "_tok_weight", "_usage_line", "stream_usage", "_model_usage", "_parent_result", "task_usage",
+                     "HEAVY_CONTEXT", "session_age", "model_switch", "cold_cost", "hot_cost", "heavy_context_warning",
+                     "_usd", "cache_switch_warning", "cost_guard"):
+            self.assertIs(getattr(core, name), getattr(sys.modules["token_usage"], name), name)
+            self.assertIs(getattr(self.server, name), getattr(core, name), name)
 
     def test_part_changed_then_core_touched(self):
         """Even at the same size and within the same second: no .pyc is read."""
