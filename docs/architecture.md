@@ -90,7 +90,7 @@ prompt; detaching with Ctrl+b d leaves it open) swallows every pasted message: t
 | Piece | Rule |
 |---|---|
 | Detection | `dispatch/tmuxscreen.menu_hint(screen)`: a footer `esc to go back` / `exit` / `close` / `cancel` among the last 4 non-empty lines, below the last rule of the input area (the same words in the conversation do not count; `esc to interrupt` is a turn in progress, not a menu) |
-| `/api/state` | `menu` = that footer line or `null` (`app.pane_menu`, `capture-pane` read again at most every `MENU_TTL` = 3 s) |
+| `/api/state` | `menu` = that footer line or `null` (`producer_tmux.pane_menu`, `capture-pane` read again at most every `MENU_TTL` = 3 s) |
 | Desk | Banner at the bottom of the conversation ("The Producer is stuck in a Claude Code menu", footer quoted) with a **Close the menu** button → `POST /api/menu/close` |
 | `POST /api/menu/close` | `app.close_menu`: Escape, screen read again, at most 6 times (a page inside `/mcp` needs 2), under the tmux lock; answers `{ok, menu}` (`menu` = footer still shown) |
 | Sending | `/api/send` refused (`NotSent`, text back in the field) while a menu is open, except the answers to decision cards, which wait ([answer queue](answer-queue.md)); `maestro-events` waits ([events](events.md#waking-the-producer)) |
@@ -209,7 +209,8 @@ cache. Last lines: `tail -n 5 ~/.dispatch/web/web-memory.jsonl`.
 | `web/registry_view.py` | Open items of the registry with their answers, steps and pictures, Memory window, consolidated journal, deadlines of the clock. `web/app.py` imports its names again and gives it `ANSWERED`, `TODO`, `FILE_CACHE`, `MODULES`, `TRANSCRIPTS`, `MEMORY_DIR`, `upload_local` | `~/web/` |
 | `web/transcript.py`, `web/transcript_text.py` | Reading of the Producer's conversation, line after line; its texts: markers and technical messages, what is hidden from a message, hidden comments of a reply. `web/app.py` imports their names again, holds the one `TRANSCRIPT` and gives `transcript.py` its folder (`TRANSCRIPTS`) | `~/web/` |
 | `web/store_file.py` | Files of `answered.json`, `todo.json`, `postits.json`, `mindmaps.json`, `boxes.json`: atomic write into the first writable folder, choice of the copy read, invalid file set aside. Each store keeps its checks, its lock and its errors; `boxes.py` keeps its reading (a file that cannot be read stops the purge of the copies). `layout.py`, `answer_queue.py`, `desk.py` write their own files | `~/web/` |
-| `web/app.py` `producer_model` | Model on the Producer's card: last reply of the transcript or last `/model` (`model_set`), API errors (`<synthetic>`) and sub-agents ignored; hidden when the tmux session (`session_created`) is newer than that line (restart, maybe on another model), until the next reply: nothing in the transcript gives the model earlier. Not verified: a real restart of the Producer, `/model` in the interactive screen (format read from `claude -p`) | `~/web/` |
+| `web/producer_tmux.py` | The Producer's terminal: screen read (menu, input area, turn in progress), menu closed, message pasted and seen to arrive in the transcript, keys of a session cleanup, lock shared with `maestro-events`; what a stop of the desk waits for (`inflight`, `launches`) and refuses (`STOPPING`). `web/app.py` imports its names again and gives it `TRANSCRIPT`; `AnswerPort` stays there with the queue of answers and the cleanup it reads | `~/web/` |
+| `web/producer_tmux.py` `producer_model` | Model on the Producer's card: last reply of the transcript or last `/model` (`model_set`), API errors (`<synthetic>`) and sub-agents ignored; hidden when the tmux session (`session_created`) is newer than that line (restart, maybe on another model), until the next reply: nothing in the transcript gives the model earlier. Not verified: a real restart of the Producer, `/model` in the interactive screen (format read from `claude -p`) | `~/web/` |
 | `dispatch/tmuxscreen.py` | Reads the Producer's tmux screen: Claude Code menu left open ([menu left open](#menu-left-open)), text of the input area ([session cleanup](session-cleanup.md#rules-for-the-keys)) | `~/dispatch/` |
 | `dispatch/hygiene.py`, `hygiene_win.ps1` | Weekly purge and disk report, on the host and on PCs | `~/dispatch/` |
 | `dispatch/settings.py` | Typed settings: one table, precedence, `python3 settings.py` prints effective values | `~/dispatch/` |
@@ -314,7 +315,8 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
 | Registry on the desk (open items, answers, steps, pictures), memory files, journal object, clock | `web/registry_view.py` | `def pending_decisions(`, `def loop_image(`, `def maestro_memory(`, `def journal_obj(`, `def agenda_now(` |
 | Reading of the Producer's conversation, by kind of line | `web/transcript.py` | `class Transcript`, `def _add_user(`, `def _add_absorbed(`, `def _add_reply(` |
 | Texts of the Producer's conversation: messages hidden or shown in grey, suggestion and sentence to say | `web/transcript_text.py` | `def tech_kind(`, `def unpaste(`, `def split_suggestion(`, `def split_say(` |
-| Sending to the Producer, tmux keys | `web/app.py`, `dispatch/tmuxscreen.py` | `def send_to_maestro(` |
+| Sending to the Producer, tmux keys, screen read | `web/producer_tmux.py`, `dispatch/tmuxscreen.py` | `def send_to_maestro(`, `def submit(`, `def pane_input(` |
+| Launches and sends waited for when the desk stops | `web/producer_tmux.py`, `web/app.py` | `def launches(`, `def inflight(`, `def stop(` |
 | Answers to decision cards, one per turn | `web/answer_queue.py`, `web/app.py` | `class Queue`, `class AnswerPort` |
 | Session cleanup | `web/app.py` | `class SessionReset` |
 | Texts put into the served page | `web/page.py` | `def render_page(`, `def page_texts(` |

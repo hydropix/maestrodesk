@@ -95,14 +95,14 @@ class Bureau(unittest.TestCase):
     def setUp(self):
         a = self.app
         self._orig = (a.subprocess.run, a.tmux_alive, a.time.sleep, a.EVENTS_LOCK)
-        a.tmux_alive = lambda: True
+        tn.put(a, tmux_alive=lambda: True, EVENTS_LOCK=self.tmp / "absent.lock")
         a.time.sleep = lambda s: None
-        a.EVENTS_LOCK = self.tmp / "absent.lock"
         a.MENU_CACHE.update(at=0.0, hint=None)
 
     def tearDown(self):
         a = self.app
-        a.subprocess.run, a.tmux_alive, a.time.sleep, a.EVENTS_LOCK = self._orig
+        a.subprocess.run, alive, a.time.sleep, lock = self._orig
+        tn.put(a, tmux_alive=alive, EVENTS_LOCK=lock)
 
     def screen(self, levels):
         s = FakeScreen(levels)

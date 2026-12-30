@@ -28,7 +28,22 @@ def iso(age=0.0):
     return (dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=age)).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
 
+PARTS = ("producer_tmux", "session_reset")  # files taken out of web/app.py that read the names replaced by these tests
+
+
+def put(app, **names):
+    """Replaces each name in app.py and in the PARTS, wherever it is read: each file has its own copy of an imported name."""
+    for name, value in names.items():
+        held = [m for m in (app, *(getattr(app, p, None) for p in PARTS)) if hasattr(m, name)]
+        assert held, name
+        for m in held:
+            setattr(m, name, value)
+
+
 def load_app(tmp):
+    """app.py as a new process would load it: the PARTS too, whose settings are read from the environment."""
+    for part in PARTS:
+        sys.modules.pop(part, None)
     fake = {"DISPATCH_HOME": str(tmp / "dispatch"), "MAESTRO_TRANSCRIPTS": str(tmp / "transcripts"),
             "DISPATCH_CODE": str(ROOT / "dispatch"), "MAESTRO_SESSION_RESET": "auto",
             "MAESTRO_RESET_STATE": str(tmp / "web" / "reset.json"), "MAESTRO_HANDOFF": str(tmp / "handoff.md"),
@@ -117,25 +132,21 @@ class Base(unittest.TestCase):
         self.tmux = FakeTmux(self)
         self._orig = {k: getattr(a, k) for k in ("tmux_alive", "send_to_maestro", "RESET_QUIET", "MENU_DELAY", "CLEAR_POLL", "KEY_WAIT")}
         self._sub = a.subprocess.run
-        a.tmux_alive = lambda: True
         a.subprocess.run = self.tmux.run
-        a.RESET_QUIET = 0
-        a.MENU_DELAY, a.CLEAR_POLL, a.KEY_WAIT = 0, 0.01, 0.05
-        a.send_to_maestro = self.fake_send
+        put(a, tmux_alive=lambda: True, send_to_maestro=self.fake_send, RESET_QUIET=0, MENU_DELAY=0, CLEAR_POLL=0.01, KEY_WAIT=0.05)
         a.TYPING["at"] = None
         a.MENU_CACHE.update(at=0.0, hint=None)
         for p in (self.tmp / "transcripts").glob("*.jsonl"):
             p.unlink()
         self.path = self.tmp / "transcripts" / "s0.jsonl"
         self.path.write_text("")
-        a.TRANSCRIPT = a.Transcript()
+        put(a, TRANSCRIPT=a.Transcript())
         self.reset = a.RESET = a.SessionReset(paths=[self.tmp / "web" / f"reset-{self.id()}.json"])
         self.handoff = Path(a.HANDOFF)
         self.handoff.unlink(missing_ok=True)
 
     def tearDown(self):
-        for k, v in self._orig.items():
-            setattr(self.app, k, v)
+        put(self.app, **self._orig)
         self.app.subprocess.run = self._sub
 
     # --- transcript factice ---
@@ -336,9 +347,10 @@ class TestHorloge(Base):
         os.utime(self.app.HANDOFF, (t, t))
         at = lambda s: dt.datetime.fromtimestamp(t + s, dt.timezone.utc).isoformat()
         slow = Slow()
-        for m in (self.app, self.app.transcript):  # note_stale, iso_age
-            m.time = slow
-            self.addCleanup(setattr, m, "time", real)
+        put(self.app, time=slow)  # note_stale
+        self.app.transcript.time = slow  # iso_age
+        self.addCleanup(put, self.app, time=real)
+        self.addCleanup(setattr, self.app.transcript, "time", real)
         self.assertFalse(self.app.note_stale({"last_prompt": at(-0.01)}))
         self.assertTrue(self.app.note_stale({"last_prompt": at(0.01)}))
         self.assertFalse(self.app.note_stale({"last_prompt": None}))

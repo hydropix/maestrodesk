@@ -137,7 +137,7 @@ service, not its `ssh` and `tmux` children.
 
 | Request to the desk while it stops | |
 |---|---|
-| Waited for if already started, else refused: 503, `sent: false`, "desk restarting, try again in a few seconds" | `/api/send`, `/api/task/follow-up`, `/api/task/dismiss`, `/api/meeting/*`, `/api/talk/*` (`launches()` in `web/app.py`) |
+| Waited for if already started, else refused: 503, `sent: false`, "desk restarting, try again in a few seconds" | `/api/send`, `/api/task/follow-up`, `/api/task/dismiss`, `/api/meeting/*`, `/api/talk/*` (`launches()` in `web/producer_tmux.py`) |
 | Served until the desk quits, not waited for | Pages and reads; layout, boxes, post-its, mind maps, marks (short, atomic writes); uploads; `/api/task/ask` and the routes of the modules (`aside`, dictation, [`run`](run.md), [`power`](../modules/power/README.md)) |
 
 ## Files the script keeps

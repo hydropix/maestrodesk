@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "web"))
 import answer_queue as aq  # noqa: E402
 import test_lieu as tl  # noqa: E402
+import test_nettoyage as tn  # noqa: E402  (put)
 import test_nettoyage_interrompu as ti  # noqa: E402
 from desk_src import desk_js  # noqa: E402
 
@@ -40,7 +41,8 @@ class Base(ti.Base):
         self.maestro("bonjour", age=290)
 
     def tearDown(self):
-        aq.GRACE, self.app.ANSWERS = self.saved
+        aq.GRACE, answers = self.saved
+        tn.put(self.app, ANSWERS=answers)
         super().tearDown()
 
     def terminal(self):
@@ -48,7 +50,8 @@ class Base(ti.Base):
         self.app.subprocess.run = self.tmux.run
 
     def queue(self):
-        self.q = self.app.ANSWERS = aq.Queue(self.paths, mono=lambda: self.now)
+        self.q = aq.Queue(self.paths, mono=lambda: self.now)
+        tn.put(self.app, ANSWERS=self.q)
 
     def restart(self):
         super().restart()
@@ -197,7 +200,8 @@ class Kept(Base):
         """Enter accepted, nothing recognised in the transcript: not sent again at each turn."""
         aq.GRACE = 20
         start = time.time()
-        self.q = self.app.ANSWERS = aq.Queue(self.paths, clock=lambda: start + self.now, mono=lambda: self.now)
+        self.q = aq.Queue(self.paths, clock=lambda: start + self.now, mono=lambda: self.now)
+        tn.put(self.app, ANSWERS=self.q)
         self.answer(A)
         pastes, run = [], self.tmux.run
 
@@ -224,13 +228,13 @@ class Kept(Base):
         self.assertEqual(self.got(), [A])
 
     def test_producer_stopped(self):
-        self.app.tmux_alive = lambda: False
+        tn.put(self.app, tmux_alive=lambda: False)
         self.answer(A, B)
         self.run_queue(aq.LIMIT + 60)
         self.restart()
         self.run_queue(5)
         self.assertEqual((self.got(), self.tmux.keys, self.q.waiting()), ([], 0, 2))
-        self.app.tmux_alive = lambda: True
+        tn.put(self.app, tmux_alive=lambda: True)
         self.run_queue()
         self.assertEqual(self.got(), [A])
 

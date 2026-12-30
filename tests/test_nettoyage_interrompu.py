@@ -71,23 +71,20 @@ class Base(tn.Base):
         super().setUp()
         a = self.app
         self._waits = {k: getattr(a, k) for k in (*self.WAITS, "RESET_MODE", "EVENTS_LOCK", "time")}
-        for k, v in self.WAITS.items():
-            setattr(a, k, v)
-        a.EVENTS_LOCK = self.tmp / "absent.lock"
-        self.nap = 0.005  # s: longest sleep of app.py (the clock itself is the real one)
-        a.time = types.SimpleNamespace(**{**vars(time), "sleep": lambda s: time.sleep(min(s, self.nap))})
-        a.send_to_maestro = self._orig["send_to_maestro"]  # the real one, on the simulated terminal
+        tn.put(a, **self.WAITS, EVENTS_LOCK=self.tmp / "absent.lock")
+        self.nap = 0.005  # s: longest sleep of the desk (the clock itself is the real one)
+        tn.put(a, time=types.SimpleNamespace(**{**vars(time), "sleep": lambda s: time.sleep(min(s, self.nap))}))
+        tn.put(a, send_to_maestro=self._orig["send_to_maestro"])  # the real one, on the simulated terminal
         self.placeholder = False
         self.path = self.tmp / "transcripts" / "session-0.jsonl"
         self.path.write_text("")
         (self.tmp / "transcripts" / "s0.jsonl").unlink()
-        a.TRANSCRIPT = a.Transcript()
+        tn.put(a, TRANSCRIPT=a.Transcript())
         self.terminal()
         self.addCleanup(a.STOPPING.clear)
 
     def tearDown(self):
-        for k, v in self._waits.items():
-            setattr(self.app, k, v)
+        tn.put(self.app, **self._waits)
         super().tearDown()
 
     def terminal(self):
@@ -106,7 +103,7 @@ class Base(tn.Base):
         self.tmux.die = None
         a.STOPPING.clear()
         a.MENU_CACHE.update(at=0.0, hint=None)
-        a.TRANSCRIPT = a.Transcript()
+        tn.put(a, TRANSCRIPT=a.Transcript())
         self.reset = a.RESET = a.SessionReset(paths=self.reset.paths)
         self.reset.load()
 
@@ -242,7 +239,7 @@ class TestReprise(Base):
 
     def test_nouveau_transcript_tardif(self):
         """Enter pressed, desk back before the new transcript exists: waited for, not sent again."""
-        self.app.RECOVER_WAIT = 60
+        tn.put(self.app, RECOVER_WAIT=60)
         self.ready()
         born, self.new_session = self.new_session, lambda: None
         self.tmux.die = (2, "after")
@@ -299,7 +296,7 @@ class TestReprise(Base):
     def test_mode_off(self):
         """Cleanup turned off at the restart: the line is erased all the same, nothing is sent."""
         self.killed_at(1, "after")
-        self.app.RESET_MODE = "off"
+        tn.put(self.app, RESET_MODE="off")
         self.restart()
         self.settle()
         self.assertEqual((self.cleared(), self.reset.step, self.tmux.line), (0, None, ""))
@@ -321,7 +318,7 @@ class TestReprise(Base):
         self.tmux.unread, self.tmux.keys = True, 0
         self.tick()
         self.assertEqual(self.reset.step, "clearing")
-        self.app.RECOVER_MAX = 0
+        tn.put(self.app, RECOVER_MAX=0)
         self.settle()
         self.assertEqual((self.tmux.keys, self.reset.step), (0, None))
         self.assertIn("illisible", self.reset.last["error"])
