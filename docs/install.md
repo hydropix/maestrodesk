@@ -294,7 +294,7 @@ when a service fails. MaestroDesk does not provide it.
 
 ## Not verified
 
-- First start of the Producer after a real `/login` (tried on Debian 13 with a fake token and a closed API address), and in system mode.
+- First start of the Producer after a real `/login` (tried on Debian 13 with a fake token and a closed API address, user and system mode).
 - The steps of [Free discussions](#free-discussions) with a real token.
 - An alert received from a real alert unit; `RestartMode=direct` on a version of systemd other than 255 (tried there with
   small test units: crash, clean exit, failed or timed-out `ExecStartPre`, `forking`).

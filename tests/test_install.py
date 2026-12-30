@@ -457,6 +457,10 @@ class Render(unittest.TestCase):
         self.assertRegex("".join(rows(False)), r"^ +warn .*dbus-user-session")
         self.assertEqual(rows(True), [])
         self.assertEqual(rows(False, "--sandbox", "off"), [])  # chosen
+        inst = self.tmp / "inst"
+        inst.mkdir()
+        (inst / "install.conf").write_text(f"MODE=system\nSERVICE_USER={pwd.getpwuid(os.getuid()).pw_name}\n")
+        self.assertEqual(rows(False), [])  # its units are always isolated
 
     def test_doctor_services(self):
         self.needs = ""

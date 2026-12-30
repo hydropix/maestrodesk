@@ -723,7 +723,7 @@ def cmd_doctor(a) -> int:
             r.add("warn", "units", f"differ from the templates: {', '.join(drift)} (re-run install.sh to update)")
         else:
             r.add("ok", "units", f"{len(t.templates())} up to date ({t.mode} mode)")
-        if t.sandbox == "auto" and any(t.scope(tp) == "user" for tp in temps) and not sandbox_works():
+        if t.sandbox == "auto" and t.mode == "user" and not sandbox_works():  # system units are always isolated
             r.add("warn", "isolation", "off: systemd cannot isolate the user services here. Debian/Ubuntu: sudo apt-get install "
                                        "dbus-user-session, then run install.sh again")
         if not a.offline:
