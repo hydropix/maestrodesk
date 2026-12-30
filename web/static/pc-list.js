@@ -135,10 +135,11 @@ function pcsPanes(list) {
   if (pcs.prev === pcs.sel || !names.includes(pcs.prev)) pcs.prev = names.find((n) => n !== pcs.sel) || '';
   return [pcs.sel, pcs.prev].filter(Boolean);
 }
+const pcsTaken = () => [...objs.keys()].filter((id) => pos[id]).map(rectOf);
+const pcsFree = ([x, y], w, h, taken) => !taken.some((r) => x < r.x + r.w && x + w > r.x && y < r.y + r.h && y + h > r.y);
 // First free place among these for a card of w × h, else to the right of everything
 function pcsSpot(w, h, cands) {
-  const taken = [...objs.keys()].filter((id) => pos[id]).map(rectOf);
-  const free = ([x, y]) => !taken.some((r) => x < r.x + r.w && x + w > r.x && y < r.y + r.h && y + h > r.y);
+  const taken = pcsTaken(), free = (at) => pcsFree(at, w, h, taken);
   return [...cands, [Math.max(0, ...taken.map((r) => r.x + r.w)) + 60, Math.min(...taken.map((r) => r.y), 200)]].find(free).map((v) => Math.round(v / 20) * 20);
 }
 function pcsBuild() {
@@ -155,8 +156,8 @@ function pcsBuild() {
   register(PCS_ID, el, () => pcsSpot(w, h, [[c.x - w - 60, c.y], [c.x + c.w + 60, c.y], [c.x - w - 60, c.y - h - 60]]));
 }
 function pcsOwnSize(id, el) { const [w, h] = sizes[id] || PCS_OWN; el.style.width = w + 'px'; el.style.height = h + 'px'; }
-function pcsOwnPlace() {
-  const r = rectOf(PCS_ID), [w, h] = PCS_OWN;
+function pcsOwnPlace(id) {
+  const r = rectOf(PCS_ID), [w, h] = sizes[id] || PCS_OWN;
   return pcsSpot(w, h, [[r.x + r.w + 40, r.y], [r.x - w - 40, r.y], [r.x, r.y + r.h + 40], [r.x, r.y - h - 40]]);
 }
 // -> true if something was rewritten
@@ -212,10 +213,14 @@ function pcsPick(name) {
   pcs.prev = pcs.sel; pcs.sel = name;
   pcsRedraw(); save();
 }
-// Own card of a PC: at the place it had last (old layouts: the card it had before « Machines »)
+// Own card of a PC: at the place it had last (old layouts: the card it had before « Machines ») if nothing is there now, else at
+// a free one. Checked at the click only: a card the user then moves over another window stays there after a reload
 function pcsOut(name, on) {
-  if (on) pcs.out.add(name);
-  else { pcs.out.delete(name); if (pcs.sel !== name) { pcs.prev = pcs.sel; pcs.sel = name; } }
+  if (on) {
+    const id = 'm:' + name;
+    if (pos[id] && !objs.has(id) && !pcsFree(pos[id], ...(sizes[id] || PCS_OWN), pcsTaken())) pos[id] = pcsOwnPlace(id);
+    pcs.out.add(name);
+  } else { pcs.out.delete(name); if (pcs.sel !== name) { pcs.prev = pcs.sel; pcs.sel = name; } }
   pcsRedraw(); save();
   if (on) { pcsGo('m:' + name); objs.get('m:' + name)?.querySelector('.pcs-back')?.focus({ preventScroll: true }); } else pcs.rows.get(name)?.focus({ preventScroll: true });
 }

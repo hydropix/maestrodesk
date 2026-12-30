@@ -1,17 +1,20 @@
 """Card « Machines » (web/static/pc-list.js): one row per PC and a pane. The order is the user's (mouse, keyboard, kept after
 a reload, a new PC last); three tasks that start move nothing; a PC leaves for its own card and comes back to its row; the
-places of the cards of before « Machines » stay in the layout. Test desk on another port, fake data, headless Chromium.
+places of the cards of before « Machines » stay in the layout; a detached PC never lands on another window. Test desk on another port, fake data, headless Chromium.
 Screenshots: MAESTRO_SHOTS=<folder> python3 -m unittest tests.test_machines_card"""
 import os, sys  # noqa: E401
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lang_fr  # noqa: E402,F401
 import base64
 import json
+import shutil
+import subprocess
 import tempfile
 import time
 import unittest
 from pathlib import Path
 
+import desk_src  # noqa: E402
 import test_layout as tl  # noqa: E402
 import test_decisions as td  # noqa: E402  (Server)
 from test_cartes_pc import task  # noqa: E402
@@ -22,6 +25,60 @@ ORDER = "[...document.querySelectorAll('.pcs-ln')].map((e) => e.dataset.pc)"
 RECTS = """[...document.querySelectorAll('.pcs,.pcs-ln,.pcs-pane,.pcs-pane .pcs-body,.pcs-ft')].map((e) => { const r = e.getBoundingClientRect();
   return [e.className.split(' ')[0], Math.round(r.x * 10), Math.round(r.y * 10), Math.round(r.width * 10), Math.round(r.height * 10)]; })"""
 ROWS_PH = "[...document.querySelectorAll('.pcs-ln')].map((e) => [e.dataset.pc, e.offsetTop, e.offsetHeight])"
+
+
+# pc-list.js alone: objects are plain rectangles [x, y, w, h]
+PLACE_JS = """const world = { querySelector: () => null }, D = { machines: [] }, sigs = {}, objs = new Map(), pos = {}, sizes = {}, went = [];
+const rectOf = (id) => ({ x: pos[id][0], y: pos[id][1], w: objs.get(id).w, h: objs.get(id).h });
+%s
+renderMachines = () => {}; pcsGo = (id) => went.push(id);
+function run(windows, old, size) {
+  objs.clear(); for (const k in pos) delete pos[k]; for (const k in sizes) delete sizes[k];
+  for (const [id, [x, y, w, h]] of Object.entries(windows)) { pos[id] = [x, y]; objs.set(id, { w, h, querySelector: () => null }); }
+  if (old) pos['m:cave'] = old;
+  if (size) sizes['m:cave'] = size;
+  pcs.out.clear(); pcsOut('cave', true);
+  const at = pos['m:cave'], others = Object.fromEntries(Object.entries(pos).filter(([k]) => k !== 'm:cave'));
+  return { at, others, out: [...pcs.out], went: went.splice(0) };
+}
+console.log(JSON.stringify(%s.map((a) => run(...a))));"""
+
+
+@unittest.skipUnless(shutil.which("node"), "node absent")
+class DetachedPlace(unittest.TestCase):
+    """Place of a PC being detached, without a browser."""
+    PCS_AT = [0, 0, 1000, 560]
+
+    def detach(self, *cases):
+        src = (desk_src.STATIC / "pc-list.js").read_text(encoding="utf-8").replace("'use strict';", "", 1)
+        src = src.replace("const pcsGo =", "var pcsGo =", 1)
+        js = "var renderMachines = () => {}, save = () => {};\n" + PLACE_JS % (src, json.dumps(cases))
+        r = subprocess.run(["node", "-"], input=js, capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = json.loads(r.stdout)
+        for (windows, *_), got in zip(cases, out):
+            self.assertEqual(got["others"], {k: v[:2] for k, v in windows.items()}, "aucune autre fenêtre ne bouge")
+            self.assertEqual([got["out"], got["went"]], [["cave"], ["m:cave"]])
+        return [got["at"] for got in out]
+
+    def assertFree(self, at, windows, size=(580, 620)):
+        for k, (x, y, w, h) in windows.items():
+            self.assertFalse(at[0] < x + w and at[0] + size[0] > x and at[1] < y + h and at[1] + size[1] > y, f"{at} sur {k}")
+
+    def test_free_place_taken_again_as_it_was(self):
+        """Not even snapped to the grid; its own size counts: next to a window without touching it."""
+        w = {"pcs": self.PCS_AT}
+        self.assertEqual(self.detach([w, [1507, 33]], [w, [1000, 0]], [w, [-433, 0], [433, 400]]), [[1507, 33], [1000, 0], [-433, 0]])
+
+    def test_taken_place_left_for_a_free_one(self):
+        w = {"pcs": self.PCS_AT}
+        both = {**w, "console": [1040, 0, 700, 900]}
+        full = {**both, "a": [-700, 0, 700, 900], "b": [0, 600, 1000, 700], "c": [0, -700, 1000, 660]}
+        cases = [[w, [200, 100]], [both, [1300, 200]], [full, [200, 100]], [both, [-450, 0], [500, 900]]]
+        for (windows, old, *size), at in zip(cases, self.detach(*cases)):
+            with self.subTest(old=old, windows=list(windows)):
+                self.assertNotEqual(at, old)
+                self.assertFree(at, windows, *size)
 
 
 @unittest.skipUnless(tl.CHROMIUM and tl.VENV_PY.exists(), "Chromium ou venv de dispatch absent")
@@ -212,6 +269,31 @@ class MachinesCard(unittest.TestCase):
         self.assertEqual(self.b.js("[objs.has('m:bureau'), document.querySelector('.pcs-pane').dataset.pcPane, pos['m:bureau']]"), [False, "bureau", old["pos"]["m:bureau"]])
         self.assertEqual(self.b.js(ORDER), PCS)
         self.assertEqual(self.saved()["pcs"]["out"], [])
+
+    def test_detached_when_its_place_is_taken(self):
+        """Its former place is now under the card « Machines »: a free one, kept after a reload; nothing else moves."""
+        self.load()
+        self.b.js("pos['m:bureau'] = [pos.pcs[0] + 200, pos.pcs[1] + 100]; 1")
+        self.click(self.row("bureau", ".pcs-cn"))
+        places = "Object.fromEntries([...objs.keys()].filter((k) => k !== 'm:bureau').map((k) => [k, rectOf(k)]))"
+        before = self.b.js(places)
+        self.click(".pcs-pane [data-pcs-out=bureau]")
+        self.b.wait("objs.has('m:bureau') && !T")
+        over = """(() => { const a = rectOf('m:bureau'); return [...objs.keys()].filter((k) => { const c = rectOf(k);
+          return k !== 'm:bureau' && a.x < c.x + c.w && a.x + a.w > c.x && a.y < c.y + c.h && a.y + a.h > c.y; }); })()"""
+        self.assertEqual(self.b.js(over), [], "sur aucune fenêtre")
+        self.assertEqual(self.b.js(places), before)
+        self.shot("machines-detachee-place-prise")
+        at = self.b.js("pos['m:bureau']")
+        self.assertEqual(self.saved()["pos"]["m:bureau"], at)
+        self.load()
+        self.assertEqual(self.b.js("pos['m:bureau']"), at)
+        # moved over the card by the user: a reload leaves it there
+        self.b.js("pos['m:bureau'] = [pos.pcs[0] + 40, pos.pcs[1] + 300]; placeObj('m:bureau'); save(); 1")
+        at = self.b.js("pos['m:bureau']")
+        self.saved()
+        self.load()
+        self.assertEqual(self.b.js("pos['m:bureau']"), at)
 
     def test_size_and_place_kept(self):
         self.load()

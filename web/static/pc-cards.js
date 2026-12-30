@@ -217,7 +217,7 @@ function renderMachines() {
       el.setAttribute('aria-label', (i18n.t('ui.machine') + ' ') + m.name);
       world.appendChild(el);
       pcsOwnSize(id, el);
-      register(id, el, () => pcsOwnPlace());
+      register(id, el, () => pcsOwnPlace(id));
       dirty = true;
     }
     if (el._ph !== ph) { el._ph = ph; el._mk = null; el.textContent = ''; } // the phone has its own drawing

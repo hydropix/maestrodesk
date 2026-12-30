@@ -28,7 +28,7 @@ the card of one PC: `web/static/pc-cards.js`; dials and gauges: `web/static/pc-g
 | Size | 1000 × 560 at first, 380 × 320 at least; corner `.win-rs`; kept in `sizes.pcs`. Place in `pos.pcs`; first one: a free place beside the console |
 | Order | Drag of a row (mouse: anywhere but on its buttons; finger, stylus: its handle), Escape cancels. Keyboard: ↑ ↓ on the handle, or Alt + ↑ ↓ on the row; ↑ ↓ alone move the focus, Enter chooses |
 | | A PC never seen goes last; one gone from the registry finds its place again when it comes back. The activity never moves a row |
-| Own card | « Detach » in the pane: card `m:<machine>`, at the place it had last, 580 × 620 at first, its own size (`sizes['m:<machine>']`), what does not fit scrolls. Its row stays; a click on it goes to the card; « Put back » on both |
+| Own card | « Detach » in the pane: card `m:<machine>`, at the place it had last if nothing is there now, else at a free one (beside the card « Machines », or to the right of everything): no other window moves; 580 × 620 at first, its own size (`sizes['m:<machine>']`), what does not fit scrolls. Its row stays; a click on it goes to the card; « Put back » on both |
 | Redraw | Each row and each pane is written alone, only if what it says changed (`machPut`): scroll, focus and name being typed stay. During a drag the rows slide (`transform`); a PC that comes or goes waits for the drop, and so does the reload after a change on another PC (`laySafe`) |
 
 Layout key `pcs`: `{order, sel, prev, out}` (`pcsSaved`).
@@ -42,7 +42,7 @@ detaching there. The rows keep their height there too: three lines of text, then
 ## Going back
 
 `pos['m:<machine>']` of the layouts written before this card is never removed: an older desk puts its cards back where they were,
-unless a PC has been detached and moved since.
+unless a PC has been detached since and its card moved, by hand or because its place was taken.
 
 ## Not verified
 
