@@ -40,7 +40,7 @@ visible. Shared by every screen (PC and phone), stored by the desk server, never
 | `del` | `id` | Marks `gone`; already deleted = no effect |
 | `undel` | `id` | Clears `gone`; purged (id in `dead`) = no effect |
 
-## Desk (`web/static/app.js`, section « Post-its »; `app.css` `.piwin`)
+## Desk (`web/static/win-postits.js`; `app.css` `.piwin`)
 
 | Item | Behaviour |
 |---|---|

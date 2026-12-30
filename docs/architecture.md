@@ -318,6 +318,7 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
 | Journal window (day summary) | `web/static/win-journal.js`, `web/journal.py` | `function openJrWin(`, `function jrInit(` |
 | Memory and History windows | `web/static/win-memory.js` | `function openMemWin(`, `function openHistWin(`, `function memInit(` |
 | Update window, gallery of the images of a message | `web/static/win-update.js`, `web/update_check.py` | `function openUpdWin(`, `function openGalWin(`, `function updInit(` |
+| Post-its: windows, list | `web/static/win-postits.js` | `function openNoteWin(`, `function openPisWin(`, `function piInit(` |
 | Conversation window, message field | `web/static/app.js` | `---------- rendu`, `---------- envoyer` |
 | Markdown on the desk: messages, code blocks, documents | `web/static/desk-md.js` | `function md(`, `function mdDoc(` |
 | Dictation in the fields | `web/static/app.js` | `---------- dictation` |

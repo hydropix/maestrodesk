@@ -272,6 +272,8 @@ once releases start.
   **Upgrading**: deploy `web`, restart `maestro-web`, reload the pages.
 - Desk: the window icons, the microphone of the fields and their kinds move from `app.js` to `web/static/desk-ui.js`, unchanged.
   **Upgrading**: deploy `web`, restart `maestro-web`, reload the pages.
+- Desk: the post-its (windows and list) move from `app.js` to `web/static/win-postits.js`, unchanged.
+  **Upgrading**: deploy `web`, restart `maestro-web`, reload the pages.
 - Engine: `dispatch/core.py` can be made of several files, reloaded together without a Reconnect; first part
   `dispatch/remote_cmd.py`. `deploy.sh` copies `core.py` last, at the deployment and at the rollback, and refreshes its date when
   only a part changed. **Upgrading**: deploy `dispatch`, restart `maestro-web` and `maestro-events`. See
