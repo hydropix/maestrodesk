@@ -79,7 +79,7 @@ Deletion, publication, sending to others, payment: refused by the server, when t
 | Sign | Where |
 |---|---|
 | `"irreversible": true` | Item of the registry |
-| A word of `CLICK` (`understand.py`: delete, publish, send, deploy, push, buy… in both languages) | Sentence said, question, title, recommendation, labels and consequences of the options. A word too many costs a click |
+| A word of `CLICK` (`understand.py`: delete, publish, send, deploy, push, buy… in both languages) | Sentence said, question, title, recommendation, labels and consequences of the options; the answer itself when it is in free words (nothing is sent, even for "delete nothing"). A word too many costs a click |
 
 ### What the Producer receives
 

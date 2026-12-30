@@ -145,6 +145,17 @@ class Dialogue(unittest.TestCase):
         self.assertEqual(self.hear("demain", "non")[1], ("ask", "D'accord, je ne l'envoie pas. Quelle est ta réponse ?"))
         self.assertEqual(self.hear("non")[0][0], "send")  # this one is
 
+    def test_an_order_to_delete_or_publish_is_not_taken(self):
+        """The card is harmless, not the answer in free words: a click, as for a card that deletes."""
+        for words in (["Non, supprime-le."], ["Oui, et publie la page."], ["demain", "non, publie-la"], ["demain", "envoie-le à l'équipe"]):
+            self.talk()
+            act, text = self.hear(*words)[-1]
+            self.assertEqual((act, "un clic" in text), ("end", True), (words, text))
+            self.assertRaises(converse.Refused, self.t.send, self.id, self.s["step"])
+            self.assertEqual(self.p.sent, [])
+        self.talk()
+        self.assertEqual([a for a, _ in self.hear("demain", "oui, envoie")], ["ask", "send"])  # of the answer read back
+
     def test_asked_again_once(self):
         self.talk()
         self.assertEqual([a for a, _ in self.hear("", "euh")], ["ask", "end"])
