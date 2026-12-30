@@ -6,6 +6,11 @@
 // Messages go straight to the project's session (POST /api/meeting/say), never to Maestro. Window
 // `mt:<id>` (type meeting): closing = suspending (nothing runs between two messages, the meeting stays in progress).
 const meetWins = new Map(); // id -> {el, data, sig, busy, at, target}
+WIN_KINDS.meeting = {
+  pfx: 'mt:', title: i18n.t('ui.reunion_2'), icon: 'meet',
+  restore: (id, w) => { if (w.meeting) openMeetWin(w.meeting, true); else winForget(id); }, close: (id) => { meetWins.delete(id.slice(3)); },
+  each: () => meetWins.keys(), poll: (meet) => { renderMeetIds(meet); refreshMeetWin(meet); },
+};
 const MEET_LIVE = 1500, MEET_IDLE = 10000; // reread: the session is replying / idle
 const MEET_ST = {
   open: [i18n.t('ui.en_cours'), 'var(--txt-h)', ''], concluding: [i18n.t('ui.conclusion'), 'var(--txt-h)', 'mt-busy'],
@@ -123,7 +128,7 @@ function openMeetWin(id, restore, auto) {
   el.setAttribute('aria-label', i18n.t('ui.reunion_2_0', id));
   el.style.width = w + 'px'; el.style.height = h + 'px';
   el.innerHTML = `<div class="win-bar mt-bar">
-    <div class="win-t"><div class="mt-kind">${winTile('meet')}<span class="eng mt-with">${i18n.t('ui.reunion_2')}</span></div><h2 class="win-name">${i18n.t('ui.chargement')}</h2>
+    <div class="win-t"><div class="mt-kind">${winTile(WIN_KINDS.meeting.icon)}<span class="eng mt-with">${i18n.t('ui.reunion_2')}</span></div><h2 class="win-name">${i18n.t('ui.chargement')}</h2>
       <div class="mt-id"><span class="mt-chip mt-chip-p" title="${i18n.t('ui.projet')}">${meetIco('proj')}<span class="mt-chip-t"></span></span><span class="mt-extra" hidden></span><button type="button" class="mt-add" hidden title="${i18n.t('ui.ajouter_un_projet_de_la_meme')}" aria-label="${i18n.t('ui.ajouter_un_projet_a_la_reunion')}">${i18n.t('ui.projet_2')}</button><span class="mt-chip mt-chip-m" title="${i18n.t('ui.machine')}">${meetIco('pc')}<span class="mt-chip-t"></span></span><span class="mt-chip mt-chip-ro" title="${i18n.t('ui.le_lead_lit_le_projet_mais')}">${MEET_LOCK}${i18n.t('ui.lecture_seule_0')}</span><span class="lbl twin-sub"></span></div></div>
     <span class="mt-st"><span class="led"></span><span class="twin-st"></span></span>
     ${MIN_BTN}<button type="button" class="key win-btn win-x" aria-label="${i18n.t('ui.suspendre')}" title="${i18n.t('ui.suspendre_fermer_la_fenetre_la_reunion')}">×</button></div>
