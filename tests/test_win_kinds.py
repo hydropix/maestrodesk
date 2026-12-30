@@ -1,9 +1,11 @@
-"""Every kind of window of the core, on the PC and on the phone: opened, page
+"""Every kind of window of the core (docs/desk-layout.md, « Kinds of window »), on the PC and on the phone: opened, page
 reloaded, found again as it was, closed; then a saved layout that holds all of them, old kinds and unknown ones included.
 What is read is the layout itself (`wins`, as sent to the host): its format may not change, an older desk reads it back.
 Headless Chromium through CDP, real app.py on a free port, temporary folders (tools of test_boite.py).
 Run: ~/dispatch/.venv/bin/python -m unittest tests.test_win_kinds"""
 import json
+import shutil
+import subprocess
 import sys
 import time
 import unittest
@@ -12,6 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lang_fr  # noqa: E402,F401  (French texts checked)
+import desk_src  # noqa: E402
 import test_boite as tb  # noqa: E402
 import test_decisions as td  # noqa: E402
 import test_layout as tl  # noqa: E402
@@ -37,6 +40,23 @@ def post(base, path, body):
     req = urllib.request.Request(base + path, data=json.dumps(body).encode(), headers={"X-Maestro": "1", "Origin": base, "Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=5) as r:
         return json.loads(r.read())
+
+
+@unittest.skipUnless(shutil.which("node"), "node absent")
+class Declared(unittest.TestCase):
+    def test_nothing_of_app_js_used_while_loading(self):
+        """desk-ui.js and the win-*.js alone, in the order of the page: each kind is there, no name of app.js was needed."""
+        files = [n for n in desk_src.desk_files() if n in ("desk-dom.js", "desk-ui.js") or n.startswith("win-")]
+        js = ("const node = () => ({ setAttribute() {}, append() {}, classList: { add() {} }, style: {} }), window = globalThis, addEventListener = () => {};\n"
+              "globalThis.document = { createElement: node, querySelector: node, getElementById: node, addEventListener() {}, documentElement: node() };\n"
+              "globalThis.matchMedia = () => ({ matches: false, addEventListener() {} }); globalThis.i18n = { t: (k) => k, locale: 'fr-FR', lang: 'fr' };\n"
+              + "\n".join((desk_src.STATIC / n).read_text(encoding="utf-8").replace("'use strict';", "", 1) for n in files)
+              + "\nconsole.log(JSON.stringify(Object.entries(WIN_KINDS).map(([t, k]) => [t, typeof k.restore, k.id ?? null])));")
+        r = subprocess.run(["node", "-"], input=js, capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        got = {t: (restore, wid) for t, restore, wid in json.loads(r.stdout)}
+        for t, wid in {"jr": "jr", "mem": "mem", "hist": "hist", "talks": "talks", "update": "upd", "pis": "pis"}.items():
+            self.assertEqual(got.get(t), ("function", wid), t)
 
 
 @unittest.skipUnless(tl.CHROMIUM and tl.VENV_PY.exists(), "Chromium or the dispatch venv is missing")
@@ -246,6 +266,74 @@ class Kinds(unittest.TestCase):
         self.assertEqual(b.js(f"{json.dumps(pre)}.filter((p, i) => !({taken})('probe-' + i, {{ prefix: p }}))"), [])
         self.assertEqual(b.js(f"['mem', 'hist', 'jr', 'talks', 'af', 'upd', 'pis'].filter((t) => !({taken})(t, {{ tool: true }}))"), [])
         self.assertFalse(b.js(f"({taken})('probe', {{ prefix: 'probe:' }})"), "a free name is accepted")
+
+    # ---------- one declaration is enough ----------
+
+    # Two kinds declared before app.js runs, as a win-*.js would: a tool and a window per content. Nothing else knows them.
+    PROBE = """document.addEventListener('load', (e) => { if (!String(e.target.src).endsWith('/win-journal.js')) return;
+      window.__log = [];
+      const open = (id, type, extra, restore) => { if (objs.has(id)) return phOpen(id);
+        const old = wins[id], w = memoSize(id, 'w', 400), h = memoSize(id, 'h', 300);
+        wins[id] = { type, ...extra, w, h, min: old?.min || undefined };
+        const el = Object.assign(document.createElement('section'), { className: 'dev obj win', innerHTML: `<div class="win-bar">${winTile(WIN_KINDS[type].icon)}<div class="win-t"><div class="win-name">${type}</div></div>${MIN_BTN}<button type="button" class="key win-btn win-x">×</button></div><div class="win-body"></div>` });
+        el.style.width = w + 'px'; el.style.height = h + 'px';
+        world.appendChild(el); register(id, el, () => (restore ? null : memoPlace(id, w, h)) || winPlace(w, h)); winEnter(id, restore, false); if (!restore) phOpen(id); };
+      window.__open = open;
+      WIN_KINDS.probe = { id: 'probe', title: 'Sonde', icon: 'mem', tool: true, stay: true, memo: true, open: () => open('probe', 'probe'), restore: () => open('probe', 'probe', {}, true),
+        close: (id) => __log.push('close ' + id), wake: (id) => __log.push('wake ' + id), tile: { at: 55, sub: () => 'essai' } };
+      WIN_KINDS.leaf = { pfx: 'leaf:', title: 'Feuille', name: (w) => 'Feuille ' + w.n, icon: 'doc', restore: (id, w) => open(id, 'leaf', { n: w.n }, true),
+        close: (id) => __log.push('close ' + id), each: () => [...objs.keys()].filter((k) => k.startsWith('leaf:')), poll: (id) => __log.push('poll ' + id) };
+    }, true);"""
+
+    def probe(self, phone=False):
+        b = self.start(self.layout({}), phone=phone)
+        b.page("Page.enable")
+        b.page("Page.addScriptToEvaluateOnNewDocument", source=self.PROBE)
+        b.goto("about:blank")
+        time.sleep(1)
+        b.goto(self.s.base + "/")
+        self.ready(b)
+        return b
+
+    def test_one_declaration_pc(self):
+        b = self.probe()
+        b.js("__open('probe', 'probe'); __open('leaf:7', 'leaf', { n: 7 }); winMin('leaf:7', true)")
+        before = b.js("[Object.fromEntries(Object.entries(JSON.parse(snapshot()).wins).filter(([k]) => k !== 'bx:alpha')), pos.probe, pos['leaf:7']]")
+        self.assertEqual(before[0], {"probe": {"type": "probe", "w": 400, "h": 300}, "leaf:7": {"type": "leaf", "n": 7, "w": 400, "h": 300, "min": True}})
+        self.reload(b)
+        self.assertEqual(b.js("[Object.fromEntries(Object.entries(JSON.parse(snapshot()).wins).filter(([k]) => k !== 'bx:alpha')), pos.probe, pos['leaf:7']]"), before)
+        self.assertEqual(b.js("[objs.get('probe').isConnected, objs.get('leaf:7').classList.contains('min')]"), [True, True])
+        b.wait("__log.includes('poll leaf:7')", 10)
+        self.assertEqual(b.js("(() => { __log.length = 0; wakeNow('probe'); wakeNow('leaf:7'); return __log; })()"), ["wake probe"])
+        taken = "(t, s) => { try { modWindow('x', t, s || {}); return false; } catch (e) { return true; } }"
+        self.assertEqual(b.js(f"[({taken})('probe'), ({taken})('x1', {{ prefix: 'leaf:' }})]"), [True, True])
+        for wid in ("probe", "leaf:7"):
+            b.js(f"__log.length = 0; document.querySelector(\"[data-obj='{wid}'] .win-x\").click()")
+            self.assertEqual(b.js(f"[objs.has('{wid}'), '{wid}' in wins, '{wid}' in pos, __log.filter((x) => x.startsWith('close')), !!memo['{wid}']]"), [False, False, False, ["close " + wid], wid == "probe"])
+        self.reload(b)
+        self.assertEqual(list(b.js(WINS)), ["bx:alpha"])
+        self.no_error(b)
+
+    def test_one_declaration_phone(self):
+        b = self.probe(phone=True)
+        b.js("phMenuOpen()")
+        tiles = b.js("[...document.querySelectorAll('.ph-tile')].map((e) => e.dataset.ph)")
+        self.assertEqual(tiles[tiles.index("mem") + 1:tiles.index("ph-docs")], ["probe"])
+        self.assertEqual(b.js("[...document.querySelectorAll('[data-ph=probe] b,[data-ph=probe] small')].map((e) => e.textContent)"), ["Sonde", "essai"])
+        self.assertTrue(b.js("!!document.querySelector('[data-ph=probe] svg path')"))
+        b.js("document.querySelector('[data-ph=probe]').click()")
+        b.wait("phStack.at(-1) === 'probe'", 5)
+        bar = "[document.getElementById('ph-title').textContent, !document.getElementById('ph-close').hidden]"
+        self.assertEqual(b.js(bar), ["Sonde", False])
+        b.js("__open('leaf:7', 'leaf', { n: 7 })")
+        self.assertEqual(b.js(bar), ["Feuille", True])
+        self.assertEqual(b.js("[phTitle('leaf:7', true), phDocs().map(([id]) => id)]"), ["Feuille 7", ["leaf:7"]])
+        self.reload(b)
+        self.assertEqual(b.js("Object.keys(wins).filter((k) => k !== 'bx:alpha').sort()"), ["leaf:7", "probe"])
+        b.js("phOpen('leaf:7')")
+        b.js("document.getElementById('ph-close').click()")
+        b.wait("!objs.has('leaf:7') && !('leaf:7' in wins)", 5)
+        self.no_error(b)
 
     # ---------- phone ----------
 

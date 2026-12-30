@@ -1,7 +1,7 @@
 'use strict';
-/* MaestroDesk: pieces shared by the windows of the desk: icon tile of the title bar (WIN_ICO, winTile), microphone of a
-   dictable field (dictKit, dictField) and kinds of these fields (DICT_KINDS). Loaded before the win-*.js files and app.js,
-   whose names it uses at the call only; app.js calls deskUiInit(). */
+/* MaestroDesk: pieces shared by the windows of the desk: kinds of window (WIN_KINDS), icon tile of the title
+   bar (WIN_ICO, winTile), microphone of a dictable field (dictKit, dictField) and kinds of these fields (DICT_KINDS).
+   Loaded before the win-*.js files and app.js, whose names it uses at the call only; app.js calls deskUiInit(). */
 
 // Window type icon, in a tile at the start of the title bar; led: state in the corner
 const WIN_ICO = {
@@ -27,7 +27,7 @@ const winTile = (k, led) => `<span class="wtile" data-ico="${k}" aria-hidden="tr
 // of their own. type: value of `type` in the layout, never renamed. A module declares its windows with desk.window (MOD.types).
 //   id: window id of a kind with a single window; pfx: start of the ids otherwise (also refused to the modules)
 //   restore(id, w): opens the window again from its entry of the layout; close(id): its own cleanup, before the element goes
-//   each(), poll(id): ids of the open ones, drawn again at each poll; wake(id): read again when the window comes back in sight
+//   each(), poll(key): keys of the open ones, each drawn again at every poll; wake(id): read again when the window comes back in sight
 //   title: short title; name(w): full one (else the name kept in the layout); icon: name in WIN_ICO
 //   memo: place and size kept after closing
 // Phone: tool: tool of the menu, not a content of "Open documents"; docs: false = not in "Open documents" either; stay: no "Close"

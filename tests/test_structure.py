@@ -395,6 +395,29 @@ def script_tags(files):
             and f'src="/{path.rsplit("/", 1)[-1]}"' not in html]
 
 
+# ---------- kinds of window (docs/desk-layout.md, « Kinds of window ») ----------
+
+KIND = re.compile(r"^WIN_KINDS\.(\w+) = ", re.M)
+KIND_WRITTEN = re.compile(r"\bwins\[[^\]\n]+\] = \{[^\n]*?\btype: '([\w-]+)'")
+
+
+def window_kinds(files):
+    """Every `type` the core writes in the layout is declared once: WIN_KINDS, or CORE_TYPES of app.js (not in the table)."""
+    where, bad = {}, []
+    core = re.search(r"^const CORE_TYPES = new Set\(\[([^\]]*)\]\)", files.get("web/static/app.js", ""), re.M)
+    for name in re.findall(r"'([\w-]+)'", core.group(1) if core else ""):
+        where.setdefault(name, []).append("CORE_TYPES in web/static/app.js")
+    pages = {p: t for p, t in page_scripts(files).items() if p.startswith("web/")}
+    for path, text in pages.items():
+        for name in KIND.findall(text):
+            where.setdefault(name, []).append(f"WIN_KINDS in {path}")
+    bad += [f"{name}: kind of window declared more than once ({', '.join(w)}). Keep one." for name, w in where.items() if len(w) > 1]
+    bad += [f"{path}: writes a window of type '{name}' that nothing declares: it would be taken for the window of a module and "
+            f"forgotten at the next load. Declare WIN_KINDS.{name} in this file (web/static/desk-ui.js says how)."
+            for path, text in pages.items() for name in sorted(set(KIND_WRITTEN.findall(text))) if name not in where]
+    return bad
+
+
 # ---------- docs/architecture.md: "Where to change what" ----------
 
 DOC = "docs/architecture.md"
@@ -454,6 +477,11 @@ class Structure(unittest.TestCase):
 
     def test_script_tags(self):
         self.none(script_tags(FILES_NOW))
+
+    def test_window_kinds(self):
+        self.none(window_kinds(FILES_NOW))
+        written = {n for p, t in page_scripts(FILES_NOW).items() for n in KIND_WRITTEN.findall(t)}
+        self.assertLessEqual({"jr", "task", "report", "decide", "mbox", "note", "mindmap"}, written)  # the reading is not empty
 
     def test_doc_table(self):
         self.none(doc_table(ROOT))
@@ -580,6 +608,13 @@ class Violations(unittest.TestCase):
         html = '<script src="/a.js"></script>'
         self.assertEqual(script_tags({"web/static/index.html": html, "web/static/a.js": "", "web/static/app.js": ""}), [])
         self.one(script_tags({"web/static/index.html": html, "web/static/b.js": ""}), "web/static/b.js", "Add the tag")
+
+    def test_window_kinds(self):
+        def f(text, core="'gal'"):
+            return window_kinds({"web/static/app.js": f"const CORE_TYPES = new Set([{core}]);\n", "web/static/win-a.js": text})
+        self.assertEqual(f("WIN_KINDS.a = {\n};\nwins[A_ID] = { type: 'a', w };\nwins['g:' + id] = { min: 1, type: 'gal' };\n"), [])
+        self.one(f("wins[id] = { type: 'a', w };\n"), "win-a.js", "type 'a'", "Declare WIN_KINDS.a")
+        self.one(f("WIN_KINDS.a = {\n};\n", "'gal', 'a'"), "a: kind of window declared more than once", "CORE_TYPES", "win-a.js")
 
     def test_doc_table(self):
         def f(rows, heading=HEADING):

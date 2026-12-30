@@ -84,7 +84,7 @@ older messages; both read in English and French ([i18n](i18n.md#protocol-markers
 |---|---|
 | Reading | `layout.js` reads `/api/modules` together with `/api/layout` (same 3 s delay) into `MaestroLayout.modules`; links the `css` of loaded modules after `app.css`. If not read, `app.js` requests it again |
 | State | `modSetList`: `MOD.on` = modules that are `enabled` and `loaded`; `modActive(id)`; the class `html.no-voice` is set when the `voice` module is absent |
-| Restore | `restoreWin`: a window whose type is outside the core (`CORE_TYPES`) is set aside (`MOD.parked`) |
+| Restore | `restoreWin`: a window whose type is outside the core (`WIN_KINDS`, `CORE_TYPES`: [desk-layout](desk-layout.md#kinds-of-window)) is set aside (`MOD.parked`) |
 | Scripts | End of `app.js`: `modLoad()` runs the `js` of each module one after the other (8 s max each; an error sets `MOD.failed`), reopens the windows set aside by type (`restore`; `false` or an unknown type = forgotten, unless a script failed), sets `Maestro.modules.ready`, **then** runs the first `poll()` |
 | Refresh | `modButtons` (button visibility) and each `onState(D)` in `pollStep` (an error in one does not stop the others) |
 

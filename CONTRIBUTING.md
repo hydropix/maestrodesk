@@ -90,6 +90,7 @@ The first pull request of a new contributor waits for the maintainer to allow th
 | Parts of `core.py` ([rules](docs/architecture.md#parts-of-corepy)) | `_part("name")` at the start of a line; reloaded siblings imported as `import x` at the top; no name shared by `dispatch/` and `web/` | none |
 | Page scripts (`web/static/`, `modules/*/static/`) share one scope | a top-level name is declared once | none |
 | A script of `web/static/` has its tag in `index.html` | | `app.js` (added by `layout.js`), `sw.js` |
+| Kinds of window: each `type` written in `wins[…]` is declared once ([desk-layout](docs/desk-layout.md#kinds-of-window)) | `WIN_KINDS` or `CORE_TYPES` | none |
 | Table [Where to change what](docs/architecture.md#where-to-change-what) | files and words exist | none |
 
 Raising a ceiling is allowed when the code really belongs there: write the reason on the row.

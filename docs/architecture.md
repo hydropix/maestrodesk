@@ -331,6 +331,7 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
 | Gauges of the PC cards: quota dials and chips, PC resources | `web/static/pc-gauges.js`, `web/static/seuils.js` | `function quotaParts(`, `function resHtml(` |
 | Common base of the page: element lookups, interface scale, escaped text, time strings | `web/static/desk-dom.js` | `function anchorK(`, `function tmPatch(` |
 | Attachments shown, sound player, video thumbnails, full-screen viewer | `web/static/desk-media.js` | `function attHtml(`, `function audToggle(`, `function lbOpen(`, `function mediaInit(` |
+| Kind of window: reopening, closing, titles, place on the phone ([desk-layout](desk-layout.md#kinds-of-window)) | `web/static/desk-ui.js`, `web/static/app.js`, `tests/test_win_kinds.py` | `const WIN_KINDS`, `function winKind(`, `function restoreWin(`, `const CORE_TYPES` |
 | Icon of a window, microphone of a field, kinds of dictable fields | `web/static/desk-ui.js` | `const WIN_ICO`, `const winTile`, `const dictKit`, `const DICT_KINDS`, `function deskUiInit(` |
 | Journal window (day summary) | `web/static/win-journal.js`, `web/journal.py` | `function openJrWin(`, `function jrInit(` |
 | Memory and History windows | `web/static/win-memory.js` | `function openMemWin(`, `function openHistWin(`, `function memInit(` |

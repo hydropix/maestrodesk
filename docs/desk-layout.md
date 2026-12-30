@@ -1,4 +1,4 @@
-# Desk layout: backups and read-only mode
+# Desk layout: kinds of window, backups and read-only mode
 
 Parent: [architecture](architecture.md). Related: [desk-tools](desk-tools.md) · [desk-scale](desk-scale.md) ·
 [pitfalls](pitfalls.md#tests).
@@ -8,6 +8,36 @@ The layout (open windows, positions, view, map) is written whole by the browser 
 browser: two guards keep the Director's layout.
 
 Key of the phone layout only: `inbox` (`{since, ko}`, failures not read yet: [phone](phone.md#reports-to-read)).
+
+## Kinds of window
+
+`wins[id].type` in the layout says what a window is; a file window has none. Each kind of the core is declared once, in the
+file that holds it: `WIN_KINDS.<type> = {…}` (fields: comment of `WIN_KINDS` in `web/static/desk-ui.js`). Windows of the modules:
+`desk.window` ([modules](modules.md#desk-side)).
+
+| Read from the declaration | Where |
+|---|---|
+| Reopening at load (`restore`) | `restoreWin` (`app.js`) |
+| Own cleanup, place and size kept (`close`, `memo`) | `closeWin` |
+| Drawn again at each poll, read again back in sight (`each`, `poll`, `wake`) | `poll`, `wakeNow` |
+| Phone: titles, "Close" of the panel (`title`, `name`, `panelTitle`, `panel`, `stay`) | `PH_TITLES`, `phTitle`, `phRender` |
+| Phone: tile of the menu, "Open documents" (`tool`, `tile`, `open`, `docs`) | `phTiles`, `phAct`, `phDocs` (`phone-menu.js`) |
+| Type and prefix refused to the modules (`pfx`) | `modWindow` |
+
+To add a kind: its opener writes `wins[id] = { type: '<type>', … }`, its file declares `WIN_KINDS.<type>`; nothing else.
+`tests/test_structure.py` refuses a type written but not declared, `tests/test_win_kinds.py` opens, reloads and closes every
+kind. A `type` already in the layouts is never renamed: an older desk reads them too.
+
+Outside the table:
+
+| What | Why |
+|---|---|
+| `CORE_TYPES` (`app.js`): `decide`, `todo`, `gal`, `mindmap`, `decision` | Own lines in the functions above; their source is checked word for word by `test_chantiers.py` and `test_mindmap_ui.py`. `decision` is an old kind, dropped at load; `mindmap` shares its prefix `m:` with the PC cards |
+| `CORE_TYPES`: `task`, `report`, `meeting`, `talk`, `note`, `box`, `pile`, `mbox`, `aside` | Not moved to the table yet |
+| Unknown type | Set aside for the modules (`MOD.parked`), forgotten if none declares it |
+| Filing in a box (`boxWin`, `boxFill`, `boxTabOf`, `boxCard`, `boxOpenIt`, `boxItemOf`) | Its own list of card kinds (`it.k`), kept on the host by `web/boxes.py` |
+| Drawing of the single windows in `poll` (`renderAd`, `renderTodo`, `renderUpd`, `renderHist`, `renderTalkList`, `renderBox`) | Some draw a button or close their window too: order kept |
+| `deskKey`, `deskShow` (commands of the Producer), `deskFind`, `phNotify`, × of post-its and mind maps | One case per meaning, not per kind |
 
 ## Backups (host)
 

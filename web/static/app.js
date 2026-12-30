@@ -2722,7 +2722,7 @@ document.addEventListener('keydown', (e) => { // after the viewer, the dictation
 });
 // Windows open before the reload (the file comes from the homelab cache, otherwise re-copied)
 // Restoration: an invalid entry of the layout (shared between PCs) is forgotten instead of stopping the script
-// CORE_TYPES: kinds of the core that are not in WIN_KINDS (desk-ui.js)
+// Kinds of the core that are not in WIN_KINDS (docs/desk-layout.md#kinds-of-window): their lines are below
 const CORE_TYPES = new Set(['aside', 'task', 'report', 'box', 'pile', 'mbox', 'meeting', 'talk', 'decision', 'decide', 'todo', 'gal', 'note', 'mindmap']);
 function restoreWin(id, w) {
   const k = WIN_KINDS[w.type]; if (k) { k.restore(id, w); return; }
