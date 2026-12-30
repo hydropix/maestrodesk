@@ -257,7 +257,7 @@ class MachinesCard(unittest.TestCase):
         self.shot("machines-telephone")
         before = self.b.js(ROWS_PH)
         i = task(self.s.home, 71, "p-cave", "cave", "Tâche", running=True, age=5)
-        self.b.wait(f"D.tasks.some((t) => t.id === '{i}') && document.querySelector('.pcs-ln[data-pc=cave] .pcs-cn')", 20)
+        self.b.wait(f"D.tasks.some((t) => t.id === '{i}') && !!document.querySelector('.pcs-ln[data-pc=cave] .pcs-cn')", 20)
         self.b.settle()
         self.assertEqual(self.b.js(ROWS_PH), before, "une tâche qui arrive ne décale pas la liste du téléphone")
         for w in (390, 360):  # nor do longer figures
