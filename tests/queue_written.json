@@ -1,0 +1,64 @@
+{
+ "run": {
+  "1230-000001-abcd/meta.json": "{\n  \"task_id\": \"1230-000001-abcd\",\n  \"project\": \"p\",\n  \"machine\": \"pc\",\n  \"session_id\": null,\n  \"parent\": null,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Title é\\nwork\",\n  \"seen\": false,\n  \"model\": \"sonnet\",\n  \"effort\": \"medium\",\n  \"queued\": {\n    \"at\": 1800000000.5,\n    \"kind\": \"run\",\n    \"account\": \"Main\",\n    \"level\": \"plafond\",\n    \"why\": \"<core.plafond_atteint> <core.reserve_du_producer>\"\n  }\n}",
+  "1230-000001-abcd/prompt.txt": "# Title é\nwork",
+  "1230-000001-abcd/queue.json": "{\"kind\": \"run\", \"project\": \"p\", \"prompt\": \"# Title é\\nwork\", \"model\": \"sonnet\", \"effort\": \"medium\", \"parent\": null, \"loads_model\": true, \"attachments\": [\"<HOME>/uploads/2027-01-15/a.txt\"]}",
+  "1230-000003-abcd/meta.json": "{\n  \"task_id\": \"1230-000003-abcd\",\n  \"project\": \"p\",\n  \"machine\": \"pc\",\n  \"session_id\": null,\n  \"parent\": null,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"second\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": null,\n  \"queued\": {\n    \"at\": 1800000000.5,\n    \"kind\": \"run\",\n    \"account\": \"Main\",\n    \"level\": \"plafond\",\n    \"why\": \"<core.tache_s_deja_en_file_sur> 1\"\n  }\n}",
+  "1230-000003-abcd/prompt.txt": "second",
+  "1230-000003-abcd/queue.json": "{\"kind\": \"run\", \"project\": \"p\", \"prompt\": \"second\", \"model\": null, \"effort\": null, \"parent\": null}"
+ },
+ "follow": {
+  "1229-000001-aaaa/exit": "0",
+  "1229-000001-aaaa/meta.json": "{\n  \"task_id\": \"1229-000001-aaaa\",\n  \"project\": \"p\",\n  \"machine\": \"pc\",\n  \"session_id\": \"s-000001-aaaa\",\n  \"parent\": null,\n  \"pid\": \"<PID>\",\n  \"started\": \"2027-01-15 07:00:00\",\n  \"prompt_preview\": \"x\",\n  \"seen\": false,\n  \"model\": \"sonnet\",\n  \"effort\": \"low\"\n}",
+  "1229-000001-aaaa/out.json": "{\"type\":\"result\",\"is_error\":false,\"duration_api_ms\":1,\"num_turns\":1,\"result\":\"Done.\"}\n",
+  "1230-000002-abcd/meta.json": "{\n  \"task_id\": \"1230-000002-abcd\",\n  \"project\": \"p\",\n  \"machine\": \"pc\",\n  \"session_id\": \"s-000001-aaaa\",\n  \"parent\": \"1229-000001-aaaa\",\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"go on\",\n  \"seen\": false,\n  \"model\": \"sonnet\",\n  \"effort\": \"medium\",\n  \"queued\": {\n    \"at\": 1800000000.5,\n    \"kind\": \"follow\",\n    \"account\": \"Main\",\n    \"level\": \"plafond\",\n    \"why\": \"<core.plafond_atteint> <core.reserve_du_producer>\"\n  }\n}",
+  "1230-000002-abcd/prompt.txt": "go on",
+  "1230-000002-abcd/queue.json": "{\"kind\": \"follow\", \"project\": \"p\", \"prompt\": \"go on\", \"model\": \"sonnet\", \"effort\": \"medium\", \"parent\": \"1229-000001-aaaa\", \"loads_model\": true}"
+ },
+ "starting": {
+  "1230-000001-abcd/meta.json": "{\n  \"task_id\": \"1230-000001-abcd\",\n  \"project\": \"p\",\n  \"machine\": \"pc\",\n  \"session_id\": null,\n  \"parent\": null,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"# Title é\\nwork\",\n  \"seen\": false,\n  \"model\": \"sonnet\",\n  \"effort\": \"medium\",\n  \"queued\": {\n    \"at\": 1800000000.5,\n    \"kind\": \"run\",\n    \"account\": \"Main\",\n    \"level\": \"plafond\",\n    \"why\": \"<core.plafond_atteint> <core.reserve_du_producer>\",\n    \"starting\": 1800000000.5\n  }\n}",
+  "1230-000001-abcd/prompt.txt": "# Title é\nwork",
+  "1230-000001-abcd/queue.json": "{\"kind\": \"run\", \"project\": \"p\", \"prompt\": \"# Title é\\nwork\", \"model\": \"sonnet\", \"effort\": \"medium\", \"parent\": null, \"loads_model\": true, \"attachments\": [\"<HOME>/uploads/2027-01-15/a.txt\"], \"target\": \"p\"}",
+  "1230-000003-abcd/meta.json": "{\n  \"task_id\": \"1230-000003-abcd\",\n  \"project\": \"p\",\n  \"machine\": \"pc\",\n  \"session_id\": null,\n  \"parent\": null,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"second\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": null,\n  \"queued\": {\n    \"at\": 1800000000.5,\n    \"kind\": \"run\",\n    \"account\": \"Main\",\n    \"level\": \"plafond\",\n    \"why\": \"<core.tache_s_deja_en_file_sur> 1\"\n  }\n}",
+  "1230-000003-abcd/prompt.txt": "second",
+  "1230-000003-abcd/queue.json": "{\"kind\": \"run\", \"project\": \"p\", \"prompt\": \"second\", \"model\": null, \"effort\": null, \"parent\": null}"
+ },
+ "reroute": {
+  "1230-000001-abcd/meta.json": "{\n  \"task_id\": \"1230-000001-abcd\",\n  \"project\": \"p\",\n  \"machine\": \"pc\",\n  \"session_id\": null,\n  \"parent\": null,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"for the twin\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": null,\n  \"queued\": {\n    \"at\": 1800000000.5,\n    \"kind\": \"run\",\n    \"account\": \"Main\",\n    \"level\": \"plafond\",\n    \"why\": \"<core.plafond_atteint> <core.reserve_du_producer>\",\n    \"starting\": 1800000000.5\n  }\n}",
+  "1230-000001-abcd/prompt.txt": "for the twin",
+  "1230-000001-abcd/queue.json": "{\"kind\": \"run\", \"project\": \"p\", \"prompt\": \"for the twin\", \"model\": null, \"effort\": null, \"parent\": null, \"target\": \"twin\"}"
+ },
+ "unity": {
+  "1229-000001-aaaa/meta.json": "{\n  \"task_id\": \"1229-000001-aaaa\",\n  \"project\": \"game\",\n  \"machine\": \"pc\",\n  \"session_id\": \"s-000001-aaaa\",\n  \"parent\": null,\n  \"pid\": \"<PID>\",\n  \"started\": \"2027-01-15 07:00:00\",\n  \"prompt_preview\": \"x\",\n  \"seen\": false,\n  \"model\": \"sonnet\",\n  \"effort\": \"low\"\n}",
+  "1229-000001-aaaa/out.json": "{\"type\":\"system\",\"subtype\":\"init\"}\n",
+  "1230-000002-abcd/meta.json": "{\n  \"task_id\": \"1230-000002-abcd\",\n  \"project\": \"game\",\n  \"machine\": \"pc\",\n  \"session_id\": null,\n  \"parent\": null,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"behind\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": null,\n  \"queued\": {\n    \"at\": 1800000000.5,\n    \"kind\": \"run\",\n    \"account\": \"Main\",\n    \"level\": \"vert\",\n    \"why\": \"<core.unity_projet_occupe> 1229-000001-aaaa\",\n    \"wait\": \"unity\",\n    \"blocker\": \"1229-000001-aaaa\"\n  }\n}",
+  "1230-000002-abcd/prompt.txt": "behind",
+  "1230-000002-abcd/queue.json": "{\"kind\": \"run\", \"project\": \"game\", \"prompt\": \"behind\", \"model\": null, \"effort\": null, \"parent\": null}"
+ },
+ "session": {
+  "1229-000001-aaaa/exit": "0",
+  "1229-000001-aaaa/meta.json": "{\n  \"task_id\": \"1229-000001-aaaa\",\n  \"project\": \"p\",\n  \"machine\": \"pc\",\n  \"session_id\": \"s-000001-aaaa\",\n  \"parent\": null,\n  \"pid\": \"<PID>\",\n  \"started\": \"2027-01-15 07:00:00\",\n  \"prompt_preview\": \"x\",\n  \"seen\": false,\n  \"model\": \"sonnet\",\n  \"effort\": \"low\"\n}",
+  "1229-000001-aaaa/out.json": "{\"type\":\"result\",\"is_error\":false,\"duration_api_ms\":1,\"num_turns\":1,\"result\":\"Done.\"}\n",
+  "1229-000002-bbbb/meta.json": "{\n  \"task_id\": \"1229-000002-bbbb\",\n  \"project\": \"p\",\n  \"machine\": \"pc\",\n  \"session_id\": \"s-000001-aaaa\",\n  \"parent\": null,\n  \"pid\": \"<PID>\",\n  \"started\": \"2027-01-15 07:00:00\",\n  \"prompt_preview\": \"x\",\n  \"seen\": false,\n  \"model\": \"sonnet\",\n  \"effort\": \"low\"\n}",
+  "1229-000002-bbbb/out.json": "{\"type\":\"system\",\"subtype\":\"init\"}\n",
+  "1230-000002-abcd/meta.json": "{\n  \"task_id\": \"1230-000002-abcd\",\n  \"project\": \"p\",\n  \"machine\": \"pc\",\n  \"session_id\": \"s-000001-aaaa\",\n  \"parent\": \"1229-000001-aaaa\",\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"go on\",\n  \"seen\": false,\n  \"model\": \"sonnet\",\n  \"effort\": \"medium\",\n  \"queued\": {\n    \"at\": 1800000000.5,\n    \"kind\": \"follow\",\n    \"account\": \"Main\",\n    \"level\": \"plafond\",\n    \"why\": \"<core.session_occupee> 1229-000002-bbbb\",\n    \"wait\": \"session\",\n    \"blocker\": \"1229-000002-bbbb\"\n  }\n}",
+  "1230-000002-abcd/prompt.txt": "go on",
+  "1230-000002-abcd/queue.json": "{\"kind\": \"follow\", \"project\": \"p\", \"prompt\": \"go on\", \"model\": \"sonnet\", \"effort\": \"medium\", \"parent\": \"1229-000001-aaaa\", \"loads_model\": true}"
+ },
+ "survival": {
+  "1229-000001-aaaa/exit": "143",
+  "1229-000001-aaaa/inbox.jsonl": "{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"the task\"}}\n{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": \"[the Producer, 08:00] never read é\"}}\n",
+  "1229-000001-aaaa/inbox.lock": "",
+  "1229-000001-aaaa/meta.json": "{\n  \"task_id\": \"1229-000001-aaaa\",\n  \"project\": \"p\",\n  \"machine\": \"pc\",\n  \"session_id\": \"s-000001-aaaa\",\n  \"parent\": null,\n  \"pid\": \"<PID>\",\n  \"started\": \"2027-01-15 07:00:00\",\n  \"prompt_preview\": \"x\",\n  \"seen\": true,\n  \"model\": \"sonnet\",\n  \"effort\": \"low\",\n  \"cancelled\": true,\n  \"survival_cut\": {\n    \"at\": 1800000000.5,\n    \"used\": 96.0,\n    \"resets\": 1800014400.5,\n    \"why\": \"<quota.limite_dure_reset> Main 5h 96 % 95 % 15/01 12:00\",\n    \"requeued\": \"1230-000006-abcd\"\n  }\n}",
+  "1229-000001-aaaa/notified": "",
+  "1229-000001-aaaa/out.json": "{\"type\":\"system\",\"subtype\":\"init\"}\n",
+  "1229-000001-aaaa/slips.jsonl": "{\"id\": \"00000004\", \"at\": 1800000000.5, \"by\": \"the Producer\", \"text\": \"never read é\", \"n\": 2, \"via\": \"inbox\"}\n",
+  "1229-000001-aaaa/slips_sent.json": "{\"00000004\": {\"to\": \"1230-000006-abcd\", \"at\": 1800000000.5}}",
+  "1230-000001-abcd/meta.json": "{\n  \"task_id\": \"1230-000001-abcd\",\n  \"project\": \"p\",\n  \"machine\": \"pc\",\n  \"session_id\": null,\n  \"parent\": null,\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"already waiting\",\n  \"seen\": false,\n  \"model\": null,\n  \"effort\": null,\n  \"queued\": {\n    \"at\": 1800000000.5,\n    \"kind\": \"run\",\n    \"account\": \"Main\",\n    \"level\": \"plafond\",\n    \"why\": \"<core.plafond_atteint> <core.reserve_du_producer>\"\n  }\n}",
+  "1230-000001-abcd/prompt.txt": "already waiting",
+  "1230-000001-abcd/queue.json": "{\"kind\": \"run\", \"project\": \"p\", \"prompt\": \"already waiting\", \"model\": null, \"effort\": null, \"parent\": null}",
+  "1230-000006-abcd/meta.json": "{\n  \"task_id\": \"1230-000006-abcd\",\n  \"project\": \"p\",\n  \"machine\": \"pc\",\n  \"session_id\": \"s-000001-aaaa\",\n  \"parent\": \"1229-000001-aaaa\",\n  \"started\": \"2027-01-15 08:00:00\",\n  \"prompt_preview\": \"<survival_resume>\\n\\n<late>\\n\\n[the Producer, 08:00] never read é\",\n  \"seen\": false,\n  \"model\": \"sonnet\",\n  \"effort\": \"medium\",\n  \"queued\": {\n    \"at\": 1799996400.0,\n    \"kind\": \"follow\",\n    \"account\": \"Main\",\n    \"level\": \"survie\",\n    \"why\": \"<core.reprise_apres_coupure_par_la_limite> <quota.limite_dure_reset> Main 5h 96 % 95 % 15/01 12:00\"\n  },\n  \"survival_resume\": \"1229-000001-aaaa\"\n}",
+  "1230-000006-abcd/prompt.txt": "<survival_resume>\n\n<late>\n\n[the Producer, 08:00] never read é",
+  "1230-000006-abcd/queue.json": "{\"kind\": \"follow\", \"project\": \"p\", \"prompt\": \"<survival_resume>\\n\\n<late>\\n\\n[the Producer, 08:00] never read é\", \"model\": \"sonnet\", \"effort\": \"medium\", \"parent\": \"1229-000001-aaaa\"}"
+ }
+}
