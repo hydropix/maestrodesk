@@ -97,7 +97,7 @@ backfill on the real sessions).
 
 | What | Where | Default |
 |---|---|---|
-| Enable | `"modules": ["voice"]` in the instance `config.json` (or `MAESTRO_MODULES=voice`) | off |
+| Enable | `./install.sh --voice` (service and module), or `maestro module voice on`: `"modules": ["voice"]` in the instance `config.json` (or `MAESTRO_MODULES=voice`) | off |
 | Service address | `MAESTRO_STT_URL` (e.g. `http://127.0.0.1:8741`) | none: dictation unavailable |
 | Correction list | `MAESTRO_DICTEE_CORRECTIONS` | `~/.dispatch/files/dictee-corrections.json` |
 | Usage counters | `MAESTRO_DICTEE_STATS` | next to the list |

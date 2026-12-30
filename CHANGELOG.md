@@ -330,6 +330,9 @@ once releases start.
 
 ### Fixed
 
+- `install.sh --voice` and `--speak` installed the service but left its module off: no microphone, no voice. They now switch the module on
+  and restart a desk that was running; without the option, `config.json` is not touched. New command `maestro module <id> on|off`;
+  `maestro doctor` warns about a service whose module is off.
 - Installation by the README alone on a new Debian: the Quick start gives every command (packages, Claude Code, services kept after a
   logout, SSH key, Windows script), `install.sh` lists all the missing packages at once, finds a Claude Code installed a minute before in
   the same terminal, and ends with what is left to do (`PATH`, `enable-linger`).

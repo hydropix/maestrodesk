@@ -7,6 +7,7 @@
   maestro units [--out DIR | --install | --uninstall | --list] [--mode user|system] ...
                                                       render units/*.in with install.conf
   maestro conf [--set KEY=VALUE]...                   read / update $MAESTRO_INSTANCE/install.conf
+  maestro module ID on|off                            switch an optional module in config.json of the instance
   maestro engine --install                            copy the engine files of this clone into the home folder
   maestro engine --record                             only write ~/.dispatch/engine.json (installed version; deploy.sh)
   maestro update [--check] [--regen-prompt] [--no-restart] [-- INSTALL_ARGS]
@@ -361,6 +362,41 @@ def cmd_init(a) -> int:
     return 0
 
 
+def module_state(inst: Path, mid: str, desk: bool = True):
+    """(modules.py, module `mid` as the desk sees it: config.json, registry, and env/web.env)."""
+    os.environ.update({"MAESTRO_INSTANCE": str(inst), **(unit_env(inst, "web") if desk else {})})
+    mods = load_part("modules")
+    return mods, next((m for m in mods.discover() if m.id == mid), None)
+
+
+def cmd_module(a) -> int:
+    inst = instance_dir(a.instance)
+    want = a.state == "on"
+    mods, found = module_state(inst, a.id)
+    if found is None:
+        raise SystemExit(f"maestro module: unknown module {a.id!r} (known: {', '.join(m.id for m in mods.discover())})")
+    if found.enabled != want:
+        path = inst / "config.json"
+        try:
+            cfg = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+            tokens = cfg.get("modules") or []
+        except (OSError, ValueError, AttributeError) as e:
+            raise SystemExit(f"maestro module: {path} unreadable: {e}")
+        tokens = tokens.split(",") if isinstance(tokens, str) else list(tokens)
+        tokens = [t for t in tokens if str(t).strip().lower().lstrip("+-") != a.id]  # the other choices are kept
+        if mods.decide(a.id, bool(found.manifest.get("default_enabled")), [str(t).strip().lower() for t in tokens])[0] != want:
+            tokens.append(a.id if want else f"-{a.id}")
+        cfg["modules"] = tokens
+        path.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        found = module_state(inst, a.id)[1]
+    if found.enabled != want:
+        print(f"module {a.id}: still {'on' if found.enabled else 'off'} ({found.reason}); config.json is not the one that decides here: "
+              "MAESTRO_MODULES in env/web.env, or the registry", file=sys.stderr)
+        return 1
+    print(f"module {a.id}: {a.state} (applies when maestro-web restarts)")
+    return 0
+
+
 def engine_files() -> list[tuple[Path, str, int, bool]]:
     """(source, path under the home folder, mode, only_if_absent): same mapping as deploy.sh, core.py last like there."""
     out = []
@@ -664,6 +700,10 @@ def cmd_doctor(a) -> int:
                                           "no notification will be sent")
         except (OSError, ValueError) as e:
             r.add("FAIL", "instance", f"config.json unreadable: {e}")
+
+    for mid, key in MODULE_UNITS.items():
+        if conf[key] == "on" and (m := module_state(inst, mid)[1]) and not m.enabled:
+            r.add("warn", f"module {mid}", f"service installed but module off ({m.reason}): maestro module {mid} on, then restart maestro-web")
 
     # 4. units: rendered from the templates = installed?
     try:
@@ -996,6 +1036,9 @@ def main(argv=None) -> int:
     s.add_argument("--set", action="append", metavar="KEY=VALUE", help="override an install.conf value")
     s = sub.add_parser("conf", help="read or update install.conf")
     s.add_argument("--set", action="append", metavar="KEY=VALUE")
+    s = sub.add_parser("module", help="switch an optional module on or off")
+    s.add_argument("id", metavar="ID")
+    s.add_argument("state", choices=("on", "off"))
     s = sub.add_parser("engine", help="copy the engine files into the home folder")
     g = s.add_mutually_exclusive_group(required=True)
     g.add_argument("--install", action="store_true")
@@ -1009,7 +1052,7 @@ def main(argv=None) -> int:
     s.add_argument("install_args", nargs="*", metavar="INSTALL_ARGS", help="extra install.sh options, after --")
     a = p.parse_args(argv)
     return {"init": cmd_init, "doctor": cmd_doctor, "status": cmd_status, "units": cmd_units,
-            "conf": cmd_conf, "engine": cmd_engine, "update": cmd_update}[a.cmd](a)
+            "conf": cmd_conf, "module": cmd_module, "engine": cmd_engine, "update": cmd_update}[a.cmd](a)
 
 
 if __name__ == "__main__":

@@ -99,13 +99,13 @@ About 250 MB in `~/.local/share/maestro-speak/` (program, French model, one voic
 dependency. x86_64 with AVX2, or aarch64. As the owner of the installation:
 
 ```sh
-maestro conf --set SPEAK=on              # or ./install.sh --speak, which does all the steps but the settings
+maestro conf --set SPEAK=on              # or ./install.sh --speak, which does all the steps, module included
 sh ~/modules/speak/install.sh            # downloads, checks sizes and sha256
 maestro units --install && systemctl --user daemon-reload
 systemctl --user enable --now maestro-speak
 ```
 
-Then `"speak"` in `modules` of the instance's `config.json`, and restart `maestro-web`. An installation updated with
+Then `maestro module speak on` and restart `maestro-web`. An installation updated with
 [`deploy.sh`](../../docs/deploy.md): groups `dispatch web modules`, the commands above, group `units` instead of `maestro units`.
 
 | File | Source (pinned in `install.sh`) | Size |
@@ -115,7 +115,7 @@ Then `"speak"` in `modules` of the instance's `config.json`, and restart `maestr
 | `french/<voice>.safetensors` | same | 7 MB |
 | `french/config.yaml` | `french.yaml` of this folder: configuration of the release with local paths, so that nothing is downloaded at start | — |
 
-Uninstall: `systemctl --user disable --now maestro-speak`, `SPEAK=off`, `maestro units --install`, `"speak"` out of `modules`,
+Uninstall: `systemctl --user disable --now maestro-speak`, `SPEAK=off`, `maestro units --install`, `maestro module speak off`,
 restart `maestro-web`, then remove the folder `~/.local/share/maestro-speak`.
 
 ## Settings

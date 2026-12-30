@@ -43,8 +43,8 @@ The installer never writes sudoers rules.
 | Option | Meaning |
 |---|---|
 | `--instance DIR` | Instance folder. Default `~/maestro-instance` of the owner (or `$MAESTRO_INSTANCE`). |
-| `--voice` / `--no-voice` | Dictation module: runs `voice/install.sh` (speech service, about 700 MB). Default off. |
-| `--speak` / `--no-speak` | Voice of the module `speak`: runs `modules/speak/install.sh` (about 250 MB) and its service. Default off; the module is switched on in `config.json` ([README](../modules/speak/README.md)). |
+| `--voice` / `--no-voice` | Dictation module: runs `voice/install.sh` (speech service, about 700 MB), switches the module `voice` on in `config.json` and restarts a desk already running. Default off. |
+| `--speak` / `--no-speak` | Voice of the module `speak`: runs `modules/speak/install.sh` (about 250 MB) and its service, switches the module on in `config.json` and restarts a desk already running. Default off. Language, voice: [README](../modules/speak/README.md). |
 | `--on-failure UNIT` | Unit started when a service fails, e.g. `notify-failure@%n.service`. `""` = none. The unit is yours to write: [Failure alerts](#failure-alerts). |
 | `--sandbox auto\|on\|off` | Namespace sandbox of the user units. `auto` probes the host. System units are always sandboxed unless `off`. |
 | `--remote-control NAME` | Name of the Remote Control session for the Producer (claude.ai / mobile app). `""` = off. Default `maestro`. |
@@ -66,14 +66,16 @@ The installer never writes sudoers rules.
    `~/.local/bin/maestro` links to `bin/maestro` of the clone.
 4. **Python venvs**: `~/dispatch/.venv` with `mcp<2` and `cryptography` (mcp 2.x renamed FastMCP). With `--voice`,
    `voice/install.sh` builds the speech venv.
-5. **MCP server** (before the units: a session only sees the servers declared when it starts): `claude mcp add --scope user dispatch
+5. **Desk modules**: only when `--voice`, `--speak` or their `--no-` form is given, `maestro module <id> on|off`; the other choices of
+   `config.json` are kept. Service on and module off: a warning of `maestro doctor`.
+6. **MCP server** (before the units: a session only sees the servers declared when it starts): `claude mcp add --scope user dispatch
    -- ~/dispatch/.venv/bin/python ~/dispatch/server.py`, only if `claude mcp get dispatch` fails.
-6. **Units**: renders `units/*.in` with `install.conf`, installs and starts them. Linger is enabled for user units when
+7. **Units**: renders `units/*.in` with `install.conf`, installs and starts them. Linger is enabled for user units when
    possible; otherwise the installer ends with the command for an administrator.
    Past failures are cleared first (`reset-failed`: systemd refuses more than 5 starts in 15 min); a unit that still does not
    start is announced at the end and does not stop the installation.
    Units and timers are listed by `maestro units --list`.
-7. **Check**: `maestro doctor --offline`.
+8. **Check**: `maestro doctor --offline`.
 
 ### 2.4 Updating
 
@@ -99,7 +101,7 @@ System mode: `maestro update` pulls and prints the rest, to run as root: `sudo .
 `sudo systemctl try-restart maestro-web` and `sudo systemctl --user -M maestro@ try-restart maestro-events`
 (`maestro` = the service user).
 
-The installer does not restart a unit that is already running: without the restart, the desk and the events watcher
+The installer does not restart a unit that is already running (except the desk when `--voice` or `--speak` is given): without the restart, the desk and the events watcher
 keep the old code in memory until the next reboot. `dispatch/core.py` needs no restart (reloaded on the next tool
 call, with its [parts](deploy.md#parts-of-corepy)). The `maestro` unit (the Producer) is never restarted by the update:
 restarting it interrupts the Producer's conversation, so do it only when it is idle and only if a change needs it.
@@ -239,6 +241,7 @@ hand if wanted.
 | `maestro status` | Units, Producer session, desk address. |
 | `maestro units [--out DIR \| --install \| --uninstall \| --list] [--mode user\|system] [--home DIR] [--etc DIR] [--sandbox auto\|on\|off] [--set KEY=VALUE]...` | Render `units/*.in` (`--home`: service user's home, rendering only; `--etc`: system unit folder; `--set`: override an `install.conf` value). |
 | `maestro conf [--set KEY=VALUE]...` | Read or update `install.conf`. |
+| `maestro module ID on\|off` | Switch an [optional module](modules.md) in `config.json`, without touching the others. Exit 1 if `MAESTRO_MODULES` or the registry decides otherwise. |
 | `maestro engine --install` | Copy the engine files of the clone into the home folder. |
 | `maestro engine --record` | Only write `~/.dispatch/engine.json` (installed version, [update-check](update-check.md)); run by `deploy.sh`. |
 | `maestro update [--check] [--regen-prompt] [--no-restart] [-- INSTALL_ARGS]` | Update the clone and the installation (§2.4). |
@@ -285,6 +288,6 @@ when a service fails. MaestroDesk does not provide it.
 
 - Host distributions other than WSL Ubuntu 24.04 (systemd 255) and WSL Debian 13 (systemd 257).
 - `setup-worker.ps1` on a new Windows PC, and the rule of §6 for another network than Tailscale.
-- `--voice` on a real host (the speech service still lives in `voice/`).
+- `--voice` on real hardware (the speech service still lives in `voice/`); the microphone of a browser after `--voice`.
 - Worker registration step of §6.
 - `maestro update` in system mode and on a real host (tested with the fakes of `tests/test_update.py`).

@@ -27,7 +27,7 @@ export LC_ALL=C.UTF-8
 ENGINE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 MAESTRO_BIN=$ENGINE/bin/maestro
 MODE='' SVC='' INSTANCE='' START=1 VENV=1 UNINSTALL=0 NOT_STARTED=0 PATH_ADDED=0 NO_LINGER=0
-CONF=()
+CONF=() MODULES=()
 
 say() { printf '%s\n' "$*"; }
 step() { printf '\n== %s\n' "$*"; }
@@ -41,10 +41,10 @@ while (($#)); do
     --system) MODE=system ;;
     --service-user) shift; SVC=${1:?}; CONF+=("SERVICE_USER=$SVC") ;;
     --instance) shift; INSTANCE=${1:?} ;;
-    --voice) CONF+=(VOICE=on) ;;
-    --no-voice) CONF+=(VOICE=off) ;;
-    --speak) CONF+=(SPEAK=on) ;;
-    --no-speak) CONF+=(SPEAK=off) ;;
+    --voice) CONF+=(VOICE=on) MODULES+=("voice on") ;;
+    --no-voice) CONF+=(VOICE=off) MODULES+=("voice off") ;;
+    --speak) CONF+=(SPEAK=on) MODULES+=("speak on") ;;
+    --no-speak) CONF+=(SPEAK=off) MODULES+=("speak off") ;;
     --on-failure) shift; CONF+=("ON_FAILURE=${1-}") ;;
     --sandbox) shift; [[ ${1-} =~ ^(auto|on|off)$ ]] || die "--sandbox expects auto, on or off"; CONF+=("SANDBOX=$1") ;;
     --remote-control) shift; CONF+=("REMOTE_CONTROL=${1-}") ;;
@@ -180,6 +180,15 @@ if ((VENV)); then
   fi
 fi
 
+# ---------- modules of the desk that go with --voice, --speak (only when the option is given: config.json is the user's) ----------
+if ((${#MODULES[@]})); then
+  step "Desk modules"
+  for m in "${MODULES[@]}"; do
+    # shellcheck disable=SC2086
+    mb module $m || true
+  done
+fi
+
 # ---------- MCP server of the Producer (before its first start: a session only sees the servers declared then) ----------
 step "MCP server dispatch"
 if ((HAVE_CLAUDE)); then
@@ -203,6 +212,9 @@ if [[ -n $user_en ]]; then
     loginctl enable-linger "$SVC" || NO_LINGER=1
   fi
 fi
+desk() { if [[ $MODE == system ]]; then systemctl "$@"; else sysctl_user "$@"; fi; }
+desk_ran=0
+((START && ${#MODULES[@]})) && desk is-active --quiet maestro-web.service && desk_ran=1
 now=(--now)
 ((START)) || now=()
 # Past failures are forgotten first (systemd refuses more than 5 starts in 15 min). A unit that does not start is reported
@@ -216,6 +228,11 @@ if [[ -n $user_en ]]; then
   sysctl_user daemon-reload
   # shellcheck disable=SC2086
   { sysctl_user reset-failed $user_en 2>/dev/null || true; sysctl_user enable "${now[@]}" $user_en || NOT_STARTED=1; }
+fi
+# A desk that was already running only sees a module and its service after a restart
+if ((desk_ran)); then
+  desk restart maestro-web.service || NOT_STARTED=1
+  say "desk restarted: reload its page"
 fi
 
 # ---------- check ----------

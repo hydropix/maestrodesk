@@ -250,6 +250,46 @@ class Install(unittest.TestCase):
         self.assertFalse((units / "maestro-dictee.timer").exists())
         self.assertIn("OnFailure=notify-failure@%n.service", (units / "maestro-web.service").read_text())
 
+    def modules(self):
+        return json.loads((self.home / "maestro-instance/config.json").read_text())["modules"]
+
+    def test_options_switch_the_module_on(self):
+        """--voice and --speak: the service alone shows nothing on the desk, its module must be on and the desk restarted."""
+        restart = "systemctl --user restart maestro-web.service"
+        out = self.install("--voice")
+        self.assertEqual(self.modules(), ["voice"], out)
+        self.assertIn(restart, self.calls())  # after the units, which bring the address of the service
+        self.assertLess(next(i for i, c in enumerate(self.calls()) if " enable " in c), self.calls().index(restart))
+        # The other choices of config.json are kept; "-voice" gives way
+        cfg = self.home / "maestro-instance/config.json"
+        cfg.write_text(json.dumps({"lang": "fr", "modules": ["presence", "-voice", "-aside"]}))
+        self.install("--voice", "--speak", "--no-start")
+        self.assertEqual(json.loads(cfg.read_text()), {"lang": "fr", "modules": ["presence", "-aside", "voice", "speak"]})
+        # Without the option, a module switched off by hand stays off, and doctor says so
+        cfg.write_text(json.dumps({"modules": []}))
+        self.log.write_text("")
+        self.assertRegex(self.install(), r"warn +module voice +service installed but module off .*maestro module voice on")
+        self.assertEqual(self.modules(), [])
+        self.assertNotIn(restart, self.calls())
+        cfg.write_text(json.dumps({"modules": ["all"]}))
+        self.install("--no-voice", "--no-start")
+        self.assertEqual(self.modules(), ["all", "-voice"])
+        self.assertNotIn(restart, self.calls())  # --no-start
+
+    def test_module_command(self):
+        self.install("--no-start")
+        cli = lambda *a: subprocess.run([sys.executable, str(BIN), "module", *a], env=self.env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(cli("voice", "on").returncode, 0)
+        self.assertEqual(self.modules(), ["voice"])
+        self.assertEqual(cli("voice", "off").returncode, 0)
+        self.assertEqual(self.modules(), [])
+        self.assertIn("unknown module", cli("nope", "on").stderr)
+        # Decided elsewhere: said, not announced as done
+        (self.home / "maestro-instance/env/web.env").write_text("MAESTRO_MODULES=-voice\n")
+        r = cli("voice", "on")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("still off", r.stderr)
+
     def test_speak(self):
         self.install("--speak", "--no-venv", "--no-start")
         units = self.home / ".config/systemd/user"

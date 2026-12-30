@@ -145,7 +145,9 @@ The full picture is in [docs/architecture.md](docs/architecture.md).
   pool or proxy credentials. Each worker uses the Claude account signed in on its own PC, and the Producer
   uses the account of the host user. The quota rules read the 5-hour and 7-day usage that Claude Code reports
   (see [docs/configuration.md](docs/configuration.md)).
-- **Optional**: dictation (`install.sh --voice`) downloads about 700 MB of speech model.
+- **Optional**: dictation (`./install.sh --voice`, about 800 MB) and a voice that reads the replies, in French only
+  (`./install.sh --speak`, about 250 MB). Reload the page of the desk afterwards; browsers give the microphone only to
+  `localhost` or an https address.
 
 ## Limits
 
