@@ -206,6 +206,13 @@ once releases start.
 
 ### Changed
 
+- Network cut between the host and a worker PC. Before any relaunch (`run_task`, `follow_up`, queue, desk, meeting), dispatch stops
+  on the PC the old worker of a task whose link was lost and verifies it; not verified: refused, nothing starts, and the answer
+  says why. No more two workers at once on the same work. The link is given up after 7 to 8 min of silence instead of 2: a cut of 5 min no
+  longer fails a task whose worker is silent meanwhile; one that writes on a Windows PC is still lost, and a PC that loses power is
+  reported later. A cut by the hard limit of the quota now keeps the result of its stop on the PC. **Upgrading**: deploy `dispatch`
+  (texts included), restart `maestro-web` and `maestro-events`; no Reconnect. See
+  [docs/tasks.md](docs/tasks.md#old-worker-stopped-before-a-relaunch).
 - Engine: the launch of a task (`launch`) is split into checks, arguments, instruction and start; same refusals, files and commands
   (`tests/test_launch_table.py`). **Upgrading**: deploy `dispatch`, restart `maestro-web` and `maestro-events`.
 - Engine: the quota rule (`quota_route`) is split into reading, decision, choice of the twin and texts; same decisions, same texts

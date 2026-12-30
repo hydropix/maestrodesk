@@ -134,7 +134,7 @@ refusals, files and arguments of a launch, case by case: `tests/test_launch_tabl
 | Session resumed twice at once | One worker (`SessionBusy`). The message that comes second (`follow_up`, desk) is injected into the session that has just started. |
 | Queued follow-up whose session is in use | Waits in the queue for the end of that task, then resumes from the last task started on the session (`session_last`: its leftover processes, its cost) ([queue](quota.md#queue)). |
 
-Not covered: meeting and chat turns; two processes of different versions during a deployment (the older one ignores
+Not covered: meeting and chat turns (a meeting turn still stops the [lost worker](#old-worker-stopped-before-a-relaunch) of the previous one); two processes of different versions during a deployment (the older one ignores
 the lock until its restart). Tests: `tests/test_lancement_unique.py` (fake `ssh`). Not verified: a real race between
 the desk, the Producer and `maestro-events` on real PCs.
 
@@ -217,18 +217,51 @@ during a task.
 
 ### Connection lost
 
-`ssh` gives up after about 90 s of silence (`ServerAliveInterval=30`) or a reset, and exits with 255: the wrapper ends
+`ssh` gives up after 7 to 8 min of silence (`runner.SSH_ALIVE`: 15 unanswered checks, 30 s apart) or a reset, and exits with 255: the wrapper ends
 the task without waiting for `maestro-events`, whether or not the metrics ever showed the machine `offline`.
 
 | Step | Rule |
 |---|---|
 | Marker | Code 255 before the final `result` (a `result` left with background tasks is not final), worker not on the host: the wrapper writes `leftover` and `ssh_lost`, then `exit`. Nothing received yet: `ssh_lost` alone, and only if `err.log` holds a connection error (not a refused key). |
 | Cause | `read_meta` derives `meta.unreachable` = `{machine, at, ssh: true}` from `ssh_lost`: `tasks` / `task_result` say "PC unreachable, SSH connection lost at" as soon as `exit` is there (`core.unreachable_text`). |
-| Return | Same as above: `unreachable_pass` watches the task 7 days (`events.lost_connections`); the first good reading after the cut sets `back` and wakes the Producer, once. No wake if the session was already resumed or has a queued follow-up (`meta.unreachable.resumed`), nor for a cancelled task or one cut by the hard limit. |
+| Return | Same as above: `unreachable_pass` watches the task 7 days (`events.lost_connections`); the first good reading after the cut sets `back` and wakes the Producer, once. No wake if the session was already resumed or has a queued follow-up (`meta.unreachable.resumed`), if its worker was stopped for a relaunch, nor for a cancelled task or one cut by the hard limit. |
 
-`leftover`: the worker may go on alone on the PC, so the resume asks it to stop its processes first. Tests:
-`tests/test_glisser.py` (`SansResultat`), `tests/test_pc_injoignable.py` (`ConnectionLost`). Not verified: a real
-network cut to a real PC.
+What a cut does, network back within about 5 min:
+
+| Worker during the cut | Task |
+|---|---|
+| Silent (long command) | Goes on, its report arrives. The output resumes up to 2 min after the network (TCP spaces out its attempts) |
+| Writes, Windows PC | Lost: Windows resets the connection about 20 s after a write without an answer (measured 2026-12-30 on raw TCP connections); no `ssh` setting of the host changes it. Known when the network is back |
+| Writes, Linux PC | Goes on (290 s, real `ssh` / `sshd`, 2026-12-30) |
+| Dies | `failed` when the network is back |
+
+10 checks (about 5 min) are not enough: cuts of 240 and 290 s were lost, the delay ran out before TCP sent again. Price of
+the 15: a PC that loses power is reported after 7 to 8 min instead of 2. With the network up nothing changes: a dead worker or
+a refused start is known at once. Cancellation and the hard limit of the quota end the task on the host at once; their
+stop on the PC cannot be verified during the cut (`meta.remote_stop.error`).
+
+### Old worker stopped before a relaunch
+
+A task whose link was lost is over for dispatch, but its worker may still work on the PC. `launch` therefore stops it there and
+verifies it before anything starts (`dispatch/lost_workers.py`, `release_before`): `run_task`, `follow_up`, message of the desk,
+queue, resumption after the hard limit, relaunch of an unread message; and `launch_turn` for the previous turn of a meeting.
+
+| Item | Rule |
+|---|---|
+| Task concerned (`link_lost`) | Finished less than 7 days ago (`LOST_WATCH`), worker not on the host, and `ssh_lost`, `meta.unreachable`, `meta.launcher_lost`, or a cancellation (hard limit included) whose stop was not verified. Not a task that only left processes after its report (`leftover` alone) |
+| `follow_up`, resumptions | The last task started on the same session, no other |
+| New task (`run_task`) | Every such task of the same folder on the same machine (and of the original project when a twin takes over): nothing tells which one it replaces, and none can report any more |
+| Stop | `stop_remote`: marks of that task only (`MAESTRO_TASK=<id>`, session id). Result in `meta.remote_stop`; once verified, never done again (`stop.lock` in the task folder), or it would hit the continuation, which has the same session |
+| Verified | `released` in the `meta.json` of the new task; the answer of `run_task` / `follow_up` says which worker was stopped |
+| Not verified | `ValueError` "REFUSED, nothing launched": no worker starts. An unread message is tried again every 120 s; a queued task fails with this text and wakes the Producer |
+
+The resumed session is still asked to look for its own leftover processes: a process detached from its parents escapes the
+stop.
+
+Tests: `tests/test_lost_workers.py` (rules, fake stop), `tests/test_network_cut.py` (real `ssh`, `sshd`, wrapper and stop script,
+packets really lost in a network namespace, delays shortened: short cut, long cut, worker killed, cancellation, hard limit),
+`tests/test_glisser.py` (`SansResultat`), `tests/test_pc_injoignable.py` (`ConnectionLost`). Not verified: a cut to a real
+Windows PC (its `sshd`, the stop of a worker whose connection was reset).
 
 ## Lost launcher
 
@@ -241,7 +274,7 @@ tools alike) fails the task instead of leaving it `running`. A final `result` al
 | Identity | `meta.pid` + `meta.pid_start` (`<boot id>:<start tick>` from `/proc`, `launcher_id`): a reused number is not the launcher, and `stop_worker` never signals it. A zombie is dead. Task from before `pid_start`: the number alone. Unit without pid: `systemctl --user show -p ActiveState`. No pid or no answer: unknown, stays `running`. |
 | Grace | `LOST_GRACE` (60 s) from the first reading that finds it dead (mtime of `launcher_gone`) and from the last write of `out.json`: a stop in progress writes `exit` itself. |
 | Failure | Rest of its process group stopped on the host; `meta.launcher_lost` = `{at}`, `leftover` (not for a worker on the host), `inbox.closed`, then `exit` 255 → `failed`; `wait-any.sh` wakes the Producer. `tasks`, `task_result` and the desk's task window show the cause (`core.launcher_lost_text`). |
-| Worker on a PC | It may go on alone; nothing is stopped there (no SSH in a state reading). `follow_up`, or the relaunch of an unread injected message, carries the recovery instruction: stop the leftover processes of the session first. `cancel_task` answers "already finished". |
+| Worker on a PC | It may go on alone; nothing is stopped there (no SSH in a state reading). `follow_up`, or the relaunch of an unread injected message, first [stops it](#old-worker-stopped-before-a-relaunch), then carries the recovery instruction: stop the leftover processes of the session first. `cancel_task` answers "already finished". |
 
 A launcher still alive whose `ssh` has died writes `exit` itself ([above](#life-of-a-task)). Tests:
 `tests/test_lanceur_mort.py`. Not verified: a real reboot, a real restart of `maestro` or `maestro-events` during a
