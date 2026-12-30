@@ -11,6 +11,7 @@
   const GAP = 0.015;                // cut between the two scales
   const H24 = 864e5;
   const POLL = 60e3;
+  const OPEN = 90e3;                // a promise whose time window is open is dated "now" by the server: kept until the next reading
   // Day and month names from Intl in the desk's locale (i18n.locale; fr-FR gives « dim. », « dimanche », « janv. »…)
   const names = (n, mk, opt) => Array.from({ length: n }, (_, i) => mk(i).toLocaleDateString(i18n.locale, opt));
   const sunday = (i) => new Date(2026, 10, 1 + i); // 2026-11-01 is a Sunday: index = getDay()
@@ -66,7 +67,7 @@
     domPatch(tEl, `${pad(d.getHours())}<s>:</s>${pad(d.getMinutes())}`);
     dEl.textContent = `${JOURS_L[d.getDay()]} ${d.getDate()} ${MOIS[d.getMonth()]} ${d.getFullYear()}`;
     const end = now + horizon;
-    const x = (t) => (t - now <= H24 ? ((t - now) / H24) * SPLIT : SPLIT + GAP + ((t - now - H24) / (end - now - H24)) * (1 - SPLIT - 2 * GAP)) * W;
+    const x = (t) => (t <= now ? 0 : t - now <= H24 ? ((t - now) / H24) * SPLIT : SPLIT + GAP + ((t - now - H24) / (end - now - H24)) * (1 - SPLIT - 2 * GAP)) * W;
     let h = '<div class="clk-axis"></div><div class="clk-cut"></div><span class="clk-now"></span>';
     for (let t = Math.ceil(now / 36e5) * 36e5; t <= now + H24; t += 36e5) {
       const hh = new Date(t).getHours();
@@ -79,7 +80,7 @@
       if (dayPx >= 64 || new Date(t).getDay() === 1) h += `<span class="clk-tick" style="left:${x(t)}px"><b>${JOURS[new Date(t).getDay()]} ${new Date(t).getDate()}</b></span>`;
     }
     const groups = [];
-    events.filter((e) => e.t * 1000 > now && e.t * 1000 <= end).forEach((e) => {
+    events.filter((e) => e.t * 1000 > now - (e.kind === 'producer' ? OPEN : 0) && e.t * 1000 <= end).forEach((e) => {
       const px = x(e.t * 1000), g = groups.find((g) => Math.abs(g.px - px) < 4);
       g ? g.ev.push(e) : groups.push({ px, t: e.t * 1000, ev: [e] });
     });
@@ -87,7 +88,7 @@
       const k = g.ev.some((e) => e.kind === 'producer') ? 'producer' : g.ev[0].kind;
       const cond = g.ev.every((e) => e.kind === 'producer' && e.cond); // only "earliest" times
       g.cond = cond;
-      h += `<span class="clk-ev ${k}${cond ? ' cond' : ''}" style="left:${g.px}px" data-i="${i}"><i></i><span class="clk-l"><em>${cond ? (i18n.t('ui.des_2') + ' ') : ''}${esc(whenTxt(g.t, now))}</em>${lines(g.ev, g.t, cond).map(esc).join('<br>')}</span></span>`;
+      h += `<span class="clk-ev ${k}${cond ? ' cond' : ''}" style="left:${g.px}px" data-i="${i}"><i></i><span class="clk-l"><em>${cond ? (i18n.t('ui.des_2') + ' ') : ''}${esc(whenTxt(Math.max(g.t, now), now))}</em>${lines(g.ev, g.t, cond).map(esc).join('<br>')}</span></span>`;
     });
     domPatch(rail, h); // in place (morph.js): marks and labels kept, the placement below sets them again
     // Labels on two rows, measured: with no room on either row, the mark stays alone.

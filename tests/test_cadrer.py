@@ -218,6 +218,14 @@ class TestCadrer(unittest.TestCase):
             const r = p.getBoundingClientRect(); return r.top > 150 && r.bottom < innerHeight - 150; }});
             const rg = document.createRange(); rg.setStart(p.firstChild, 0); rg.setEnd(p.firstChild, 5);
             const q = rg.getBoundingClientRect(); return [(q.left + q.right) / 2, (q.top + q.bottom) / 2]; }})()""")
+        under = ""
+        for _ in range(25):  # something passing over the text (toast...): waited for, then named
+            under = b.js(f"""(() => {{ const e = document.elementFromPoint({wx}, {wy}); return e?.closest({json.dumps(sel + ' .win-md p')}) ? ''
+              : e ? e.outerHTML.slice(0, 300) : 'nothing'; }})()""")
+            if not under:
+                break
+            time.sleep(0.2)
+        self.assertEqual(under, "", "another element is over the word")
         self.dblclick(wx, wy)
         time.sleep(0.5)
         self.assertEqual(b.js("getSelection().toString().trim()"), "Paragraphe")

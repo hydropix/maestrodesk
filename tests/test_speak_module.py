@@ -452,6 +452,13 @@ class Announce(unittest.TestCase):
         except urllib.error.HTTPError as e:
             return e.code, None
 
+    def offered(self, aid, *polls):
+        """Waits until the desk offers this announcement: taken before, it answers 410."""
+        end = time.time() + 10
+        while (o := self.state(*polls)["speak"]) is None or o["id"] != aid:
+            self.assertLess(time.time(), end, f"{aid} not offered: {o}")
+            time.sleep(0.1)
+
     def test_given_once(self):
         d = self.serve()
         self.assertIsNone(self.state((self.S1, 0, 0), (self.S2, 9, 0))["speak"])
@@ -474,7 +481,7 @@ class Announce(unittest.TestCase):
     def test_header_of_a_question(self):
         """X-Maestro-Reply comes with the sound of a sentence that asks something, for the screen that says it only."""
         def head(d, aid):
-            self.state((self.S1, 0, 0), (self.S2, 9, 0))
+            self.offered(aid, (self.S1, 0, 0), (self.S2, 9, 0))
             req = urllib.request.Request(d.base + "/api/m/speak/announce", data=json.dumps({"id": aid, "screen": self.S1, "play": "annonce-0001"}).encode(),
                                          headers={"Content-Type": "application/json", "X-Maestro": "1"})
             with urllib.request.urlopen(req, timeout=30) as r:
@@ -520,6 +527,7 @@ class Announce(unittest.TestCase):
         self.assertEqual(d.call("/api/m/speak/announce", {"id": "n1-0"}, {"X-Maestro": "0"})[0], 403)
         self.state((self.S1, 0, 0))
         d.add("n1", f"Texte. <!-- say: {SECRET} dite. -->")
+        self.offered("n1-0", (self.S1, 0, 0))
         self.assertEqual(self.take("n1-0", self.S1)[0], 200)
         self.assertEqual(d.call("/api/m/speak/leave", {"screen": self.S1})[0], 200)
         self.assertNotIn(SECRET, d.output())

@@ -326,6 +326,8 @@ once releases start.
 
 ### Fixed
 
+- Clock of the desk: a promise whose time window is open now (`hours 0-6`, at 3 am) stays at the left edge of the thread. It
+  disappeared during its window. Display only. **Upgrading**: deploy `web`, reload the pages.
 - Module `speak`, microphone after a question: a noise taken for a voice leaves no message nor sound, and a window narrowed to the
   phone layout closes the microphone and no longer stretches the banner. **Upgrading**: deploy `web` and `modules`, reload the pages.
 - `maestro update` and `install.sh`: a change in a part of `dispatch/core.py` is loaded by the running MCP server. `core.py` is

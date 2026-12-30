@@ -79,6 +79,14 @@ def turn_args_of(home, mid, n):
     return json.loads((home / "tasks" / "meetings" / mid / f"t{n:02d}" / "args.json").read_text())["args"]
 
 
+def opened(fn):
+    """Id of the meeting that fn() opens. Not the first of the list: two meetings of the same second are in random order."""
+    before = {m["id"] for m in core.meeting_list()}
+    fn()
+    (mid,) = {m["id"] for m in core.meeting_list()} - before
+    return mid
+
+
 def turn_args(mid, n):
     return json.loads((core.MEETINGS / mid / f"t{n:02d}" / "args.json").read_text())["args"]
 
@@ -249,8 +257,7 @@ class ProjetsAssocies(unittest.TestCase):
         for bad in (["loin"], ["absent"], ["inconnu"]):
             with self.assertRaises(ValueError, msg=bad):
                 core.meeting_open("proj", "x", extra_projects=bad)
-        self.assertIn("(proj + lib)", core.open_meeting("proj", "Par Maestro", extra_projects="lib"))
-        mid = core.meeting_list()[0]["id"]
+        mid = opened(lambda: self.assertIn("(proj + lib)", core.open_meeting("proj", "Par Maestro", extra_projects="lib")))
         self.assertIn("meeting_add", core.TOOLS)
         wait_for(lambda: core.turn_state(core.MEETINGS / mid / "t01") == "done")
 
@@ -290,7 +297,7 @@ class Cycle(unittest.TestCase):
         out = subprocess.run(["sh", str(ROOT / "dispatch" / "wait-any.sh"), "1"], env={**os.environ, "DISPATCH_HOME": str(HOME)},
                              capture_output=True, text=True, timeout=10).stdout
         self.assertIn("No task running", out)
-        self.assertEqual(core.meeting_list()[0]["turns"], 1)
+        self.assertEqual(next(x for x in core.meeting_list() if x["id"] == mid)["turns"], 1)
         # Conclusion: plan.md written from the answer, meeting closed
         c = core.meeting_conclude(mid)
         self.assertEqual(c["state"], "concluding")
@@ -377,8 +384,7 @@ class Cycle(unittest.TestCase):
         with self.assertRaises(ValueError):
             core.meeting_dir("../tasks")
         self.assertIn("open_meeting", core.TOOLS)
-        self.assertIn("ouverte sur labo", core.open_meeting("proj", "Par Maestro"))
-        mid = core.meeting_list()[0]["id"]
+        mid = opened(lambda: self.assertIn("ouverte sur labo", core.open_meeting("proj", "Par Maestro")))
         wait_for(lambda: core.turn_state(core.MEETINGS / mid / "t01") == "done")
 
 

@@ -1001,9 +1001,6 @@ class TestBoitesNavigateur(unittest.TestCase):
         self.assertFalse(b.js(f"isVisible('{r0}')"))
         self.assertEqual(b.js("window.__errs"), [])
 
-    # CI only (MAESTRO_CI_CHROME=1): the CDP touch drag that reorders cards never lands with the runner's Google Chrome.
-    # To be investigated in lot 3 (desktop modules); runs normally everywhere else.
-    @unittest.skipIf(os.environ.get("MAESTRO_CI_CHROME"), "CI Google Chrome : glisser tactile CDP non abouti (lot 3)")
     def test_telephone(self):
         for theme in ("dark", "light"):
             self.phone(theme)
@@ -1034,7 +1031,7 @@ class TestBoitesNavigateur(unittest.TestCase):
         b.wait("!!document.querySelector(\"#ph-body [data-ph^='bx:']\")", 5)
         self.shot(b, f"boites-tel-1-menu-{theme}.png")
         tap("#ph-body [data-ph^='bx:']")
-        b.wait("!document.getElementById('ph-sheet').hidden && document.querySelectorAll('#ph-body .fcard').length === 4", 5)
+        b.wait("!document.getElementById('ph-sheet').hidden && document.querySelectorAll('#ph-body .fcard').length === 4", 20)
         self.assertEqual(b.js("document.getElementById('ph-title').textContent"), "Alpha — références")
         self.assertTrue(b.js("document.getElementById('ph-close').hidden"), "pas de × : la corbeille de la façade")
         self.assertTrue(b.js("getComputedStyle(document.querySelector('#ph-body .fcard-grip')).display !== 'none'"))

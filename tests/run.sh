@@ -115,7 +115,7 @@ stop() {
 }
 trap stop INT TERM
 
-now_ms() { local t=${EPOCHREALTIME//[.,]/}; echo $((t / 1000)); }
+now_ms() { local t; read -r t _ </proc/uptime; echo $((10#${t/./} * 10)); } # never goes back, unlike the time of day (WSL)
 fmt() { printf '%d,%d s' $(($1 / 1000)) $(($1 % 1000 / 100)); } # ms → 12,3 s
 
 run_one() {

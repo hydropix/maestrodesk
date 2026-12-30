@@ -90,7 +90,6 @@ jobs:
       - name: Full suite (shard ${{ matrix.shard }}/4)
         env:
           PYTHONUNBUFFERED: "1"
-          MAESTRO_CI_CHROME: "1"  # known CI-only skip: test_boites.test_telephone (see the test)
         run: |
           mods=$(ls tests/test_*.py | sort | awk -v s=${{ matrix.shard }} 'NR % 4 == s' | xargs -n1 basename | sed 's/\.py$//')
           echo $mods
