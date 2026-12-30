@@ -213,6 +213,10 @@ once releases start.
   reported later. A cut by the hard limit of the quota now keeps the result of its stop on the PC. **Upgrading**: deploy `dispatch`
   (texts included), restart `maestro-web` and `maestro-events`; no Reconnect. See
   [docs/tasks.md](docs/tasks.md#old-worker-stopped-before-a-relaunch).
+- Answers to decision cards reach the Producer one at a time, in order, each once the turn before it is over, instead of being
+  pasted together into the turn in progress. They are kept on the host: a restart of the desk, a session cleanup or a stopped
+  Producer loses none. Chat messages still go at once. **Upgrading**: deploy `web`, restart `maestro-web`, reload the pages. See
+  [docs/answer-queue.md](docs/answer-queue.md).
 - Engine: the launch of a task (`launch`) is split into checks, arguments, instruction and start; same refusals, files and commands
   (`tests/test_launch_table.py`). **Upgrading**: deploy `dispatch`, restart `maestro-web` and `maestro-events`.
 - Engine: the quota rule (`quota_route`) is split into reading, decision, choice of the twin and texts; same decisions, same texts

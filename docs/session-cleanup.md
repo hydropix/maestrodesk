@@ -10,7 +10,7 @@ happens when the desk stops in the middle.
 
 | `step` | `phase` | Meaning |
 |---|---|---|
-| `pending` | — | Waits for calm: Producer idle, nobody writing in the desk, input area of the terminal empty |
+| `pending` | — | Waits for calm: Producer idle, nobody writing in the desk, input area of the terminal empty, no [answer to a decision card](answer-queue.md) waiting (the automatic rule does not start either). From the instruction on, such an answer waits for the end of the cleanup |
 | `pending` | `ask` | The handoff instruction is being pasted and sent |
 | `handoff` | — | Waits for the note and the end of the turn (`HANDOFF_TIMEOUT` = 900 s) |
 | `clearing` | `typed` | `/clear` is being typed, Enter **not** pressed |

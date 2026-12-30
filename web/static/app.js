@@ -3625,7 +3625,7 @@ async function adSend(ch, reco) {
   const lines = go.map((c, i) => '· ' + c.secs[0].msg(ans[i]));
   const text = (i18n.many(go.length) ? i18n.t('ui.ad_lot', ch, go.length) : i18n.t('ui.ad_lot_1', ch)) + '\n' + lines.join('\n');
   decLeave(keys); // out of the window at once; the choices (adPick / adOther) are kept until the send succeeds
-  if (!await send(text, false, null, go.flatMap((c, i) => extAns(c.secs, [[c.secs[0].id, ans[i]]])), true)) { decBack(keys); return; }
+  if (!await send(text, false, null, go.flatMap((c, i) => extAns(c.secs, [[c.secs[0].id, ans[i]]])), true, true)) { decBack(keys); return; }
   go.forEach((c, i) => {
     const s = c.secs[0];
     qAnswered.set(s.id, { a: ans[i], sig: qSig(s) });
@@ -4439,7 +4439,8 @@ async function sentAfterAll(p) {
 // text: the desk server frames them for the Producer (dispatch/guard.py mark), the message shown stays the same
 // kept: the caller keeps the text where it was typed or chosen (answer card, "To do", suggestion): the failure message
 // does not say that it went back to the input box
-async function send(text, withPieces, fixes, external, kept) {
+// answer: answer to a decision card, handed to the Producer once its turn is over, one at a time (docs/answer-queue.md)
+async function send(text, withPieces, fixes, external, kept, answer) {
   text = text.trim();
   const fid = withPieces instanceof Element ? withPieces.id : '', fld = fid ? () => { const i = fpEl(fid); if (i) fpRender(i); } : null;
   const list = fid ? fpList(fid).slice() : withPieces === true ? pieces.slice() : [];
@@ -4453,7 +4454,7 @@ async function send(text, withPieces, fixes, external, kept) {
     }
     const p = { text, at: Date.now(), known: new Set(D ? D.chat.map((it) => it.id) : []), ok: false };
     pending.push(p); renderChat(true);
-    try { await post('/api/send', { text, ...(fixes?.length ? { fixes } : {}), ...(external?.length ? { external } : {}) }); } catch (e) {
+    try { await post('/api/send', { text, ...(fixes?.length ? { fixes } : {}), ...(external?.length ? { external } : {}), ...(answer ? { answer: true } : {}) }); } catch (e) {
       // Safe failure (refused, Maestro stopped, desk restarting): nothing was sent. Otherwise: verify
       let arrived = false;
       if (e.sent !== false) { p.checking = true; renderChat(true); arrived = await sentAfterAll(p); }
@@ -5323,8 +5324,9 @@ function renderChat(force) {
   for (const it of items) {
     if (it.k === 'user') {
       const text = it.uploads ? withoutPieces(it.text) : it.text;
-      if (text) html += `<div class="b-user">${esc(text)}<div class="ts">${hhmm(it.ts)}</div></div>`;
-      if (it.uploads) html += attHtml('', it.uploads, '', ' atts-user') + (text ? '' : `<div class="ts ts-user">${hhmm(it.ts)}</div>`);
+      const at = it.queued ? i18n.t('ui.en_file') : hhmm(it.ts); // queued: answer waiting for the end of the Producer's turn
+      if (text) html += `<div class="b-user${it.queued ? ' pending' : ''}">${esc(text)}<div class="ts">${at}</div></div>`;
+      if (it.uploads) html += attHtml('', it.uploads, '', ' atts-user') + (text ? '' : `<div class="ts ts-user">${at}</div>`);
     }
     else if (it.k === 'compact') html += `<div class="b-compact">${i18n.t('ui.conversation_resumee_automatiquement', hhmm(it.ts))}</div>`;
     else if (it.k === 'session') html += `<div class="b-compact">${i18n.t('ui.nouvelle_session', hhmm(it.ts))}</div>`;
@@ -5691,7 +5693,7 @@ async function qSend(text, ids, c, fixes, inp = false) { // inp: answer field, i
   // this send answers the whole card: it leaves "To decide" at once (decLeave), back on failure
   const leave = c && c.secs.every((s) => qDone(s) || ids.some(([id]) => id === s.id)) ? [c.key] : [];
   if (leave.length) decLeave(leave);
-  if (!await send(text, inp, fixes, extAns(c?.secs || [], ids), true)) { if (leave.length) decBack(leave); return false; }
+  if (!await send(text, inp, fixes, extAns(c?.secs || [], ids), true, true)) { if (leave.length) decBack(leave); return false; }
   for (const [id, a] of ids) { const s = c?.secs.find((x) => x.id === id); qAnswered.set(id, { a, sig: s ? qSig(s) : '' }); qPicks.delete(id); BV.drop(id); }
   if (c && c.secs.every((s) => qDone(s))) decAnswered(c);
   for (const k of leave) decSending.delete(k);

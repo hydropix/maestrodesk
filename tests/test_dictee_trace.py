@@ -190,6 +190,7 @@ def capture(text):
         f.write(json.dumps({"type": "user", "uuid": str(uuid.uuid4()), "message": {"role": "user", "content": text},
                             "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat()}) + "\\n")
 app.send_to_maestro = capture
+app.queue_answer = capture  # its delivery: tests/test_answer_queue.py
 app.main()
 """
 

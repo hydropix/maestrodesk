@@ -93,7 +93,7 @@ prompt; detaching with Ctrl+b d leaves it open) swallows every pasted message: t
 | `/api/state` | `menu` = that footer line or `null` (`app.pane_menu`, `capture-pane` read again at most every `MENU_TTL` = 3 s) |
 | Desk | Banner at the bottom of the conversation ("The Producer is stuck in a Claude Code menu", footer quoted) with a **Close the menu** button → `POST /api/menu/close` |
 | `POST /api/menu/close` | `app.close_menu`: Escape, screen read again, at most 6 times (a page inside `/mcp` needs 2), under the tmux lock; answers `{ok, menu}` (`menu` = footer still shown) |
-| Sending | `/api/send` refused (`NotSent`, text back in the field) while a menu is open; `maestro-events` waits ([events](events.md#waking-the-producer)) |
+| Sending | `/api/send` refused (`NotSent`, text back in the field) while a menu is open, except the answers to decision cards, which wait ([answer queue](answer-queue.md)); `maestro-events` waits ([events](events.md#waking-the-producer)) |
 | Session clean-up | `/clear` is not typed while a menu is open: the clean-up stays in `handoff` until it is closed. Keys, restart and recovery: [session cleanup](session-cleanup.md) |
 | Producer | Its prompt tells it to have the human leave menus with Esc before detaching |
 
@@ -139,7 +139,7 @@ are relative to the service user's home.
 | `.dispatch/metrics.json` | Per machine: CPU, RAM, reservable memory (`commit`, [memory](memory.md)), GPUs, disks, boot time, short history, `offline` flag | `metrics_probe.py` |
 | `maestro/open-loops.json` | Registry of decisions awaited from the Director and actions promised by the Producer (`open`, `todo`, `done`, `dropped`, `dormant`, optional `when`, `freeze`, `quota_override`, `constraint`, `keep`; desk fields `chantier`, `kind: "action"` + `steps`, `options[].image`: [registry on the desk](registry-desk.md)). Read by the desk, the reminder and events; written by the Producer, and once a day by `registry_upkeep.py` (archive of closed items and of long histories, sleep / wake: [registry](registry.md)) | Producer; `registry_upkeep.py` |
 | `.dispatch/files/` | `<task_id>/`: cache of files copied from PCs (7 days unused, 3 GB quota), the only folders purged. Everything else is kept, without limit: the Producer's documents (root or any other folder), dictation corrections and statistics, desk state, `modules/`, `boxfiles/` | `web/files.py`, voice module |
-| `.dispatch/web/` | Desk state: `layout.json` (desk layout; backups `layout.json.bak1`…`5`, read-only mode `?readonly=1`: [desk-layout](desk-layout.md)), `boxes.json` and `boxfiles/` (boxes; [copies set aside](#box-copies-set-aside)), `postits.json` (post-its: [postits](postits.md)), `mindmaps.json` (mind maps: [mindmap](mindmap.md)), `answered.json` (decisions answered, any browser), `todo.json` (steps of the things to do ticked: [registry on the desk](registry-desk.md)), `presence.json` | desk |
+| `.dispatch/web/` | Desk state: `layout.json` (desk layout; backups `layout.json.bak1`…`5`, read-only mode `?readonly=1`: [desk-layout](desk-layout.md)), `boxes.json` and `boxfiles/` (boxes; [copies set aside](#box-copies-set-aside)), `postits.json` (post-its: [postits](postits.md)), `mindmaps.json` (mind maps: [mindmap](mindmap.md)), `answered.json` (decisions answered, any browser), `answer-queue.json` (answers waiting for the Producer: [answer queue](answer-queue.md)), `todo.json` (steps of the things to do ticked: [registry on the desk](registry-desk.md)), `presence.json` | desk |
 | `.dispatch/producer-watch.json` | Hashes of the Producer's instructions, settings and hooks (mode 600) — [guards](guards.md#changes-of-the-producers-instructions) | `producer_watch.py` |
 | `.dispatch/engine.json` | Installed engine version: `commit`, `describe`, `branch`, `repo` (GitHub only), `at` (mode 600) — [update-check](update-check.md) | `maestro engine --install` |
 | `.dispatch/web/update.json` (fallback `.dispatch/files/update.json`) | Last answer of the update check (new commits on GitHub), keyed on (repo, commit, branch) | `web/update_check.py` |
@@ -301,6 +301,7 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
 | Content of `/api/state` | `web/app.py` | `def state(` |
 | Reading of the Producer's conversation | `web/app.py` | `class Transcript` |
 | Sending to the Producer, tmux keys | `web/app.py`, `dispatch/tmuxscreen.py` | `def send_to_maestro(` |
+| Answers to decision cards, one per turn | `web/answer_queue.py`, `web/app.py` | `class Queue`, `class AnswerPort` |
 | Session cleanup | `web/app.py` | `class SessionReset` |
 | Texts put into the served page | `web/page.py` | `def render_page(`, `def page_texts(` |
 | Title of a task on the desk | `web/task_titles.py` | `def task_title(`, `def guess_title(` |

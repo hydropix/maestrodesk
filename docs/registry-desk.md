@@ -42,6 +42,8 @@ of an open thing to do that the desk cannot show (`open_loops.steps_problems`: t
 | Local fallback | No server mark (old server, failed POST): this browser's `dec.sent`, 2 h (`DEC_SENT_TTL`); in the page that answered, only for the question answered (`decMine`: key → `dsig`), even if the server still says `reasked` for an earlier answer (failed POST, or `/api/state` read before the mark) |
 | Pruning | At each mark: `l:` keys of items no longer `open` (registry readable only), marks older than 60 days, 500 max |
 
+The answer itself reaches the Producer once its turn is over, one card at a time: [answer queue](answer-queue.md).
+
 ## Ticked steps (`web/todo.py`)
 
 - `POST /api/todo/step {id, i, done}` (header `X-Maestro: 1` like every POST): step `i` of the open thing to do `id`

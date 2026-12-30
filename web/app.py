@@ -48,6 +48,7 @@ import postits  # noqa: E402  (post-its of the desk, written by the Director or 
 import cards  # noqa: E402  (decision cards: options, pictures and defects, docs/decision-card.md)
 import mindmaps  # noqa: E402  (mind maps of the desk, the Producer only proposes changes: docs/mindmap.md)
 import desk  # noqa: E402  (queue of the Producer's commands: show / close a window)
+import answer_queue  # noqa: E402  (their answers, waiting for the end of the Producer's turn: answer-queue.json)
 import answered  # noqa: E402  (decisions answered, shared by every browser: answered.json)
 import todo  # noqa: E402  (steps of the things to do ticked by the Director, shared by every browser: todo.json)
 import fiches  # noqa: E402  (card identity: a document delivered several times = a single card)
@@ -144,6 +145,8 @@ def keep_sync(kept):
 DESK = desk.Store.beside(LAYOUT.paths)
 # Decisions answered by the Director (same mark on PC and phone, until the Producer closes or rewrites them)
 ANSWERED = answered.Store.beside(LAYOUT.paths)
+# Their answers, handed to the Producer one per turn (docs/answer-queue.md)
+ANSWERS = answer_queue.Queue.beside(LAYOUT.paths)
 # Steps of the things to do (registry `kind: "action"`) ticked by the Director, the same on PC and phone
 TODO = todo.Store.beside(LAYOUT.paths)
 BOXES = boxes.Store.beside(LAYOUT.paths, on_change=keep_sync, canon=DOCS.canon, fix=lambda d: fiches.fix_boxes(d, DOCS.canon))
@@ -1616,6 +1619,15 @@ def pane_input():
     return tmuxscreen.input_text(r.stdout.decode("utf-8", "replace")) if r.returncode == 0 else None
 
 
+def pane_working():
+    """Does the Producer's screen show a turn in progress? (events.pane_state reads the same words)"""
+    try:
+        r = subprocess.run([*TMUX, "capture-pane", "-p", "-t", TARGET], capture_output=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return any("esc to interrupt" in ln for ln in r.stdout.decode("utf-8", "replace").splitlines()[-12:])
+
+
 def close_menu():
     """Escape until the menu is gone (a submenu of /mcp needs several), 6 at most. Under the tmux lock:
     no message pasted in between. Returns the footer still shown (None = closed)."""
@@ -1647,7 +1659,7 @@ def state():
             "boxes_rev": BOXES.rev(), "postits_rev": POSTITS.rev(), "mindmaps_rev": MINDMAPS.rev(), "layout_at": LAYOUT.ats(),
             "public_url": dispatch.settings.get("public_url"), **MODULES.values("state"),
             "maestro_expires": maestro_expiry(), "maestro_quota": maestro_quota, "health_checked": checked,
-            "chat": slip_cards(cited_files(chat["items"], tasks)), "tasks": tasks, "older": doc_ids(older_tasks(tasks, dirs)), "machines": mach, "open_loops": loops,
+            "chat": slip_cards(cited_files(ANSWERS.chat(chat["items"]), tasks)), "tasks": tasks, "older": doc_ids(older_tasks(tasks, dirs)), "machines": mach, "open_loops": loops,
             "meetings": meeting_rows(), "meeting_extra": True,  # managed associated projects (app.js: controls shown)
             "meeting_archive": True,  # managed meeting archives ("Archive" button shown)
             "desk": DESK.public(),  # Producer commands (show / close): read and claimed by the browser
@@ -1784,6 +1796,8 @@ def seen_since(text, age):
     reply got lost (desk restarted during the send, 503 although it arrives late).
     Age given by the page: no comparison between the phone's clock and the host's."""
     text = guard.mark(text, None)  # as sent: a tag typed by the user is defused (docs/guards.md)
+    if ANSWERS.holds(lambda x: same_message(x, text)):
+        return True
     path = latest_transcript()
     if not path:
         return False
@@ -1882,12 +1896,13 @@ def paste_carefully(text, path, offset):
     raise RuntimeError(i18n.t("srv.le_producer_n_a_pas_pris"))
 
 
-def send_to_maestro(text, keep_typed=False):
+def send_to_maestro(text, keep_typed=False, before=None):
     """Pastes the message into the tmux session (bracketed paste: line breaks
     stay in the message), then Enter. Claude Code queues it if a turn is in progress.
     An Enter arriving too soon after the paste may be ignored: we wait to see the message
     in the transcript, otherwise we press Enter again.
-    keep_typed (automatic sends): a text typed in the terminal is neither cleared (InputBusy) nor submitted."""
+    keep_typed (automatic sends): a text typed in the terminal is neither cleared (InputBusy) nor submitted.
+    before(path, offset): last check under the lock, just before the first key; what it raises stops the send."""
     with tmux_lock():
         refuse_if_stopping()
         if not tmux_alive():
@@ -1898,6 +1913,8 @@ def send_to_maestro(text, keep_typed=False):
             require_empty_input()
         path = latest_transcript()
         offset = path.stat().st_size if path else 0
+        if before:
+            before(path, offset)
         if keep_typed:
             return paste_carefully(text, path, offset)
         # Clear the input area (leftover of a failed send or of typing) so as not to mix everything up
@@ -1913,6 +1930,71 @@ def send_to_maestro(text, keep_typed=False):
                 if received(path, offset, text):
                     return
         raise RuntimeError(i18n.t("srv.le_producer_n_a_pas_pris"))
+
+
+class AnswerPort:
+    """What the queue of answers (answer_queue.py) reads and does in the Producer's session."""
+
+    @staticmethod
+    def hold():
+        """Nothing may be typed, however long it lasts. A cleanup only `pending` waits for the answers instead."""
+        return not tmux_alive() or bool(pane_menu(fresh=True)) or bool(RESET.recovering) \
+            or RESET.step in ("handoff", "clearing") or RESET.phase is not None
+
+    @staticmethod
+    def busy():
+        """A turn is in progress (transcript or screen), or the input area is not empty."""
+        chat = TRANSCRIPT.snapshot()
+        return bool(chat["busy"] or chat["queued"] or pane_working() or input_busy())
+
+    @staticmethod
+    def arrived(attempt, text):
+        """Did an attempt reach the Producer: in the transcript of that moment, or in one written since (/clear)?"""
+        old = Path(attempt["path"]) if attempt["path"] else None
+        if old and old.exists() and received(old, attempt["offset"], text):
+            return True
+        since = utc_iso(attempt["first"])[:19]
+        return any(str(d.get("timestamp", ""))[:19] >= since and is_message(d, text)
+                   for p in TRANSCRIPTS.glob("*.jsonl") if p != old and p.stat().st_mtime >= attempt["first"]
+                   for d in _entries(p.read_bytes()))
+
+    @staticmethod
+    def withdraw(text):
+        """Erases our own paste left without its Enter; False = screen unreadable, look again."""
+        with tmux_lock():
+            line = pane_input()
+            return line is not None and (not (is_text(line, text) or PASTE_MARK.fullmatch(line)) or erase_input(line))
+
+    @staticmethod
+    def send(text, before, force):
+        send_to_maestro(text, keep_typed=not force, before=before)
+
+
+def queue_answer(text):
+    try:
+        ANSWERS.add(text, unpaste(text))
+    except OSError as e:
+        raise NotSent(str(e)) from e
+
+
+def hand_over(text, data):
+    """Message of /api/send: at once, except the answer to a decision card (`answer`), which waits for its turn."""
+    if data.get("answer") is True:
+        queue_answer(text)
+    else:
+        send_to_maestro(text)
+
+
+def answers_loop():
+    while True:
+        with inflight():
+            if STOPPING.is_set():
+                return
+            try:
+                ANSWERS.tick(AnswerPort)
+            except Exception as e:  # noqa: BLE001  (the loop must never die)
+                print(f"answer queue: {e!r}", flush=True)
+        time.sleep(1)
 
 
 def interrupt_maestro():
@@ -2192,7 +2274,8 @@ class SessionReset:
             self.quiet_since = (self.quiet_since or now) if idle else None
             quiet = idle and now - self.quiet_since >= RESET_QUIET
             calm = quiet and not recent and not typing  # nothing goes out while the Director is writing or waiting
-            if not self.step and RESET_MODE == "auto" and calm and now - self.auto_at > AUTO_GAP:
+            free = calm and not ANSWERS.waiting()  # a cleanup starts after the answers; once started, they wait for its end
+            if not self.step and RESET_MODE == "auto" and free and now - self.auto_at > AUTO_GAP:
                 age = user_age if user_age is not None else 1e9
                 thr = auto_thresholds(chat.get("base"), context, chat.get("calls") or 0)
                 if context >= min(thr[2], thr[3]) and now - self.thr_log > 300:
@@ -2218,7 +2301,7 @@ class SessionReset:
                          else i18n.t("srv.le_producer_travaille") if chat["busy"] or chat["queued"]
                          else i18n.t("srv.le_director_vient_d_ecrire") if recent else i18n.t("srv.quelques_secondes_de_calme")) if step == "pending" \
                 else i18n.t("srv.note_de_passation") if step == "handoff" else None
-        if step == "pending" and calm:
+        if step == "pending" and free:
             why = i18n.t("srv.demande_du_director") if self.by == "user" else \
                 i18n.t("srv.regle_automatique_contexte_k", round(context / 1000)) + (
                     "" if getattr(self, "rule", "idle") == "high" else i18n.t("srv.le_director_absent_depuis_plus_de", round((AUTO_IDLE2 if getattr(self, "rule", "idle") == "idle2" else AUTO_IDLE) / 60)))
@@ -2925,7 +3008,7 @@ class Handler(BaseHTTPRequestHandler):
                 # Notes of the modules for Maestro, hidden from the Director (voice: dictation fixes, presence: place)
                 notes, undo = MODULES.send_notes(text, data, self)
                 try:  # external: parts of the text the user did not write (option label, ticket title), framed (docs/guards.md)
-                    send_to_maestro("\n\n".join([guard.mark(text, data.get("external")), *notes]))
+                    hand_over("\n\n".join([guard.mark(text, data.get("external")), *notes]), data)
                 except Exception:
                     for back in undo:
                         back()  # not delivered: e.g. the place mention goes again with the next message
@@ -3133,6 +3216,7 @@ def main():
     RESET.load()  # pending cleanup request kept before the restart
     if RESET_MODE != "off" or RESET.recovering:
         threading.Thread(target=reset_loop, daemon=True).start()
+    threading.Thread(target=answers_loop, daemon=True).start()
     threading.Thread(target=meetings_loop, daemon=True).start()
     memlog.Recorder.beside(LAYOUT.paths, memory_probes()).start()
     MODULES.start()  # background loops of the modules (ticket refresh...)
