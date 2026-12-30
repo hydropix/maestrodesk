@@ -214,6 +214,10 @@ fi
 
 # ---------- units ----------
 step "systemd units"
+# dbus-user-session installed since the user's systemd started: its bus, needed to try the isolation, is not there before a new login
+if [[ $MODE == user && ! -S ${XDG_RUNTIME_DIR:-/run/user/$EUID}/bus ]]; then
+  { systemctl --user daemon-reload && systemctl --user start dbus.socket; } 2>/dev/null || true
+fi
 mb_units --install
 sys_en=$(names system enable) user_en=$(names user enable)
 if [[ -n $user_en ]]; then
