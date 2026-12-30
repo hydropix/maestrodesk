@@ -48,7 +48,6 @@ FUNCTIONS = {
     "dispatch/core.py::launch": (110, 30),
     "dispatch/decision_card.py::build": (108, 85),
     "dispatch/events.py::unreachable_pass": (85, 30),
-    "dispatch/quota_routing.py::quota_route": (180, 55),
     "tools/secret-guard/command_guard.py::Parser.tokenize": (83, 32),
     "voice/backfill.py::suspects": (80, 34),
     "web/app.py::Handler._post": (90, 36),

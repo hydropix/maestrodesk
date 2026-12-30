@@ -295,6 +295,198 @@ def _can_launch(level: str, n_running: int, kind: str, cap: int) -> bool:
     return False
 
 
+class _QuotaFacts:
+    """What the quota rule decides on, read once by _quota_facts; the methods only compute: no file, clock nor network.
+    cfg, project, account, producer; model, effort (of the task); qg, qb, ol (rule, budget, registry modules); states,
+    running, overrides, survival; mode, learnt, budgets (docs/quota-budget.md); queue, me (its entry of the task being
+    examined); ahead = {account: number of tasks to let pass first}."""
+
+    def __init__(self, **read):
+        self.__dict__.update(read)
+
+    def known(self, acc: str) -> bool:
+        return bool((self.states.get(acc) or {}).get("known"))
+
+    def estimate(self, acc: str, project: str, model: str | None = None) -> dict:
+        model = model or self.model or self.cfg["projects"].get(project, {}).get("model")
+        return self.qb.estimate(self.learnt, acc, self.cfg, model, self.effort, project)
+
+    def fits(self, acc: str, est: dict, **kw) -> bool:
+        return bool(self.qb.fits(self.budgets[acc], est["points"], est.get("minutes"), **kw))
+
+    def by_budget(self, acc: str) -> bool:
+        return self.mode == "budget" and bool(self.budgets.get(acc, {}).get("known"))
+
+    def override(self, acc: str) -> dict | None:
+        return next((o for o in self.overrides if self.ol.account_matches(o["account"], acc)), None)
+
+    def adaptive(self, acc: str) -> bool:
+        """Levels mode with quota_reserve_mode=adaptive on the Producer's account (docs/quota-budget.md#adaptive-reserve):
+        its 5 h ceiling / near-ceiling level is replaced by the test of the adaptive reserve."""
+        b = self.budgets.get(acc) or {}
+        return bool(not self.by_budget(acc) and b.get("known") and b.get("reserve_mode") == "adaptive" and self.known(acc)
+                    and self.states[acc]["windows"]["5h"].get("rule") in ("cap", "near"))
+
+    def level(self, acc: str, project: str) -> str:
+        st = self.states[acc]
+        if not self.adaptive(acc):
+            return st["level"]
+        w5 = st["windows"]["5h"]
+        l5 = (self.qg.ahead_level(w5, self.qg.policy(acc, self.cfg, self.producer)["5h"])
+              if self.fits(acc, self.estimate(acc, project), weekly=False) else w5["level"])
+        return max(l5, st["windows"]["7d"]["level"], key=self.qg.LEVELS.index)
+
+    def blocked(self, acc: str) -> bool:
+        return acc == self.producer and self.survival["blocked"]
+
+    def accepts(self, acc: str, project: str, kind: str) -> bool:
+        """May a task (run | follow) of the project start now on this account?"""
+        if self.blocked(acc):  # hard limit (≥ 90%): nothing, even with an override
+            return False
+        if self.override(acc) or not self.known(acc):
+            return True
+        if self.ahead[acc]:
+            return False
+        if self.by_budget(acc):
+            return self.fits(acc, self.estimate(acc, project))
+        return _can_launch(self.level(acc, project), len(self.running.get(acc, [])), kind, self.qg.CAP_PRUDENCE)
+
+
+def _quota_facts(cfg: dict, project: str, account: str, queued_id: str | None, model: str | None,
+                 effort: str | None) -> _QuotaFacts:
+    """Reads everything the rule needs for the project's account (the twins: _quota_twin)."""
+    qg, ol = _quota_guard(), _open_loops()
+    producer = producer_account(cfg)
+    sts = qg.states(cfg, producer)
+    running = running_by_account(cfg)
+    queue = queued_tasks()
+    ovs = [o for o in ol.overrides(ol.load_items() or []) if o["active"]]
+    surv = qg.survival(cfg, producer)
+    try:  # budget (docs/quota-budget.md): its failure leaves the levels in charge; levels mode: only to show it
+        qb = _quota_budget()
+        mode = qb.setting("quota_mode", cfg, "levels")
+        learnt, buds = {}, {}
+        if mode == "budget" or (sts.get(account) or {}).get("level", "vert") != "vert":
+            learnt = qb.learn(cfg, producer)
+            buds = qb.budgets(cfg, producer, running=running_specs(cfg), learnt=learnt)
+    except Exception:  # noqa: BLE001
+        qb, learnt, buds, mode = None, {}, {}, "levels"
+    return _QuotaFacts(cfg=cfg, project=project, account=account, producer=producer, model=model, effort=effort, qg=qg,
+                       qb=qb, ol=ol, states=sts, running=running, overrides=ovs, survival=surv, mode=mode, learnt=learnt,
+                       budgets=buds, queue=queue, me=next((q for q in queue if q["id"] == queued_id), None), ahead={})
+
+
+def _read_ahead(f: _QuotaFacts, acc: str, queued_id: str | None) -> None:
+    """f.ahead[acc]: queued tasks of the account older than the one examined. Those that wait for something else than the
+    quota (their Unity project, their session) hold nobody."""
+    def unity_waits(q):
+        try:
+            return bool(unity_blocker(f.cfg, q["project"], q["id"], f.queue))
+        except Exception:  # noqa: BLE001
+            return False
+
+    f.ahead[acc] = sum(
+        1 for q in f.queue
+        if q["id"] != queued_id and (f.me is None or (q["at"], q["id"]) < (f.me["at"], f.me["id"]))
+        and account_of(f.cfg, f.cfg["projects"].get(q["project"], {}).get("machine", "")) == acc and not unity_waits(q)
+        and not (q["kind"] == "follow" and session_task(q["meta"].get("session_id"), q["id"])))
+
+
+def _quota_reason(f: _QuotaFacts, kind: str) -> str:
+    """Decision for the project's account, without any text: "" = starts there; else what holds the task."""
+    acc = f.account
+    if f.accepts(acc, f.project, kind):
+        return ""
+    if f.blocked(acc):
+        return "survival"
+    if f.ahead[acc]:
+        return "ahead"
+    if f.by_budget(acc):
+        return "budget"
+    lvl = f.states[acc]["level"]
+    if f.adaptive(acc) and f.level(acc, f.project) in ("plafond", "tendu"):
+        return f"reserve_{lvl}"
+    return lvl
+
+
+def _quota_twin(f: _QuotaFacts, queued_id: str | None, loads_model: bool) -> tuple[str, str] | None:
+    """(twin project, its account) where the task may start: the greenest, then by name. Only a twin whose account accepts
+    the task has its machine checked."""
+    cands = []
+    for twin in twins_of(f.cfg, f.project):
+        acc = account_of(f.cfg, f.cfg["projects"][twin]["machine"])
+        if not acc or acc == f.account:
+            continue
+        _read_ahead(f, acc, queued_id)
+        if not f.accepts(acc, twin, "run"):
+            continue
+        try:
+            reach_check(f.cfg, twin)
+            memory_check(f.cfg, twin, loads_model)
+        except ValueError:
+            continue
+        cands.append((f.qg.LEVELS.index(f.states[acc]["level"]) if f.known(acc) else 0, twin, acc))
+    return min(cands)[1:] if cands else None
+
+
+def _launch_note(f: _QuotaFacts, text: str, others: str) -> str:
+    """Line under the answer of a task that starts on its own account."""
+    acc, qg, qb = f.account, f.qg, f.qb
+    ov, b = f.override(acc), f.budgets.get(acc) or {}
+    if f.by_budget(acc) and not ov:
+        return "\n" + qb.short_text(b)
+    if not f.known(acc) or f.states[acc]["level"] == "vert":
+        return ""
+    lvl = f.states[acc]["level"]
+    if ov:
+        return "\n" + i18n.t("core.quota_passe_droit_du_director_fin", text, ov["id"], ov["until"])
+    if f.adaptive(acc) and f.level(acc, f.project) != lvl:  # let through by the adaptive reserve
+        note = "\n" + i18n.t("budget.reserve_passe", text, qb.pts(b["reserve"]), qg.hm(b["resets5"]))
+    elif lvl == "prudence":
+        note = "\n" + i18n.t("core.quota_prudence_sonnet_par_defaut_opus", text, qg.CAP_PRUDENCE) + others
+    else:
+        note = "\n" + i18n.t("core.quota_suite_acceptee_les_nouvelles_tache", text)
+    return note + ("\n" + qb.short_text(b) if b.get("known") else "")  # levels mode: budget shown only
+
+
+def _hold_text(f: _QuotaFacts, reason: str, kind: str) -> str:
+    """The `why` of a task that does not start on its own account (reason: _quota_reason)."""
+    acc, qg, qb = f.account, f.qg, f.qb
+    b, n = f.budgets.get(acc) or {}, len(f.running.get(acc, []))
+    if reason == "survival":
+        s = f.survival
+        return i18n.t("core.limite_dure_atteinte_mode_survie_du", qg._pct(s["threshold"] if s["active"] else s["start"]), s["why"])
+    if reason == "ahead":
+        return i18n.t("core.tache_s_deja_en_file_sur", f.ahead[acc])
+    if reason == "budget":
+        return i18n.t("budget.file", qb.cost_txt(f.estimate(acc, f.project)).rstrip(" :"), qb.pts(b["available"]),
+                      qb.limit_txt(b["limit_now"]))
+    if reason.startswith("reserve_"):
+        return (i18n.t("core.plafond_atteint") if reason == "reserve_plafond" else i18n.t("core.tendu_pas_de_nouvelle_tache")
+                ) + " " + i18n.t("budget.reserve_file", qb.pts(b["reserve"]), qg.hm(b["resets5"]))
+    if reason == "plafond":
+        return i18n.t("core.plafond_atteint") + (" " + i18n.t("core.reserve_du_producer") if acc == f.producer else "")
+    if reason == "tendu":
+        return i18n.t("core.tendu_pas_de_nouvelle_tache") if kind == "run" else i18n.t("core.tendu_et_deja_taches_en_cours", n)
+    return i18n.t("core.prudence_et_deja_taches_en_cours", n, qg.CAP_PRUDENCE)
+
+
+def _sonnet_text(f: _QuotaFacts) -> str:
+    """Budget too small for the task's model: says so when Sonnet would fit (the model is never changed here)."""
+    if f.estimate(f.account, f.project)["family"] == "sonnet":
+        return ""
+    s = f.estimate(f.account, f.project, "sonnet")
+    return i18n.t("budget.file_sonnet", f.qb.pts(s["points"])) if f.fits(f.account, s) else ""
+
+
+def _others_text(f: _QuotaFacts) -> str:
+    """Levels of the other accounts, with a leading space; "" without any."""
+    others = [i18n.t("core.compte_niveau", a, o["level"]) + (f" ({f.qg.window_text(o['windows']['5h'])})" if o["known"]
+                                                             else i18n.t("core.inconnu_entre_parentheses"))
+              for a, o in f.states.items() if a != f.account]
+    return " " + i18n.t("core.autres_comptes", i18n.t("quota.separateur").join(others)) if others else ""
+
+
 def quota_route(cfg: dict, project: str, kind: str = "run", queued_id: str | None = None, model: str | None = None,
                 effort: str | None = None, loads_model: bool = False) -> dict:
     """Decision of the quota rule for a task of the project (kind = run | follow):
@@ -304,9 +496,9 @@ def quota_route(cfg: dict, project: str, kind: str = "run", queued_id: str | Non
     model / effort: those of the task (estimated cost, docs/quota-budget.md). Setting quota_mode = "budget": the
     estimated cost must fit in the account's budget (replaces the levels and CAP_PRUDENCE; unknown budget → levels).
     loads_model: a twin without the memory for a model is not offered (docs/memory.md).
-    Unknown quota or internal error → launch."""
-    machine = cfg["projects"][project]["machine"]
-    account = account_of(cfg, machine)
+    Unknown quota or internal error → launch.
+    Steps: reading (_quota_facts, _read_ahead), decision (_quota_reason), twin (_quota_twin), texts."""
+    account = account_of(cfg, cfg["projects"][project]["machine"])
     res = {"action": "launch", "project": project, "account": account, "level": "vert", "note": "", "why": "",
            "text": ""}
     try:
@@ -319,157 +511,30 @@ def quota_route(cfg: dict, project: str, kind: str = "run", queued_id: str | Non
     if not account:
         return res
     try:
-        qg, ol = _quota_guard(), _open_loops()
-        producer = producer_account(cfg)
-        sts = qg.states(cfg, producer)
-        running = running_by_account(cfg)
-        queue = queued_tasks()
-        items = ol.load_items() or []
-        ovs = [o for o in ol.overrides(items) if o["active"]]
-        surv = qg.survival(cfg, producer)
+        f = _quota_facts(cfg, project, account, queued_id, model, effort)
     except Exception as e:  # noqa: BLE001  (the rule must never wrongly prevent work)
         res["note"] = ("\n" + i18n.t("core.quota_non_verifie", type(e).__name__, e))
         return res
-    try:  # budget (docs/quota-budget.md): its failure leaves the levels in charge; levels mode: only to show it
-        qb = _quota_budget()
-        mode = qb.setting("quota_mode", cfg, "levels")
-        learnt, bud = {}, {}
-        if mode == "budget" or (sts.get(account) or {}).get("level", "vert") != "vert":
-            learnt = qb.learn(cfg, producer)
-            bud = qb.budgets(cfg, producer, running=running_specs(cfg), learnt=learnt)
-    except Exception:  # noqa: BLE001
-        qb, learnt, bud, mode = None, {}, {}, "levels"
-    me = next((q for q in queue if q["id"] == queued_id), None)
-
-    def est(acc, proj, m=None):
-        return qb.estimate(learnt, acc, cfg, m or model or cfg["projects"].get(proj, {}).get("model"), effort, proj)
-
-    def by_budget(acc):
-        return mode == "budget" and bool(bud.get(acc, {}).get("known"))
-
-    def unity_waits(q):
-        try:
-            return bool(unity_blocker(cfg, q["project"], q["id"], queue))
-        except Exception:  # noqa: BLE001
-            return False
-
-    held = {}  # queued id -> its session is in use
-
-    def session_waits(q):
-        if q["id"] not in held:
-            held[q["id"]] = q["kind"] == "follow" and bool(session_task(q["meta"].get("session_id"), q["id"]))
-        return held[q["id"]]
-
-    def ahead(acc):
-        return [q for q in queue if q["id"] != queued_id and (me is None or (q["at"], q["id"]) < (me["at"], me["id"]))
-                and account_of(cfg, cfg["projects"].get(q["project"], {}).get("machine", "")) == acc
-                and not unity_waits(q) and not session_waits(q)]  # waits for something else than the quota: holds nobody
-
-    def override(acc):
-        return next((o for o in ovs if ol.account_matches(o["account"], acc)), None)
-
-    def adaptive(acc):
-        """Levels mode with quota_reserve_mode=adaptive on the Producer's account (docs/quota-budget.md#adaptive-reserve):
-        its 5 h ceiling / near-ceiling level is replaced by the test of the adaptive reserve."""
-        b_ = bud.get(acc) or {}
-        st_ = sts.get(acc) or {}
-        return (not by_budget(acc) and b_.get("known") and b_.get("reserve_mode") == "adaptive" and st_.get("known")
-                and st_["windows"]["5h"].get("rule") in ("cap", "near"))
-
-    def level(acc, proj=project):
-        st_ = sts[acc]
-        if not adaptive(acc):
-            return st_["level"]
-        e = est(acc, proj)
-        w5 = st_["windows"]["5h"]
-        l5 = (qg.ahead_level(w5, qg.policy(acc, cfg, producer)["5h"])
-              if qb.fits(bud[acc], e["points"], e.get("minutes"), weekly=False) else w5["level"])
-        return max(l5, st_["windows"]["7d"]["level"], key=qg.LEVELS.index)
-
-    def ok(acc, k, proj=project):
-        if acc == producer and surv["blocked"]:  # hard limit (≥ 90%): nothing, even with an override
-            return False
-        st = sts.get(acc)
-        if override(acc) or not st or not st["known"]:
-            return True
-        if ahead(acc):
-            return False
-        if by_budget(acc):
-            e = est(acc, proj)
-            return bool(qb.fits(bud[acc], e["points"], e.get("minutes")))
-        return _can_launch(level(acc, proj), len(running.get(acc, [])), k, qg.CAP_PRUDENCE)
-
-    st = sts.get(account)
-    known = bool(st and st["known"])
-    res.update(level=st["level"] if known else "inconnu", text=qg.state_text(st) if st else "")
-    others = [i18n.t("core.compte_niveau", a, o['level']) + (f" ({qg.window_text(o['windows']['5h'])})" if o["known"] else i18n.t("core.inconnu_entre_parentheses"))
-              for a, o in sts.items() if a != account]
-    b = bud.get(account) or {}
-    if ok(account, kind):
-        ov = override(account)
-        if by_budget(account) and not ov:
-            res["note"] = "\n" + qb.short_text(b)
-            return res
-        if ov and known and st["level"] != "vert":
-            res["note"] = ("\n" + i18n.t("core.quota_passe_droit_du_director_fin", res['text'], ov['id'], ov['until']))
-        elif known and adaptive(account) and level(account) != st["level"]:  # let through by the adaptive reserve
-            res["note"] = "\n" + i18n.t("budget.reserve_passe", res['text'], qb.pts(b["reserve"]), qg.hm(b["resets5"]))
-        elif known and st["level"] == "prudence":
-            res["note"] = (("\n" + i18n.t("core.quota_prudence_sonnet_par_defaut_opus", res['text'], qg.CAP_PRUDENCE))
-                           + ((" " + i18n.t("core.autres_comptes", i18n.t("quota.separateur").join(others))) if others else ""))
-        elif known and st["level"] != "vert":
-            res["note"] = ("\n" + i18n.t("core.quota_suite_acceptee_les_nouvelles_tache", res['text']))
-        if b.get("known") and known and st["level"] != "vert" and not ov:  # levels mode: budget shown only
-            res["note"] += "\n" + qb.short_text(b)
+    _read_ahead(f, account, queued_id)
+    reason = _quota_reason(f, kind)
+    st, known, others = f.states.get(account), f.known(account), _others_text(f)
+    res.update(level=st["level"] if known else "inconnu", text=f.qg.state_text(st) if st else "")
+    if not reason:
+        res["note"] = _launch_note(f, res["text"], others)
         return res
-    lvl = st["level"] if known else "inconnu"
-    n = len(running.get(account, []))
-    if account == producer and surv["blocked"]:
-        res["why"] = (i18n.t("core.limite_dure_atteinte_mode_survie_du", qg._pct(surv['start'] if not surv['active'] else surv['threshold']), surv['why']))
-        if not known:
-            res.update(level="plafond", text=surv["why"])
-    elif ahead(account):
-        res["why"] = i18n.t("core.tache_s_deja_en_file_sur", len(ahead(account)))
-    elif by_budget(account):
-        e = est(account, project)
-        res["why"] = i18n.t("budget.file", qb.cost_txt(e).rstrip(" :"), qb.pts(b["available"]), qb.limit_txt(b["limit_now"]))
-        if e["family"] != "sonnet":
-            s = est(account, project, "sonnet")
-            if qb.fits(b, s["points"], s.get("minutes")):
-                res["sonnet"] = i18n.t("budget.file_sonnet", qb.pts(s["points"]))
-    elif known and adaptive(account) and level(account) in ("plafond", "tendu") and lvl in ("plafond", "tendu"):
-        res["why"] = (i18n.t("core.plafond_atteint") if lvl == "plafond" else i18n.t("core.tendu_pas_de_nouvelle_tache")
-                      ) + " " + i18n.t("budget.reserve_file", qb.pts(b["reserve"]), qg.hm(b["resets5"]))
-    elif lvl == "plafond":
-        res["why"] = i18n.t("core.plafond_atteint") + ((" " + i18n.t("core.reserve_du_producer")) if account == producer else "")
-    elif lvl == "tendu":
-        res["why"] = i18n.t("core.tendu_pas_de_nouvelle_tache") if kind == "run" else i18n.t("core.tendu_et_deja_taches_en_cours", n)
-    else:
-        res["why"] = i18n.t("core.prudence_et_deja_taches_en_cours", n, qg.CAP_PRUDENCE)
-    if kind == "run":
-        cands = []
-        for twin in twins_of(cfg, project):
-            tacc = account_of(cfg, cfg["projects"][twin]["machine"])
-            if not tacc or tacc == account or not ok(tacc, "run", twin):
-                continue
-            try:
-                reach_check(cfg, twin)
-                memory_check(cfg, twin, loads_model)
-            except ValueError:
-                continue
-            tst = sts.get(tacc)
-            rank = qg.LEVELS.index(tst["level"]) if tst and tst["known"] else 0
-            cands.append((rank, twin, tacc))
-        if cands:
-            _, twin, tacc = min(cands)
-            tst = sts.get(tacc)
-            res.update(action="reroute", project=twin, twin_account=tacc,
-                       note=(f"\n⚠ quota {res['text']}" + (f"\n{qg.state_text(tst)}" if tst else "") + "."))
-            return res
-    res["action"] = "queue"
-    res["note"] = (" " + i18n.t("core.autres_comptes", i18n.t("quota.separateur").join(others))) if others else ""
-    if res.get("sonnet"):
-        res["note"] += "\n" + res["sonnet"]
+    res["why"] = _hold_text(f, reason, kind)
+    if reason == "survival" and not known:
+        res.update(level="plafond", text=f.survival["why"])
+    sonnet = _sonnet_text(f) if reason == "budget" else ""
+    if sonnet:
+        res["sonnet"] = sonnet
+    twin = _quota_twin(f, queued_id, loads_model) if kind == "run" else None
+    if twin:
+        tst = f.states.get(twin[1])
+        res.update(action="reroute", project=twin[0], twin_account=twin[1],
+                   note=(f"\n⚠ quota {res['text']}" + (f"\n{f.qg.state_text(tst)}" if tst else "") + "."))
+        return res
+    res.update(action="queue", note=others + ("\n" + sonnet if sonnet else ""))
     return res
 
 
@@ -574,8 +639,8 @@ def _update_queued(d: Path, spec: dict | None = None, **fields) -> bool:
 def dequeue(start, now: float | None = None, stop=None) -> list[str]:
     """One pass of the queue (maestro-events, every 15 s): per account, in order of arrival, launches the
     first task if the level allows it (or on a twin); at most one per account and per pass. Frozen account
-    (registry): waits. start(task_id) really launches (default: start_queued in this process). stop(): true = nothing
-    more is launched (the service is stopping)."""
+    (registry): waits. start(task_id) really launches (its default is in core.dequeue). stop(): true = nothing more is
+    launched (the service is stopping)."""
     now = time.time() if now is None else now
     queue = queued_tasks()
     if not queue:

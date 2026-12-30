@@ -396,6 +396,24 @@ class Table(unittest.TestCase):
                 with self.subTest(f"{part}: {name}"):
                     self.assertEqual(row, want[part][name])
 
+    def test_the_decision_reads_nothing(self):
+        """Everything is read before _quota_reason: it opens no file, asks no clock, starts nothing."""
+        part, seen = sys.modules["quota_routing"], []
+        decide = part._quota_reason
+
+        def alone(*a):
+            with mock.patch("builtins.open", self.never), mock.patch("os.stat", self.never), \
+                    mock.patch("os.scandir", self.never), mock.patch("os.listdir", self.never), \
+                    mock.patch("time.time", self.never), mock.patch("subprocess.Popen", self.never):
+                seen.append(decide(*a))
+            return seen[-1]
+
+        with mock.patch.object(part, "_quota_reason", alone):
+            for name in ("green", "caution, two running", "tight", "ceiling", "blocked", "second of the queue",
+                         "budget too small, sonnet fits", "adaptive, at the ceiling, does not fit"):
+                self.route(SITUATIONS[name])
+        self.assertEqual(seen, ["", "prudence", "tendu", "plafond", "survival", "ahead", "budget", "reserve_plafond"])
+
 
 if __name__ == "__main__":
     unittest.main()

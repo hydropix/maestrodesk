@@ -245,7 +245,7 @@ cache. Last lines: `tail -n 5 ~/.dispatch/web/web-memory.jsonl`.
 | `task_state` | State of a task read from its folder, dead launcher, launch lock, tasks of a session ([tasks](tasks.md#lost-launcher)) |
 | `meeting_tools` | Meetings: folder, turns, conclusion, thread for the desk, tools of the Producer, `end_meeting` and `desk_view`. `core.py` gives it two rules of `quota_routing`, loaded later: `obsolete_check`, `survival_block` |
 | `slips` | Messages injected into a running task: mailbox, state of each message, relaunch of the unread ones ([tasks](tasks.md#injecting-a-message-into-a-running-task)); reminders to delegate, long-chain advice, sub-agents in `tasks` ([subagents](subagents.md#delegation-signals)). `core.py` gives it `freeze_check` and `survival_block` of `quota_routing`, loaded later, and, at each call of `slip_flush`, `_follow`, which stays there |
-| `quota_routing` | Account of a machine, freeze, twins, obsolete projects, Unity project in use, quota rule, queue and its start ([quota](quota.md)), tool `budget`, survival mode. `core.py` gives it what stays there: `producer_account`, `check_model`, `check_effort`, `card_lineage`, `_inherit_effort` and, at each call of `start_queued`, `launch` and `resume` (`core.start_queued` and `core.dequeue` keep their signatures) |
+| `quota_routing` | Account of a machine, freeze, twins, obsolete projects, Unity project in use, quota rule (`quota_route`: reading, decision without any reading, twin, texts), queue and its start ([quota](quota.md)), tool `budget`, survival mode. `core.py` gives it what stays there: `producer_account`, `check_model`, `check_effort`, `card_lineage`, `_inherit_effort` and, at each call of `start_queued`, `launch` and `resume` (`core.start_queued` and `core.dequeue` keep their signatures) |
 
 | Rule | Why |
 |---|---|
@@ -280,7 +280,9 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
 | Gauges: context, tokens, cost of a task | `dispatch/token_usage.py` | `def task_usage(` |
 | Prompt cache: price tables, warnings and refusal of a follow-up, exact model behind an alias | `dispatch/token_usage.py` | `def cost_guard(`, `MODEL_CURRENT`, `INPUT_PRICE` |
 | Permission refusals of a task shown to the Producer | `dispatch/denials.py` | `def permission_denials(`, `def denials_lines(` |
-| Quota rule before a launch, queue, twins | `dispatch/quota_routing.py`, `dispatch/quota_guard.py` | `def quota_route(`, `def dequeue(`, `def twins_of(` |
+| Quota rule before a launch: what it reads, decision, choice of the twin | `dispatch/quota_routing.py`, `dispatch/quota_guard.py` | `def _quota_facts(`, `class _QuotaFacts`, `def _quota_reason(`, `def _quota_twin(` |
+| Quota rule before a launch: texts of the answer | `dispatch/quota_routing.py` | `def _launch_note(`, `def _hold_text(` |
+| Quota queue, list of the twins | `dispatch/quota_routing.py` | `def dequeue(`, `def twins_of(` |
 | Survival mode: running tasks cut and queued again | `dispatch/quota_routing.py` | `def survival_sweep(`, `def survival_cut(` |
 | Launch refused: frozen account, obsolete project | `dispatch/quota_routing.py` | `def freeze_check(`, `def obsolete_check(` |
 | Quota budget | `dispatch/quota_budget.py` | |

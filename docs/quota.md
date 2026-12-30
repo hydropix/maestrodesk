@@ -3,7 +3,8 @@
 Parent: [architecture](architecture.md). Related: [configuration](configuration.md) · [events](events.md) ·
 [tasks](tasks.md). Code: `dispatch/quota_guard.py`, `dispatch/quota_routing.py` (`quota_route`, `enqueue`,
 `start_queued`, `survival_sweep`), `dispatch/events.py` (`quota_alerts`, `queue_pass`). Tests: `tests/test_quota.py`;
-queue and cut read by another version of the engine: `tests/test_queue_versions.py`.
+decisions and texts, situation by situation: `tests/test_quota_route_table.py`; queue and cut read by another version of the
+engine: `tests/test_queue_versions.py`.
 
 Each Claude account has a **level** (green < caution < tight < ceiling) computed per window (5 h and 7 days);
 the account level is the worst window. The reference is the **pace target**, the marker on the desk gauge (share
