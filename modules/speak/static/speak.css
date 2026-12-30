@@ -38,14 +38,29 @@ html.phone .said .said-b{min-width:40px;height:44px}
 html.phone .said>svg{margin-top:13px}
 html.phone body:has(.ph-note:not([hidden])) .said{top:calc(var(--vvt,0px) + var(--sat) + 112px)}
 @media (max-height:520px){html.phone .said{top:calc(var(--vvt,0px) + var(--sat) + 56px)}} /* under the 44 px buttons */
-/* Microphone opened after a question (reply.js): setting under the levels, and sign at the bottom while it listens (red, as #mic) */
+/* Microphone opened after a question (reply.js): setting under the levels, and sign at the bottom while it listens: red outline, seconds and
+   bar before it closes; once a voice is heard, filled in red, the level of the voice in place of the microphone */
 .speak-menu .speak-reply{margin-top:4px;border-top:1px solid var(--divider);border-radius:0 0 9px 9px}
 .speak-listen{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:31}
 .speak-listen[hidden]{display:none}
-.speak-listen button{display:flex;align-items:center;gap:10px;height:44px;padding:0 18px;border:0;border-radius:22px;background:var(--panel-bg);box-shadow:var(--panel-sh),0 0 0 2px var(--r);color:var(--txt-h);font:500 15px/1 Inter,sans-serif;white-space:nowrap;cursor:pointer}
-.speak-listen b{font-weight:600}
-.speak-listen small{font-size:12px;color:var(--txt2)}
-.speak-listen i{width:12px;height:12px;border-radius:50%;background:var(--r);animation:pulse 1.2s ease-in-out infinite}
-.speak-listen.heard i{animation:none;box-shadow:0 0 0 4px color-mix(in srgb,var(--r) 30%,transparent)}
-html:not(.phone) body:has(.speak-listen:not([hidden])) .said:not(.top){bottom:80px} /* the banner of the announcement stays readable above it */
-@media (prefers-reduced-motion:reduce){.speak-listen i{animation:none}}
+.speak-listen button{position:relative;display:flex;align-items:center;gap:18px;height:92px;min-width:360px;padding:0 26px 6px 18px;border:0;border-radius:24px;overflow:hidden;background:var(--panel-bg);color:var(--txt-h);font:500 15px/1.2 Inter,sans-serif;text-align:left;white-space:nowrap;cursor:pointer}
+.speak-listen{border-radius:24px;box-shadow:var(--panel-sh),0 0 0 3px var(--r),0 0 0 9px color-mix(in srgb,var(--r) 22%,transparent)}
+.speak-listen .sl-i{flex:none;display:flex;align-items:center;justify-content:center;gap:4px;width:56px;height:56px;border-radius:50%;background:#c62f35;animation:pulse 1.2s ease-in-out infinite}
+.speak-listen svg{width:32px;height:32px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.speak-listen rect{fill:#fff}
+.speak-listen i{display:none;width:5px;height:34px;border-radius:3px;background:#c62f35;transform:scaleY(calc(.18 + .82*var(--lv,0)*var(--k,1)));transition:transform .08s linear}
+.speak-listen i:nth-of-type(1),.speak-listen i:nth-of-type(5){--k:.45}
+.speak-listen i:nth-of-type(2),.speak-listen i:nth-of-type(4){--k:.75}
+.speak-listen .sl-t{flex:1}
+.speak-listen b{display:block;font-size:24px;font-weight:700}
+.speak-listen small{display:block;margin-top:5px;font-size:13px;color:var(--txt2)}
+.speak-listen .sl-n{min-width:26px;text-align:right;font:700 40px/1 'Space Grotesk',sans-serif;font-variant-numeric:tabular-nums}
+.speak-listen .sl-bar{position:absolute;left:0;bottom:0;width:100%;height:7px;background:var(--r);transform:scaleX(var(--left,1));transform-origin:0 50%}
+.speak-listen.heard button{background:#c62f35;color:#fff}
+.speak-listen.heard small{color:#fff}
+.speak-listen.heard .sl-i{background:#fff;animation:none}
+.speak-listen.heard svg,.speak-listen.heard .sl-n{display:none}
+.speak-listen.heard i{display:block}
+.speak-listen.heard .sl-bar{background:#fff}
+html:not(.phone) body:has(.speak-listen:not([hidden])) .said:not(.top){bottom:140px} /* the banner of the announcement stays readable above it */
+@media (prefers-reduced-motion:reduce){.speak-listen .sl-i{animation:none}.speak-listen .sl-bar{display:none}.speak-listen i{transform:scaleY(calc(.3 + .5*var(--k,1)));transition:none}} /* the seconds stay */

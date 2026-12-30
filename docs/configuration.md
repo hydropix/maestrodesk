@@ -53,7 +53,7 @@ Notes:
 | `follow_cost_max` | `MAESTRO_FOLLOW_COST_MAX` | `250000` | Context (tokens) above which the Producer's `follow_up` is refused even with a warm cache and the same model; advice: a new `run_task` with a summary; `confirm_cost=true` launches it anyway. `0` = off. See [tasks](tasks.md) |
 | `prompt_cache_ttl` | `MAESTRO_PROMPT_CACHE_TTL` | `3600` | Lifetime (seconds) of the workers' prompt cache (Claude Code writes a 1 h cache). Used by the `follow_up` cost warnings and by `follow_cost_guard` |
 | `speak_lang` | `MAESTRO_SPEAK_LANG` | `fr` | [Module `speak`](../modules/speak/README.md#settings): language in which the replies are read, that of the installed voice model |
-| `speak_reply_wait` | `MAESTRO_SPEAK_REPLY_WAIT` | `4.5` | Module `speak`, [answer out loud](../modules/speak/reply.md): seconds the microphone stays open after a spoken question when nobody speaks (1 to 30); 0 = never opens by itself |
+| `speak_reply_wait` | `MAESTRO_SPEAK_REPLY_WAIT` | `3` | Module `speak`, [answer out loud](../modules/speak/reply.md): seconds the microphone stays open after a spoken question when nobody speaks, counted from the end of its opening sound (1 to 30); 0 = never opens by itself |
 | `speak_reply_pause` | `MAESTRO_SPEAK_REPLY_PAUSE` | `1.5` | Same: seconds of silence that end the answer (0.5 to 10) |
 | `speak_words` | `MAESTRO_SPEAK_WORDS` | `{}` | Module `speak`: pronunciations `{written: said}` (env: JSON) |
 | `update_check_hours` | `MAESTRO_UPDATE_CHECK_HOURS` | `12` | Hours between two checks of the desk for a newer engine on GitHub: one request to `api.github.com` with the installed commit, the repository and the branch. `0` = off, no request. See [update-check](update-check.md) |

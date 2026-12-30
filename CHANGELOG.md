@@ -9,7 +9,7 @@ once releases start.
 ### Added
 
 - Module `speak`: after a spoken announcement that asks something (question or decision announced by the desk, sentence of the
-  Producer with a question mark), the microphone opens for the answer and closes after 4.5 s if nobody speaks. The answer goes through
+  Producer with a question mark), the microphone opens for the answer and closes after 3 s if nobody speaks. The answer goes through
   the review of the dictation, never sent by itself. Only when the browser already allows the microphone; "Answer out loud" in the menu
   of the voice button turns it off, on by default where the voice is on. **Upgrading**: deploy `dispatch`, `web` and `modules`
   together, restart `maestro-web`, reload the pages. See [modules/speak/reply.md](modules/speak/reply.md).
@@ -206,6 +206,11 @@ once releases start.
 
 ### Changed
 
+- Module `speak`, answer out loud: the microphone closes after 3 s without a voice instead of 4.5, counted from the end of the opening
+  sound; still 1.5 s of silence after an answer. Clearer opening sound, a different one when it closes, larger sign with the
+  seconds left, filled in red once a voice is heard. **Upgrading**: a `speak_reply_wait` written in `config.json` keeps its value
+  (the example file had `4.5`): set it to `3` or remove it. Deploy `dispatch`, `web` and `modules` together, restart `maestro-web`,
+  reload the pages. See [modules/speak/reply.md](modules/speak/reply.md#sounds-and-sign).
 - Network cut between the host and a worker PC. Before any relaunch (`run_task`, `follow_up`, queue, desk, meeting), dispatch stops
   on the PC the old worker of a task whose link was lost and verifies it; not verified: refused, nothing starts, and the answer
   says why. No more two workers at once on the same work. The link is given up after 7 to 8 min of silence instead of 2: a cut of 5 min no

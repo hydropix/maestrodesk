@@ -90,7 +90,7 @@ window and the item or on what leads there, phone included. Nothing opens nor mo
 
 ## Answer out loud
 
-After an announcement that asks something, the microphone opens for the answer, and closes after 4.5 s if nobody speaks. The text goes
+After an announcement that asks something, the microphone opens for the answer, and closes after 3 s if nobody speaks. The text goes
 through the review of the dictation, never sent by itself: [reply.md](reply.md).
 
 ## Install
@@ -124,7 +124,7 @@ restart `maestro-web`, then remove the folder `~/.local/share/maestro-speak`.
 |---|---|---|---|
 | `speak_words` | `config.json` | `{}` | Pronunciations, `{written: said}`. Whole words, longest first; an entry with a capital letter only matches as written. Read again at each reading |
 | `speak_lang` | `config.json` | `fr` | Language of the text preparation: that of the installed model |
-| `speak_reply_wait`, `speak_reply_pause` | `config.json` | `4.5`, `1.5` | [Answer out loud](reply.md): seconds without a voice before the microphone closes (`0`: never opens), seconds of silence that end the answer |
+| `speak_reply_wait`, `speak_reply_pause` | `config.json` | `3`, `1.5` | [Answer out loud](reply.md): seconds without a voice before the microphone closes (`0`: never opens), seconds of silence that end the answer |
 | `SPEAK_VOICE` | `env/speak.env` | `paul` | `anna`, `azelma`, `charles`, `eponine`, `eve`, `fantine`, `george`, `jane`, `mary`, `michael`, `paul`, `vera`. After a change: `install.sh`, then restart `maestro-speak` |
 | `SPEAK_SPEED` | `env/speak.env` | `1.0` | [Speed](#speed) of the voice, 0.8 to 1.5, decimal point. After a change: restart `maestro-speak` only |
 | `SPEAK_PORT` | `env/speak.env` | `8742` | Port on 127.0.0.1; then also `MAESTRO_SPEAK_URL=http://127.0.0.1:<port>` in `env/web.env` (loopback only, any other address is refused) |

@@ -105,7 +105,7 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("speak_words", dict, {}, ("MAESTRO_SPEAK_WORDS",),
             "Module speak: pronunciations, {written: said}, e.g. {\"homelab\": \"home lab\"}. Whole words; an entry with a "
             "capital letter only matches as written. Env form is a JSON object."),
-    Setting("speak_reply_wait", float, 4.5, ("MAESTRO_SPEAK_REPLY_WAIT",),
+    Setting("speak_reply_wait", float, 3, ("MAESTRO_SPEAK_REPLY_WAIT",),
             "Module speak: seconds the microphone stays open after a spoken question when nobody speaks "
             "(modules/speak/reply.md), 1 to 30. 0 = the microphone never opens by itself."),
     Setting("speak_reply_pause", float, 1.5, ("MAESTRO_SPEAK_REPLY_PAUSE",),

@@ -487,7 +487,7 @@ class Announce(unittest.TestCase):
             with urllib.request.urlopen(req, timeout=30) as r:
                 return r.headers["X-Maestro-Reply"], r.read()[:4]
         cut = "Une phrase assez longue pour prendre toute la place permise à une annonce, sans rien demander à personne ici, et qui continue encore un peu. " * 2
-        for settings, text, want in (({}, "Je publie la version A ou B ?", "4.5;1.5"), ({}, "On y va ? Dis-moi.", "4.5;1.5"), ({}, "La version est publiée.", None),
+        for settings, text, want in (({}, "Je publie la version A ou B ?", "3;1.5"), ({}, "On y va ? Dis-moi.", "3;1.5"), ({}, "La version est publiée.", None),
                                      ({}, cut + "On publie ?", None),  # the question was not said
                                      ({"speak_reply_wait": 6, "speak_reply_pause": 0.1}, "On y va ?", "6;0.5"), ({"speak_reply_wait": 0}, "On y va ?", None)):
             d = self.serve(settings=settings)
@@ -875,6 +875,7 @@ class Browser(unittest.TestCase):
       window.fetch = async (u, o) => { if (u === '/api/m/voice/dictate') { __sent++; if (__text === null) return f(u, o); return new Response(JSON.stringify({ text: __text, message: '[voice] ' + __text, fixes: [] })); }
         const r = await f(u, o); if (u !== '/api/state') return r; const d = await r.json(); d.voice = true; return new Response(JSON.stringify(d), { headers: r.headers }); }; })()"""
     LISTENS = "Maestro.modules.get('speak').reply.listening"
+    READY = "!document.querySelector('.speak-listen').hidden && +document.querySelector('.speak-listen').style.getPropertyValue('--left') < 0.99"  # opening sound over: the wait has begun
     CLOSED = f"!{LISTENS} && !rec && mic.dataset.state === 'idle' && document.querySelector('.speak-listen').hidden && __tracks.every((t) => t.readyState === 'ended')"
 
     def asked(self, text="On publie la version A ou B ?", env=None, **settings):
@@ -891,16 +892,38 @@ class Browser(unittest.TestCase):
     def test_question_opens_the_microphone_then_nobody_speaks(self):
         b = self.asked()
         b.wait(f"{self.LISTENS} && mic.dataset.state === 'rec' && !document.querySelector('.speak-listen').hidden", 5)
-        self.shot("ecoute.png")
         t = time.time()
         b.wait(self.CLOSED, 8)
-        self.assertGreater(time.time() - t, 2)
+        self.assertTrue(2 < time.time() - t < 6)
         self.assertEqual(b.js("[__asked, __sent, msgEl.value, dpEl.hidden, document.getElementById('toast').textContent.includes('son'), __errs.length]"), [1, 0, "Brouillon", True, False, 0])
+
+    def test_sign(self):
+        """Both themes, listening then voice heard: inside the page, texts not cut, above the banner; reduced motion keeps the seconds."""
+        for theme in ("dark", "light"):
+            with self.subTest(theme):
+                b = self.asked(speak_reply_wait=9)
+                b.js(f"document.documentElement.dataset.theme = '{theme}'")
+                b.wait(self.READY, 5)
+                self.shot(f"ecoute-{theme}.png")
+                box = """(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), s = r('.speak-listen'), a = r('.said'), t = document.querySelector('.speak-listen b');
+                  return [s.top > 0 && s.bottom <= innerHeight, s.height > 80, a.bottom <= s.top, t.scrollWidth <= t.clientWidth, t.textContent, document.querySelector('.sl-n').offsetWidth > 0]; })()"""
+                self.assertEqual(b.js(box), [True, True, True, True, "Je t'écoute", True])
+                b.js("__speak(4)")
+                b.wait("!!document.querySelector('.speak-listen.heard')", 3)
+                self.shot(f"entendu-{theme}.png")
+                self.assertEqual(b.js(box), [True, True, True, True, "Je t'entends", False])
+                b.js("Maestro.modules.get('speak').reply.drop()")
+                b.wait(self.CLOSED, 2)
+                b.js("localStorage.removeItem('speak-voice')")
+        b.page("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "reduce"}])
+        self.addCleanup(lambda: b.page("Emulation.setEmulatedMedia", features=[]))
+        self.assertEqual(b.js("""(() => { const s = document.querySelector('.speak-listen'), c = (q) => getComputedStyle(s.querySelector(q)); s.hidden = false; s.classList.remove('heard');
+          const r = [c('.sl-i').animationName, c('.sl-bar').display, c('.sl-n').display !== 'none']; s.hidden = true; return r; })()"""), ["none", "none", True])
 
     def test_answer_goes_to_the_review(self):
         b = self.asked()
         b.wait(f"{self.LISTENS} && mic.dataset.state === 'rec'", 5)
-        time.sleep(0.6)
+        b.wait(self.READY, 5)
         b.js("__speak(1.2)")
         b.wait("!!document.querySelector('.speak-listen.heard')", 3)
         b.wait("!dpEl.hidden && dpIn.value === 'La version B.'", 8)
@@ -910,7 +933,7 @@ class Browser(unittest.TestCase):
     def test_send_after_a_voice_goes_to_the_review(self):
         b = self.asked()
         b.wait(f"{self.LISTENS} && mic.dataset.state === 'rec'", 5)
-        time.sleep(0.6)
+        b.wait(self.READY, 5)
         b.js("__speak(5)")
         b.wait("!!document.querySelector('.speak-listen.heard')", 3)
         b.js("document.getElementById('composer').requestSubmit()")
@@ -939,10 +962,10 @@ class Browser(unittest.TestCase):
           window.fetch = async (u, o) => { const r = await f(u, o); if (u === '/api/m/voice/dictate') __signs.push(r.status); return r; };
           window.toast = (t) => __signs.push(t); const b = window.beep; window.beep = (k) => { __signs.push(k); b(k); }; })()""")
         b.wait(f"{self.LISTENS} && mic.dataset.state === 'rec'", 5)
-        time.sleep(0.6)
+        b.wait(self.READY, 5)
         b.js("__speak(1)")
         b.wait("__signs.includes(422) && dpEl.hidden && mic.dataset.state === 'idle'", 8)
-        self.assertEqual(b.js("[__signs.filter((x) => x !== 'start'), msgEl.value]"), [[422], "Brouillon"])
+        self.assertEqual(b.js("[__signs, msgEl.value]"), [[422], "Brouillon"])
         b.js("__signs = []; micClick(consoleTarget)")
         b.wait("mic.dataset.state === 'rec'", 5)
         time.sleep(0.5)
@@ -957,7 +980,7 @@ class Browser(unittest.TestCase):
                 b = self.asked(speak_reply_wait=20)
                 b.wait(f"{self.LISTENS} && mic.dataset.state === 'rec'", 5)
                 if spoken:
-                    time.sleep(0.6)
+                    b.wait(self.READY, 5)
                     b.js("__speak(5)")
                     b.wait("!!document.querySelector('.speak-listen.heard')", 3)
                 b.screen(700, 950)

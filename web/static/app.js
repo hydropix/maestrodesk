@@ -5076,7 +5076,7 @@ function vuMeter(r, stream) {
     let s = 0, any = false;
     for (let i = 0; i < buf.length; i++) { s += buf[i] * buf[i]; if (buf[i]) any = true; }
     const rms = Math.sqrt(s / buf.length), now = performance.now();
-    if (!ready && (any || now - t0 > READY_MS)) { ready = true; flatSince = now; beep('start'); micState('rec'); }
+    if (!ready && (any || now - t0 > READY_MS)) { ready = true; flatSince = now; if (!r.auto) beep('start'); micState('rec'); }
     const target = Math.max(0, Math.min(1, (20 * Math.log10(rms + 1e-9) + 60) / 50));
     lvl += (target - lvl) * (target > lvl ? 0.5 : 0.12);
     an.getFloatFrequencyData(freq);
@@ -5129,11 +5129,11 @@ async function startRec(auto = null) { // auto: listen()
   };
   r.timer = setTimeout(() => r.recorder.stop(), DICTATE_MAX_MS);
   r.recorder.start();
-  vuMeter(r, stream); // switches to "rec" (and beeps) when sound actually arrives
+  vuMeter(r, stream); // switches to "rec" (and beeps, unless opened by listen) when sound actually arrives
   auto?.open(stream, actx);
 }
 // Dictation of the console opened by a module without a click (desk.listen; module speak, after a spoken question): same recording,
-// same review. a: {open(stream, ctx): microphone open, end(): closed, heard: set by the module once somebody speaks; before that
+// same review, no sound: the module has its own. a: {open(stream, ctx): microphone open, end(): closed, heard: set by the module once somebody speaks; before that
 // nothing is transcribed}. Returns {drop(), finish()}, or null: not now (dictation, transcription or review in progress…). Never a message.
 function listen(a) {
   if (hearing || isPhone() || !modActive('voice') || !D?.voice || !navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return null;
@@ -5180,7 +5180,7 @@ function renderVoice() {
 }
 voiceMsg.onclick = (e) => { if (!voiceErr || e.target.closest('a')) return; voiceErr = ''; renderVoice(); micClick(consoleTarget); };
 phoneMQ.addEventListener?.('change', () => { if (D) renderVoice(); });
-function micCancelClick(target) { if (rec && CX === target) { audioCtx(); beep('cancel'); rec.cancelled = true; rec.recorder.stop(); } }
+function micCancelClick(target) { if (rec && CX === target) { audioCtx(); if (!rec.auto) beep('cancel'); rec.cancelled = true; rec.recorder.stop(); } }
 micCancel.onclick = () => micCancelClick(consoleTarget);
 
 function writeAbout(project) {
