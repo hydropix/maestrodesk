@@ -764,7 +764,7 @@ class Deploy(unittest.TestCase):
         self.assertEqual(done[-1], ("install", self.CORE))
         self.assertEqual([p for _, p in done].count(self.CORE), 1)
         self.assertIn(("install", self.PART), done)
-        self.assertIn("core.py (and its parts: denials.py desk_tools.py remote_cmd.py reports.py), settings.py", out)
+        self.assertIn("core.py (and its parts: denials.py desk_tools.py remote_cmd.py reports.py task_store.py), settings.py", out)
         self.assertNotIn("date refreshed", out)
         for f in (self.CORE, self.PART, "dispatch/settings.py", "i18n/fr.json", SAMPLE):
             self.append(f, "\n")
@@ -795,7 +795,7 @@ class Deploy(unittest.TestCase):
         out = self.ok("dispatch", "--accord")
         self.assertIn("Copied 1 file(s)", out)
         self.assertIn("date refreshed", out)
-        for step in ("core.py (and its parts: denials.py desk_tools.py remote_cmd.py reports.py)", "maestro-web: sudo", "maestro-events: systemctl"):
+        for step in ("core.py (and its parts: denials.py desk_tools.py remote_cmd.py reports.py task_store.py)", "maestro-web: sudo", "maestro-events: systemctl"):
             self.assertIn(step, out)
         self.assertGreater(self.stamp(self.CORE), before)
         self.assertEqual((self.root / self.CORE).read_bytes(), content)
@@ -826,12 +826,15 @@ class Deploy(unittest.TestCase):
         third = (self.repo / desk).read_text(encoding="utf-8")
         reading = "dispatch/reports.py"
         fourth = (self.repo / reading).read_text(encoding="utf-8")
+        store = "dispatch/task_store.py"
+        fifth = (self.repo / store).read_text(encoding="utf-8")
         whole = core
         # as before the split: the text of each part where core.py loaded it
         for name, end, body in (("remote_cmd", "win_arg)\n", part.replace("import i18n\n", "")),
                                 ("denials", "permission_denials)\n", second[second.index("USAGE_CHUNK = "):]),
                                 ("desk_tools", "mindmap, postit)\n", third[third.index("# ---------- desk:"):]),
-                                ("reports", "question_start)\n", fourth[fourth.index("QUESTION_LINE = "):])):
+                                ("reports", "question_start)\n", fourth[fourth.index("QUESTION_LINE = "):]),
+                                ("task_store", "write_meta)  # noqa: E402,F401\n", fifth[fifth.index("HOME = "):])):
             call = f'_part("{name}")\nfrom {name} import ('
             self.assertEqual(whole.count(call), 1)
             i = whole.index(call)
@@ -840,6 +843,7 @@ class Deploy(unittest.TestCase):
         (self.repo / other).unlink()
         (self.repo / desk).unlink()
         (self.repo / reading).unlink()
+        (self.repo / store).unlink()
         self.edit(self.CORE, whole)
         self.commit("sans partie")
         out = self.ok("dispatch", "--accord")
@@ -849,14 +853,16 @@ class Deploy(unittest.TestCase):
         self.edit(other, second)
         self.edit(desk, third)
         self.edit(reading, fourth)
+        self.edit(store, fifth)
         self.commit("première partie")
         before = self.age(self.CORE)
         _, done = self.copies("dispatch", "--accord")
         self.assertEqual(done, [("install", other), ("install", desk), ("install", self.PART), ("install", reading),
-                                ("install", self.CORE)])
+                                ("install", store), ("install", self.CORE)])
         name = self.state()["dispatch"]["sauvegarde"]
         out, done = self.copies("rollback", name, "--accord")
-        self.assertEqual((done[0], sorted(done[1:])), (("install", self.CORE), [("rm", other), ("rm", desk), ("rm", self.PART), ("rm", reading)]))
+        self.assertEqual((done[0], sorted(done[1:])), (("install", self.CORE), [("rm", other), ("rm", desk), ("rm", self.PART), ("rm", reading),
+                                                         ("rm", store)]))
         self.assertIn("maestro-events: systemctl", out)
         self.assertEqual((self.root / self.CORE).read_text(encoding="utf-8"), whole)
         self.assertEqual(self.stamp(self.CORE), before)  # no part: the date of the backup is kept
@@ -864,6 +870,7 @@ class Deploy(unittest.TestCase):
         self.assertFalse((self.root / other).exists())
         self.assertFalse((self.root / desk).exists())
         self.assertFalse((self.root / reading).exists())
+        self.assertFalse((self.root / store).exists())
 
     def test_engine_json(self):
         """deploy.sh writes ~/.dispatch/engine.json (installed version, Update button of the desk)."""

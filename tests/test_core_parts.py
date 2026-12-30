@@ -94,6 +94,10 @@ class Parts(Served):
                      "_block_marks", "_scan_block", "blocked_of", "blocked_text", "_jsonl"):
             self.assertIs(getattr(core, name), getattr(sys.modules["reports"], name), name)
             self.assertIs(getattr(self.server, name), getattr(core, name), name)
+        for name in ("HOME", "CONFIG", "TASKS", "OUTPUTS", "load_config", "save_config", "task_dir", "read_meta",
+                     "write_meta"):
+            self.assertIs(getattr(core, name), getattr(sys.modules["task_store"], name), name)
+            self.assertIs(getattr(self.server, name), getattr(core, name), name)
 
     def test_part_changed_then_core_touched(self):
         """Even at the same size and within the same second: no .pyc is read."""

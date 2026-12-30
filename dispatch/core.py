@@ -29,12 +29,6 @@ import unicodedata
 import uuid
 from pathlib import Path
 
-HOME = Path(os.environ.get("DISPATCH_HOME", Path.home() / ".dispatch"))
-CONFIG = HOME / "config.json"
-TASKS = HOME / "tasks"
-TASKS.mkdir(parents=True, exist_ok=True)
-
-
 ENGINE_DIR = Path(__file__).resolve().parent
 # Sibling modules re-read when their file changes (stateless: their caches are rebuilt). The MCP server recompiles
 # core.py on change but used to keep the siblings it imported first, until a Reconnect (KeyError on a new setting,
@@ -171,6 +165,8 @@ def _part(name: str):
 _part("remote_cmd")
 from remote_cmd import (JOB_CS, MARK_OK, STOP_PS, STOP_SH, STOP_TIMEOUT, TASK_MARK, job_launcher,  # noqa: E402,F401
                         parse_stop, remote_command, stop_command, stop_marks, win_arg)
+_part("task_store")
+from task_store import (HOME, CONFIG, TASKS, OUTPUTS, load_config, save_config, task_dir, read_meta, write_meta)  # noqa: E402,F401
 _part("denials")
 from denials import (DENIAL_BOILERPLATE, DENIAL_COMMAND, DENIAL_DELETES, DENIAL_REASON_MAX,  # noqa: E402,F401
                      DENIAL_TARGET_KEYS, DENIALS_SHOWN, USAGE_CHUNK, _DENIAL_CACHE, _denial_line, _denial_reason,
@@ -190,7 +186,6 @@ def _P(*a, **kw) -> str:
 
 
 FILES_RULE = _P("files_rule")
-OUTPUTS = HOME / "outputs"
 
 
 # No work that outlives the turn: `claude -p` 2.1.337 keeps going after its `result` as long as background
@@ -408,48 +403,6 @@ def recovery_rule(prev: dict, cause: str) -> str:
     knows which ones it launched; other sessions may run on the same PC)."""
     why = _P("recovery_cause", cause=cause) if cause else _P("recovery_leftover")
     return "\n\n" + _P("recovery_rule", task_id=prev["task_id"], why=why)
-
-
-# ---------- config ----------
-
-def load_config() -> dict:
-    if not CONFIG.exists():
-        return {"machines": {}, "projects": {}}
-    return json.loads(CONFIG.read_text(encoding="utf-8"))
-
-
-def save_config(cfg: dict) -> None:
-    CONFIG.write_text(json.dumps(cfg, indent=2, ensure_ascii=False), encoding="utf-8")
-
-
-# ---------- task files ----------
-
-def task_dir(task_id: str) -> Path:
-    d = TASKS / task_id
-    if not (d / "meta.json").exists():
-        raise ValueError(i18n.t("core.tache_inconnue", task_id))
-    return d
-
-
-def read_meta(d: Path) -> dict:
-    meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
-    if (d / "leftover").exists():  # set by the wrapper, which does not write meta.json
-        meta["leftover_processes"] = True
-    if "unreachable" not in meta and not meta.get("cancelled"):
-        try:  # set by the wrapper too: its ssh stopped by itself (docs/tasks.md#connection-lost)
-            at = round((d / "ssh_lost").stat().st_mtime)
-            meta["unreachable"] = {"machine": meta.get("machine"), "at": at, "ssh": True}
-        except OSError:
-            pass
-    return meta
-
-
-def write_meta(d: Path, meta: dict) -> None:
-    """Atomic write (temporary file + rename): a reader (desk, wait-any) never sees
-    a half-written meta.json."""
-    tmp = d / f".meta.{os.getpid()}.{uuid.uuid4().hex[:6]}.tmp"
-    tmp.write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
-    os.replace(tmp, d / "meta.json")
 
 
 # Cache of read_output, per process: path -> (inode, end, fingerprint, line). `end` = byte following the last
