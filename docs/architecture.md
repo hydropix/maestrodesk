@@ -71,7 +71,7 @@ maestro-events (user service): `when` conditions of the registry → `[event]` m
   `play()` runs in the tap itself (iOS). The total is read before playback, one file at a time (`audProbe`,
   `preload="metadata"`: copies the file from the PC, like a video thumbnail). One sound at a time: a window's player
   pauses the shared one and the reverse. A format the browser cannot decode shows the reason under the chip.
-- PC card, bottom line (2026-12-19, `mTabsHtml` in `app.js`): two exclusive tabs and the « + Réunion » button.
+- PC card, bottom line (2026-12-19, `mTabsHtml` in `pc-cards.js`): two exclusive tabs and the « + Réunion » button.
   « Tâches » = the machine's tasks (running, to read, finished; `D.tasks` + `D.older`, `MH_FIRST` / `MH_STEP` /
   `MH_MAX` rows). « Réunions » = its concluded or finished meetings, then the archived ones in a folded « Archivées »
   group; running meetings have their tile among the running tasks only. No tab open by default; a click on the open
@@ -330,6 +330,7 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
 | File of a small store of the desk: write, fallback folder, invalid file | `web/store_file.py`, `tests/test_store_file.py` | `def write(`, `def read_items(`, `def read_newest(`, `def set_aside(` |
 | Map: zoom, drag, mini-map | `web/static/app.js`, `web/static/lod.js` | `---------- vue`, `---------- pointer`, `---------- mini-carte` |
 | Gauges of the PC cards: quota dials and chips, PC resources | `web/static/pc-gauges.js`, `web/static/seuils.js` | `function quotaParts(`, `function resHtml(` |
+| PC cards: state, running tasks and meetings, module links and notes, tabs | `web/static/pc-cards.js` | `function machineHtml(`, `function renderMachines(`, `function projRows(`, `function mTabsHtml(`, `function pcCardsInit(` |
 | Common base of the page: element lookups, interface scale, escaped text, time strings | `web/static/desk-dom.js` | `function anchorK(`, `function tmPatch(` |
 | Attachments shown, sound player, video thumbnails, full-screen viewer | `web/static/desk-media.js` | `function attHtml(`, `function audToggle(`, `function lbOpen(`, `function mediaInit(` |
 | Kind of window: reopening, closing, titles, place on the phone ([desk-layout](desk-layout.md#kinds-of-window)) | `web/static/desk-ui.js`, `web/static/app.js`, `tests/test_win_kinds.py` | `const WIN_KINDS`, `function winKind(`, `function restoreWin(`, `const CORE_TYPES` |

@@ -232,6 +232,7 @@ STATIC_FILES = {
     "/phone-menu.js": ("phone-menu.js", "text/javascript; charset=utf-8"),
     "/morph.js": ("morph.js", "text/javascript; charset=utf-8"),
     "/pc-gauges.js": ("pc-gauges.js", "text/javascript; charset=utf-8"),
+    "/pc-cards.js": ("pc-cards.js", "text/javascript; charset=utf-8"),
     "/desk-md.js": ("desk-md.js", "text/javascript; charset=utf-8"),
     "/decision-parse.js": ("decision-parse.js", "text/javascript; charset=utf-8"),
     "/desk-media.js": ("desk-media.js", "text/javascript; charset=utf-8"),
