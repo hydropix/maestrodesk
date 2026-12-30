@@ -53,7 +53,7 @@ error. `changelog_url` = `https://github.com/<repo>/blob/<branch>/CHANGELOG.md`.
 
 `tests/test_update_check.py`: `engine.json` parsing, fake GitHub server (available, up to date, 404, setting 0 = no
 request, cache honoured and keyed on the installed commit, forced refresh rate limit), `/api/update` on a test desk.
-`tests/test_update.py`: `engine.json` written with the clone's commit and branch. `tests/test_deploy.py`: written by
+`tests/test_update.py`: `engine.json` written with the clone's commit and branch. `tests/test_deploy_copy.py`: written by
 `deploy.sh`. `tests/test_update_ui.py`: indicator,
 window, hide, phone menu (headless Chromium).
 

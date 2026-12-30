@@ -31,13 +31,17 @@ while (($#)); do
 done
 [[ $JOBS =~ ^[1-9][0-9]*$ ]] || { echo "tests/run.sh: -j expects an integer ≥ 1 (got: \"$JOBS\")" >&2; exit 2; }
 
-# Longest to shortest (measured on 2026-12-08, module alone: reunions 121 s … dictee_trace 5 s, the last line
-# < 1 s): the longest start first so that everything finishes together. To reorder from the final table.
-# A module missing from this list starts first (unknown duration: do not discover it last).
-KNOWN=(reunions fiches_utiles glisser repli boite decisions boites cf_expire dictee_champs zoom_trajectoire
-  placement cadrer classer layout openproject dispatch_bg saisie_aide plan suggestion saisie_audio
-  historique_pc journal nettoyage_interrompu nettoyage lieu hud ui_echelle dictee_trace
-  arret_distant read_output dictee_corrections director events joignable maestro_settings model_effort seuils reprise unity postits)
+# Longest to shortest: the longest start first so that everything finishes together. The durations come from two
+# measures (module alone with a browser, 2026-12-08: reunions 121 s; tests/run.sh rapide -j 6, 2026-12-30: the modules
+# without a browser, install 92 s down to video 6 s). To reorder from the final table.
+# A module missing from this list starts first (unknown duration: do not discover it last); those are the short ones.
+KNOWN=(reunions install deploy_copy deploy_guards deploy_services fiches_utiles glisser speak_module marqueurs
+  speak_watch repli boite decisions boites cf_expire dictee_champs zoom_trajectoire placement cadrer classer layout
+  openproject dispatch_bg screen_module arret_propre quota_route_table power_module update run_module saisie_aide
+  pc_injoignable answer_queue plan suggestion discussions saisie_audio quota historique_pc update_check journal
+  nettoyage_interrompu memory core_parts auth nettoyage routes lancement_unique gros_fichiers speak_speed video lieu
+  hud ui_echelle dictee_trace arret_distant read_output dictee_corrections director events joignable maestro_settings
+  model_effort seuils reprise unity postits)
 
 ALL=()
 for f in "$ROOT"/tests/test_*.py; do ALL+=("$(basename "$f" .py)"); done

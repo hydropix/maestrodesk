@@ -149,7 +149,7 @@ service, not its `ssh` and `tmux` children.
 | History | `~/.dispatch/deploys.jsonl`: one line per deployment or rollback, never rewritten. |
 | Installed version | `~/.dispatch/engine.json` ([update-check](update-check.md#installed-version-dispatchenginejson)), after each deployment (not `--dry-run`, not `rollback`), from the clone: `bin/maestro engine --record`. It names the clone's `HEAD`, even when only some groups were deployed. |
 | Desk in `token` mode | The state check reads the desk with `Authorization: Bearer <secret>` taken from `DEPLOY_TOKEN`, `MAESTRO_WEB_TOKEN` or the instance's `web-token` file, in clear text (a hash cannot be used). The header is passed through `curl -K`, never on the command line. |
-| Variables | `DEPLOY_BRANCH`, `DEPLOY_LEGACY_BEFORE`, `DEPLOY_ROOT`, `DEPLOY_INSTANCE`, `DEPLOY_UNITS_HOME`, `DEPLOY_TOKEN`, `DEPLOY_REPO`, `DEPLOY_ETC`, `DEPLOY_BACKUPS`, `DEPLOY_PYTHON`, `DEPLOY_STATE_URL`, `DEPLOY_RESTART_WEB`, `DEPLOY_USER_SYSTEMCTL`, `DEPLOY_NO_FETCH`, `DEPLOY_WAIT`, `DEPLOY_CLEAR_WAIT` (used mostly by `tests/test_deploy.py`). |
+| Variables | `DEPLOY_BRANCH`, `DEPLOY_LEGACY_BEFORE`, `DEPLOY_ROOT`, `DEPLOY_INSTANCE`, `DEPLOY_UNITS_HOME`, `DEPLOY_TOKEN`, `DEPLOY_REPO`, `DEPLOY_ETC`, `DEPLOY_BACKUPS`, `DEPLOY_PYTHON`, `DEPLOY_STATE_URL`, `DEPLOY_RESTART_WEB`, `DEPLOY_USER_SYSTEMCTL`, `DEPLOY_NO_FETCH`, `DEPLOY_WAIT`, `DEPLOY_CLEAR_WAIT` (used mostly by `tests/test_deploy_*.py`). |
 
 Without the script: `install -D -m 644 <f> ~/<f>` file by file (`-m 755` for `wait-any.sh` and the hook), after
 backing up the installed file, `core.py` last (`touch` it if only one of its parts changed); a rollback is the reverse.
