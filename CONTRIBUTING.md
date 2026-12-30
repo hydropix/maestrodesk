@@ -22,8 +22,8 @@ that exact commit, and refuses forced pushes and deletion.
   On a Windows PC with WSL, make a throwaway clone on the Windows side with **Windows git**
   (`git clone -c core.autocrlf=false …`, for example in a temporary folder that is purged automatically) and run only
   the tests from WSL, through `/mnt/c/…`; never run `git` inside WSL on the Windows disk
-  ([why](docs/pitfalls.md#git)): `tests/run.sh rapide` passes there (120 modules,
-  about 105 s with `-j 6`, measured 2026-12-21), and nothing piles up inside WSL.
+  ([why](docs/pitfalls.md#git)): `tests/run.sh rapide` passes there (171 modules,
+  about 180 s with `-j 6`, measured 2026-12-30), and nothing piles up inside WSL.
 - Install and layout of a real installation: [docs/install.md](docs/install.md),
   [docs/architecture.md](docs/architecture.md).
 

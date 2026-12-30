@@ -31,7 +31,8 @@ python3 tools/changelog.py --check   # validates only
 python3 tools/changelog.py           # inserts under [Unreleased] by category, then deletes the files
 ```
 
-Then turn `[Unreleased]` into the version by hand, commit `CHANGELOG.md` with the deletions. One malformed file and
+Then turn `[Unreleased]` into the version by hand, leave a new empty `## [Unreleased]` above it (the script needs it),
+commit `CHANGELOG.md` with the deletions. One malformed file and
 nothing changes; running it again adds nothing twice. `tests/test_changelog.py` validates the files of every branch.
 
 Until then `maestro update` lists the pending entries of the new commits; `CHANGELOG.md` on GitHub does not show them.

@@ -234,6 +234,7 @@ cache. Last lines: `tail -n 5 ~/.dispatch/web/web-memory.jsonl`.
 | `tools/desk-clip/` | Clipboard helper of a PC displayed by the module `screen` | each PC displayed |
 | `tools/secret-guard/` | Masks the secrets of a command output or a file, and optional hook that refuses to read listed devices unmasked; off until an installation activates it | each PC that wants it |
 | `tools/mesure_couts.py` | Read-only cost estimate from task outputs and transcripts | host |
+| `changelog.d/`, `tools/changelog.py` | Pending changelog entries, one file per change, and their assembly into `CHANGELOG.md` at a release ([format](../changelog.d/README.md)) | — |
 | `instance-example/` | Template of the instance folder ([configuration](configuration.md#instance-folder)) | copied to the instance |
 | `tests/` | Test suite (unittest). Browser tests need Chromium; see [CONTRIBUTING](../CONTRIBUTING.md) | — |
 
