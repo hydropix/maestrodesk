@@ -192,7 +192,7 @@ cache. Last lines: `tail -n 5 ~/.dispatch/web/web-memory.jsonl`.
 | Path | Role | Deployed to |
 |---|---|---|
 | `dispatch/server.py`, `core.py` | MCP server `dispatch`: stable shell (tools) and logic reloaded on each call | `~/dispatch/` (venv `.venv`, `mcp<2`) |
-| `dispatch/remote_cmd.py`, `denials.py`, `desk_tools.py`, `reports.py`, `task_store.py` | [Parts of core.py](#parts-of-corepy) | `~/dispatch/` |
+| `dispatch/remote_cmd.py`, `denials.py`, `desk_tools.py`, `reports.py`, `task_store.py`, `stream_out.py` | [Parts of core.py](#parts-of-corepy) | `~/dispatch/` |
 | `dispatch/wait-any.sh` | Blocks until a task ends; run in the background so the Producer is woken up. One at a time: `flock` on `.dispatch/wait-any.lock` (pid in `wait-any.lock.pid`); a second one exits at once naming the running one | `~/dispatch/` |
 | `dispatch/quota_guard.py`, `quota_probe.py`, `quota_budget.py` | Quota levels per account (green, caution, tight, ceiling), survival mode for the Producer's account, budget calculator | `~/dispatch/` |
 | `dispatch/health_check.py`, `metrics_probe.py`, `loops_reminder.py`, `open_loops.py`, `webpush.py` | Timers and helpers | `~/dispatch/` |
@@ -238,6 +238,7 @@ cache. Last lines: `tail -n 5 ~/.dispatch/web/web-memory.jsonl`.
 | `desk_tools` | Tools of the Producer on the web desk: calls to the desk's API, journal, windows, post-its, mind maps ([desk tools](desk-tools.md)) |
 | `reports` | Reading of a worker's report and messages: `QUESTION:` and its options, report cut for `task_result`, `ATTENTE:` / `REPRISE:` of a blocked task ([tasks](tasks.md#blocked-tasks)) |
 | `task_store` | Paths under `$DISPATCH_HOME`, registry `config.json`, folder and `meta.json` of a task |
+| `stream_out` | Reading of a task's `out.json`: final `result` (only the appended part read again), model of the `init` event |
 
 | Rule | Why |
 |---|---|
@@ -258,7 +259,8 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
 | To change | Open | Look for |
 |---|---|---|
 | Launch, resume or cancel of a task | `dispatch/core.py` | `def launch(`, `def follow_up(`, `def cancel_task(` |
-| State of a task, reading of its output | `dispatch/core.py` | `def state_of(`, `def read_output(`, `def settle(` |
+| State of a task | `dispatch/core.py` | `def state_of(`, `def settle(` |
+| Reading of a task's output | `dispatch/stream_out.py` | `def read_output(`, `def run_model(` |
 | Registry `config.json`, task folder and `meta.json` | `dispatch/task_store.py` | `def load_config(`, `def write_meta(` |
 | Command sent to a worker PC | `dispatch/remote_cmd.py` | `def remote_command(`, `def job_launcher(` |
 | Question, options, cut of a report | `dispatch/reports.py` | `def question_of(`, `def cut_report(` |

@@ -206,6 +206,8 @@ once releases start.
 
 ### Changed
 
+- Engine: the reading of a task's output (final result, model) moves from `core.py` to its part
+  `dispatch/stream_out.py`, unchanged. **Upgrading**: deploy `dispatch`, restart `maestro-web` and `maestro-events`.
 - Engine: the paths, the registry `config.json` and the task files (`meta.json`) move from `core.py` to its part
   `dispatch/task_store.py`, unchanged. **Upgrading**: deploy `dispatch`, restart `maestro-web` and `maestro-events`.
 - Desk: the rendering of the served page moves from `app.py` to `web/page.py`, the title of a task to

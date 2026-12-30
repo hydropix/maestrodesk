@@ -98,6 +98,9 @@ class Parts(Served):
                      "write_meta"):
             self.assertIs(getattr(core, name), getattr(sys.modules["task_store"], name), name)
             self.assertIs(getattr(self.server, name), getattr(core, name), name)
+        for name in ("_OUT_CACHE", "OUT_CACHE_MAX", "OUT_CHUNK", "_lines_back", "_result_obj", "read_output", "run_model"):
+            self.assertIs(getattr(core, name), getattr(sys.modules["stream_out"], name), name)
+            self.assertIs(getattr(self.server, name), getattr(core, name), name)
 
     def test_part_changed_then_core_touched(self):
         """Even at the same size and within the same second: no .pyc is read."""

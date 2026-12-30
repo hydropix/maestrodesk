@@ -4,6 +4,7 @@ per pass). Result identical to the full read. Run: python3 -m unittest tests.tes
 import importlib.util
 import json
 import os
+import sys
 import tempfile
 import tracemalloc
 import unittest
@@ -15,6 +16,7 @@ os.environ["DISPATCH_HOME"] = TMP.name
 spec = importlib.util.spec_from_file_location("core_read_output", ROOT / "dispatch" / "core.py")
 core = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(core)
+stream_out = sys.modules["stream_out"]  # the part of core.py that reads out.json
 
 MB = 1024 * 1024
 
@@ -46,16 +48,16 @@ class ReadOutput(unittest.TestCase):
     def reads(self):
         """Bytes read by read_output during the next call (_lines_back blocks + fingerprints)."""
         seen = []
-        real = core._lines_back
+        real = stream_out._lines_back
 
         def spy(f, lo, hi):
             seen.append(hi - lo)
             yield from real(f, lo, hi)
-        core._lines_back = spy
+        stream_out._lines_back = spy
         try:
             res = core.read_output(self.d)
         finally:
-            core._lines_back = real
+            stream_out._lines_back = real
         return res, sum(seen)
 
     def test_big_stream_without_result_not_reread(self):
