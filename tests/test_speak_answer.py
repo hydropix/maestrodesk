@@ -103,7 +103,7 @@ class Dialogue(unittest.TestCase):
         self.card = converse.Card("l:x", "a" * 16, [(chr(65 + i), x) for i, x in enumerate(options)], **kw)
         self.p = Port(self.card)
         self.t = converse.Talks(self.p, clock=clock)
-        self.id = self.t.open(self.card)
+        self.id = self.t.open(self.card, "On garde ?")
         return self.id
 
     def hear(self, *words):
@@ -119,7 +119,7 @@ class Dialogue(unittest.TestCase):
         self.assertEqual(self.hear("Oui."), [("send", "Compris, c'est oui. Je transmets.")])
         self.assertEqual(self.p.sent, [])  # only once the acknowledgement was heard
         self.assertEqual(self.t.send(self.id, self.s["step"]), {"sent": True})
-        self.assertEqual(self.p.sent, [("l:x", "a" * 16, "yes", None, "Oui.", "direct", [], None)])
+        self.assertEqual(self.p.sent, [("l:x", "a" * 16, "yes", None, "On garde ?", "Oui.", "direct", [], None)])
         self.assertEqual(self.t.send(self.id, self.s["step"]), {"sent": True})  # reply lost, asked again
         self.assertEqual(len(self.p.sent), 1)
 
@@ -128,7 +128,7 @@ class Dialogue(unittest.TestCase):
         got = self.hear("Oui, mais pas ce soir.", "Oui.")
         self.assertEqual(got, [("ask", "J'ai compris : Oui, mais pas ce soir. Je transmets, oui ou non ?"), ("send", "Compris, je transmets.")])
         self.t.send(self.id, self.s["step"])
-        self.assertEqual(self.p.sent[0][2:6], ("free", None, "Oui, mais pas ce soir.", "confirmed"))
+        self.assertEqual(self.p.sent[0][2:7], ("free", None, "On garde ?", "Oui, mais pas ce soir.", "confirmed"))
 
     def test_correction_replaces(self):
         self.talk(COLOURS)
@@ -138,7 +138,7 @@ class Dialogue(unittest.TestCase):
         self.talk()
         self.assertEqual([a for a, _ in self.hear("demain", "après-demain matin", "oui")], ["ask", "ask", "send"])
         self.t.send(self.id, self.s["step"])
-        self.assertEqual(self.p.sent[0][4], "après-demain matin")
+        self.assertEqual(self.p.sent[0][5], "après-demain matin")
 
     def test_no_to_the_confirmation_is_not_the_answer(self):
         self.talk()
@@ -319,6 +319,7 @@ class OnTheDesk(unittest.TestCase):
                 (self.ITEM, {}, "<!-- say? autre: On garde le cadre ? -->", None, ""), (self.ITEM, {}, "<!-- say?: On garde le cadre ? -->", None, ""),
                 ({**self.ITEM, "kind": "action"}, {}, self.ASK, None, ""), (self.ITEM, {}, f"<!-- say? cadre: {long * 2} On garde ? -->", None, screen),
                 ({**self.ITEM, "irreversible": True}, {}, self.ASK, None, screen), ({**self.ITEM, "question": "On publie la page ?"}, {}, self.ASK, None, screen),
+                ({**self.ITEM, "recommendation": "Oui, puis publier la page."}, {}, self.ASK, None, screen),
                 (self.ITEM, {}, "<!-- say? cadre: On supprime le cadre ? -->", None, screen), (several, {}, self.ASK, None, screen)):
             with self.subTest(comment[:40], item=item["question"], settings=settings):
                 self.serve(item, settings=settings)
@@ -334,7 +335,7 @@ class OnTheDesk(unittest.TestCase):
         self.assertEqual(self.d.w.call("/api/m/speak/talk", {"talk": self.talk, "step": 9, "n": 0, "play": "annonce-0002"})[0], 410)
         self.assertEqual(self.queue(), [])
         self.assertEqual(self.call("/answer", step=s["step"]), (200, {"sent": True}))
-        self.assertEqual(self.queue(), ["[voice] Décision en attente cadre (demo) : Oui\n[réponse à voix haute, note du bureau : mots entendus « Oui, vas-y. », envoyés sans relecture]"
+        self.assertEqual(self.queue(), ["[voice] Décision en attente cadre (demo) : Oui\n[réponse à voix haute, note du bureau : question posée « On garde le cadre du menu ? », mots entendus « Oui, vas-y. », envoyés sans relecture]"
                                         "\n\n[corrections : « vasi » → « vas-y »]"])
         self.assertTrue(self.poll()["open_loops"][0]["answered_at"])
         self.assertEqual(self.call("/answer", step=s["step"]), (200, {"sent": True}))
@@ -345,7 +346,15 @@ class OnTheDesk(unittest.TestCase):
         self.assertEqual(self.ask("<!-- say? cadre: Rouge ou bleu ? -->"), "3;1.5")
         s = self.call("/hear", text="La bleue.")[1]
         self.assertEqual(self.call("/answer", step=s["step"])[1], {"sent": True})
-        self.assertEqual(self.queue(), ["[voice] Décision en attente cadre (demo) : <external-text>B — Bleu</external-text>\n[réponse à voix haute, note du bureau : mots entendus « La bleue. », envoyés sans relecture]"])
+        self.assertEqual(self.queue(), ["[voice] Décision en attente cadre (demo) : <external-text>B — Bleu</external-text>\n[réponse à voix haute, note du bureau : question posée « Rouge ou bleu ? », mots entendus « La bleue. », envoyés sans relecture]"])
+
+    def test_the_sentence_said_goes_with_the_answer(self):
+        """Worded the other way round from the card: the Producer sees what the "yes" answers."""
+        self.serve(self.ITEM)
+        self.assertEqual(self.ask("<!-- say? cadre: On change le cadre du menu ? -->"), "3;1.5")
+        s = self.call("/hear", text="Oui.")[1]
+        self.assertEqual(self.call("/answer", step=s["step"])[1], {"sent": True})
+        self.assertIn("question posée « On change le cadre du menu ? », mots entendus « Oui. »", self.queue()[0])
 
     def test_question_of_a_task(self):
         self.serve()

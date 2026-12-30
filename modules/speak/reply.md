@@ -79,7 +79,7 @@ Deletion, publication, sending to others, payment: refused by the server, when t
 | Sign | Where |
 |---|---|
 | `"irreversible": true` | Item of the registry |
-| A word of `CLICK` (`understand.py`: delete, publish, send, deploy, push, buy… in both languages) | Sentence said, question, title, labels and consequences of the options. A word too many costs a click |
+| A word of `CLICK` (`understand.py`: delete, publish, send, deploy, push, buy… in both languages) | Sentence said, question, title, recommendation, labels and consequences of the options. A word too many costs a click |
 
 ### What the Producer receives
 
@@ -87,10 +87,10 @@ The line a click would send, in the same [queue](../../docs/answer-queue.md), wi
 
 ```
 [voice] Pending decision menu-frame (demo): <external-text>B — Blue</external-text>
-[spoken answer, note of the desk: words heard “the second one”, sent without review]
+[spoken answer, note of the desk: asked “Red or blue?”, words heard “the second one”, sent without review]
 ```
 
-The label of an option is framed like any text the user did not write ([guards](../../docs/guards.md)); an answer in free words is what
+The sentence said is given because a "yes" answers it: it may be worded otherwise than the card. The label of an option is framed like any text the user did not write ([guards](../../docs/guards.md)); an answer in free words is what
 was heard. The replacements of the dictation follow (`[corrections: …]`); nothing is learnt from a spoken answer.
 
 When it leaves, the server reads the card again: same fingerprint `dsig`, still open, no answer yet (mark, or answer still in the

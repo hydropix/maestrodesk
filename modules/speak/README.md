@@ -176,7 +176,7 @@ sentence, 2 sentences computed at the same time for all browsers (then 429 after
 | Part | Role |
 |---|---|
 | `static/speak.js` | Button (`desk.messageButton`), reading sentence by sentence: the next one is asked while the last one received waits |
-| `web.py` | `POST /api/m/speak/plan`, `/say`, `/stop`. The page sends the id of a message and a sentence number, never a text: the server reads the message in the transcript. Same access as the rest of the desk |
+| `web.py` | `POST /api/m/speak/plan`, `/say`, `/stop`. The page sends the id of a message and a sentence number: the server reads the message in the transcript. Same access as the rest of the desk |
 | `announce.py` | Which announcement may be said now, by which screen: pure logic, in memory. `Announcer(sources, quiet, desk, compose)`: a source is a function returning `[{id, at, text, about}]` (`chosen` in `web.py`: comments of the Producer); `desk` is the `Watch` |
 | `understand.py`, `converse.py`, `voice_cards.py`, `static/talk.js` | Answer to a spoken question: [reply.md](reply.md#how-it-works) |
 | `watch.py` | What the desk announces by itself: compares the snapshots of `Reader` (`web.py`, background thread), names, grouped sentence; pure logic, in memory |

@@ -59,7 +59,7 @@ class Cards:
         letters = [o["key"] for o in built["options"]]
         best = letters.index(built["recommended"]) if built["recommended"] in letters else None
         question = str(row.get("question") or "")
-        texts = [question, row.get("label"), row.get("title"), *(f"{o['label']} {o['description']}" for o in built["options"])]
+        texts = [question, row.get("label"), row.get("title"), row.get("recommendation"), *(f"{o['label']} {o['description']}" for o in built["options"])]
         return converse.Card(key, sig, [(o["key"], o["label"]) for o in built["options"]], best,
                              click=self._marked(key) or understand.needs_click(*texts),
                              whole=len(built["options"]) != 1 and (bool(built["options"]) or len(SEVERAL.findall(question)) < 2))
@@ -83,11 +83,11 @@ class Cards:
         named = re.compile(re.escape(head[:head.index(key[2:])] + key[2:]) + r"(?![\w.#-])")
         return self.app.ANSWERS.holds(lambda text: bool(named.search(text)))
 
-    def deliver(self, key, sig, kind, index, heard, how, fixes, handler):
+    def deliver(self, key, sig, kind, index, asked, heard, how, fixes, handler):
         """Sent as a click would send it, or converse.Refused; one answer only, whatever the screens."""
         app = self.app
-        app.refuse_if_stopping()
-        with app.ANSWER_LOCK:
+        with app.inflight(), app.ANSWER_LOCK:  # a stop of the service waits for the mark on the card
+            app.refuse_if_stopping()
             card, row = self.card(key), self._row(key)
             converse.check(card, sig)
             if self.answered(key, sig):
@@ -97,8 +97,7 @@ class Cards:
             project = row.get("project") or ""
             line = i18n.t("ui.decision_en_attente", key[2:], f" ({project})" if project else "", answer) if key[0] == "l" \
                 else f"{i18n.t('ui.reponse_a_la_question_de_la', key[2:], project)} : {answer}"
-            words = re.sub(r"[\[\]]", "", heard)
-            note = i18n.marker("spoken", i18n.t(HOW[how], words))
+            note = i18n.marker("spoken", i18n.t(HOW[how], *(re.sub(r"[\[\]]", "", x) for x in (asked, heard))))
             app.send_post({"text": f"[voice] {line}\n{note}", "answer": True, "external": [option] if option else [], "fixes": fixes}, handler)
             app.decision_answered({"key": key, "sig": sig})
             linked = key[0] == "l" and row.get("task_id") and self._task(row["task_id"])

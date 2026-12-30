@@ -3,7 +3,7 @@ tells what was done; everything is decided here, in memory. Nothing is sent befo
 heard to its end, and the card is read again at that moment.
 
 `port` (web.py, Cards) is everything outside: card(key) -> Card or None, say(key, *args) -> text in the language of the voice,
-lines(text) -> sentences to say, deliver(key, sig, kind, index, heard, how, fixes, handler) (raises Refused, or
+lines(text) -> sentences to say, deliver(key, sig, kind, index, asked, heard, how, fixes, handler) (raises Refused, or
 OSError / RuntimeError)."""
 import secrets
 import threading
@@ -38,6 +38,7 @@ class Talk:
     id: str
     key: str
     sig: str
+    asked: str                  # sentence said: what a "yes" answers, which may not be worded as the card
     used: float
     step: int = 0
     act: str = "ask"            # what follows the sentence of this step: ask (microphone), send, end
@@ -73,8 +74,8 @@ class Talks:
         self.lock = threading.RLock()
         self.talks = {}
 
-    def open(self, card):
-        """Id of a new dialogue about this card, or None: it is not for the voice."""
+    def open(self, card, asked=""):
+        """Id of a new dialogue about this card, once `asked` is said, or None: it is not for the voice."""
         if card.click or not card.whole or self.lang() not in understand.WORDS:
             return None
         said = [" ".join(self.port.lines(label)) for _, label in card.options]
@@ -83,7 +84,7 @@ class Talks:
         with self.lock:
             now = self.clock()
             kept = sorted((t for t in self.talks.values() if now - t.used <= KEEP), key=lambda t: t.used)[-MAX_TALKS + 1:]
-            t = Talk(secrets.token_hex(12), card.key, card.sig, now)
+            t = Talk(secrets.token_hex(12), card.key, card.sig, asked, now)
             self.talks = {x.id: x for x in [*kept, t]}
             return t.id
 
@@ -164,7 +165,7 @@ class Talks:
                 raise Refused("closed")
             kind, i, heard, fixes = t.pending
             try:
-                self.port.deliver(t.key, t.sig, kind, i, heard, t.how, fixes, handler)
+                self.port.deliver(t.key, t.sig, kind, i, t.asked, heard, t.how, fixes, handler)
             except Refused as e:
                 return self._tell(t, "end", self.port.say(GONE[e.code]))
             except (OSError, RuntimeError):

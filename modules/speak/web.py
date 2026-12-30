@@ -1,7 +1,8 @@
 """Module speak, desk side: "Listen" on the Producer's replies and short announcements (announce.py), read by the local
 voice service (maestro-speak).
 
-The page only names a message and a sentence number: the text is read from the Producer's transcript, prepared here
+To read, the page only names a message and a sentence number (the only text it sends is the words heard, `hear`, which may
+be read back): the text comes from the Producer's transcript, prepared here
 (speak_text.py) and sent to a loopback address, nowhere else. It is never written nor logged: errors carry no text.
   POST /api/m/speak/plan {item}          -> {n, first, cut}: number of sentences, those of the first paragraph
   POST /api/m/speak/say {item, n, play}  -> WAV of sentence n; play = id of the reading, chosen by the page
@@ -452,7 +453,7 @@ def question_of(due):
     whole = text == " ".join(prepare(due["text"])["sentences"])
     card = CARDS.card(key)
     may = whole and card and not CARDS.answered(key, card.sig) and not understand.needs_click(due["text"])
-    talk = TALKS.open(card) if may else None
+    talk = TALKS.open(card, text) if may else None
     if not talk:
         end = text_of("m_speak.rep_ecran")
         return f"{short(due['text'], SAID - len(end))} {end}", ()

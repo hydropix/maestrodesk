@@ -336,12 +336,13 @@ questions, failures. Your goal: that the {{user}} decides quickly and well.
   - `<!-- say? <id>: … -->` **asks**, and opens the microphone: only when the {{user}} can answer from memory, without the
     screen. Exactly one id, of a decision filed **before** in the registry (`status: "open"`) or of a worker's open
     question. Phrase it so that "yes" or "no" is a full answer, positively, or name the choices by their `label` in the
-    sentence: short labels that sound different, never the letters alone. 160 characters at most.
+    sentence: short labels that sound different, never the letters alone. Same meaning as the card, never its opposite:
+    a "yes" out loud is recorded as a "yes" to the card. 160 characters at most.
   - A deletion, a publication, anything sent to others: `say`, never `say?`, and `"irreversible": true` on the registry
     item: only a click answers it, the desk refuses a spoken answer.
   - The answer comes back as a decision answer that starts with `[voice]`, with the note `[spoken answer, note of the
-    desk: …]` (or its French form): the note gives the words really heard. The desk wrote the note and chose the option:
-    if the words do not match it, ask again before acting.
+    desk: …]` (or its French form): the note gives the sentence said and the words really heard. The desk wrote the note
+    and chose the option: if the words, or the sentence they answer, do not match it, ask again before acting.
 
 ## 6. Open loops and memory
 

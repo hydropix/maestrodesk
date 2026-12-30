@@ -559,7 +559,7 @@ BTN = "document.querySelector('#chat [data-item=\"m1-0\"] [data-msg-btn=\"speak:
 # Sources started and stopped by the page, and what happens when the microphone is asked
 SPY = """(() => { window.__on = 0; window.__max = 0; window.__n = 0; window.__log = [];
   const P = AudioBufferSourceNode.prototype, start = P.start, stop = P.stop;
-  P.start = function (...a) { if (this.buffer.length > 100) { __on++; __n++; __max = Math.max(__max, __on); const end = () => { if (!this.__e) { this.__e = 1; __on--; } }; this.addEventListener('ended', end); this.__end = end; } return start.apply(this, a); };
+  P.start = function (...a) { if (this.buffer.length > 100 && !(this.context instanceof OfflineAudioContext)) { __on++; __n++; __max = Math.max(__max, __on); const end = () => { if (!this.__e) { this.__e = 1; __on--; } }; this.addEventListener('ended', end); this.__end = end; } return start.apply(this, a); };
   P.stop = function (...a) { this.__end?.(); __log.push('stop'); return stop.apply(this, a); };
   navigator.mediaDevices.getUserMedia = async () => { __log.push('mic:' + __on); throw new Error('no mic'); };
 })()"""
@@ -927,7 +927,7 @@ class Browser(unittest.TestCase):
         self.speak_up(b, "Oui.")
         b.wait(f"__n === 2 && !{self.TALK}.active", 10)
         self.assertEqual(self.v.texts[1:], ["Compris, c'est oui. Je transmets."])
-        self.assertEqual(self.queued(), ["[voice] Décision en attente cadre (demo) : Oui\n[réponse à voix haute, note du bureau : mots entendus « Oui. », envoyés sans relecture]"])
+        self.assertEqual(self.queued(), ["[voice] Décision en attente cadre (demo) : Oui\n[réponse à voix haute, note du bureau : question posée « On garde le cadre du menu ? », mots entendus « Oui. », envoyés sans relecture]"])
         self.assertEqual(b.js("[dpEl.hidden, msgEl.value, __asked, __errs.length, document.querySelector('.speak-listen').hidden]"), [True, "Brouillon", 1, 0, True])
         b.wait("(D.open_loops || []).some((l) => l.id === 'cadre' && l.answered_at) && !decItems().some((c) => !decSent(c.key))", 8)  # out of "To decide"
 
