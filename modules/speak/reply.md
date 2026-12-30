@@ -58,7 +58,7 @@ Read at each announcement: no restart.
 |---|---|
 | `web.py` `reply_to` | Header `X-Maestro-Reply: <wait>;<pause>` on the sound of the announcement, given to the one screen that says it |
 | `static/reply.js` | `MaestroReply`: conditions, sign, setting. `MAESTRO_REPLY_SOUNDS`: notes and volume of the two sounds. `MaestroReplyGate`: is somebody speaking, time left. Nothing is taken for a voice before the end of the opening sound (its length, the delay of the loudspeaker, 0.1 s for the room); what is said meanwhile is recorded all the same. A voice is loud above the background (10 dB), periodic between 80 and 400 Hz, and uneven; a fan, a hum or a keyboard is not. 25 dB under the voice that answers = somebody else |
-| `desk.listen` (`web/static/app.js`) | The dictation opened without a click ([modules](../../docs/modules.md)). Nothing is transcribed before the module says that a voice was heard |
+| `desk.listen` (`web/static/dictation.js`) | The dictation opened without a click ([modules](../../docs/modules.md)). Nothing is transcribed before the module says that a voice was heard |
 
 The sound recorded while nobody speaks stays in the page and is dropped.
 

@@ -342,7 +342,7 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
 | Task window: activity, usage, injected messages, question and message to the lead | `web/static/win-task.js` | `function openTaskWin(`, `function usageHtml(`, `function taskInit(` |
 | Conversation window, message field | `web/static/app.js` | `---------- rendu`, `---------- envoyer` |
 | Markdown on the desk: messages, code blocks, documents | `web/static/desk-md.js` | `function md(`, `function mdDoc(` |
-| Dictation in the fields | `web/static/app.js` | `---------- dictation` |
+| Dictation: microphone, review pop-up, visualizer | `web/static/dictation.js` | `function startRec(`, `function dpOpen(`, `function listen(`, `function dictationInit(` |
 | "To decide" window: list, chantier pane, answers sent together | `web/static/win-decide.js` | `function openDecWin(`, `function adBlockHtml(`, `function decideInit(` |
 | Decisions: cards, answers, marks, automatic opening | `web/static/app.js`, `web/static/decision-view.js`, `dispatch/decision_card.py` | `---------- TO DECIDE` |
 | "To do" window | `web/static/win-todo.js`, `web/todo.py` | `function openTodoWin(`, `function todoInit(` |

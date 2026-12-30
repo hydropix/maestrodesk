@@ -36,7 +36,7 @@ FILES = {
     "tools/secret-guard/command_guard.py": (1020, "hook copied alone to the PCs"),
     "web/app.py": (1240, "to be split into web/<part>.py; AnswerPort, used by web/answer_queue.py; tables of the routes"),
     "web/static/app.css": (2352, "one style sheet; not split yet"),
-    "web/static/app.js": (4879, "to be split into web/static/<name>.js"),
+    "web/static/app.js": (4345, "to be split into web/static/<name>.js"),
     "web/static/mindmap-ui.js": (1103, "one window in one closure"),
 }
 
