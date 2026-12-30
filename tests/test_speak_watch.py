@@ -541,6 +541,9 @@ class InTheBrowser(unittest.TestCase):
 
     def test_window_out_of_sight_marks_its_button(self):
         b = self.voice_on(env=Fakes.ENV)
+        # the console alone fills the view: the window opens beside it, out of sight
+        b.js("(() => { const r = rectOf('console'); stopAnim(); goView(vp.clientWidth / 2 - (r.x + r.w / 2), vp.clientHeight / 2 - (r.y + r.h / 2), 1, true); })()")
+        b.settle()
         f = Fakes(self.d)
         view, focus = b.js("JSON.stringify(V)"), b.js("document.activeElement.id")
         f.loops.write_text(json.dumps({"items": [self.REG]}), encoding="utf-8")
