@@ -28,6 +28,8 @@ class TestMorph(unittest.TestCase):
         self.assertIn('"/morph.js": ("morph.js", "text/javascript; charset=utf-8")', (ROOT / "web" / "app.py").read_text(encoding="utf-8"))
         html = (STATIC / "index.html").read_text(encoding="utf-8")
         self.assertLess(html.index('<script src="/morph.js"></script>'), html.index("/horloge.js"))
+        # the clock asks for its agenda as soon as it is read, layout.js sets the scale it is measured with: nothing between them
+        self.assertIn('<script src="/horloge.js"></script>\n<script src="/layout.js"', html)
         self.assertLess(html.index("/morph.js"), html.index("/layout.js"), "avant layout.js (qui charge app.js)")
 
     def test_rendus_periodiques_sans_innerhtml(self):
