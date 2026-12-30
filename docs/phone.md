@@ -4,7 +4,7 @@ Parent: [architecture](architecture.md). Related: [desk-tools](desk-tools.md) ·
 [desk-layout](desk-layout.md) · [modules](modules.md#desk-side).
 
 Phone layout = `html.phone` (`PHONE_MQ` of `layout.js`): the conversation alone, everything else in panels opened from the menu
-(☰). Panels and their stack (`phStack`, tied to the browser history): `web/static/app.js`, `---------- phone`. Menu, lists and rule
+(☰). Panels and their stack (`phStack`, tied to the browser history): `web/static/phone.js`. Menu, lists and rule
 of the reports: `web/static/phone-menu.js`, `web/static/phone-menu.css`, loaded before `app.js` (its names are used at the call only).
 
 ## Menu

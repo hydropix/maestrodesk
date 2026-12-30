@@ -109,7 +109,7 @@ runs `document.execCommand('copy')` inside the click (user gesture) and fills th
 
 ## Hooks in `app.js` and the files split from it
 
-In `win-boxes.js` as well: `mbFiche`, the `box…` functions, the floor menu.
+In `win-boxes.js`: `mbFiche`, the `box…` functions, the floor menu. In `phone.js`: `phTitle`.
 
 `applyView` (`MMUI.view`), `isMach`, `deskKey` / `deskShow` / `deskTick` (close waits), `mbFiche` (`m:`), `closeWin` (`MMUI.closed`), × (`MMUI.close`), `boxKind`
 (`m:`), `boxWin`, `boxFill`, `boxTabOf`, `boxOpenIt`, `boxItemOf`, floor menu (`data-fm=mm`, `.fm-mm`), `CORE_TYPES` +

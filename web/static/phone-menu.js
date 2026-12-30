@@ -1,6 +1,6 @@
 'use strict';
 /* Maestro — phone: menu (dashboard), "To read" / History, open documents, boxes (docs/phone.md).
-   Loaded before app.js, whose names it uses at the call only; the panels and their stack stay in app.js (phone). */
+   Loaded before app.js, whose names it uses at the call only; the panels and their stack are in phone.js. */
 
 // ---------- finished reports: to read, then archived ----------
 // To read = finished, not opened here (tasksRead), for READ_AFTER at most; a failure stays until it is opened. A failure can

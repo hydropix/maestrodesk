@@ -23,7 +23,7 @@ const WIN_ICO = {
 };
 const winTile = (k, led) => `<span class="wtile" data-ico="${k}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${WIN_ICO[k]}</svg>${led ? '<span class="led"></span>' : ''}</span>`;
 // ---------- kinds of window of the core (docs/desk-layout.md#kinds-of-window) ----------
-// WIN_KINDS[type] = {…}, declared once by the file that holds the window; read by app.js and phone-menu.js, which have no list
+// WIN_KINDS[type] = {…}, declared once by the file that holds the window; read by app.js, phone.js and phone-menu.js, which have no list
 // of their own. type: value of `type` in the layout, never renamed. A module declares its windows with desk.window (MOD.types).
 //   id: window id of a kind with a single window; pfx: start of the ids otherwise (also refused to the modules)
 //   restore(id, w): opens the window again from its entry of the layout; close(id): its own cleanup, before the element goes
@@ -35,6 +35,8 @@ const winTile = (k, led) => `<span class="wtile" data-ico="${k}" aria-hidden="tr
 //   the others (phMenuHtml); panel(): run when its panel is shown; panelTitle(): title of the bar when it changes
 // Only functions here: the names of app.js do not exist yet when this file and the win-*.js are read.
 const WIN_KINDS = Object.create(null); // no prototype: the type comes from a file
+// Windows "To decide" (AD_ID) and "To do" (AF_ID), gallery keys g:<message> (GAL_PFX): declared early, read by closeWin / boxWin
+const AD_ID = 'ad', AF_ID = 'af', GAL_PFX = 'g:';
 // Kind of a window: by the type of its entry, else (entry gone or without type) by its id. undefined: file, module, unknown
 function winKind(id) {
   const t = wins[id]?.type;

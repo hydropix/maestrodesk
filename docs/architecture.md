@@ -350,7 +350,7 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
 | "To do" window | `web/static/win-todo.js`, `web/todo.py` | `function openTodoWin(`, `function todoInit(` |
 | Questions read by the desk: options, recommendation, answers chosen | `web/static/decision-parse.js`, `dispatch/decision_card.py` | `function parseQuestion(`, `function loopOptions(` |
 | Mind map window | `web/static/mindmap-ui.js`, `web/static/mindmap.js` | |
-| Phone layout: conversation, panels | `web/static/app.js`, `web/static/app.css` | `---------- phone` |
+| Phone layout: conversation, panels, menu sheet | `web/static/phone.js`, `web/static/app.css` | `function phOpen(`, `function phRender(`, `function phMode(`, `function phoneInit(` |
 | Phone: menu, reports to read, open documents ([phone](phone.md)) | `web/static/phone-menu.js`, `web/static/phone-menu.css` | `function phMenuHtml(`, `const phUnread` |
 | Layout of the desk, kept on the host | `web/static/layout.js`, `web/layout.py` | |
 | Optional module | `dispatch/modules.py`, `web/modhost.py` | |

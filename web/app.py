@@ -250,6 +250,7 @@ STATIC_FILES = {
     "/composer.js": ("composer.js", "text/javascript; charset=utf-8"),
     "/decisions-chat.js": ("decisions-chat.js", "text/javascript; charset=utf-8"),
     "/win-boxes.js": ("win-boxes.js", "text/javascript; charset=utf-8"),
+    "/phone.js": ("phone.js", "text/javascript; charset=utf-8"),
     "/layout.js": ("layout.js", "text/javascript; charset=utf-8"),
     "/theme.js": ("theme.js", "text/javascript; charset=utf-8"),
     "/logo.js": ("logo.js", "text/javascript; charset=utf-8"),
