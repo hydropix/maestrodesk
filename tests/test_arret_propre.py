@@ -97,7 +97,7 @@ class Desk(Base):
         th.start()
         wait_for(self.launches.exists)
         desk.send_signal(signal.SIGTERM)
-        time.sleep(0.2)
+        wait_for(lambda: self.post(path)[0] == 503, timeout=10)  # signal taken into account; an empty request launches nothing before that
         code, d = self.post(path, **body)
         self.assertEqual((code, d), (503, {"error": BUSY[lang], "sent": False}))
         self.assertTrue(wait_desk(self.base, tries=1))  # what launches nothing is still answered

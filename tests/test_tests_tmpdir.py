@@ -1,4 +1,5 @@
-"""tests/isolation.sh tests_scratch: a TMPDIR too long for Unix sockets is replaced by /tmp (Chromium's SingletonSocket)."""
+"""tests/isolation.sh tests_scratch: a TMPDIR too long for Unix sockets is replaced by /tmp (Chromium's SingletonSocket).
+And the durations printed by tests/run.sh."""
 import os
 import shutil
 import subprocess
@@ -53,6 +54,16 @@ class TestTestsScratch(unittest.TestCase):
         # worst kept base (32 characters) + /maestro-tests-XXXXXX/tmp
         self.assertLessEqual(32 + len("/maestro-tests-XXXXXX/tmp") + CHROMIUM_SOCKET_TAIL, 107)
         self.assertIn("TESTS_TMP_MAX=32", ISOLATION.read_text(encoding="utf-8"))
+
+
+class TestDurations(unittest.TestCase):
+    def test_clock_set_back(self):
+        """Durations of tests/run.sh: the time of day going back between two readings (WSL) gives no negative duration."""
+        line = next(x for x in (ROOT / "tests/run.sh").read_text(encoding="utf-8").splitlines() if x.startswith("now_ms()"))
+        r = subprocess.run(["bash", "-c", f"{line}\nunset EPOCHREALTIME; EPOCHREALTIME=200.000000; a=$(now_ms)\n"
+                            "EPOCHREALTIME=100.000000; b=$(now_ms); echo $((b - a))"], capture_output=True, text=True, timeout=10)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(0 <= int(r.stdout) < 5000, r.stdout)
 
 
 if __name__ == "__main__":

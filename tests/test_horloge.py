@@ -90,7 +90,7 @@ class TestAgenda(unittest.TestCase):
         self.assertEqual(r["horizon"], agenda.HORIZON)
 
 
-def write_data(w, crit=True, used=None):
+def write_data(w, crit=True, used=None, hours="0-6"):
     now = time.time()
     (w.home / "quota.json").write_text(json.dumps({"accounts": {"labo": {
         "five_hour": {"used": used if used is not None else .97 if crit else .4, "resets": now + 3 * 3600 + 600},
@@ -99,7 +99,7 @@ def write_data(w, crit=True, used=None):
         {"id": "bilan", "status": "todo", "label": "Bilan qualité", "when": f"at {dt.date.fromtimestamp(now + 7 * 86400)} 21:45"},
         {"id": "multi", "status": "todo", "label": "Reprise audit", "when": "reset labo 5h"},
         {"id": "multi2", "status": "todo", "label": "Écarts d'installation", "when": "reset labo 5h"},
-        {"id": "nuit", "status": "todo", "question": "(action promise) Contrôle machine injoignable. Suite", "when": {"all": ["all idle", "hours 0-6"]}},
+        {"id": "nuit", "status": "todo", "question": "(action promise) Contrôle machine injoignable. Suite", "when": {"all": ["all idle", f"hours {hours}"]}},
     ]}
     Path(w.env["MAESTRO_OPEN_LOOPS"]).write_text(json.dumps(loops))
 
@@ -198,6 +198,21 @@ class TestNavigateur(unittest.TestCase):
               return [ratio(L(getComputedStyle(l).color)), ratio(L(getComputedStyle(l.querySelector('em')).color))]; })()""")
             self.assertGreaterEqual(min(c), 4.5, (th, c))
             self.shot(f"horloge-{th}.png")
+
+    def test_promesse_dans_sa_plage(self):
+        """A promise whose time window is open now stays on the clock, at its left edge (the server dates it "now", so in the past
+        as soon as it is read)."""
+        h = time.localtime().tm_hour
+        write_data(self.w, hours=f"{h}-{(h + 2) % 24}")
+        b = self.b
+        self.load()
+        b.wait("document.querySelectorAll('#clk .clk-ev').length >= 3", 10)
+        time.sleep(1.2)  # past the rounding to the second
+        b.js("dispatchEvent(new Event('resize'))")  # drawn again
+        time.sleep(0.5)
+        left = b.js("""[...document.querySelectorAll('#clk .clk-ev')].filter((e) => e.textContent.includes('Contrôle machine injoignable'))
+          .map((e) => parseFloat(e.style.left))""")
+        self.assertEqual(left, [0])
 
     def test_jauge_pulse(self):
         b = self.b
