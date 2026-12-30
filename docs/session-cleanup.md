@@ -2,7 +2,7 @@
 
 Parent: [architecture](architecture.md)
 
-Resetting the Producer's conversation (`MAESTRO_SESSION_RESET` = `manual` or `auto`, `SessionReset` in `web/app.py`, keys in `web/producer_tmux.py`):
+Resetting the Producer's conversation (`MAESTRO_SESSION_RESET` = `manual` or `auto`, `SessionReset` in `web/session_reset.py`, keys in `web/producer_tmux.py`):
 handoff instruction, note, `/clear`, `/rename`. This page says what is typed in the Producer's terminal, and what
 happens when the desk stops in the middle.
 

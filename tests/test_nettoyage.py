@@ -378,7 +378,7 @@ class TestUserDAbord(Base):
         self.tick()
         self.assertEqual(self.reset.wait, "Le Director vient d'écrire")
         self.assertEqual(len(self.sent), 1)
-        self.app.RESET_AFTER_USER = 0
+        put(self.app, RESET_AFTER_USER=0)
         try:
             self.tick()
             self.assertEqual(self.reset.step, "handoff")
@@ -387,7 +387,7 @@ class TestUserDAbord(Base):
             time.sleep(0.05)
             self.tick()
         finally:
-            self.app.RESET_AFTER_USER = 60
+            put(self.app, RESET_AFTER_USER=60)
         self.assertEqual(self.cleared(), 1)
         old = (self.tmp / "transcripts" / "s0.jsonl").read_text()
         self.assertLess(old.index("attends, encore une chose"), old.rindex("[nettoyage de session]"))
@@ -409,11 +409,11 @@ class TestUserDAbord(Base):
         def late(sent):
             self.user_msg("stop, j'ai une question")
             return orig(sent)
-        self.app.user_first = late
+        put(self.app, user_first=late)
         try:
             self.tick()
         finally:
-            self.app.user_first = orig
+            put(self.app, user_first=orig)
         self.assertEqual(self.cleared(), 0)
         self.assertEqual(self.reset.step, "pending")
         self.assertIsNone(self.reset.last)

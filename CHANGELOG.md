@@ -261,8 +261,9 @@ once releases start.
   **Upgrading**: deploy `web`, restart `maestro-web`.
 - Desk: the data of the PC cards moves from `app.py` to `web/machines_view.py`, the rows and the window of a task to
   `web/task_view.py`, the questions and messages to a task to `web/task_talk.py`, the registry, the memory, the journal and the
-  clock to `web/registry_view.py`, the Producer's terminal to `web/producer_tmux.py`, unchanged. The routes of `app.py` are two
-  tables, `ROUTES` and `RAW_ROUTES`: same paths, answers and checks. **Upgrading**: deploy `web`, restart `maestro-web`.
+  clock to `web/registry_view.py`, the Producer's terminal to `web/producer_tmux.py`, the session cleanup to
+  `web/session_reset.py`, unchanged. The routes of `app.py` are two tables, `ROUTES` and `RAW_ROUTES`: same paths, answers and
+  checks. **Upgrading**: deploy `web`, restart `maestro-web`.
 - Desk: the answers given, the steps ticked, the post-its, the mind maps and the boxes write and read their files through
   `web/store_file.py`: same files, same folders, same errors; an older version reads them. **Upgrading**: deploy `web`, restart
   `maestro-web`.

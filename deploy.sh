@@ -53,7 +53,7 @@ UNITS_HOME=${DEPLOY_UNITS_HOME:-$ROOT}
 RESTART_WEB=${DEPLOY_RESTART_WEB:-sudo -n /usr/bin/systemctl restart maestro-web.service}
 USER_SYSTEMCTL=${DEPLOY_USER_SYSTEMCTL:-systemctl --user}
 WAIT=${DEPLOY_WAIT:-60}
-CLEAR_WAIT=${DEPLOY_CLEAR_WAIT:-150}  # longer than the recovery of an interrupted cleanup (RECOVER_MAX of web/app.py)
+CLEAR_WAIT=${DEPLOY_CLEAR_WAIT:-150}  # longer than the recovery of an interrupted cleanup (RECOVER_MAX of web/session_reset.py)
 HELD=0  # 1 = restart not done because of a session cleanup: exit 1
 KEEP=10
 GROUPS_ALL="web voice dispatch hook units modules"

@@ -34,7 +34,7 @@ FILES = {
     "dispatch/core.py": (1655, "to be split into dispatch/<part>.py"),
     "dispatch/events.py": (1620, "one service; not split yet; --check reads the environment of its own unit"),
     "tools/secret-guard/command_guard.py": (1020, "hook copied alone to the PCs"),
-    "web/app.py": (1726, "to be split into web/<part>.py; AnswerPort, used by web/answer_queue.py; tables of the routes"),
+    "web/app.py": (1240, "to be split into web/<part>.py; AnswerPort, used by web/answer_queue.py; tables of the routes"),
     "web/static/app.css": (2352, "one style sheet; not split yet"),
     "web/static/app.js": (5332, "to be split into web/static/<name>.js"),
     "web/static/mindmap-ui.js": (1103, "one window in one closure"),
@@ -49,7 +49,7 @@ FUNCTIONS = {
     "dispatch/events.py::unreachable_pass": (85, 30),
     "tools/secret-guard/command_guard.py::Parser.tokenize": (83, 32),
     "voice/backfill.py::suspects": (80, 34),
-    "web/app.py::SessionReset.tick": (85, 36),
+    "web/session_reset.py::SessionReset.tick": (85, 36),
     "web/boxes.py::Store._apply": (83, 35),
     "web/mindmaps.py::Store._apply": (126, 41),
 }
