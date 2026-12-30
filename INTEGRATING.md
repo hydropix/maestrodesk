@@ -430,7 +430,7 @@ Each card uses the same fields: **Problem** · **Principle** · **Reference** ·
   - A human message during the handoff goes first, and the procedure starts over.
   - After `/clear`: same process, MCP servers, background shells and cron jobs (verified). The start-up hook (C11)
     brings back the note and the human's last 10 messages verbatim.
-- **Reference.** `web/app.py` (`SessionReset`, `Transcript`, `auto_thresholds`); `prompts/producer.md` ("Keep the
+- **Reference.** `web/app.py` (`SessionReset`, `auto_thresholds`), `web/transcript.py` (`Transcript`); `prompts/producer.md` ("Keep the
   conversation light"); `maestro/.claude/hooks/open-loops.sh`.
 - **Depends on.** C11, a pasteable session, transcript reading.
 - **Tier.** C. Doing the same thing by hand (write the handoff, `/clear`, rely on the hook) is tier A.

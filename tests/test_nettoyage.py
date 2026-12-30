@@ -335,8 +335,10 @@ class TestHorloge(Base):
         t = real.time() - 5
         os.utime(self.app.HANDOFF, (t, t))
         at = lambda s: dt.datetime.fromtimestamp(t + s, dt.timezone.utc).isoformat()
-        self.app.time = Slow()
-        self.addCleanup(setattr, self.app, "time", real)
+        slow = Slow()
+        for m in (self.app, self.app.transcript):  # note_stale, iso_age
+            m.time = slow
+            self.addCleanup(setattr, m, "time", real)
         self.assertFalse(self.app.note_stale({"last_prompt": at(-0.01)}))
         self.assertTrue(self.app.note_stale({"last_prompt": at(0.01)}))
         self.assertFalse(self.app.note_stale({"last_prompt": None}))
