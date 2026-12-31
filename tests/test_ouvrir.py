@@ -6,7 +6,10 @@ import os, sys  # noqa: E401
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lang_fr  # noqa: E402,F401  (French texts verified: MAESTRO_LANG=fr, tests/lang_fr.py)
 import importlib.util
+import json
 import re
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -84,6 +87,47 @@ class AutoDocs(unittest.TestCase):
         body = body[:body.index("\n}\n")]
         self.assertRegex(body, re.escape("if (!(MD_EXT.has(f.ext) || f.open) || done.has(key)) continue;"))
         self.assertIn("autoOpen(", body)
+
+
+# The real galOf, galFile and autoDocs in node, around them a page reduced to what they read
+PAGE = r"""
+const DOCS_FRESH = 30 * 60e3, GAL_PFX = 'g:', MD_EXT = new Set(['md', 'markdown']);
+let D = { chat: [] }, marks = [], out = [];
+const autoList = () => marks, autoMark = (k, add) => { marks = [...marks, ...add]; };
+const winId = (f) => 'f:' + f.name, boxHas = () => false, mbWhere = () => null;
+const autoOpen = (it, open) => open(), openWin = (f) => out.push(f.name), openGalWin = (g) => out.push(g.files.map((f) => f.name));
+const file = (n, name, open) => ({ task: 't1', n, name, ext: name.split('.').pop(), path: '/x/' + name, kind: name.endsWith('.png') ? 'image' : 'other', ...(open ? { open: true } : {}) });
+const say = (...files) => { out = []; D.chat = [{ k: 'maestro', id: 'm' + marks.length + files.length, ts: new Date().toISOString(), text: files.map((f) => f.path).join(' '), files }]; autoDocs(); return out; };
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "node absent")
+class OpenedAlone(unittest.TestCase):
+    def js(self, body):
+        src = desk_js()
+        parts = []
+        for start, end in (("const galFile = ", "\n"), ("function galOf(", "\n}\n"), ("function autoDocs()", "\n}\n")):
+            i = src.index(start)
+            parts.append(src[i:src.index(end, i) + len(end)])
+        with tempfile.TemporaryDirectory(prefix="ouvrir-node-") as t:
+            f = Path(t) / "x.js"
+            f.write_text(PAGE + "".join(parts) + f"console.log(JSON.stringify({body}));", encoding="utf-8")
+            r = subprocess.run(["node", str(f)], capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_cited_images_never_open(self):
+        self.assertEqual(self.js("say(file(0, 'a.png'))"), [])
+        self.assertEqual(self.js("say(file(0, 'a.png'), file(1, 'b.png'))"), [])
+
+    def test_only_the_designated_images_open(self):
+        self.assertEqual(self.js("say(file(0, 'a.png', 1))"), ["a.png"])
+        self.assertEqual(self.js("say(file(0, 'a.png', 1), file(1, 'b.png'))"), ["a.png"])
+        self.assertEqual(self.js("say(file(0, 'a.png', 1), file(1, 'b.png'), file(2, 'c.png', 1))"), [["a.png", "c.png"]])
+
+    def test_markdown_opens_once(self):
+        self.assertEqual(self.js("[say(file(0, 'a.md'), file(1, 'b.png'), file(2, 'c.png')), (() => { out = []; autoDocs(); return out; })()]"),
+                         [["a.md"], []])
 
 
 if __name__ == "__main__":

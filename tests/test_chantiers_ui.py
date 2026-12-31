@@ -340,15 +340,15 @@ class TestChantiers(unittest.TestCase):
         r = (self.s.home / "files").as_posix()
         self.say("assistant", "Trois vues du pont.\n\n"
                  f"OUVRIR: {r}/pont/photo1.png\nOUVRIR: {r}/pont/photo2.png\nFICHIER: {r}/pont/photo3.png\n")
-        b.wait("!!document.querySelector('.galwin')", 20)
+        b.wait("!!document.querySelector('.galwin')", 20)  # photo3 (FICHIER:) stays a thumbnail of the message
         self.assertEqual(b.js("document.querySelectorAll('.galwin').length"), 1, "une seule fenêtre pour les images du message")
         self.assertFalse(b.js("[...objs.keys()].some((k) => k.startsWith('u:h:pont/'))"), "pas une fenêtre par image")
-        self.assertEqual(b.js("document.querySelector('.galwin .gal-kind').textContent"), "Images · 3")
-        self.assertEqual(b.js("[...document.querySelectorAll('.galwin .gal-cap')].map((e) => e.textContent)"), ["photo1.png", "photo2.png", "photo3.png"])
+        self.assertEqual(b.js("document.querySelector('.galwin .gal-kind').textContent"), "Images · 2")
+        self.assertEqual(b.js("[...document.querySelectorAll('.galwin .gal-cap')].map((e) => e.textContent)"), ["photo1.png", "photo2.png"])
         self.shot("chantiers-galerie.png", ".galwin")
         b.js("document.querySelector(\".galwin [data-gi='1']\").click()")
         b.wait("!document.getElementById('lb').hidden")
-        self.assertEqual(b.js("document.getElementById('lb-count').textContent"), "2 / 3")
+        self.assertEqual(b.js("document.getElementById('lb-count').textContent"), "2 / 2")
         b.js("lbClose()")
         # closed then reload: not reopened (every image marked)
         b.js("document.querySelector('.galwin .win-x').click()")
@@ -358,16 +358,20 @@ class TestChantiers(unittest.TestCase):
         self.assertEqual(b.js("window.__errs"), [])
 
     def test_galerie_fichier_seul(self):
-        """Images cited only by FICHIER: lines (no OUVRIR:): one gallery too; a single image: no window."""
+        """Images cited only by FICHIER: lines (no OUVRIR:), one or several: thumbnails, no window nor box card; a click opens the viewer."""
         b = self.b
         self.load()
         r = (self.s.home / "files").as_posix()
         self.say("assistant", f"Une seule vue.\n\nFICHIER: {r}/pont/photo3.png\n")
-        time.sleep(3)
-        self.assertFalse(b.js("!!document.querySelector('.galwin')"), "une image seule : inchangé")
         self.say("assistant", f"Deux vues.\n\nFICHIER: {r}/pont/photo1.png\nFICHIER: {r}/pont/photo2.png\n")
-        b.wait("!!document.querySelector('.galwin')", 20)
-        self.assertEqual(b.js("document.querySelector('.galwin .gal-kind').textContent"), "Images · 2")
+        thumb = "document.querySelector(\"[data-att-rel$='pont/photo2.png']\")"
+        b.wait(f"!!{thumb}", 20)
+        time.sleep(3)
+        self.assertFalse(b.js("!!document.querySelector('.galwin, .win-photo')"), "aucune fenêtre d'image")
+        self.assertFalse(b.js("(wins.box?.items || []).some((it) => it.k === 'gal' || it.k === 'file')"), "rien dans la boîte")
+        self.assertTrue(b.js("document.getElementById('lb').hidden"))
+        b.js(f"{thumb}.click()")
+        b.wait("!document.getElementById('lb').hidden")
         self.assertEqual(b.js("window.__errs"), [])
 
     def test_fenetre_image_barre_en_haut(self):
@@ -383,7 +387,7 @@ class TestChantiers(unittest.TestCase):
                 return [x.bottom <= body.top + 1, m.bottom <= body.top + 1, x.top - w.top < 60]; }})()""")
             self.assertEqual(top, [True, True, True], sel)
         self.shot("image-fenetre.png", "section.win-photo:not(.galwin)")
-        self.say("assistant", f"Deux vues.\n\nOUVRIR: {r}/pont/photo2.png\nFICHIER: {r}/pont/photo3.png\n")
+        self.say("assistant", f"Deux vues.\n\nOUVRIR: {r}/pont/photo2.png\nOUVRIR: {r}/pont/photo3.png\n")
         b.wait("!!document.querySelector('.galwin .win-x')", 20)
         top = b.js("""(() => { const x = document.querySelector('.galwin .win-x').getBoundingClientRect(), body = document.querySelector('.galwin .win-body').getBoundingClientRect();
             return x.bottom <= body.top + 1; })()""")
