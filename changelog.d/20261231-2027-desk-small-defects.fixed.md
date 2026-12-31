@@ -4,4 +4,5 @@
   can no longer take the window keys of the post-its (`n:`, `nd:`).
 - A browser tab no longer reloads by itself on return because of a reading older than its own last change.
 - "Update (n)": the window links to the comparison on GitHub, which also shows the changelog entries not yet
-  released. **Upgrading**: deploy `web`, restart `maestro-web`, reload the open tabs.
+  released. **Upgrading**: deploy `web` and `dispatch` together (the texts changed), restart `maestro-web`, reload the
+  open tabs.
