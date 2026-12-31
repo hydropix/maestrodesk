@@ -220,7 +220,9 @@ FROZEN = {
     "frozen, everything": S(loops=[freeze(), freeze("Second"), freeze("Third")], cfg=TWINS),
     "frozen, pass-through": S(main=CAP, loops=[freeze(), leave()]),
     "other account frozen": S(loops=[freeze("Second")]),
-    "full, twin frozen": S(main=CAP, cfg=TWINS, loops=[freeze("Third")]),  # rerouted there all the same: as it is today
+    "full, twin frozen": S(main=CAP, cfg=TWINS, loops=[freeze("Third")]),
+    "full, both twins frozen": S(main=CAP, cfg=TWINS, loops=[freeze("Second"), freeze("Third")]),
+    "full, frozen twin with a pass-through": S(main=CAP, cfg=TWINS, loops=[freeze("Third"), leave("Third")]),
     "freeze over": S(loops=[freeze(until="2027-01-15 07:30")]),
     "freeze, registry unreadable": S(loops="{"),
 }
@@ -229,6 +231,9 @@ PASSES = {
     "free": S(queue=[("p", "run", None), ("p", "follow", "talk"), ("twin-b", "run", None)]),
     "ceiling": S(main=CAP, queue=[("p", "run", None), ("twin-b", "run", None)]),
     "ceiling, free twin": S(main=CAP, cfg=TWINS, queue=[("p", "run", None), ("p", "follow", "talk")]),
+    "ceiling, one twin frozen": S(main=CAP, cfg=TWINS, loops=[freeze("Third")], queue=[("p", "run", None)]),
+    "ceiling, both twins frozen": S(main=CAP, cfg=TWINS, loops=[freeze("Second"), freeze("Third")],
+                                    queue=[("p", "run", None)]),
     "ceiling, follow-up first": S(main=CAP, cfg=TWINS, queue=[("p", "follow", "talk"), ("p", "run", None)]),
     "frozen": S(loops=[freeze()], queue=[("p", "run", None), ("twin-b", "run", None)]),
     "unity held": S(running=busy(1, "game"), queue=[("game", "run", None), ("p", "run", None)]),

@@ -1562,11 +1562,38 @@
    "queued": []
   },
   "full, twin frozen": {
-   "said": "Task 0115-000001-abcd started on pc3 (twin-a, account Third) INSTEAD OF pc1 (p, account Main: ceiling reached (Producer reserve)) [effort medium] — twin project; the worker first checks that its copy is up to date.\n⚠ quota Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00\nThird: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00.",
+   "said": "Task 0115-000001-abcd started on pc2 (twin-b, account Second) INSTEAD OF pc1 (p, account Main: ceiling reached (Producer reserve)) [effort medium] — twin project; the worker first checks that its copy is up to date.\n⚠ quota Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00\nSecond: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00.",
    "started": [
     {
-     "project": "twin-a",
-     "prompt": "Dispatch note: this task was planned for the project p (pc1, account Main); for lack of quota on that account, it runs here (twin-a, account Third), a project declared as a twin. First of all: if the folder is a git repository, `git fetch` then start from the up-to-date remote branch (origin/main unless the task says otherwise). If the task depends on work absent from here (unpushed branch or worktree, uncommitted files on the other machine, Plastic workspace, Unity project open over there), stop right away, modifying nothing, with a 'QUESTION:' line that says so.\n\n# Work",
+     "project": "twin-b",
+     "prompt": "Dispatch note: this task was planned for the project p (pc1, account Main); for lack of quota on that account, it runs here (twin-b, account Second), a project declared as a twin. First of all: if the folder is a git repository, `git fetch` then start from the up-to-date remote branch (origin/main unless the task says otherwise). If the task depends on work absent from here (unpushed branch or worktree, uncommitted files on the other machine, Plastic workspace, Unity project open over there), stop right away, modifying nothing, with a 'QUESTION:' line that says so.\n\n# Work",
+     "extra": {
+      "rerouted_from": "p",
+      "reroute_why": "ceiling reached (Producer reserve)"
+     }
+    }
+   ],
+   "queued": []
+  },
+  "full, both twins frozen": {
+   "said": "Task 0115-000001-abcd accepted, WAITING FOR QUOTA (account \"Main\": ceiling reached (Producer reserve); 1 in the queue). It will start by itself (maestro-events) when the level allows, after the reset at the latest, in order of arrival. Follow it like a running task (tasks, wait-any, \"when\": \"task 0115-000001-abcd ended\"); cancel_task removes it from the queue. Do not relaunch it elsewhere yourself. Quota: Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00. Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "started": [],
+   "queued": [
+    {
+     "at": 1800000000.5,
+     "kind": "run",
+     "account": "Main",
+     "level": "plafond",
+     "why": "ceiling reached (Producer reserve)"
+    }
+   ]
+  },
+  "full, frozen twin with a pass-through": {
+   "said": "Task 0115-000001-abcd started on pc2 (twin-b, account Second) INSTEAD OF pc1 (p, account Main: ceiling reached (Producer reserve)) [effort medium] — twin project; the worker first checks that its copy is up to date.\n⚠ quota Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00\nSecond: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00.",
+   "started": [
+    {
+     "project": "twin-b",
+     "prompt": "Dispatch note: this task was planned for the project p (pc1, account Main); for lack of quota on that account, it runs here (twin-b, account Second), a project declared as a twin. First of all: if the folder is a git repository, `git fetch` then start from the up-to-date remote branch (origin/main unless the task says otherwise). If the task depends on work absent from here (unpushed branch or worktree, uncommitted files on the other machine, Plastic workspace, Unity project open over there), stop right away, modifying nothing, with a 'QUESTION:' line that says so.\n\n# Work",
      "extra": {
       "rerouted_from": "p",
       "reroute_why": "ceiling reached (Producer reserve)"
@@ -1666,6 +1693,32 @@
     "0115-000004-abcd": {
      "at": 1799999401.5,
      "kind": "follow",
+     "account": null,
+     "level": null,
+     "why": "full"
+    }
+   }
+  },
+  "ceiling, one twin frozen": {
+   "asked": [
+    "0115-000001-abcd"
+   ],
+   "queue": {
+    "0115-000001-abcd": {
+     "at": 1799999400.5,
+     "kind": "run",
+     "why": "full",
+     "starting": 1800000000.5,
+     "target": "twin-b"
+    }
+   }
+  },
+  "ceiling, both twins frozen": {
+   "asked": [],
+   "queue": {
+    "0115-000001-abcd": {
+     "at": 1799999400.5,
+     "kind": "run",
      "account": null,
      "level": null,
      "why": "full"

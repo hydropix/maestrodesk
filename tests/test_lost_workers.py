@@ -107,7 +107,8 @@ class Which(Base):
         for meta in ({"unreachable": {"machine": "pc", "at": 1}}, {"launcher_lost": {"at": 1}},
                      {"cancelled": True, "remote_stop": {"error": "timed out"}},
                      {"cancelled": True, "remote_stop": {**STOPPED, "left": 1}},
-                     {"cancelled": True, "survival_cut": {"at": 1}, "remote_stop": {"error": "timed out"}}):
+                     {"cancelled": True, "survival_cut": {"at": 1}, "remote_stop": {"error": "timed out"}},
+                     {"cancelled": True, "survival_cut": {"at": 1}}):  # service killed before the stop on the PC
             with self.subTest(meta=meta):
                 self.stops.clear()
                 t = self.task(how=None, **meta)

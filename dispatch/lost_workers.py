@@ -22,7 +22,7 @@ def link_lost(d: Path, meta: dict) -> bool:
     if not (d / "exit").exists() or meta.get("queued") or _on_host(meta):
         return False
     return bool((d / "ssh_lost").exists() or meta.get("unreachable") or meta.get("launcher_lost")
-                or (meta.get("cancelled") and stop))
+                or (meta.get("cancelled") and (stop or meta.get("survival_cut"))))  # cut, then killed before its stop
 
 
 def release(d: Path) -> dict | None:

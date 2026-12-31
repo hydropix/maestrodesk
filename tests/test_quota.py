@@ -375,6 +375,20 @@ class Dispatch(unittest.TestCase):
         LOOPS.unlink()
         self.assertEqual(core.dequeue(start=lambda i: None), [a])
 
+    def test_jumeau_gele_ecarte(self):
+        """No task goes to a twin whose account is frozen, at the launch nor out of the queue, even with a pass-through."""
+        self.twins(("beta", "beta-studio"))
+        write_quota({"Personal": (0.86, 0.5, 60), "Work": (0.1, 0.2, 60)})
+        items = [{"id": "g", "status": "todo", "freeze": "work"},
+                 {"id": "p", "status": "todo", "quota_override": {"account": "work", "until": "2099-01-01 00:00"}}]
+        LOOPS.write_text(json.dumps({"items": items}))
+        a = self.queued_id(core.run_task("beta", "a"))
+        self.assertEqual(core.dequeue(start=core.start_queued), [])
+        self.assertEqual(self.launched, [])
+        LOOPS.unlink()
+        self.assertEqual(core.dequeue(start=core.start_queued), [a])
+        self.assertEqual(self.launched[0][0], "beta-studio")
+
     def test_depart_reroute_a_la_sortie_de_file(self):
         write_quota({"Personal": (0.86, 0.5, 60), "Work": (0.98, 0.2, 60)})
         self.twins(("beta", "beta-studio"))
@@ -509,6 +523,10 @@ class Alerts(unittest.TestCase):
         self.assertEqual(self.pushed, [])
 
 
+class Killed(BaseException):
+    """The process is killed: no `except Exception` of the code may catch it."""
+
+
 class Survie(Dispatch):
     """Hard limit 95 % of the Producer's account (survival mode, Director 2026-12-08): quota_guard.survival,
     quota_route (even with override), core.survival_sweep (cut + re-queue), refusal outside the queue, push."""
@@ -517,7 +535,13 @@ class Survie(Dispatch):
         self.stopped = []
         self.orig_stop = (core.stop_worker, core.stop_remote)
         core.stop_worker = lambda meta: self.stopped.append(meta["task_id"]) or True
-        core.stop_remote = lambda d, meta: (True, "arrêt vérifié")
+        self.remote = []  # stops on the PC
+
+        def stop_remote(d, meta):
+            self.remote.append(d.name)
+            meta["remote_stop"] = {"found": 1, "left": 0}
+            return True, "arrêt vérifié"
+        core.stop_remote = stop_remote
 
     def tearDown(self):
         core.stop_worker, core.stop_remote = self.orig_stop
@@ -621,6 +645,132 @@ class Survie(Dispatch):
         write_quota({"Personal": (0.02, 0.5, 60)})                          # after the reset
         started = []
         self.assertEqual(core.dequeue(start=started.append), [new])
+
+    # ---------- service killed in the middle of a cut (docs/quota.md#alerts-and-hard-limit) ----------
+    def cut_task(self, name="1208-170000-cut1"):
+        """Running task with one injected message it has not read."""
+        tid = self.task(name, "maison", running=True)
+        d = core.task_dir(tid)
+        (d / "inbox.jsonl").write_text("{}\n")
+        (d / "slips.jsonl").write_text(json.dumps({"id": "m1", "at": 1.0, "by": "x", "text": "unread M9", "via": "inbox",
+                                                   "n": 1}) + "\n")
+        return tid, d
+
+    def killed_before(self, n, tid):
+        """survival_cut killed just before its n-th write (file, folder, rename or stop); True: it went to its end."""
+        left = [n]
+
+        def dies(real):
+            def step(*a, **kw):
+                left[0] -= 1
+                if left[0] < 0:
+                    raise Killed
+                return real(*a, **kw)
+            return step
+
+        with mock.patch.object(core, "stop_worker", dies(core.stop_worker)), \
+                mock.patch.object(core, "stop_remote", dies(core.stop_remote)), \
+                mock.patch.object(os, "replace", dies(os.replace)), \
+                mock.patch.object(Path, "write_text", dies(Path.write_text)), \
+                mock.patch.object(Path, "touch", dies(Path.touch)), \
+                mock.patch.object(Path, "mkdir", dies(Path.mkdir)), \
+                mock.patch.object(Path, "unlink", dies(Path.unlink)):
+            try:
+                core.survival_sweep(surv={"active": True, "account": "Personal", "why": "95 %"})
+            except Killed:
+                return False
+        return True
+
+    def test_service_tue_a_chaque_etape_une_seule_reprise(self):
+        link_lost = sys.modules["lost_workers"].link_lost
+        n, ended, cuts = 0, False, 0
+        while not ended:
+            with self.subTest(killed_before_write=n):
+                tid, d = self.cut_task(f"1208-170000-{n:04x}")
+                self.stopped.clear()
+                self.assertEqual(core.queued_tasks(), [])
+                ended = self.killed_before(n, tid)
+                core.survival_sweep(surv={"active": False})  # next start of the service, the limit is over
+                if core.state_of(d) == "running":  # killed before the cut was recorded: nothing happened
+                    self.assertEqual((core.queued_tasks(), self.stopped), ([], []))
+                    core.survival_sweep(surv={"active": True, "account": "Personal", "why": "95 %"})
+                else:
+                    cuts += 1
+                self.assertEqual(set(self.stopped), {tid})  # twice when killed right after the stop: no effect
+                (q,) = core.queued_tasks()
+                meta = core.read_meta(d)
+                self.assertEqual((meta["survival_cut"]["requeued"], q["meta"]["survival_resume"]), (q["id"], tid))
+                self.assertEqual((core.state_of(d), (d / "exit").read_text(), (d / "notified").exists()),
+                                 ("cancelled", "143", True))
+                self.assertEqual(q["at"], time.mktime(time.strptime("2026-12-08 17:00:00", "%Y-%m-%d %H:%M:%S")))
+                spec = json.loads((core.TASKS / q["id"] / "queue.json").read_text())
+                self.assertEqual((spec["parent"], spec["prompt"].count("unread M9")), (tid, 1))
+                self.assertEqual([(s["state"], s["sent_to"]) for s in core.slips_of(d)], [("sent", q["id"])])
+                self.assertIn(tid, self.remote)  # the worker is stopped on its PC now, not when the limit is over
+                self.assertEqual((meta["remote_stop"]["left"], link_lost(d, meta)), (0, False))
+                self.assertFalse((d / "survival_due").exists())
+                before = sorted(p.name for p in core.TASKS.iterdir())
+                again = core.survival_sweep(surv={"active": False})
+                self.assertEqual((again["cut"], again["late"]), ([], []))
+                self.assertEqual(sorted(p.name for p in core.TASKS.iterdir()), before)
+                (core.TASKS / q["id"] / "exit").write_text("0")  # out of the queue for the next round
+            n += 1
+            self.assertLess(n, 60)
+        self.assertGreater(cuts, 8)
+
+    def test_reprise_impossible_retentee(self):
+        """An error while the resumption is written (disk full…): tried again, even once the limit is over."""
+        tid, d = self.cut_task()
+        surv = {"active": True, "account": "Personal", "why": "95 %"}
+        with mock.patch.object(core, "enqueue", side_effect=OSError("disk full")):
+            self.assertIn("disk full", core.survival_sweep(surv=surv)["cut"][0]["error"])
+            self.assertIn("disk full", core.survival_sweep(surv={"active": False})["late"][0]["error"])
+        res = core.survival_sweep(surv={"active": False})
+        (q,) = core.queued_tasks()
+        self.assertEqual(res["late"], [{"task": tid, "requeued": q["id"]}])
+        self.assertEqual((self.stopped, self.remote), ([tid], [tid]))  # stopped at once in spite of the error, and once
+
+    def test_arret_sur_le_pc_impossible_au_rattrapage(self):
+        """PC out of reach: tried once here; the start of the resumption does it again."""
+        tid, d = self.cut_task()
+
+        def off(d, meta):
+            self.remote.append(d.name)
+            meta["remote_stop"] = {"error": "timed out"}
+            return False, "timed out"
+        surv = {"active": True, "account": "Personal", "why": "95 %"}
+        with mock.patch.object(core, "stop_remote", side_effect=Killed), self.assertRaises(Killed):
+            core.survival_sweep(surv=surv)
+        with mock.patch.object(core, "stop_remote", off):
+            for _ in range(2):
+                core.survival_sweep(surv={"active": False})
+        self.assertEqual((self.remote, len(core.queued_tasks())), ([tid], 1))
+        self.assertTrue(sys.modules["lost_workers"].link_lost(d, core.read_meta(d)))
+
+    def test_arret_demande_entre_deux_taches(self):
+        a, b = (self.cut_task(f"1208-170000-{x}")[0] for x in ("aaaa", "bbbb"))
+        surv = {"active": True, "account": "Personal", "why": "95 %"}
+        res = core.survival_sweep(surv=surv, stop=lambda: bool(self.stopped))
+        self.assertEqual((len(res["cut"]), len(self.stopped), len(core.queued_tasks())), (1, 1, 1))
+        core.survival_sweep(surv=surv)  # next start
+        self.assertEqual(sorted(self.stopped), [a, b])
+        self.assertEqual(sorted(q["meta"]["survival_resume"] for q in core.queued_tasks()), [a, b])
+
+    def test_events_reprise_rattrapee_hors_mode_survie(self):
+        write_quota({"Personal": (0.10, 0.5, 60)})
+        self.cut_task()
+        with mock.patch.object(core, "enqueue", side_effect=OSError("disk full")):
+            core.survival_sweep(surv={"active": True, "account": "Personal", "why": "95 %"})
+        logs, state = [], {}
+        with mock.patch.object(events, "log", logs.append):
+            with mock.patch.object(core, "enqueue", side_effect=OSError("disk full")):
+                for i in range(3):  # same error: said once
+                    events.survival_pass(state, 1000 + 31 * i)
+            self.assertEqual(len(logs), 1)
+            events.survival_pass(state, 2000)
+            events.survival_pass(state, 2031)
+        self.assertEqual(logs[1]["survival_late"][0]["requeued"], core.queued_tasks()[0]["id"])
+        self.assertEqual(len(logs), 2)
 
     def test_pas_de_coupure_sur_donnee_perimee(self):
         write_quota({"Personal": (0.99, 0.5, 30 * 60)})

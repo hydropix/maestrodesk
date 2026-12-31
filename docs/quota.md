@@ -78,7 +78,7 @@ under the hard limit below.
 
 `config.json` `"twins"` (setting `twins`): groups of interchangeable projects, `[["proj-a", "proj-b"], ...]`.
 No implicit rerouting by repository: the same repository is not the same state (stale clone, local branch,
-worktree, open editor). The rerouted prompt starts with a rule: fetch, work from the up-to-date remote branch, and
+worktree, open editor). A twin whose account is frozen (`freeze` item) is never used, even with a pass-through. The rerouted prompt starts with a rule: fetch, work from the up-to-date remote branch, and
 ask a `QUESTION:` without modifying anything if the task depends on work that is not there. `meta.json` records
 `rerouted_from` and `reroute_why`.
 
@@ -111,7 +111,21 @@ waking the Producer. On the 5-hour **and** 7-day windows of the **Producer's acc
 new tasks of the account are queued even with a pass-through, and direct messages and meetings are refused; from the
 cut threshold, running tasks are cut and requeued (resumption first), then resumed once no window blocks any more
 (under the threshold, or after that window's reset). Several windows over a threshold: the cut wins over the block,
-then the latest reset. Messages, the refusal and the Web Push name the window (`5h` / `7d`), its usage and its reset;
+then the latest reset.
+
+A cut survives a stop of `maestro-events` at any point (`survival_cut`, `_requeue_cut` in `dispatch/quota_routing.py`):
+
+| Step | Rule |
+|---|---|
+| Cut recorded | One write of `meta.json`: `cancelled` and `survival_cut`, with the id of the resumption (`requeued`). Mark `survival_due` in the task folder until that resumption is in the queue and the stop on the PC was tried |
+| Resumption | Queued at once, before the stop on the PC (up to 60 s) |
+| Left unfinished (service killed, disk full…) | Ended by the next check, limit reached or not (`late` of `survival_sweep`, `survival_late` in `events.jsonl`): same id, so never two resumptions, and each unread injected message goes once |
+| Service told to stop | No other task nor meeting is begun |
+| Killed before the stop on the PC | Tried by that check too, once; not verified, the start of the resumption stops the old worker first ([tasks](tasks.md#old-worker-stopped-before-a-relaunch)) |
+
+An error that lasts (project removed from the registry) is tried again every 30 s and logged once; nobody is notified.
+
+Messages, the refusal and the Web Push name the window (`5h` / `7d`), its usage and its reset;
 one push per blocking window. Only a probe younger than 20 min is trusted, per window.
 
 Not verified: the 7-day hard limit on the host with real probes (tested with the fakes of `tests/test_quota.py`,

@@ -62,6 +62,7 @@ Three-valued logic: stale (`metrics.json` over 180 s, quota over 45 min) or miss
 | SIGTERM arrives | What happens |
 |---|---|
 | Between two runs | Quits within 0.5 s |
+| During the hard limit | The cut of a task in progress ends, no other begins ([quota](quota.md#alerts-and-hard-limit)) |
 | During a run | The step in progress ends (message pasted, submitted and seen in the transcript; launch of a queued task…), the steps left are skipped (due again at the next start), `state.json` is written, then it quits |
 
 Duration: a message to the Producer takes 15 s at most; a launch usually a few seconds, 180 s at worst (`START_TIMEOUT`). systemd

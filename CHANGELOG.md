@@ -365,6 +365,11 @@ once releases start.
 - "To decide", on the PC and on the phone: the question asked first is on top. The questions of the tasks came before the registry
   items, the latest first. Chantiers stay above the decisions alone. **Upgrading**: deploy `dispatch` and `web` together, restart
   `maestro-web` and `maestro-events`, reload the pages. See [docs/registry-desk.md](docs/registry-desk.md#order).
+- Hard limit of the quota: a running task cut while `maestro-events` stops or is killed is no longer lost without a word: its
+  resumption is announced with the cut, queued before the slow stop on the PC, and created at the next start if it is missing, once,
+  with its unread messages. The service no longer begins another cut when it is told to stop. **Upgrading**: deploy `dispatch`,
+  restart `maestro-events`. See [docs/quota.md](docs/quota.md#alerts-and-hard-limit).
+- Quota: a task is no longer rerouted to a twin project whose account is frozen in the registry; it waits in the queue.
 - Desk: one damaged line (bytes that are not UTF-8) in the Producer's conversation no longer blocks its display and the sending of
   messages, even after a restart; it is skipped and reported in the journal. Same fix for the quota read in the output of a task.
   Damaged `postits.json`, `mindmaps.json` or `boxes.json`: the file is always set aside (`<name>.illisible-<date>`) and reported

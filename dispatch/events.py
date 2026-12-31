@@ -1395,7 +1395,11 @@ def survival_pass(state, now, push=None):
         return None
     state["survival_at"] = now
     cfg = core.load_config()
-    res = core.survival_sweep(cfg)
+    res = core.survival_sweep(cfg, stop=lambda: STOP["asked"])
+    failed = {c["task"]: c["error"] for c in res["late"] if c.get("error")}
+    if len(res["late"]) > len(failed) or failed != state.get("survival_failed", {}):  # the same error is logged once
+        log({"survival_late": res["late"]})
+    state["survival_failed"] = failed
     surv = res["surv"]
     sent = {k: v for k, v in (state.get("survival_pushed") or {}).items() if (v.get("resets") or 0) > now - 86400}
     state["survival_pushed"] = sent
@@ -1408,7 +1412,7 @@ def survival_pass(state, now, push=None):
     pend = state.setdefault("survival_counts", {})
     key = str(round((surv.get("resets") or 0) / 900))
     c = pend.setdefault(key, {"cut": 0, "meetings": 0})
-    c["cut"] += sum(1 for x in res["cut"] if x.get("requeued"))
+    c["cut"] += sum(1 for x in res["late"] + res["cut"] if x.get("requeued"))
     c["meetings"] += len(res["meetings"])
     for k in [k for k in pend if k != key]:
         del pend[k]

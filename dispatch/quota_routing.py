@@ -11,6 +11,7 @@ from pathlib import Path
 import i18n
 import prompts
 import settings
+from lost_workers import release
 from machine_state import memory_check, reach_check, same_repo
 from meeting_tools import MEETINGS, _last_turn_state, meeting_stop, read_meeting
 from runner import stop_remote, stop_worker
@@ -302,7 +303,7 @@ def _can_launch(level: str, n_running: int, kind: str, cap: int) -> bool:
 class _QuotaFacts:
     """What the quota rule decides on, read once by _quota_facts; the methods only compute: no file, clock nor network.
     cfg, project, account, producer; model, effort (of the task); qg, qb, ol (rule, budget, registry modules); states,
-    running, overrides, survival; mode, learnt, budgets (docs/quota-budget.md); queue, me (its entry of the task being
+    running, overrides, freezes, survival; mode, learnt, budgets (docs/quota-budget.md); queue, me (its entry of the task being
     examined); ahead = {account: number of tasks to let pass first}."""
 
     def __init__(self, **read):
@@ -323,6 +324,9 @@ class _QuotaFacts:
 
     def override(self, acc: str) -> dict | None:
         return next((o for o in self.overrides if self.ol.account_matches(o["account"], acc)), None)
+
+    def frozen(self, acc: str) -> bool:
+        return any(self.ol.account_matches(z["account"], acc) for z in self.freezes)
 
     def adaptive(self, acc: str) -> bool:
         """Levels mode with quota_reserve_mode=adaptive on the Producer's account (docs/quota-budget.md#adaptive-reserve):
@@ -364,7 +368,8 @@ def _quota_facts(cfg: dict, project: str, account: str, queued_id: str | None, m
     sts = qg.states(cfg, producer)
     running = running_by_account(cfg)
     queue = queued_tasks()
-    ovs = [o for o in ol.overrides(ol.load_items() or []) if o["active"]]
+    items = ol.load_items() or []
+    ovs, frozen = ([x for x in read(items) if x["active"]] for read in (ol.overrides, ol.freezes))
     surv = qg.survival(cfg, producer)
     try:  # budget (docs/quota-budget.md): its failure leaves the levels in charge; levels mode: only to show it
         qb = _quota_budget()
@@ -376,7 +381,7 @@ def _quota_facts(cfg: dict, project: str, account: str, queued_id: str | None, m
     except Exception:  # noqa: BLE001
         qb, learnt, buds, mode = None, {}, {}, "levels"
     return _QuotaFacts(cfg=cfg, project=project, account=account, producer=producer, model=model, effort=effort, qg=qg,
-                       qb=qb, ol=ol, states=sts, running=running, overrides=ovs, survival=surv, mode=mode, learnt=learnt,
+                       qb=qb, ol=ol, states=sts, running=running, overrides=ovs, freezes=frozen, survival=surv, mode=mode, learnt=learnt,
                        budgets=buds, queue=queue, me=next((q for q in queue if q["id"] == queued_id), None), ahead={})
 
 
@@ -419,7 +424,7 @@ def _quota_twin(f: _QuotaFacts, queued_id: str | None, loads_model: bool) -> tup
     cands = []
     for twin in twins_of(f.cfg, f.project):
         acc = account_of(f.cfg, f.cfg["projects"][twin]["machine"])
-        if not acc or acc == f.account:
+        if not acc or acc == f.account or f.frozen(acc):  # a freeze wins over a pass-through
             continue
         _read_ahead(f, acc, queued_id)
         if not f.accepts(acc, twin, "run"):
@@ -545,13 +550,14 @@ def quota_route(cfg: dict, project: str, kind: str = "run", queued_id: str | Non
 def enqueue(cfg: dict, kind: str, project: str, prompt: str, route: dict, model: str | None = None,
             effort: str | None = None, parent: str | None = None, session_id: str | None = None,
             at: float | None = None, extra: dict | None = None, attachments: list[str] | None = None,
-            loads_model: bool = False) -> str:
+            loads_model: bool = False, task_id: str | None = None) -> str:
     """Task accepted but put in the quota queue: folder and id right away (followed by tasks,
-    wait-any, `when task … ended`, cancellable by cancel_task); maestro-events launches it when the account allows."""
+    wait-any, `when task … ended`, cancellable by cancel_task); maestro-events launches it when the account allows.
+    task_id = id already announced (_requeue_cut): its folder may be there, half written. meta.json, last, makes the task."""
     model, effort = check_model(model), check_effort(effort)
-    task_id = new_task_id()
-    d = TASKS / task_id
-    d.mkdir()
+    d = TASKS / (task_id or new_task_id())
+    d.mkdir(exist_ok=bool(task_id))
+    task_id = d.name
     (d / "prompt.txt").write_text(prompt, encoding="utf-8")  # title; replaced by the full prompt at start
     (d / "queue.json").write_text(json.dumps({"kind": kind, "project": project, "prompt": prompt, "model": model,
                                               "effort": effort, "parent": parent,
@@ -718,55 +724,110 @@ def survival_block(cfg: dict, project: str) -> None:
         raise ValueError(i18n.t("core.refuse_limite_dure_de_quota_mode", s['why']))
 
 
+CUT_DUE = "survival_due"  # in the folder of a cut task until its resumption is queued and its stop on the PC was tried
+
+
 def survival_cut(cfg: dict, task_id: str, surv: dict) -> dict:
     """Stops a running task of the Producer's account (like cancel_task) and queues its resumption (continuation of the
     same session, SURVIVAL_RESUME), placed before the other queued tasks (arrival time = start of the
-    cut task). Returns {task, requeued, stopped, detail}."""
+    cut task). Returns {task, requeued, stopped, detail}. The service may be killed at any point: the cut is recorded in one
+    write, with the id of the resumption, and survival_sweep ends what is left; the slow stop on the PC comes last."""
     d = task_dir(task_id)
-    meta = read_meta(d)
-    stop_worker(meta)
-    cut = {"at": time.time(), "used": surv.get("used"), "resets": surv.get("resets"), "why": surv.get("why")}
-    meta.update(cancelled=True, seen=True, survival_cut=cut)
+    (d / CUT_DUE).touch()
+    meta = {**read_meta(d), "cancelled": True, "seen": True, "survival_cut": {
+        "at": time.time(), "used": surv.get("used"), "resets": surv.get("resets"), "why": surv.get("why"),
+        "requeued": new_task_id()}}
     write_meta(d, meta)
+    error = None
+    try:
+        _requeue_cut(cfg, d)
+    except Exception as e:  # noqa: BLE001  (the worker is stopped all the same; the mark stays: tried again)
+        error = e
+    ok, detail = stop_remote(d, meta)
+    write_meta(d, {**{k: meta[k] for k in ("remote_stop",) if k in meta}, **read_meta(d)})
+    if error:
+        raise error
+    (d / CUT_DUE).unlink(missing_ok=True)
+    return {"task": task_id, "requeued": meta["survival_cut"]["requeued"], "stopped": ok, "detail": detail}
+
+
+def _requeue_cut(cfg: dict, d: Path) -> str:
+    """Ends the cut recorded in d: launcher stopped, resumption queued under its announced id. May be done again: never two
+    resumptions, and an unread injected message goes once (marked first, then written in the prompt)."""
+    meta = read_meta(d)
+    cut = meta["survival_cut"]
+    new = cut["requeued"]
+    if not (d / "exit").exists():
+        stop_worker(meta)
     (d / "exit").write_text("143")
     (d / "notified").touch()
-    ok, detail = stop_remote(d, meta)
-    try:
-        started = time.mktime(time.strptime(meta.get("started", ""), "%Y-%m-%d %H:%M:%S"))
-    except ValueError:
-        started = None
-    route = {"account": surv.get("account"), "level": "survie",
-             "why": i18n.t("core.reprise_apres_coupure_par_la_limite", surv.get('why'))}
-    session = (read_output(d) or {}).get("session_id") or meta.get("session_id")
-    unread = [s for s in slips_of(d, {**meta, "cancelled": False}) if s["state"] == "late"]  # injected, never read
-    prompt = SURVIVAL_RESUME + ("\n\n" + SLIP_LATE + "\n\n---\n\n".join(slip_text(s) for s in unread) if unread else "")
-    new = enqueue(cfg, "follow", meta["project"], prompt, route, meta.get("model"), _inherit_effort(meta),
-                  parent=task_id, session_id=session, at=started, extra={"survival_resume": task_id},
-                  loads_model=bool(meta.get("loads_model")))
-    if unread:
-        _mark_sent(d, [s["id"] for s in unread], new)
-    meta = {**{k: meta[k] for k in ("remote_stop",) if k in meta}, **read_meta(d)}  # result of stop_remote: kept
-    meta["survival_cut"] = {**cut, "requeued": new}
-    write_meta(d, meta)
-    return {"task": task_id, "requeued": new, "stopped": ok, "detail": detail}
+    if not (TASKS / new / "meta.json").exists():
+        try:
+            started = time.mktime(time.strptime(meta.get("started", ""), "%Y-%m-%d %H:%M:%S"))
+        except ValueError:
+            started = None
+        unread = [s for s in slips_of(d, {**meta, "cancelled": False})
+                  if s["state"] == "late" or s.get("sent_to") == new]
+        if unread:
+            _mark_sent(d, [s["id"] for s in unread], new)
+        enqueue(cfg, "follow", meta["project"],
+                SURVIVAL_RESUME + ("\n\n" + SLIP_LATE + "\n\n---\n\n".join(slip_text(s) for s in unread) if unread else ""),
+                {"account": producer_account(cfg), "level": "survie",
+                 "why": i18n.t("core.reprise_apres_coupure_par_la_limite", cut.get("why"))},
+                meta.get("model"), _inherit_effort(meta), parent=d.name,
+                session_id=(read_output(d) or {}).get("session_id") or meta.get("session_id"), at=started,
+                extra={"survival_resume": d.name}, loads_model=bool(meta.get("loads_model")), task_id=new)
+    return new
 
 
-def survival_sweep(cfg: dict | None = None, surv: dict | None = None) -> dict:
+def _late_cuts(cfg: dict, stop) -> list[dict]:
+    """Ends the cuts left unfinished (service killed, disk full…): [{task, requeued} or {task, error}]. The stop on the PC is
+    tried once, by `release`: never on a resumption already started; not verified, its start tries again."""
+    res = []
+    for mark in sorted(TASKS.glob("*/" + CUT_DUE)):
+        if stop():
+            break
+        d = mark.parent
+        try:
+            if read_meta(d).get("survival_cut"):  # else killed before the cut was recorded: nothing was done
+                try:
+                    new = _requeue_cut(cfg, d)
+                finally:
+                    if not read_meta(d).get("remote_stop"):
+                        try:
+                            release(d)
+                        except ValueError:
+                            pass
+                res.append({"task": d.name, "requeued": new})
+            mark.unlink()
+        except Exception as e:  # noqa: BLE001  (tried again at the next pass)
+            res.append({"task": d.name, "error": f"{type(e).__name__}: {e}"})
+    return res
+
+
+def survival_sweep(cfg: dict | None = None, surv: dict | None = None, stop=None) -> dict:
     """Hard limit reached: cuts the running tasks of the Producer's account (requeued) and stops the running
-    meeting turns on its machines (no resumption: the Director relaunches). Returns {surv, cut, meetings}."""
+    meeting turns on its machines (no resumption: the Director relaunches). First, limit reached or not, ends the cuts left
+    unfinished (_late_cuts). stop(): true = nothing more is begun (the service is stopping). Returns {surv, late, cut,
+    meetings}."""
     cfg = cfg or load_config()
     surv = surv or survival_state(cfg)
-    res = {"surv": surv, "cut": [], "meetings": []}
+    stop = stop or (lambda: False)
+    res = {"surv": surv, "late": _late_cuts(cfg, stop), "cut": [], "meetings": []}
     if not surv.get("active"):
         return res
     producer = producer_account(cfg)
     for tid in running_by_account(cfg).get(producer, []):
+        if stop():
+            return res
         try:
             res["cut"].append(survival_cut(cfg, tid, surv))
         except Exception as e:  # noqa: BLE001  (one failed task does not stop the others)
             res["cut"].append({"task": tid, "error": f"{type(e).__name__}: {e}"})
     if MEETINGS.exists():
         for md in MEETINGS.iterdir():
+            if stop():
+                break
             try:
                 m = read_meeting(md)
                 if m.get("state") not in ("open", "concluding") or not m.get("turns"):
