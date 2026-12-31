@@ -206,6 +206,7 @@ class Sheets(unittest.TestCase):
             self.assertIn(f"tokenizer_path: {s['model']}/tokenizer.json\n", yaml)
             self.assertTrue(callable(st.language(lang).normalise))
         self.assertEqual(voice_lang.sheet("fr")["default"], "paul")
+        self.assertEqual(voice_lang.sheet("en")["default"], "michael")
         self.assertEqual(voice_lang.sheet("fr")["voices"], voice_lang.sheet("en")["voices"])  # SPEAK_VOICE is valid in both
 
 
