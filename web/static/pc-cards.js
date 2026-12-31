@@ -13,9 +13,11 @@ const MH_FIRST = 5, MH_STEP = 10, MH_MAX = 20; // MH_MAX = MACHINE_HIST (app.py)
 const mhShown = {}; // machine -> displayed rows (page memory)
 const machineTasks = (name) => [...(D?.tasks || []), ...(D?.older || [])].filter((t) => t.machine === name).slice(0, MH_MAX);
 const mTab = (name) => (mhOpen.has(name) ? 'tasks' : meetOldOpen.has('tab:' + name) ? 'meets' : '');
-function mhistHtml(m, hidden) {
-  const list = machineTasks(m.name).sort((a, b) => (a.age || 0) - (b.age || 0));
+// skip: ids already shown above the list (tiles of pc-list.js)
+function mhistHtml(m, hidden, skip) {
+  const all = machineTasks(m.name), list = all.filter((t) => !skip?.has(t.id)).sort((a, b) => (a.age || 0) - (b.age || 0));
   const n = Math.max(MH_FIRST, mhShown[m.name] || 0);
+  if (!list.length && all.length) return '';
   const rows = !list.length ? ('<div class="act-none">' + i18n.t('ui.aucune_tache_recente_sur_ce_pc') + '</div>')
     : list.slice(0, n).map((t) => histRow(t, true)).join('') +
       (list.length > n || n > MH_FIRST ? `<div class="m-hist-foot">${list.length > n ? `<button type="button" class="key win-btn" data-mhist-more="${esc(m.name)}">${i18n.t('ui.voir_plus', Math.min(MH_STEP, list.length - n))}</button>` : ''}` +
@@ -185,7 +187,8 @@ function machFacts(m) {
 }
 const badgeHtml = (b) => `<span class="m-badge" title="${b.title}">${esc(b.t)}</span>`;
 const machDial = (m, f, cls) => dialHtml(f.Q, m.running, f.Q.aria + f.Q.seen + (f.conn ? ' · ' + f.conn : ''), cls);
-const machChips = (m, f, beside) => `<div class="m-q" data-tm title="${esc((i18n.t('ui.compte') + ' ') + (m.account || m.name) + f.Q.seen + (beside && f.conn ? ' · ' + f.conn : ''))}">${chipsHtml(f.Q, i18n.t('ui.quota_releve_a_la_prochaine_tache'), false, beside)}</div>`;
+// conn: end of the login in the tooltip too (pane: no dial to say it)
+const machChips = (m, f, conn) => `<div class="m-q" data-tm title="${esc((i18n.t('ui.compte') + ' ') + (m.account || m.name) + f.Q.seen + (conn && f.conn ? ' · ' + f.conn : ''))}">${chipsHtml(f.Q, i18n.t('ui.quota_releve_a_la_prochaine_tache'), false)}</div>`;
 // Name of a PC: Shift + click = rename (pcCardsInit), nothing on a plain click. Phone: text
 const machName = (m) => (isPhone() ? `<span class="eng">${esc(m.place || m.name)}</span>`
   : `<button type="button" class="eng eng-btn" data-rename="${esc(m.name)}" title="${i18n.t('ui.renommer_la_machine', esc(m.name))}">${esc(m.place || m.name)}</button>`);

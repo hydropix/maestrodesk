@@ -1,8 +1,8 @@
 'use strict';
 /* MaestroDesk: card « Machines » (docs/machines-card.md): one row of fixed height per PC, in the order the user gave, and a
    pane for the chosen one (a second one when wide). Tasks never change its size, its place nor the order of its rows. A PC
-   can leave it for a card of its own (m:<machine>, pc-cards.js); its row stays. A row only informs: nothing in it has an action,
-   a tooltip or a cursor of its own. Three gestures: click = choose the PC, drag = order, drag onto the floor = card of its own. On the phone: the list, then one panel per PC.
+   can leave it for a card of its own (m:<machine>, pc-cards.js); its row stays. A row only informs: nothing in it has an action
+   or a cursor of its own; tooltips give the details. Three gestures: click = choose the PC, drag = order, drag onto the floor = card of its own. On the phone: the list, then one panel per PC.
    Each row and each pane is written on its own (machPut), so that scroll, selection and a drag go on.
    Loaded after pc-cards.js and before app.js, whose names it uses at the call only. */
 
@@ -10,7 +10,7 @@ const PCS_ID = 'pcs', PCS_SIZE = [1000, 560], PCS_MIN = [380, 320], PCS_OWN = [5
 const PCS_COLS = [900, 1500]; // width from which the pane goes beside the list, from which a second pane shows
 // Kept in the layout (key `pcs`): order (PCs gone from the registry included: they come back to their place), sel and prev
 // (panes), out (PCs in their own card). common: order of the desktop layout, read by the phone
-const pcs = { order: [], sel: '', prev: '', out: new Set(), common: null, cols: 0, drag: null, upAt: -1e9, el: null, list: null, sum: null, live: null, rows: new Map(), panes: [] };
+const pcs = { order: [], sel: '', prev: '', out: new Set(), common: null, cols: 0, drag: null, upAt: -1e9, el: null, list: null, sum: null, live: null, rows: new Map(), panes: [], tabs: new Map() }; // tabs: PC -> tab of its pane, not kept
 function pcsLoad(s) {
   const names = (x) => (Array.isArray(x) ? [...new Set(x.filter((n) => typeof n === 'string'))] : []);
   Object.assign(pcs, { order: names(s?.order), sel: String(s?.sel || ''), prev: String(s?.prev || ''), out: new Set(names(s?.out)) });
@@ -68,35 +68,32 @@ const pcsState = (f) => (f.off ? (f.R ? i18n.t('ui.pcs_eteint_releve', tm(esc(ag
 // Running tasks and meetings, oldest first: one that starts goes last, one that waits for the user stays where it is
 const pcsActs = (P) => [...P.act].sort((a, b) => (b.s || 0) - (a.s || 0));
 // One line, always there: what waits for the user, lines of the modules (shutting down...), alerts, sign-in; else `calm`.
-// full = pane: all of them, with their buttons. Row: text only, the first one and how many more; a line of a module that can be
-// clicked in the pane (a shutdown under way) comes first
+// full = panel of the phone: all of them, with their buttons. 'act' = pane: only those with a button, nothing without one. Row: text
+// only, the first one and how many more (all on hover); a line of a module that can be clicked in the pane (a shutdown under way) comes first
 function pcsNotice(m, f, full, calm) {
-  const it = [...f.P.act.filter((a) => a.k === 'blk').map((a) => ({ c: 'bk', t: `${i18n.t('ui.a_toi')} : ${a.a}`, btn: blkDoneBtn(a.id, a.a) })),
+  const all = [...f.P.act.filter((a) => a.k === 'blk').map((a) => ({ c: 'bk', t: `${i18n.t('ui.a_toi')} : ${a.a}`, btn: blkDoneBtn(a.id, a.a) })),
     ...cardNotes(m).map((n) => ({ c: n.tone === 'warn' ? 'al' : '', t: n.text, note: n })), ...f.badges.map((b) => ({ c: 'al', t: b.t, title: b.title }))];
+  const it = full === 'act' ? all.filter((x) => x.btn || x.note?.btn) : all;
+  if (!it.length && full === 'act') return '';
   if (!it.length) return `<div class="pcs-av"><span>${calm}</span></div>`;
   if (!full) {
     const top = it.find((x) => x.note?.btn) || it[0];
-    return `<div class="pcs-av ${top.c}"><span>${esc(top.t)}</span>${it.length > 1 ? `<b>+${it.length - 1}</b>` : ''}</div>`;
+    return `<div class="pcs-av ${top.c}" title="${esc(it.map((x) => x.t + (x.title ? '\n' + x.title : '')).join('\n'))}"><span>${esc(top.t)}</span>${it.length > 1 ? `<b>+${it.length - 1}</b>` : ''}</div>`;
   }
   return `<div class="pcs-av">${it.map((x) => (x.note?.btn ? `<button type="button" class="m-note ${esc(x.note.tone)}" data-card-note="${esc(x.note.key)}" data-machine="${esc(m.name)}">${esc(x.t)}</button>`
     : `<span class="${x.c}" title="${esc(x.title || x.t)}">${esc(x.t)}</span>${x.btn || ''}`)).join('')}</div>`;
 }
-// Small gauges of a row; `text`: the same in words (phone), with the details in the panel of a PC
+// Small gauges of a row; `text`: the same in words (phone), with the details in the panel of a PC. On hover, what they do not
+// show: the pane does not repeat them. data-tm: a tooltip that changes does not rewrite the row
 function pcsMini(R) {
   if (!R) return '<div class="pcs-mini"></div>';
-  const one = (k, v, bar, lv) => `<div class="${lv}">${k}<b>${v}</b>${meter(bar, 0, lv)}</div>`;
-  return `<div class="pcs-mini${R.offline || R.age > 180 ? ' stale' : ''}">${one('CPU', pcsPc(R.cpu.v), R.cpu.v, R.cpu.lvl)}${one(i18n.t('ui.pcs_mem'), pcsPc(R.ram.v), R.ram.v, R.ram.lvl)}` +
-    `${R.gpu ? one('VRAM', pcsPc(R.gpu.vram), R.gpu.vram, R.gpu.lvl) : '<div></div>'}${R.disk ? one(i18n.t('ui.disque'), go(R.disk.free), R.disk.pc, R.disk.lvl) : ''}</div>`;
-}
-// Pane of the card: what the small gauges of the row do not say
-function pcsMore(R, aged) {
-  if (!R) return resHtml(R);
-  const one = (k, v, lv, tip = '') => `<div class="res ${lv}" title="${esc(tip || `${k} ${v}`)}"><span class="res-k">${k}</span><span class="res-v">${esc(v)}</span></div>`;
-  const cells = [one('CPU', i18n.t('ui.pic_0', pcsPc(R.cpu.peak)), R.cpu.lvl, i18n.t('ui.charge_processeur_trait_pic_sur_30')), one(i18n.t('ui.memoire_2'), R.ram.txt, R.ram.lvl, [R.ram.txt, R.ram.tip].filter(Boolean).join('\n')),
-    ...(R.gpu ? [one('GPU', pcsPc(R.gpu.v) + (R.gpu.temp >= 75 ? `, ${R.gpu.temp} °C` : ''), R.gpu.lvl, i18n.t('ui.calcul_pic_c_barre_memoire_video', R.gpu.name, pcsPc(R.gpu.v), pcsPc(R.gpu.peak), R.gpu.temp ?? '?')), one('VRAM', R.gpu.txt, R.gpu.lvl)] : []),
-    ...(R.disk ? [one(i18n.t('ui.disque'), R.disk.id, R.disk.lvl, i18n.t('ui.0_1_libres', R.disk.id, go(R.disk.free)) + (R.disk.others.length ? '\n' + i18n.t('ui.autres_0', R.disk.others.map((d) => i18n.t('ui.0_1_libres', d.id, go(d.free))).join(', ')) : ''))] : [])];
-  const stale = R.offline || R.age > 180;
-  return `<div class="m-res pcs-res${stale ? ' stale' : ''}${R.gpu ? '' : ' few'}">${cells.join('')}${stale && !aged ? `<div class="res-note">${i18n.t('ui.dernier_releve', tm(esc(ago(R.age))))}</div>` : ''}</div>`;
+  const stale = R.offline || R.age > 180, old = stale ? i18n.t('ui.dernier_releve', ago(R.age)) : '';
+  const one = (k, v, bar, lv, tip) => `<div class="${lv}" data-tm title="${esc([...tip, old].filter(Boolean).join('\n'))}">${k}<b>${v}</b>${meter(bar, 0, lv)}</div>`;
+  const free = (d) => i18n.t('ui.0_1_libres', d.id, go(d.free));
+  return `<div class="pcs-mini${stale ? ' stale' : ''}">${one('CPU', pcsPc(R.cpu.v), R.cpu.v, R.cpu.lvl, [`CPU ${pcsPc(R.cpu.v)}`, i18n.t('ui.pic_sur_30_min', Math.round(R.cpu.peak))])}` +
+    `${one(i18n.t('ui.pcs_mem'), pcsPc(R.ram.v), R.ram.v, R.ram.lvl, [`${i18n.t('ui.memoire_2')} ${R.ram.txt}`, R.ram.tip])}` +
+    `${R.gpu ? one('VRAM', pcsPc(R.gpu.vram), R.gpu.vram, R.gpu.lvl, [`VRAM ${R.gpu.txt}`, i18n.t('ui.calcul_pic_c_barre_memoire_video', R.gpu.name, pcsPc(R.gpu.v), pcsPc(R.gpu.peak), R.gpu.temp ?? '?')]) : '<div></div>'}` +
+    `${R.disk ? one(i18n.t('ui.disque'), go(R.disk.free), R.disk.pc, R.disk.lvl, [free(R.disk), R.disk.others.length ? i18n.t('ui.autres_0', R.disk.others.map(free).join(', ')) : '']) : ''}</div>`;
 }
 function pcsText(R, long) {
   if (!R) return `<div class="pcs-tx">${i18n.t('ui.ressources_premier_releve_dans_la_minute')}</div>`;
@@ -119,30 +116,30 @@ const pcsTile = (p, done) => {
   return `<div class="pcs-t ${p.k}" role="button" tabindex="0"${goAttr(p)}>${p.k === 'meet' ? meetMark(p) : `<span class="led ${ledOf(p)}"></span>`}<span class="ti">${esc(p.t || projShort(p.n))}</span>` +
     `<span class="su"><span>${sub}</span>${run ? (p.d ? `<b>${tm(p.d)}</b>` : '') : p.a ? `<b>${tm(esc(p.a))}</b>` : ''}</span>${done ? blkDoneBtn(p.id, p.a) : ''}</div>`;
 };
-const pcsTab = (name) => mTab(name) || (meetOldOpen.has('veille:' + name) ? 'idle' : '');
-// Head of a PC. In the card, its row is always in the list next to the pane: only what the row does not say, under the name.
-// On the phone the list is on another screen: all of it. Same number of lines whatever they say
+const pcsTab = (name) => pcs.tabs.get(name) || 'tasks'; // one tab is always open; Tasks each time a PC comes to its pane
+// Head of a PC. In the card, its row is always in the list next to the pane: its name, its commands and its quotas (share and reset of
+// each window). On the phone the list is on another screen: all of it
 function paneHead(m, f, ph) {
   const { P } = f, off = f.off && P.act.length; // off with a meeting open: the row counts the meeting
   if (ph) return `<div class="pcs-hd">${machDial(m, f, 'sm')}<div class="pcs-id"><div class="pcs-l1">${machName(m)}${pcsLed(f)}<span class="st">${pcsState(f)}</span>${stateActsHtml(m)}</div>
       ${pcsNotice(m, f, true, P.act.length ? pcsCounts(P) : f.lastTxt)}</div></div>`;
   return `<div class="pcs-hd"><div class="pcs-id"><div class="pcs-l1">${machName(m)}<span class="st">${off ? pcsState(f) : ''}</span>${pcsIco('out', m)}${stateActsHtml(m)}</div>
-      ${machChips(m, f, true)}${pcsNotice(m, f, true, '')}</div></div>`;
+      ${machChips(m, f, true)}</div></div>`;
 }
 // Pane of a PC in the card, and its panel on the phone
 function paneHtml(m) {
-  const f = machFacts(m), { P, Q } = f, ph = isPhone(), nm = esc(m.name), tab = pcsTab(m.name);
+  const f = machFacts(m), { P, Q } = f, ph = isPhone(), nm = esc(m.name), tab = pcsTab(m.name) === 'idle' && !P.idle.length ? 'tasks' : pcsTab(m.name);
   const tasks = machineTasks(m.name), live = tasks.filter((t) => !archived(t)).length;
   const meets = (D?.meetings || []).filter((x) => x.machine === m.name && !meetLive(x)).length;
   const btn = (k, label, n, extra = '') => `<button type="button" class="pcs-tab" role="tab" data-pcs-tab="${k}" data-m="${nm}" aria-selected="${tab === k}">${label} <b>${n}</b>${extra}</button>`;
   const quota = (w) => `<b>${w.pc} %</b> ${w.fresh ? i18n.t('ui.repartie') : '↻ ' + resetAt(w.reset)}`;
-  const first = P.act.find((a) => a.k === 'blk'); // its « Done » is on the line of the header
-  const list = tab === 'tasks' ? mhistHtml(m, false) : tab === 'meets' ? meetsHtml(m, false)
+  const first = P.act.find((a) => a.k === 'blk'); // its « Done » is on the line of the notices
+  const list = tab === 'tasks' ? mhistHtml(m, false, new Set([...P.act, ...P.recent].map((p) => p.id))) : tab === 'meets' ? meetsHtml(m, false)
     : tab === 'idle' ? `<div class="drawer-list m-tabp" role="tabpanel">${P.idle.map((n) => `<button type="button" class="dchip" data-project="${esc(n)}" title="${i18n.t('ui.ecrire_au_producer_au_sujet_de', esc(n))}"><span class="led"></span><span>${esc(projShort(n))}</span></button>`).join('')}</div>` : '';
   return `<div class="machine pcs-m${f.off ? ' is-off' : ''}${P.ask || P.blk ? ' c-ask' : ''}" style="${phase()}">
     ${paneHead(m, f, ph)}
-    ${ph ? `${pcsText(f.R, true)}<div class="pcs-tx" data-tm title="${esc((i18n.t('ui.compte') + ' ') + (m.account || m.name) + Q.seen)}">${Q.five ? i18n.t('ui.pcs_quota', quota(Q.five)) + (Q.week ? ', ' + i18n.t('ui.pcs_semaine', quota(Q.week)) : '') : i18n.t('ui.quota_releve_a_la_prochaine_tache')}</div>` : pcsMore(f.R, f.off && !P.act.length)}
-    <div class="pcs-body" data-scroll><div class="pcs-wells">${pcsActs(P).map((p) => pcsTile(p, p.k === 'blk' && p !== first)).join('')}${P.recent.map((p) => pcsTile(p)).join('')}</div>${list}</div>
+    ${ph ? `${pcsText(f.R, true)}<div class="pcs-tx" data-tm title="${esc((i18n.t('ui.compte') + ' ') + (m.account || m.name) + Q.seen)}">${Q.five ? i18n.t('ui.pcs_quota', quota(Q.five)) + (Q.week ? ', ' + i18n.t('ui.pcs_semaine', quota(Q.week)) : '') : i18n.t('ui.quota_releve_a_la_prochaine_tache')}</div>` : ''}
+    <div class="pcs-body" data-scroll>${ph ? '' : pcsNotice(m, f, 'act')}<div class="pcs-wells">${pcsActs(P).map((p) => pcsTile(p, p.k === 'blk' && p !== first)).join('')}${P.recent.map((p) => pcsTile(p)).join('')}</div>${list}</div>
     <div class="pcs-ft" role="tablist">${btn('tasks', i18n.t('ui.taches'), tasks.length, live ? `<span class="m-hist-live" title="${i18n.t('ui.en_cours_ou_a_lire', live)}"><span class="dot"></span>${live}</span>` : '')}${btn('meets', i18n.t('ui.reunions'), meets)}${P.idle.length ? btn('idle', i18n.t('ui.pcs_en_veille'), P.idle.length) : ''}
       <span class="pcs-sp"></span>${cardLinksHtml(m)}<button type="button" class="key win-btn m-meet-new" data-meet-new="${nm}" title="${i18n.t('ui.reunion_de_reflexion_avec_le_lead')}">${i18n.t('ui.reunion')}</button></div></div>`;
 }
@@ -195,6 +192,7 @@ function renderPcs() {
   pcsCols();
   let dirty = fresh;
   const F = new Map(list.map((m) => [m.name, machFacts(m)])), shown = pcsPanes(list), ph = isPhone();
+  if (!ph) for (const name of pcs.tabs.keys()) if (!shown.includes(name)) pcs.tabs.delete(name); // back in a pane: Tasks again
   if (!pcs.drag?.moved) { // a row being dragged: rows come, go and move once it is dropped
     for (const [name, el] of pcs.rows) if (!F.has(name)) { el.remove(); pcs.rows.delete(name); dirty = true; }
     list.forEach((m, i) => {
@@ -235,7 +233,7 @@ function renderPcs() {
 
 // ---------- choosing, detaching ----------
 function pcsPick(name) {
-  if (isPhone()) { phOpen('m:' + name); return; }
+  if (isPhone()) { if (pcs.tabs.delete(name)) pcsRedraw(); phOpen('m:' + name); return; }
   if (pcs.out.has(name)) { pcsGo('m:' + name); return; }
   if (pcs.panes.some((p) => p.dataset.pcPane === name)) return;
   pcs.prev = pcs.sel; pcs.sel = name;
@@ -328,11 +326,9 @@ function pcsInit() {
     const o = e.target.closest('[data-pcs-out],[data-pcs-back]');
     if (o) { pcsOut(o.dataset.pcsOut ?? o.dataset.pcsBack, o.dataset.pcsOut != null); return; }
     const t = e.target.closest('.pcs-tab');
-    if (t) { // Tasks, Meetings, Asleep: one at a time, a second click folds it (same keys as the tabs and the drawer of a card)
-      const name = t.dataset.m, k = t.dataset.pcsTab, on = pcsTab(name) !== k;
-      mhOpen.delete(name); meetOldOpen.delete('tab:' + name); meetOldOpen.delete('veille:' + name);
-      if (on) { if (k === 'tasks') mhOpen.add(name); else meetOldOpen.add((k === 'meets' ? 'tab:' : 'veille:') + name); }
-      pcsRedraw(); save(); return;
+    if (t) { // Tasks, Meetings, Asleep: one at a time, one always open
+      if (pcsTab(t.dataset.m) !== t.dataset.pcsTab) { pcs.tabs.set(t.dataset.m, t.dataset.pcsTab); pcsRedraw(); }
+      return;
     }
     const ln = e.target.closest('.pcs-ln');
     if (ln) pcsPick(ln.dataset.pc);

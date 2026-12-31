@@ -1,13 +1,14 @@
 """Card « Machines » (web/static/pc-list.js): one row per PC and a pane. The order is the user's (mouse, keyboard, kept after
 a reload, a new PC last); three tasks that start move nothing; a PC leaves for its own card and comes back to its row; the
 places of the cards of before « Machines » stay in the layout; a detached PC never lands on another window, except dropped there
-by hand; a row has no button and its pane does not repeat it. Test desk on another port, fake data, headless Chromium.
+by hand; a row has no button and its pane repeats only the name and the quotas, open on its tasks. Test desk on another port, fake data, headless Chromium.
 Screenshots: MAESTRO_SHOTS=<folder> python3 -m unittest tests.test_machines_card"""
 import os, sys  # noqa: E401
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lang_fr  # noqa: E402,F401
 import base64
 import json
+import re
 import shutil
 import subprocess
 import tempfile
@@ -80,6 +81,91 @@ class DetachedPlace(unittest.TestCase):
             with self.subTest(old=old, windows=list(windows)):
                 self.assertNotEqual(at, old)
                 self.assertFree(at, windows, *size)
+
+
+# Row, pane, own card and phone panel as HTML: the real scripts, the rest of the desk stubbed
+PANE_JS = """const TEXTS = %s, FILES = %s, D = %s;
+const i18n = { locale: 'fr-FR', many: (n) => n > 1, t: (k, ...a) => { if (!(k in TEXTS)) throw new Error('texte ' + k); return TEXTS[k].replace(/\\{(\\d)\\}/g, (_, i) => a[+i]); } };
+const document = { querySelector: () => null }, window = {}, world = {}, sigs = {}, isMach = () => false;
+const mhOpen = new Set(), meetOldOpen = new Set(), WIN_ICO = { meet: '' }, MOD = { cards: [], notes: [] };
+let phone = false;
+const isPhone = () => phone, archived = (t) => t.state !== 'running', taskTitle = (t) => t.title, dur = (s) => s + ' s', meetLive = (x) => x.state === 'open', meetsHtml = () => '[réunions]';
+const histRow = (t) => '[ligne ' + t.id + ']', blkDoneBtn = (id) => '[fait ' + id + ']';
+eval(FILES.join('\\n') + `
+  const out = {}, m = (n) => D.machines.find((x) => x.name === n), row = (n) => pcsRowHtml(m(n), machFacts(m(n)));
+  for (const { name } of D.machines) out[name] = { row: row(name), pane: paneHtml(m(name)), own: machineHtml(m(name)) };
+  pcs.tabs.set('pris', 'meets'); out.meets = paneHtml(m('pris'));
+  pcs.tabs.set('pris', 'idle'); out.idle = paneHtml(m('pris')); pcs.tabs.clear();
+  phone = true; out.phone = paneHtml(m('pris'));
+  console.log(JSON.stringify(out));`);"""
+
+
+@unittest.skipUnless(shutil.which("node"), "node absent")
+class PaneContent(unittest.TestCase):
+    """What the row, the pane, the own card and the phone panel say, without a browser."""
+
+    @classmethod
+    def setUpClass(cls):
+        now, g = time.time(), 2 ** 30
+        res = {"at": now, "cpu": 58, "hist": [[0, 81, 64, 72]] + [[0, 58, 64, 72]] * 3, "ram": {"used": 41 * g, "total": 64 * g}, "commit": {"used": 10 * g, "total": 90 * g},
+               "gpus": [{"util": 72, "mem_used": 14 * 1024, "mem_total": 24 * 1024, "temp": 79, "name": "Carte"}],
+               "disks": [{"id": "C:", "size": 1000 * g, "free": 412 * g}, {"id": "D:", "size": 1000 * g, "free": 700 * g}]}
+        quota = {"at": now, "five_hour": {"used": .46, "resets": now + 7600}, "seven_day": {"used": .31, "resets": now + 3 * 86400}}
+        pc = lambda name, **kw: {"name": name, "account": "compte", "projects": [], "quota": quota, "metrics": res, "health": {}, **kw}
+        t = lambda i, m, state, **kw: {"id": i, "project": "p", "machine": m, "title": "Titre " + i, "state": state, "age": 60, "duration": 60, **kw}
+        data = {"machines": [pc("libre"), pc("eteint", metrics={**res, "offline": True, "at": now - 7200}), pc("pris", running=1, metrics={**res, "cpu": 97, "hist": [[0, 97, 64, 72]] * 4})],
+                "tasks": [t("t1", "pris", "running"), t("t2", "pris", "running", blocked={"action": "Brancher la tablette", "since": now - 60}), t("t3", "pris", "done"), t("t4", "libre", "done")], "older": [], "meetings": []}
+        root = desk_src.STATIC.parent.parent
+        files = [(desk_src.STATIC / f).read_text(encoding="utf-8").replace("'use strict';", "", 1) for f in ("desk-dom.js", "seuils.js", "pc-gauges.js", "pc-cards.js", "pc-list.js")]
+        js = PANE_JS % ((root / "i18n" / "fr.json").read_text(encoding="utf-8"), json.dumps(files), json.dumps(data))
+        r = subprocess.run(["node", "-"], input=js, capture_output=True, text=True, encoding="utf-8", timeout=30)
+        assert r.returncode == 0, r.stderr
+        cls.out = json.loads(r.stdout)
+
+    def test_pane_has_quotas_and_no_resource(self):
+        for name in ("libre", "eteint", "pris"):
+            with self.subTest(pc=name):
+                pane = self.out[name]["pane"]
+                self.assertIn("5 h <b>46 %</b>", pane)
+                self.assertIn("sem. <b>31 %</b>", pane)
+                self.assertEqual(pane.count('class="q-r">↻ '), 2, "les deux remises à zéro")
+                for word in ("CPU", "VRAM", "GPU", "Mémoire", "C:", "Go", "m-res", 'class="dial', "Au travail", "Au repos"):
+                    self.assertNotIn(word, pane)
+
+    def test_details_on_hover_of_the_row(self):
+        for name, words in (("libre", ("pic sur 30 min : 81 %", "Mémoire 41,0 / 64 Go", "VRAM 14,0 / 24 Go", "Carte : calcul 72 %", "79 °C", "C: 412 Go libres", "autres : D: 700 Go libres")), ("eteint", ("dernier relevé il y a 2 h",))):
+            tips = " ".join(re.findall(r'title="([^"]*)"', self.out[name]["row"])).replace("\u00a0", " ").replace("\u202f", " ")
+            for word in words:
+                self.assertIn(word, tips)
+
+    def test_tasks_tab_by_default(self):
+        sel = lambda html: re.findall(r'data-pcs-tab="(\w+)"[^>]*aria-selected="true"', html)
+        for name in ("libre", "eteint", "pris"):
+            self.assertEqual(sel(self.out[name]["pane"]), ["tasks"], name)
+        self.assertEqual([sel(self.out[k]) for k in ("meets", "idle", "phone")], [["meets"], ["tasks"], ["tasks"]], "En veille vide : Tâches")
+        self.assertIn("[ligne t4]", self.out["libre"]["pane"])
+        self.assertIn("Aucune tâche récente", self.out["eteint"]["pane"])
+        self.assertIn("[réunions]", self.out["meets"])
+        self.assertNotIn("[ligne", self.out["meets"])
+
+    def test_running_tasks_not_listed_twice(self):
+        pane = self.out["pris"]["pane"]
+        self.assertEqual([pane.count(f'data-task="{i}"') + pane.count(f"[ligne {i}]") for i in ("t1", "t2", "t3")], [1, 1, 1])
+        self.assertNotIn("Aucune tâche récente", pane)
+
+    def test_only_what_can_be_acted_on_in_the_pane(self):
+        row, pane = self.out["pris"]["row"], self.out["pris"]["pane"]
+        self.assertIn("Brancher la tablette", pane)
+        self.assertEqual(pane.count("[fait t2]"), 1)
+        self.assertNotIn("97 %", pane)  # the alert has no button: on the row, whole on hover
+        self.assertRegex(row, r'class="pcs-av bk" title="[^"]*Brancher la tablette[^"]*CPU 97 %')
+        self.assertNotIn("pcs-av", self.out["libre"]["pane"], "aucune ligne vide")
+
+    def test_seen_without_the_list(self):
+        """Own card and phone panel: quotas and resources stay."""
+        for html in (self.out["pris"]["own"], self.out["phone"]):
+            for word in ("46 %", "31 %", "CPU", "97 %", "412"):
+                self.assertIn(word, html)
 
 
 @unittest.skipUnless(tl.CHROMIUM and tl.VENV_PY.exists(), "Chromium ou venv de dispatch absent")
@@ -282,7 +368,7 @@ class MachinesCard(unittest.TestCase):
         self.assertEqual(self.b.js("[pos['m:dortoir'], [...pcs.out]]"), [at, ["dortoir"]])
 
     def test_row_informs_pane_commands(self):
-        """No button on a row; the pane has them all and repeats nothing of the row but the name. A shutdown under way: text on the
+        """No button on a row; the pane has them all and repeats nothing of the row but the name and the quotas. A shutdown under way: text on the
         row, before the rest, and a button in the pane."""
         now, g = time.time(), 2 ** 30
         res = {"at": now, "cpu": 58, "hist": [[0, 81, 64, 72]] + [[0, 58, 64, 72]] * 3, "ram": {"used": 41 * g, "total": 64 * g}, "commit": {"used": 10 * g, "total": 90 * g},
@@ -293,17 +379,22 @@ class MachinesCard(unittest.TestCase):
         self.load()
         self.b.js("""Maestro.modules.define('demo', (desk) => { desk.cardButton({ place: 'state', icon: 'screen', id: 'x', label: 'Demo', click: (m) => { window.__btn = m.name; } });
           desk.cardNote({ id: 'n', text: (m) => (window.__note && m.name === 'atelier' ? 'Extinction dans moins de 15 s' : ''), click: (m) => { window.__stop = m.name; } }); desk.cardsChanged(); }); 1""")
-        self.b.wait("!!document.querySelector('.pcs-pane .hact') && !!document.querySelector('.pcs-pane .pcs-res')")
+        self.b.wait("!!document.querySelector('.pcs-pane .hact') && document.querySelectorAll('.pcs-pane .q-chip').length === 2")
         text = lambda sel: self.b.js(f"document.querySelector({json.dumps(sel)}).innerText").replace("\u00a0", " ").replace("\u202f", " ")
         row, pane = text(self.row("atelier")), text(".pcs-pane .pcs-m")
         for word in ("46", "58 %", "64 %", "412", "1 tâche"):
             self.assertIn(word, row)
-        for word in ("46 %", "46%", "58 %", "64 %", "412", "1 tâche", "Au travail"):
+        for word in ("58 %", "64 %", "412", "1 tâche", "Au travail", "81 %", "Go", "C:"):
             self.assertNotIn(word, pane)
-        for word in ("31 %", "81 %", "41,0 / 64 Go", "72 %", "79 °C", "14,0 / 24 Go", "C:"):
+        for word in ("46 %", "31 %"):
             self.assertIn(word, pane)
         self.assertEqual(self.b.js("document.querySelectorAll('.pcs-pane .q-r').length"), 2, "les deux remises à zéro")
-        self.assertEqual(self.b.js("document.querySelectorAll('.pcs-pane :is(.dial, .bar, .pcs-l1 .led)').length"), 0)
+        self.assertEqual(self.b.js("""(() => { const p = document.querySelector('.pcs-pane .pcs-id').getBoundingClientRect(), r = [...document.querySelectorAll('.pcs-pane .q-chip')].map((e) => e.getBoundingClientRect());
+          return [r.every((x) => x.right <= p.right + 1), r[0].top === r[1].top]; })()"""), [True, True], "une seule ligne, rien de coupé")
+        tips = self.b.js("[...document.querySelectorAll('.pcs-ln[data-pc=atelier] .pcs-mini > div')].map((e) => e.title).join(' ')").replace("\u00a0", " ").replace("\u202f", " ")
+        for word in ("81 %", "41,0 / 64 Go", "72 %", "79 °C", "14,0 / 24 Go", "C:"):
+            self.assertIn(word, tips)
+        self.assertEqual(self.b.js("document.querySelectorAll('.pcs-pane :is(.m-res, .dial, .bar, .pcs-l1 .led)').length"), 0)
         self.click(".pcs-pane .hact")
         self.assertEqual(self.b.js("[window.__btn, document.querySelector('.pcs-pane [data-pcs-out]').getAttribute('aria-label')]"), ["atelier", "Détacher, Atelier"])
         # one column of tiles, over the whole width
@@ -319,12 +410,12 @@ class MachinesCard(unittest.TestCase):
         self.shot("machines-volet")
 
     OWN_ACTION = """[...document.querySelectorAll('.pcs-ln')].flatMap((ln) => [...ln.querySelectorAll('*')].filter((e) => e.closest('button, a, input, select, textarea, summary, label, [tabindex], [contenteditable], [role=button], [role=link], [role=tab]') !== ln
-      || e.hasAttribute('title') || e.tagName === 'title' || [...e.attributes].some((a) => a.name.startsWith('on') || (a.name.startsWith('data-') && a.name !== 'data-tm'))
+      || (e.hasAttribute('title') && !e.matches('.pcs-mini > div, .pcs-av')) || e.tagName === 'title' || [...e.attributes].some((a) => a.name.startsWith('on') || (a.name.startsWith('data-') && a.name !== 'data-tm'))
       || getComputedStyle(e).cursor !== getComputedStyle(ln).cursor).map((e) => e.outerHTML.slice(0, 120)))"""
 
     def test_nothing_in_a_row_has_its_own_action(self):
-        """Every element of every kind of row (running, blocked, meeting, alert, off, detached, line of a module): no action, link, tooltip
-        nor cursor of its own, and a real click on each of them chooses the PC and does nothing else."""
+        """Every element of every kind of row (running, blocked, meeting, alert, off, detached, line of a module): no action, link
+        nor cursor of its own, tooltips on the gauges and the notice only, and a real click on each of them chooses the PC and does nothing else."""
         self.load()
         self.b.js("""Maestro.modules.define('demo', (desk) => {
             desk.cardButton({ place: 'state', icon: 'screen', id: 'x', label: 'Demo', click: () => { window.__hit = 1; } });
@@ -352,6 +443,23 @@ class MachinesCard(unittest.TestCase):
                 self.release(x, y)
                 self.assertEqual(self.b.js("pcs.sel"), name, (x, y))
         self.assertEqual(self.b.js(wins), before)
+
+    def test_tasks_tab_at_each_change_of_pc(self):
+        self.load()
+        tab = "document.querySelector('.pcs-pane .pcs-tab[aria-selected=true]')?.dataset.pcsTab"
+        self.assertEqual(self.b.js(tab), "tasks")
+        self.click(".pcs-pane [data-pcs-tab=meets]")
+        self.assertEqual(self.b.js(f"[{tab}, !!document.querySelector('.pcs-pane .m-meet'), !!document.querySelector('.pcs-pane .m-hist')]"), ["meets", True, False])
+        self.click(".pcs-pane [data-pcs-tab=meets]")
+        self.assertEqual(self.b.js(tab), "meets", "un second clic ne ferme rien")
+        self.b.js("pcsRedraw(); 1")
+        self.assertEqual(self.b.js(tab), "meets", "gardé pendant une lecture")
+        for name in ("bureau", "atelier"):
+            self.click(self.row(name, ".pcs-cn"))
+            self.assertEqual(self.b.js(f"[document.querySelector('.pcs-pane').dataset.pcPane, {tab}]"), [name, "tasks"])
+        self.click(".pcs-pane [data-pcs-tab=meets]")
+        self.load()
+        self.assertEqual(self.b.js(tab), "tasks", "à l'ouverture")
 
     def test_keyboard_then_a_new_machine_last(self):
         self.load()

@@ -8,25 +8,27 @@ the card of one PC: `web/static/pc-cards.js`; dials and gauges: `web/static/pc-g
 
 ## What goes where
 
-The row only informs. Nothing in it has an action, a link, a tooltip or a cursor of its own; three gestures, for the whole row:
+The row only informs. Nothing in it has an action, a link or a cursor of its own; tooltips give the details. Three gestures, for the whole row:
 choose the PC (click, Enter), change its place (drag, Alt + ↑ ↓), take it out to its own card (drag onto the floor; keyboard:
 Enter, then « Detach » in the pane). Every command is in the pane. The pane does not repeat
-its row, always in the list of the same card: only the name comes back, as its title (two panes on a wide card).
+its row, always in the list of the same card: only the name comes back, as its title (two panes on a wide card), and the quotas,
+with the time of each reset.
 
 | Element | Row | Pane |
 |---|---|---|
 | Name | Text | Shift + click = rename; a plain click does nothing |
 | Working, idle, off | Light and words | — (off with a meeting open: said here, the row counts the meeting) |
 | « Detach » (icon), buttons of the modules on the first line (`place: 'state'`: screen, shut down) | — | Icons |
-| Quota | Small dial: 5 h share, ring of the week | 5 h: lead on the pace, reset. Week: share, lead, reset |
-| CPU, memory, GPU, disk | Four small gauges (`pcsMini`): CPU, memory and VRAM shares, free disk | What they do not say (`pcsMore`): CPU peak, amounts of memory and VRAM, GPU load and heat, name of the disk (others in the tooltip), age of an old reading |
-| Your turn, lines of the modules (shutting down…), alerts, sign-in to redo (`pcsNotice`) | Third line, text: the first of them, `+n` for the others, a line that can be acted on in the pane (shutdown under way) before the rest; else the oldest task, else the last one | One line kept free for them, all of them, with their buttons |
+| Quota | Small dial: 5 h share, ring of the week | One compact line, 5 h and week: share, lead on the pace, reset (`machChips`); a second line rather than a cut one |
+| CPU, memory, GPU, disk | Four small gauges (`pcsMini`): CPU, memory and VRAM shares, free disk. On hover: CPU peak, amounts of memory and VRAM, GPU load and heat, name of the disk and the others, age of an old reading | — |
+| Your turn, lines of the modules (shutting down…), alerts, sign-in to redo (`pcsNotice`) | Third line, text: the first of them, `+n` for the others, a line that can be acted on in the pane (shutdown under way) before the rest; else the oldest task, else the last one. On hover: all of them | Only those with a button (« Done », line of a module that can be clicked), first in the scrolled part: the pane does not move |
 | Running tasks and meetings | Their number | Tiles in one column, oldest first: one that starts goes last, a blocked one stays in place |
 | Ended less than an hour ago | — | Tiles after the running ones |
-| Tasks, Meetings, Asleep, links of the modules, « + Meeting » | — | Bottom line; the open list scrolls above it. Same keys of the layout as the tabs of the card of a PC (`open.mh`, `open.mo`) |
+| Tasks, Meetings, Asleep, links of the modules, « + Meeting » | — | Bottom line; the open list scrolls above it. One tab is always open: Tasks when the page opens and each time a PC comes to the pane (`pcs.tabs`, not kept in the layout). Tasks lists those that have no tile above |
 | Question or action waiting | Thin slate outline | Same |
 
-The card of a detached PC (`machineHtml`) and the panel of the phone, seen without the list, say everything.
+The card of a detached PC (`machineHtml`) and the panel of the phone, seen without the list, say everything. The tabs of the panel follow
+the rule of the pane; those of a detached card stay as the user left them (`open.mh`, `open.mo`).
 
 ## Frame
 
