@@ -29,7 +29,7 @@ function updHtml(d) {
     (behind > cs.length && cs.length ? `<li class="upd-more lbl">${i18n.t('ui.maj_et_autres', behind - cs.length)}</li>` : '');
   const state = d.available ? updCount(behind) : d.error ? i18n.t('ui.maj_erreur', d.error) : d.enabled === false ? i18n.t('ui.maj_desactivee') : i18n.t('ui.maj_a_jour');
   const to = d.compare_url || d.changelog_url || ''; // behind: what the branch adds; else the CHANGELOG of the releases
-  const link = /^https:\/\/github\.com\//.test(to) ? `<a class="upd-link" href="${esc(to)}" target="_blank" rel="noopener noreferrer">${i18n.t(d.compare_url ? 'ui.maj_compare' : 'ui.maj_changelog')} ↗</a>` : '';
+  const link = /^https:\/\/github\.com\//.test(to) ? `<a class="upd-link" href="${esc(to)}" target="_blank" rel="noopener noreferrer">${d.compare_url ? i18n.t('ui.maj_compare') : i18n.t('ui.maj_changelog')} ↗</a>` : '';
   return `<div class="upd-top"><div><div class="lbl">${i18n.t('ui.maj_installee')}</div><code class="upd-ver">${esc(d.installed || '?')}</code></div>` +
     `<div class="upd-state${d.available ? ' on' : ''}">${esc(state)}</div></div>` +
     (rows ? `<ol class="upd-list">${rows}</ol>` : '') + link +
