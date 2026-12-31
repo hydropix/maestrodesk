@@ -210,6 +210,12 @@ once releases start.
 
 ### Changed
 
+- Card « Machines »: no button on the rows any more. A click chooses the machine, a drag changes the order, and dropping a row on
+  the background of the desk detaches the machine there (dashed outline while dragging; nothing over another window, Escape
+  cancels). Shut down, screen, « Detach » (now an icon, like « Put back »), renaming and writing to the Producer are in the pane. The
+  pane no longer repeats its row, and its tasks are in one column over the whole width. Order with the keyboard: Alt + ↑ ↓ on the
+  row. **Upgrading**: deploy `dispatch` (texts) and `web` together, restart `maestro-web`, reload the pages. See
+  [docs/machines-card.md](docs/machines-card.md).
 - Module `speak`, answer out loud: the microphone closes after 3 s without a voice instead of 4.5, counted from the end of the opening
   sound; still 1.5 s of silence after an answer. Clearer opening sound, a different one when it closes, larger sign with the
   seconds left, filled in red once a voice is heard. **Upgrading**: a `speak_reply_wait` written in `config.json` keeps its value

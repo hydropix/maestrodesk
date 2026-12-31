@@ -8,17 +8,23 @@ the card of one PC: `web/static/pc-cards.js`; dials and gauges: `web/static/pc-g
 
 ## What goes where
 
+The row informs and has **no button**: a click anywhere chooses the PC. Every command is in the pane. The pane does not repeat
+its row, always in the list of the same card: only the name comes back, as its title (two panes on a wide card).
+
 | Element | Row | Pane |
 |---|---|---|
-| Name | Click = write to the Producer, Shift + click = rename | Same |
-| Buttons of the modules on the first line (`place: 'state'`) | Icon, word in the title | Icon, word on hover |
-| Quota | Small dial | Dial, 5 h and week with their reset |
-| CPU, memory, GPU, disk | Four small gauges (`pcsMini`) | Gauges with peaks and amounts |
-| Your turn, lines of the modules (shutting down…), alerts, sign-in to redo (`pcsNotice`) | Third line: the first of them, `+n` for the others; else the oldest task, else the last one | One line kept free for them, all of them, with their buttons |
-| Running tasks and meetings | Their number | Tiles, oldest first: one that starts goes last, a blocked one stays in place |
+| Name | Text | Click = write to the Producer, Shift + click = rename |
+| Working, idle, off | Light and words | — (off with a meeting open: said here, the row counts the meeting) |
+| « Detach » (icon), buttons of the modules on the first line (`place: 'state'`: screen, shut down) | — | Icons |
+| Quota | Small dial: 5 h share, ring of the week | 5 h: lead on the pace, reset. Week: share, lead, reset |
+| CPU, memory, GPU, disk | Four small gauges (`pcsMini`): CPU, memory and VRAM shares, free disk | What they do not say (`pcsMore`): CPU peak, amounts of memory and VRAM, GPU load and heat, name of the disk (others in the tooltip), age of an old reading |
+| Your turn, lines of the modules (shutting down…), alerts, sign-in to redo (`pcsNotice`) | Third line, text: the first of them, `+n` for the others, a line that can be acted on in the pane (shutdown under way) before the rest; else the oldest task, else the last one | One line kept free for them, all of them, with their buttons |
+| Running tasks and meetings | Their number | Tiles in one column, oldest first: one that starts goes last, a blocked one stays in place |
 | Ended less than an hour ago | — | Tiles after the running ones |
 | Tasks, Meetings, Asleep, links of the modules, « + Meeting » | — | Bottom line; the open list scrolls above it. Same keys of the layout as the tabs of the card of a PC (`open.mh`, `open.mo`) |
 | Question or action waiting | Thin slate outline | Same |
+
+The card of a detached PC (`machineHtml`) and the panel of the phone, seen without the list, say everything.
 
 ## Rules
 
@@ -26,9 +32,10 @@ the card of one PC: `web/static/pc-cards.js`; dials and gauges: `web/static/pc-g
 |---|---|
 | Columns | From the width of the card only (`PCS_COLS`): pane under the list below 900 px, beside it from 900, second pane from 1500 (the PC chosen before) |
 | Size | 1000 × 560 at first, 380 × 320 at least; corner `.win-rs`; kept in `sizes.pcs`. Place in `pos.pcs`; first one: a free place beside the console |
-| Order | Drag of a row (mouse: anywhere but on its buttons; finger, stylus: its handle), Escape cancels. Keyboard: ↑ ↓ on the handle, or Alt + ↑ ↓ on the row; ↑ ↓ alone move the focus, Enter chooses |
+| Order | Drag of a row (mouse: anywhere; finger, stylus: its handle, a mark and not a button), Escape cancels. Keyboard: Alt + ↑ ↓ on the row; ↑ ↓ alone move the focus, Enter chooses |
 | | A PC never seen goes last; one gone from the registry finds its place again when it comes back. The activity never moves a row |
-| Own card | « Detach » in the pane: card `m:<machine>`, at the place it had last if nothing is there now, else at a free one (beside the card « Machines », or to the right of everything): no other window moves; 580 × 620 at first, its own size (`sizes['m:<machine>']`), what does not fit scrolls. Its row stays; a click on it goes to the card; « Put back » on both |
+| Drop of a row (`pcsZone`) | Over the card: the order, the rows make room. Over the floor of the desk: own card there; a dashed outline « Detach here » shows its place and size, and the list does not move. Over another window, a bar, outside the page, or a PC already detached: nothing, forbidden cursor |
+| Own card | Dropped on the floor: card `m:<machine>` where the outline was (20 px grid), even over a neighbour; the view does not move. « Detach » in the pane: same card, at the place it had last if nothing is there now, else at a free one (beside the card « Machines », or to the right of everything): no other window moves; 580 × 620 at first, its own size (`sizes['m:<machine>']`), what does not fit scrolls. Its row stays, with a mark; a click on it goes to the card, which has « Put back » |
 | Redraw | Each row and each pane is written alone, only if what it says changed (`machPut`): scroll, focus and name being typed stay. During a drag the rows slide (`transform`); a PC that comes or goes waits for the drop, and so does the reload after a change on another PC (`laySafe`) |
 
 Layout key `pcs`: `{order, sel, prev, out}` (`pcsSaved`).
@@ -37,12 +44,12 @@ Layout key `pcs`: `{order, sel, prev, out}` (`pcsSaved`).
 
 « PC » opens the list, in words instead of gauges; a touch on a row opens the panel `m:<machine>` (`paneHtml` too). The phone has its own
 layout: it reads the order of the desktop one (`pcsCommon`, `GET /api/layout?c=desktop`) and never writes it; no reordering nor
-detaching there. The rows keep their height there too: three lines of text, then the figures on one line (two kept free below 390 px wide).
+detaching there. The rows keep their height there too: three lines of text, then the figures on one line (two kept free below 390 px wide). No button on the rows either: the commands are in the panel.
 
 ## Going back
 
 `pos['m:<machine>']` of the layouts written before this card is never removed: an older desk puts its cards back where they were,
-unless a PC has been detached since and its card moved, by hand or because its place was taken.
+unless a PC has been detached since and its card moved, by hand (drop on the floor included) or because its place was taken.
 
 ## Not verified
 

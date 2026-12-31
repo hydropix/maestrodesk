@@ -55,9 +55,9 @@ function dialHtml(Q, busy, title, cls = '') {
     ${paceDot(Q.five, 'p5')}${paceDot(Q.week, 'p7')}
   </div>`;
 }
-function chipsHtml(Q, none, short) { // short: console header, resume time in the tooltip only
-  const chip = (c, k, p, w) => `<span class="q-chip${w.ahead ? ' ahead' : ''}${p > CRIT ? ' crit' : ''}" data-tm title="${esc(w.tip)}"${p > CRIT ? ` style="${critPhase()}"` : ''}><i style="background:${c}"></i>${k} <b>${p} %</b>${w.ahead ? `<span class="q-ahead" aria-label="${i18n.t('ui.en_avance_de_points_sur_le', p - w.pace)}">+${p - w.pace}</span>` : ''}${short ? '' : `<span class="q-r">${w.fresh ? i18n.t('ui.repartie') : '↻ ' + resetAt(w.reset)}</span>`}</span>`;
-  return Q.five ? chip(Q.c5, '5 h', Q.p5, Q.five) + (Q.week ? chip(Q.c7, i18n.t('ui.sem'), Q.p7, Q.week) : '') : `<span class="q-none">${none}</span>`;
+function chipsHtml(Q, none, short, beside) { // short: console header, resume time in the tooltip only; beside: next to its dial (row of pc-list.js), which says the 5 h share
+  const chip = (c, k, p, w, bare) => `<span class="q-chip${w.ahead ? ' ahead' : ''}${p > CRIT ? ' crit' : ''}" data-tm title="${esc(w.tip)}"${p > CRIT ? ` style="${critPhase()}"` : ''}><i style="background:${c}"></i>${k}${bare ? '' : ` <b>${p} %</b>`}${w.ahead ? `<span class="q-ahead" aria-label="${i18n.t('ui.en_avance_de_points_sur_le', p - w.pace)}">+${p - w.pace}</span>` : ''}${short ? '' : `<span class="q-r">${w.fresh ? i18n.t('ui.repartie') : '↻ ' + resetAt(w.reset)}</span>`}</span>`;
+  return Q.five ? chip(Q.c5, '5 h', Q.p5, Q.five, beside) + (Q.week ? chip(Q.c7, i18n.t('ui.sem'), Q.p7, Q.week) : '') : `<span class="q-none">${none}</span>`;
 }
 // PC resources (metrics_probe.py, every minute): gauge color based on SEUILS (seuils.js)
 const GiB = 2 ** 30;

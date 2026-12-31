@@ -1,7 +1,8 @@
 'use strict';
 /* MaestroDesk: card « Machines » (docs/machines-card.md): one row of fixed height per PC, in the order the user gave, and a
    pane for the chosen one (a second one when wide). Tasks never change its size, its place nor the order of its rows. A PC
-   can leave it for a card of its own (m:<machine>, pc-cards.js); its row stays. On the phone: the list, then one panel per PC.
+   can leave it for a card of its own (m:<machine>, pc-cards.js); its row stays. A row informs, without any button: a click chooses
+   the PC, the commands are in its pane. On the phone: the list, then one panel per PC.
    Each row and each pane is written on its own (machPut), so that scroll, selection and a drag go on.
    Loaded after pc-cards.js and before app.js, whose names it uses at the call only. */
 
@@ -50,7 +51,13 @@ async function pcsCommon() {
 const pcsPc = (v) => (v == null ? '—' : Math.round(v) + ' %');
 const pcsGo = (id) => { winFull(null); toFront(id); if (!isVisible(id)) centerOn(id); wave(id); };
 const pcsN = (n, many, one) => (n ? (i18n.many(n) ? many : one) : '');
-const pcsBackHtml = (m) => `<button type="button" class="key win-btn pcs-back" data-pcs-back="${esc(m.name)}" title="${i18n.t('ui.pcs_remettre_aide')}">${i18n.t('ui.pcs_remettre')}</button>`;
+// « Detach » and « Put back »: a card, and an arrow that leaves it or comes back to it
+const PCS_ICO = { out: '<path d="M12 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-6"/><path d="M15 3h6v6M21 3l-9 9"/>', back: '<path d="M12 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-6"/><path d="M18 12h-6V6M12 12l9-9"/>' };
+const pcsIco = (k, m, cls = '') => {
+  const t = k === 'out' ? i18n.t('ui.pcs_detacher') : i18n.t('ui.pcs_remettre'), tip = k === 'out' ? i18n.t('ui.pcs_detacher_aide') : i18n.t('ui.pcs_remettre_aide');
+  return `<button type="button" class="pcs-ico ${cls}" data-pcs-${k}="${esc(m.name)}" title="${t}\n${tip}" aria-label="${t}, ${esc(m.place || m.name)}"><svg viewBox="0 0 24 24" aria-hidden="true">${PCS_ICO[k]}</svg></button>`;
+};
+const pcsBackHtml = (m) => pcsIco('back', m, 'pcs-back');
 function pcsCounts(P) {
   const meets = P.act.filter((a) => a.k === 'meet').length, n = P.act.length - meets;
   return [pcsN(n, i18n.t('ui.pcs_0_taches', n), i18n.t('ui.pcs_0_tache', n)), pcsN(meets, i18n.t('ui.pcs_0_reunions', meets), i18n.t('ui.pcs_0_reunion', meets))].filter(Boolean).join(', ');
@@ -61,13 +68,17 @@ const pcsState = (f) => (f.off ? (f.R ? i18n.t('ui.pcs_eteint_releve', tm(esc(ag
 // Running tasks and meetings, oldest first: one that starts goes last, one that waits for the user stays where it is
 const pcsActs = (P) => [...P.act].sort((a, b) => (b.s || 0) - (a.s || 0));
 // One line, always there: what waits for the user, lines of the modules (shutting down...), alerts, sign-in; else `calm`.
-// full = pane: all of them, with their buttons. Row: the first one, and how many more
+// full = pane: all of them, with their buttons. Row: text only, the first one and how many more; a line of a module that can be
+// clicked in the pane (a shutdown under way) comes first
 function pcsNotice(m, f, full, calm) {
   const it = [...f.P.act.filter((a) => a.k === 'blk').map((a) => ({ c: 'bk', t: `${i18n.t('ui.a_toi')} : ${a.a}`, btn: blkDoneBtn(a.id, a.a) })),
     ...cardNotes(m).map((n) => ({ c: n.tone === 'warn' ? 'al' : '', t: n.text, note: n })), ...f.badges.map((b) => ({ c: 'al', t: b.t, title: b.title }))];
   if (!it.length) return `<div class="pcs-av"><span>${calm}</span></div>`;
   const all = esc(it.map((x) => x.t).join('\n'));
-  if (!full) return `<div class="pcs-av ${it[0].c}" title="${all}"><span>${esc(it[0].t)}</span>${it.length > 1 ? `<b>+${it.length - 1}</b>` : ''}</div>`;
+  if (!full) {
+    const top = it.find((x) => x.note?.btn) || it[0];
+    return `<div class="pcs-av ${top.c}" title="${all}"><span>${esc(top.t)}</span>${it.length > 1 ? `<b>+${it.length - 1}</b>` : ''}</div>`;
+  }
   return `<div class="pcs-av">${it.map((x) => (x.note?.btn ? `<button type="button" class="m-note ${esc(x.note.tone)}" data-card-note="${esc(x.note.key)}" data-machine="${esc(m.name)}">${esc(x.t)}</button>`
     : `<span class="${x.c}" title="${esc(x.title || x.t)}">${esc(x.t)}</span>${x.btn || ''}`)).join('')}</div>`;
 }
@@ -77,6 +88,16 @@ function pcsMini(R) {
   const one = (k, v, bar, lv) => `<div class="${lv}">${k}<b>${v}</b>${meter(bar, 0, lv)}</div>`;
   return `<div class="pcs-mini${R.offline || R.age > 180 ? ' stale' : ''}">${one('CPU', pcsPc(R.cpu.v), R.cpu.v, R.cpu.lvl)}${one(i18n.t('ui.pcs_mem'), pcsPc(R.ram.v), R.ram.v, R.ram.lvl)}` +
     `${R.gpu ? one('VRAM', pcsPc(R.gpu.vram), R.gpu.vram, R.gpu.lvl) : '<div></div>'}${R.disk ? one(i18n.t('ui.disque'), go(R.disk.free), R.disk.pc, R.disk.lvl) : ''}</div>`;
+}
+// Pane of the card: what the small gauges of the row do not say
+function pcsMore(R, aged) {
+  if (!R) return resHtml(R);
+  const one = (k, v, lv, tip = '') => `<div class="res ${lv}" title="${esc(tip || `${k} ${v}`)}"><span class="res-k">${k}</span><span class="res-v">${esc(v)}</span></div>`;
+  const cells = [one('CPU', i18n.t('ui.pic_0', pcsPc(R.cpu.peak)), R.cpu.lvl, i18n.t('ui.charge_processeur_trait_pic_sur_30')), one(i18n.t('ui.memoire_2'), R.ram.txt, R.ram.lvl, [R.ram.txt, R.ram.tip].filter(Boolean).join('\n')),
+    ...(R.gpu ? [one('GPU', pcsPc(R.gpu.v) + (R.gpu.temp >= 75 ? `, ${R.gpu.temp} °C` : ''), R.gpu.lvl, i18n.t('ui.calcul_pic_c_barre_memoire_video', R.gpu.name, pcsPc(R.gpu.v), pcsPc(R.gpu.peak), R.gpu.temp ?? '?')), one('VRAM', R.gpu.txt, R.gpu.lvl)] : []),
+    ...(R.disk ? [one(i18n.t('ui.disque'), R.disk.id, R.disk.lvl, i18n.t('ui.0_1_libres', R.disk.id, go(R.disk.free)) + (R.disk.others.length ? '\n' + i18n.t('ui.autres_0', R.disk.others.map((d) => i18n.t('ui.0_1_libres', d.id, go(d.free))).join(', ')) : ''))] : [])];
+  const stale = R.offline || R.age > 180;
+  return `<div class="m-res pcs-res${stale ? ' stale' : ''}${R.gpu ? '' : ' few'}">${cells.join('')}${stale && !aged ? `<div class="res-note">${i18n.t('ui.dernier_releve', tm(esc(ago(R.age))))}</div>` : ''}</div>`;
 }
 function pcsText(R, long) {
   if (!R) return `<div class="pcs-tx">${i18n.t('ui.ressources_premier_releve_dans_la_minute')}</div>`;
@@ -88,10 +109,10 @@ function pcsText(R, long) {
 function pcsRowHtml(m, f) {
   const ph = isPhone(), P = f.P, first = pcsActs(P)[0], nm = esc(m.place || m.name);
   const notice = pcsNotice(m, f, false, first ? esc(first.t) : f.lastTxt);
-  if (ph) return `<div class="pcs-hd">${machDial(m, f, 'sm')}<div class="pcs-id"><div class="pcs-l1"><span class="eng">${nm}</span>${pcsLed(f)}<span class="st">${pcsState(f)}</span>${stateActsHtml(m)}</div>` +
+  if (ph) return `<div class="pcs-hd">${machDial(m, f, 'sm')}<div class="pcs-id"><div class="pcs-l1"><span class="eng">${nm}</span>${pcsLed(f)}<span class="st">${pcsState(f)}</span></div>` +
     `${P.act.length ? `<div class="pcs-cn">${pcsCounts(P)}</div>` : ''}${notice}</div></div>${pcsText(f.R)}`;
-  return `<button type="button" class="pcs-grab" title="${i18n.t('ui.pcs_ordre')}" aria-label="${i18n.t('ui.pcs_ordre_0', nm)}"><i></i></button>${machDial(m, f, 'sm')}` +
-    `<div class="pcs-id"><div class="pcs-l1">${machName(m)}${pcsLed(f)}${stateActsHtml(m)}</div><div class="pcs-cn"><span>${P.act.length ? pcsCounts(P) : pcsState(f)}</span>${pcs.out.has(m.name) ? `<button type="button" class="pcs-pin" data-pcs-back="${esc(m.name)}" title="${i18n.t('ui.pcs_remettre_aide')}">${i18n.t('ui.pcs_remettre')}</button>` : ''}</div>${notice}</div>${pcsMini(f.R)}`;
+  return `<span class="pcs-grab" title="${i18n.t('ui.pcs_ordre')}" aria-hidden="true"><i></i></span>${machDial(m, f, 'sm')}` +
+    `<div class="pcs-id"><div class="pcs-l1"><span class="eng">${nm}</span>${pcsLed(f)}${pcs.out.has(m.name) ? `<svg class="pcs-mark" viewBox="0 0 24 24" role="img" aria-label="${i18n.t('ui.pcs_a_part')}"><title>${i18n.t('ui.pcs_a_part')}</title>${PCS_ICO.out}</svg>` : ''}</div><div class="pcs-cn"><span>${P.act.length ? pcsCounts(P) : pcsState(f)}</span></div>${notice}</div>${pcsMini(f.R)}`;
 }
 const pcsTile = (p, done) => {
   const run = p.k === 'blk' || p.k === 'run' || p.k === 'meet';
@@ -100,6 +121,15 @@ const pcsTile = (p, done) => {
     `<span class="su"><span>${sub}</span>${run ? (p.d ? `<b>${tm(p.d)}</b>` : '') : p.a ? `<b>${tm(esc(p.a))}</b>` : ''}</span>${done ? blkDoneBtn(p.id, p.a) : ''}</div>`;
 };
 const pcsTab = (name) => mTab(name) || (meetOldOpen.has('veille:' + name) ? 'idle' : '');
+// Head of a PC. In the card, its row is always in the list next to the pane: only what the row does not say, under the name.
+// On the phone the list is on another screen: all of it. Same number of lines whatever they say
+function paneHead(m, f, ph) {
+  const { P } = f, off = f.off && P.act.length; // off with a meeting open: the row counts the meeting
+  if (ph) return `<div class="pcs-hd">${machDial(m, f, 'sm')}<div class="pcs-id"><div class="pcs-l1">${machName(m)}${pcsLed(f)}<span class="st">${pcsState(f)}</span>${stateActsHtml(m)}</div>
+      ${pcsNotice(m, f, true, P.act.length ? pcsCounts(P) : f.lastTxt)}</div></div>`;
+  return `<div class="pcs-hd"><div class="pcs-id"><div class="pcs-l1">${machName(m)}<span class="st">${off ? pcsState(f) : ''}</span>${pcsIco('out', m)}${stateActsHtml(m)}</div>
+      ${machChips(m, f, true)}${pcsNotice(m, f, true, '')}</div></div>`;
+}
 // Pane of a PC in the card, and its panel on the phone
 function paneHtml(m) {
   const f = machFacts(m), { P, Q } = f, ph = isPhone(), nm = esc(m.name), tab = pcsTab(m.name);
@@ -111,9 +141,8 @@ function paneHtml(m) {
   const list = tab === 'tasks' ? mhistHtml(m, false) : tab === 'meets' ? meetsHtml(m, false)
     : tab === 'idle' ? `<div class="drawer-list m-tabp" role="tabpanel">${P.idle.map((n) => `<button type="button" class="dchip" data-project="${esc(n)}" title="${i18n.t('ui.ecrire_au_producer_au_sujet_de', esc(n))}"><span class="led"></span><span>${esc(projShort(n))}</span></button>`).join('')}</div>` : '';
   return `<div class="machine pcs-m${f.off ? ' is-off' : ''}${P.ask || P.blk ? ' c-ask' : ''}" style="${phase()}">
-    <div class="pcs-hd">${machDial(m, f, ph ? 'sm' : '')}<div class="pcs-id"><div class="pcs-l1">${machName(m)}${pcsLed(f)}<span class="st">${pcsState(f)}</span>${ph ? '' : `<button type="button" class="pcs-pin" data-pcs-out="${nm}" title="${i18n.t('ui.pcs_detacher_aide')}">${i18n.t('ui.pcs_detacher')}</button>`}${stateActsHtml(m)}</div>
-      ${pcsNotice(m, f, true, P.act.length ? pcsCounts(P) : f.lastTxt)}${ph ? '' : machChips(m, f)}</div></div>
-    ${ph ? `${pcsText(f.R, true)}<div class="pcs-tx" data-tm title="${esc((i18n.t('ui.compte') + ' ') + (m.account || m.name) + Q.seen)}">${Q.five ? i18n.t('ui.pcs_quota', quota(Q.five)) + (Q.week ? ', ' + i18n.t('ui.pcs_semaine', quota(Q.week)) : '') : i18n.t('ui.quota_releve_a_la_prochaine_tache')}</div>` : resHtml(f.R)}
+    ${paneHead(m, f, ph)}
+    ${ph ? `${pcsText(f.R, true)}<div class="pcs-tx" data-tm title="${esc((i18n.t('ui.compte') + ' ') + (m.account || m.name) + Q.seen)}">${Q.five ? i18n.t('ui.pcs_quota', quota(Q.five)) + (Q.week ? ', ' + i18n.t('ui.pcs_semaine', quota(Q.week)) : '') : i18n.t('ui.quota_releve_a_la_prochaine_tache')}</div>` : pcsMore(f.R, f.off && !P.act.length)}
     <div class="pcs-body" data-scroll><div class="pcs-wells">${pcsActs(P).map((p) => pcsTile(p, p.k === 'blk' && p !== first)).join('')}${P.recent.map((p) => pcsTile(p)).join('')}</div>${list}</div>
     <div class="pcs-ft" role="tablist">${btn('tasks', i18n.t('ui.taches'), tasks.length, live ? `<span class="m-hist-live" title="${i18n.t('ui.en_cours_ou_a_lire', live)}"><span class="dot"></span>${live}</span>` : '')}${btn('meets', i18n.t('ui.reunions'), meets)}${P.idle.length ? btn('idle', i18n.t('ui.pcs_en_veille'), P.idle.length) : ''}
       <span class="pcs-sp"></span>${cardLinksHtml(m)}<button type="button" class="key win-btn m-meet-new" data-meet-new="${nm}" title="${i18n.t('ui.reunion_de_reflexion_avec_le_lead')}">${i18n.t('ui.reunion')}</button></div></div>`;
@@ -173,7 +202,7 @@ function renderPcs() {
       let el = pcs.rows.get(m.name);
       if (!el) {
         el = Object.assign(document.createElement('div'), { tabIndex: 0 });
-        el.dataset.pc = m.name; el.setAttribute('role', 'group');
+        el.dataset.pc = m.name; el.setAttribute('role', 'group'); el.setAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown');
         pcs.rows.set(m.name, el);
       }
       if (pcs.list.children[i] !== el) { pcs.list.insertBefore(el, pcs.list.children[i] || null); dirty = true; }
@@ -214,40 +243,66 @@ function pcsPick(name) {
   pcsRedraw(); save();
 }
 // Own card of a PC: at the place it had last (old layouts: the card it had before « Machines ») if nothing is there now, else at
-// a free one. Checked at the click only: a card the user then moves over another window stays there after a reload
-function pcsOut(name, on) {
+// a free one. Checked at the click only: a card the user then moves over another window stays there after a reload.
+// `at`: dropped there by hand (map coordinates), kept as it is and the view does not move
+function pcsOut(name, on, at) {
   if (on) {
     const id = 'm:' + name;
-    if (pos[id] && !objs.has(id) && !pcsFree(pos[id], ...(sizes[id] || PCS_OWN), pcsTaken())) pos[id] = pcsOwnPlace(id);
+    if (at) pos[id] = at;
+    else if (pos[id] && !objs.has(id) && !pcsFree(pos[id], ...(sizes[id] || PCS_OWN), pcsTaken())) pos[id] = pcsOwnPlace(id);
     pcs.out.add(name);
   } else { pcs.out.delete(name); if (pcs.sel !== name) { pcs.prev = pcs.sel; pcs.sel = name; } }
   pcsRedraw(); save();
-  if (on) { pcsGo('m:' + name); objs.get('m:' + name)?.querySelector('.pcs-back')?.focus({ preventScroll: true }); } else pcs.rows.get(name)?.focus({ preventScroll: true });
+  if (on) { if (at) toFront('m:' + name); else pcsGo('m:' + name); objs.get('m:' + name)?.querySelector('.pcs-back')?.focus({ preventScroll: true }); } else pcs.rows.get(name)?.focus({ preventScroll: true });
 }
 
 // ---------- drag of a row ----------
-// Mouse: the row anywhere but on its buttons; finger, stylus: its handle. The rows only slide (transform) until the drop
+// Mouse: the row anywhere; finger, stylus: its handle. The rows only slide (transform) until the drop.
+// Where the pointer is says what the drop does: 'list' (over the card) = order, 'floor' = card of its own, drawn there at its
+// size, 'none' (another window, a bar, outside the page, a PC already detached) = nothing
+function pcsZone(x, y, name) {
+  const t = document.elementFromPoint(x, y);
+  if (t && pcs.el.contains(t)) return 'list';
+  return t && vp.contains(t) && rcOnFloor(t) && !pcs.out.has(name) ? 'floor' : 'none';
+}
 function pcsDragStart(e, ln) {
   const rows = [...pcs.list.children], r = rows.map((el) => ({ el, y: el.offsetTop + el.offsetHeight / 2 }));
-  const d = pcs.drag = { name: ln.dataset.pc, ln, id: e.pointerId, y: e.clientY, sc: pcs.list.scrollTop, r, from: rows.indexOf(ln), to: rows.indexOf(ln), step: ln.offsetHeight + (rows[1] ? rows[1].offsetTop - rows[0].offsetTop - rows[0].offsetHeight : 0), moved: false };
+  const d = pcs.drag = { name: ln.dataset.pc, ln, id: e.pointerId, x: e.clientX, y: e.clientY, sc: pcs.list.scrollTop, r, from: rows.indexOf(ln), to: rows.indexOf(ln), step: ln.offsetHeight + (rows[1] ? rows[1].offsetTop - rows[0].offsetTop - rows[0].offsetHeight : 0), moved: false, zone: 'list', at: null, ghost: null };
+  const zone = (z) => { d.zone = z; pcs.el.classList.toggle('to-floor', z === 'floor'); pcs.el.classList.toggle('to-none', z === 'none'); };
+  // Outline of the card to come: held by its top, as far from its left edge as the row is
+  const floor = (ev) => {
+    const [w, h] = sizes['m:' + d.name] || PCS_OWN, [x, y] = worldAt(ev.clientX, ev.clientY), r = ln.getBoundingClientRect();
+    d.at = [x - clamp((d.x - r.left) / V.z, 0, w - 20), y - 28].map((v) => Math.round(v / 20) * 20);
+    if (!d.ghost) {
+      d.ghost = Object.assign(document.createElement('div'), { className: 'pcs-ghost' });
+      d.ghost.innerHTML = `<span class="eng">${esc(placeOf(d.name))}</span><span>${i18n.t('ui.pcs_detacher_ici')}</span>`;
+      world.appendChild(d.ghost);
+    }
+    Object.assign(d.ghost.style, { left: d.at[0] + 'px', top: d.at[1] + 'px', width: w + 'px', height: h + 'px' });
+  };
   const end = (drop) => {
     removeEventListener('pointermove', move, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', stop, true); removeEventListener('keydown', key, true);
     pcs.drag = null;
     if (!d.moved) return;
     pcs.upAt = performance.now(); // the click that follows chooses nothing
-    pcs.el.classList.remove('sorting');
+    pcs.el.classList.remove('sorting', 'to-floor', 'to-none');
+    d.ghost?.remove();
     for (const x of d.r) x.el.style.transform = '';
     d.ln.classList.remove('lift');
-    if (!drop || !pcsPut(d.name, d.to)) pcsRedraw();
+    if (drop && d.zone === 'floor' && D.machines.some((m) => m.name === d.name)) pcsOut(d.name, true, d.at);
+    else if (!drop || d.zone !== 'list' || !pcsPut(d.name, d.to)) pcsRedraw();
   };
   const move = (ev) => {
     if (ev.pointerId !== d.id) return;
     if (!d.moved) {
-      if (Math.abs(ev.clientY - d.y) < 4) return;
+      if (Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < 4) return;
       d.moved = true; ln.classList.add('lift'); pcs.el.classList.add('sorting');
       try { ln.setPointerCapture(d.id); } catch (err) { /* already released */ }
     }
     ev.preventDefault();
+    zone(pcsZone(ev.clientX, ev.clientY, d.name));
+    if (d.zone === 'floor') floor(ev); else { d.ghost?.remove(); d.ghost = null; }
+    if (d.zone !== 'list') { d.to = d.from; for (const x of d.r) x.el.style.transform = ''; return; } // its row stays where it is
     const b = pcs.list.getBoundingClientRect(), edge = 24 * V.z;
     if (ev.clientY < b.top + edge) pcs.list.scrollTop -= 12; else if (ev.clientY > b.bottom - edge) pcs.list.scrollTop += 12;
     const first = d.r[0].y - d.r[d.from].y, last = d.r.at(-1).y - d.r[d.from].y;
@@ -265,7 +320,7 @@ function pcsInit() {
   vp.addEventListener('pointerdown', (e) => {
     const ln = e.target.closest('.pcs-ln'); if (!ln || e.button !== 0 || isPhone() || fullId || pcs.drag) return;
     const grab = e.target.closest('.pcs-grab');
-    if (!grab && (e.pointerType !== 'mouse' || e.target.closest('button,a,input'))) return;
+    if (!grab && e.pointerType !== 'mouse') return;
     e.stopPropagation();
     toFront(PCS_ID); pcsDragStart(e, ln);
   }, true);
@@ -281,17 +336,15 @@ function pcsInit() {
       pcsRedraw(); save(); return;
     }
     const ln = e.target.closest('.pcs-ln');
-    if (ln && !e.target.closest('button,a,input')) pcsPick(ln.dataset.pc);
+    if (ln) pcsPick(ln.dataset.pc);
   });
   world.addEventListener('keydown', (e) => {
     const ln = e.target.closest?.('.pcs-ln'), up = e.key === 'ArrowUp', down = e.key === 'ArrowDown';
-    if (!ln || e.ctrlKey || e.metaKey || e.shiftKey || e.target.closest('input')) return;
-    const grab = !!e.target.closest('.pcs-grab'), rows = [...pcs.list.children], i = rows.indexOf(ln);
-    if ((up || down) && !isPhone() && (grab || (e.target === ln && e.altKey))) { // moves the PC; the focus follows it
-      const at = e.target;
-      pcsPut(ln.dataset.pc, i + (up ? -1 : 1)); at.focus({ preventScroll: true }); ln.scrollIntoView({ block: 'nearest' });
-    } else if (e.target !== ln) return;
-    else if (up || down) rows[i + (up ? -1 : 1)]?.focus();
+    if (e.target !== ln || !ln || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const rows = [...pcs.list.children], i = rows.indexOf(ln);
+    if ((up || down) && !isPhone() && e.altKey) { // moves the PC; the focus follows it
+      pcsPut(ln.dataset.pc, i + (up ? -1 : 1)); ln.focus({ preventScroll: true }); ln.scrollIntoView({ block: 'nearest' });
+    } else if (up || down) rows[i + (up ? -1 : 1)]?.focus();
     else if (e.key === 'Enter' || e.key === ' ') pcsPick(ln.dataset.pc);
     else return;
     e.preventDefault(); e.stopPropagation();
