@@ -187,8 +187,8 @@ Every request that reaches a route gets an answer, body `{error}` (`web/app.py` 
 | What fails | Answer |
 |---|---|
 | Refusal of a store (layout, boxes, post-its…) | Its own code |
-| `ValueError`; body of a POST that is not a JSON object | GET 404, POST 400 with `sent: false` |
-| Disk or remote PC (`OSError`, `RuntimeError`) | 503 with the message of the error. "Notifications unavailable" only on `/api/push/key` |
+| `ValueError`; body of a POST that is not a JSON object | GET 404, POST 400 with `sent: false` (`/api/upload`, `/api/file/thumb` and the modules: without `sent`) |
+| Disk or remote PC (`OSError`, `RuntimeError`) | 503 with the message of the error (500 "cache inaccessible" for `/api/file`, `/api/loop/image`, `/api/file/thumb`). "Notifications unavailable" only on `/api/push/key` |
 | Anything else | 500 "internal error: <type>", traceback in the journal. No `sent`: the page asks `/api/send/check` before giving a text back |
 | Failure once the answer has begun (file cut half-way) | Connection cut: nothing may be added to what the browser saves |
 
