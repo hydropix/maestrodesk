@@ -755,6 +755,7 @@
  "srv.tout_est_en_ordre_2": "tout est en ordre",
  "srv.pas": "pas (",
  "srv.operation_inconnue": "opération inconnue",
+ "srv.conversation_lignes_abimees": "conversation : {0} ligne(s) illisible(s) ignorée(s) dans {1}, la première à l'octet {2} ({3})",
  "srv.invalide_copie_gardee": "{0} invalide, copie gardée : {1}",
  "srv.impossible": "impossible ({0})",
  "srv.operation_invalide": "opération invalide",

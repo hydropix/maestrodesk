@@ -47,7 +47,7 @@ Unknown node fields are dropped on `save`.
 
 | Item | Value |
 |---|---|
-| File | `mindmaps.json` beside `layout.json`: `~/.dispatch/web/mindmaps.json` (fallback `~/.dispatch/files/mindmaps.json`) = `{version: 1, rev, at, maps: [Map], dead: [id]}`. An invalid file is copied to `mindmaps.json.illisible-<date>` before being rewritten. Instance data, never in the repository |
+| File | `mindmaps.json` beside `layout.json`: `~/.dispatch/web/mindmaps.json` (fallback `~/.dispatch/files/mindmaps.json`) = `{version: 1, rev, at, maps: [Map], dead: [id]}`. [Damaged file](architecture.md#damaged-files-of-the-desk): set aside. Instance data, never in the repository |
 | Writer | The desk server only (`web/mindmaps.py` `Store`), operations applied under a lock, atomic write (temporary file + rename) of the whole file into the first writable folder; read: the copy with the highest `rev` |
 | Revision | `rev` + 1 at each change, published as `mindmaps_rev` in `/api/state`; the page re-reads `GET /api/mindmaps` (summaries) when it changes, then `?id=` for an open map whose `mt` or `pmt` moved |
 | Layout | Window `m:<id>` (place and size of the card), like `n:<id>`; unfolded state not stored; node positions not stored |

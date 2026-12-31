@@ -21,7 +21,7 @@ visible. Shared by every screen (PC and phone), stored by the desk server, never
 
 | Item | Value |
 |---|---|
-| File | `postits.json` beside `layout.json` (an invalid file is copied to `postits.json.illisible-<date>` before being rewritten): `~/.dispatch/web/postits.json` (fallback `~/.dispatch/files/postits.json`) = `{version: 1, rev, at, notes: [...], dead: [...]}` — instance data, never in the repository |
+| File | `postits.json` beside `layout.json` ([damaged file](architecture.md#damaged-files-of-the-desk): set aside): `~/.dispatch/web/postits.json` (fallback `~/.dispatch/files/postits.json`) = `{version: 1, rev, at, notes: [...], dead: [...]}` — instance data, never in the repository |
 | Writer | The desk server only (`web/postits.py` `Store`), operations applied under a lock, atomic write (temporary file + rename) into the first writable folder; read: the copy with the highest `rev` |
 | Limits | `MAX_NOTES` = 300 live notes (413), `MAX_OPS` = 20 operations per request, one invalid operation = nothing applied |
 | Revision | `rev` + 1 at each change, published as `postits_rev` in `/api/state`; the page re-reads `GET /api/postits` when it changes |

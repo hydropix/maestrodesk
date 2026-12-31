@@ -114,6 +114,7 @@ building and running MaestroDesk; they are generic and carry no dates, machines 
 
 | Symptom | Method |
 |---|---|
+| One damaged line in a file read as bytes blocks its reading for good, although `json.JSONDecodeError` is caught | `json.loads(bytes)` raises `UnicodeDecodeError` when the bytes are not UTF-8: catch `ValueError`, parent of both, and move the read position forward whatever happens |
 | The desk looks dead: a `fetch` fails with a `TypeError`, no clear error | An expired Cloudflare Access session answers `302` to the login page without CORS. Send `X-Requested-With: XMLHttpRequest` (Access then answers 401) and `redirect: 'manual'`; reproduce with `curl -D -` without the cookie |
 | Requests from the page are refused after the desk is put behind a proxy | The desk checks the `Host` header against its allow-list (`MAESTRO_WEB_HOSTS`), and `X-Maestro: 1` and `Origin` on every POST; the proxy must keep the public host name and the list must include it |
 | Two desk servers start on the same port in test runs | See the Windows row above: check the port before starting |

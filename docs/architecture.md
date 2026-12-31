@@ -159,6 +159,22 @@ are relative to the service user's home.
 | `maestro/handoff.md`, `maestro/session-context.md` | Handoff note before a session reset; full text of what the `SessionStart` hook summarises | Producer; hook |
 | `.ssh/config`, `.ssh/id_ed25519` | Aliases of the worker PCs; the host's key (one key to all PCs) | install, manual |
 
+### Damaged files of the desk
+
+Each case is reported in the journal of `maestro-web` (`journalctl`), never on the page.
+
+| File | Damage | What the desk does |
+|---|---|---|
+| Transcript of the Producer | Line that is not UTF-8 or not JSON, token count that is not a number | Line skipped, the rest is shown. One report per reading: file, number of lines, byte of the first one, never the content. Reported again after a restart: the line is still there |
+| `boxes.json`, `postits.json`, `mindmaps.json` | Not UTF-8, not JSON, without its list | Copied as it is to `<name>.illisible-<date>` when read. The copy of the other folder is used, otherwise the store starts empty |
+| The same three | `rev` that is not a number | Copied the same way; the content is shown, `rev` counts as 0 (the other folder wins if it has a higher one) |
+| The same three | Cannot be read (permissions, disk), or copy impossible (disk full) | Renamed to `<name>.illisible-<date>` just before the first write; if the rename fails, that folder is not written |
+
+After any damage to `boxes.json`, the copies of filed files are not deleted until a restart that follows a
+write. To recover: stop
+`maestro-web`, repair the set-aside file, put it back under its name, start `maestro-web`, reload the open pages (a page ignores a
+`rev` lower than the one it holds).
+
 ### Box copies set aside
 
 `boxfiles/` (`~/.dispatch/web/`, fallback `~/.dispatch/files/`) holds the copies of the files filed in a box
@@ -208,7 +224,7 @@ cache. Last lines: `tail -n 5 ~/.dispatch/web/web-memory.jsonl`.
 | `web/task_talk.py` | Talking to a task from its window: copy of a file with its wait, question to Haiku, message to the worker with its attachments, question dismissed. `web/app.py` imports its names again and gives it `UPLOADS`, `MAX_MESSAGE`, `refuse_if_stopping` | `~/web/` |
 | `web/registry_view.py` | Open items of the registry with their answers, steps and pictures, Memory window, consolidated journal, deadlines of the clock. `web/app.py` imports its names again and gives it `ANSWERED`, `TODO`, `FILE_CACHE`, `MODULES`, `TRANSCRIPTS`, `MEMORY_DIR`, `upload_local` | `~/web/` |
 | `web/transcript.py`, `web/transcript_text.py` | Reading of the Producer's conversation, line after line; its texts: markers and technical messages, what is hidden from a message, hidden comments of a reply. `web/app.py` imports their names again, holds the one `TRANSCRIPT` and gives `transcript.py` its folder (`TRANSCRIPTS`) | `~/web/` |
-| `web/store_file.py` | Files of `answered.json`, `todo.json`, `postits.json`, `mindmaps.json`, `boxes.json`: atomic write into the first writable folder, choice of the copy read, invalid file set aside. Each store keeps its checks, its lock and its errors; `boxes.py` keeps its reading (a file that cannot be read stops the purge of the copies). `layout.py`, `answer_queue.py`, `desk.py` write their own files | `~/web/` |
+| `web/store_file.py` | Files of `answered.json`, `todo.json`, `postits.json`, `mindmaps.json`, `boxes.json`: atomic write into the first writable folder, choice of the copy read, [damaged file](#damaged-files-of-the-desk) set aside. Each store keeps its checks, its lock and its errors. `layout.py`, `answer_queue.py`, `desk.py` write their own files | `~/web/` |
 | `web/producer_tmux.py` | The Producer's terminal: screen read (menu, input area, turn in progress), menu closed, message pasted and seen to arrive in the transcript, keys of a session cleanup, lock shared with `maestro-events`; what a stop of the desk waits for (`inflight`, `launches`) and refuses (`STOPPING`). `web/app.py` imports its names again and gives it `TRANSCRIPT`; `AnswerPort` stays there with the queue of answers and the cleanup it reads | `~/web/` |
 | `web/session_reset.py` | [Session cleanup](session-cleanup.md): `SessionReset`, last checks before `/clear`, `/rename`, thresholds of the automatic rule, `MAESTRO_RESET_*` settings. `web/app.py` imports its names again, holds the one `RESET` with its loop (`reset_loop`) and the limits of a stop (`STOP_RESET`), and gives it `TRANSCRIPT`, `TRANSCRIPTS`, `ANSWERS`, `TYPING` | `~/web/` |
 | `web/producer_tmux.py` `producer_model` | Model on the Producer's card: last reply of the transcript or last `/model` (`model_set`), API errors (`<synthetic>`) and sub-agents ignored; hidden when the tmux session (`session_created`) is newer than that line (restart, maybe on another model), until the next reply: nothing in the transcript gives the model earlier. Not verified: a real restart of the Producer, `/model` in the interactive screen (format read from `claude -p`) | `~/web/` |
@@ -327,7 +343,7 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
 | File served by the desk (new page script) | `web/app.py`, `web/static/index.html` | `STATIC_FILES`, `<script src=` |
 | Boxes, post-its, mind maps: data | `web/boxes.py`, `web/postits.py`, `web/mindmaps.py` | |
 | Boxes on the desk (automatic, Director's), preview of a card, menu of the map | `web/static/win-boxes.js` | `function openBoxWin(`, `function mbSync(`, `function floorMenuOpen(`, `function boxesInit(` |
-| File of a small store of the desk: write, fallback folder, invalid file | `web/store_file.py`, `tests/test_store_file.py` | `def write(`, `def read_items(`, `def read_newest(`, `def set_aside(` |
+| File of a small store of the desk: write, fallback folder, invalid file | `web/store_file.py`, `tests/test_store_file.py` | `def write(`, `def read_items(`, `def read_newest(` |
 | Map: zoom, drag, mini-map | `web/static/app.js`, `web/static/lod.js` | `---------- vue`, `---------- pointer`, `---------- mini-carte` |
 | Gauges of the PC cards: quota dials and chips, PC resources | `web/static/pc-gauges.js`, `web/static/seuils.js` | `function quotaParts(`, `function resHtml(` |
 | Card « Machines »: rows, panes, order, detached PCs ([machines-card](machines-card.md)) | `web/static/pc-list.js`, `web/static/pc-list.css` | `function renderPcs(`, `function paneHtml(`, `function pcsDragStart(`, `function pcsOut(` |

@@ -755,6 +755,7 @@
  "srv.tout_est_en_ordre_2": "all good",
  "srv.pas": "not (",
  "srv.operation_inconnue": "unknown operation",
+ "srv.conversation_lignes_abimees": "conversation: {0} unreadable line(s) skipped in {1}, the first one at byte {2} ({3})",
  "srv.invalide_copie_gardee": "{0} invalid, copy kept: {1}",
  "srv.impossible": "impossible ({0})",
  "srv.operation_invalide": "invalid operation",

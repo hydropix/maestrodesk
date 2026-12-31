@@ -41,7 +41,7 @@ class QuotaScan:
                         if b'"rate_limit_event"' in line:
                             try:
                                 q = dispatch.quota_of(json.loads(line))
-                            except (json.JSONDecodeError, AttributeError):
+                            except (ValueError, AttributeError):  # ValueError: not JSON, or not UTF-8
                                 q = None
                             if q:
                                 entry[1], entry[2] = q, mtime

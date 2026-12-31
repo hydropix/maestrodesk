@@ -12,6 +12,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import test_nettoyage as tn  # noqa: E402  (load_app: fake paths)
 
@@ -202,7 +203,7 @@ class TestReading(Base):
             t.refresh()
             now = json.loads(json.dumps(state(t)))
             now["items"] = len(now["items"])
-            now["starts"] = self.err.getvalue().count("\n")
+            now["starts"] = self.err.getvalue().count("B = ")
             rows.append({k: v for k, v in now.items() if k not in last or last[k] != v})
             last = now
         return {"steps": rows, "items": json.loads(json.dumps(t.items))}
@@ -274,6 +275,68 @@ class TestReading(Base):
         t.refresh()
         self.assertEqual([x["text"] for x in t.items], ["only one"])
         self.assertIsNone(t.base)
+
+
+BAD = b'{"type": "user", "message": {"content": "cut \xff\xfe"}}\n'
+
+
+class TestDamaged(Base):
+    """Bytes that are not UTF-8 in the file (power cut, disk): the line is skipped and reported, the rest is read."""
+
+    def words(self, t):
+        return [x.get("text", x["k"]) for x in t.items]
+
+    def test_line_between_two_good_ones(self):
+        good = raw([user("before"), user("after"), user("later")])
+        t = self.app.Transcript()
+        self.put("s1.jsonl", good[0] + BAD + b"\0" * 64 + b"\n" + good[1])
+        for _ in range(3):
+            t.refresh()
+        self.assertEqual(self.words(t), ["before", "after"])
+        log = self.err.getvalue()
+        self.assertEqual(log.count("s1.jsonl"), 1, "reported once")
+        self.assertIn(str(len(good[0])), log)
+        self.assertNotIn("cut", log, "never the content")
+        self.put("s1.jsonl", good[2])
+        t.refresh()
+        self.assertEqual(self.words(t), ["before", "after", "later"])
+        again = self.app.Transcript()  # desk restarted
+        self.assertEqual([x["text"] for x in again.snapshot()["items"]], ["before", "after", "later"])
+
+    def test_value_that_is_not_a_number(self):
+        odd = reply(text("odd"), ctx=1000)
+        for bad in ("many", float("inf")):
+            odd["message"]["usage"]["input_tokens"] = bad
+            self.assertEqual([x["text"] for x in self.read([b"".join(raw([user("before"), odd, user("after")]))])["items"]],
+                             ["before", "after"])
+
+    def test_previous_session(self):
+        self.put("session-0.jsonl", raw([user("old")])[0] + BAD, 1_700_000_000)
+        self.put("session-1.jsonl", b'{"type": "derived-from", "sessions": "\xff"}\n' + raw([user("new")])[0], 1_700_000_001)
+        self.assertIsNone(self.app.derived_from(self.dir / "session-1.jsonl"))
+        t = self.app.Transcript()
+        t.refresh()
+        self.assertEqual(self.words(t), ["new"])
+        (self.dir / "session-1.jsonl").write_bytes(b"".join(raw([TestSessions.born(None, "session-0")[0], user("new")])))
+        t = self.app.Transcript()
+        t.refresh()
+        self.assertEqual(self.words(t), ["old", "session", "new"])
+
+    def test_message_seen_to_arrive(self):
+        self.put("s1.jsonl", BAD + raw([user("hello")])[0])
+        path = self.dir / "s1.jsonl"
+        self.assertTrue(self.app.received(path, 0, "hello"))
+        self.assertFalse(self.app.received(path, 0, "other"))
+
+    def test_quota_of_a_task(self):
+        """Same fault in the output of a task: the card of the PC keeps its quota."""
+        scan, d = self.app.QuotaScan(), self.app.dispatch
+        folder = d.TASKS / "0105-100000-aaaa"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "out.json").write_bytes(b'{"type": "rate_limit_event", "x": "\xff"}\n{"type": "rate_limit_event"}\n')
+        with mock.patch.object(d, "quota_of", lambda e: {"five_hour": 1}):
+            got = scan.latest([{"id": folder.name, "machine": "pc-a"}])
+        self.assertEqual(got["pc-a"]["five_hour"], 1)
 
 
 class TestSessions(Base):

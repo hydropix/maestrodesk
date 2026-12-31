@@ -68,13 +68,19 @@ class Transcript:
         self._session_state()
 
     def _ingest(self, path, offset=0):
-        """Reads the complete lines of `path` from `offset`; returns the new position."""
-        new = lines.Lines(path, offset)
+        """Reads the complete lines of `path` from `offset`; returns the new position. A damaged line never stops the reading:
+        skipped, and reported in the journal of the service (place and kind of fault, never its content)."""
+        new, bad = lines.Lines(path, offset), []
         for line in new:
             try:
-                self._add(json.loads(line))
-            except (json.JSONDecodeError, AttributeError, TypeError):
+                if line.strip():
+                    self._add(json.loads(line))
+            except (ValueError, OverflowError) as e:  # not JSON, not UTF-8, number that is not one
+                bad.append((new.offset - len(line) - 1, type(e).__name__))
+            except (AttributeError, TypeError):
                 continue
+        if bad:
+            print(i18n.t("srv.conversation_lignes_abimees", len(bad), path, *bad[0]), file=sys.stderr, flush=True)
         return new.offset
 
     def _new_session(self, ts):
@@ -119,8 +125,8 @@ class Transcript:
             del self.items[:-CHAT_LIMIT * 2]
 
     def _add(self, d):
-        """One line of the transcript. What was read before a fault stays; _ingest skips the line on AttributeError and
-        TypeError only."""
+        """One line of the transcript. What was read before a fault stays; _ingest skips the line on AttributeError,
+        TypeError, ValueError and OverflowError only."""
         t, msg = d.get("type"), d.get("message")
         ts = d.get("timestamp")
         if ts:

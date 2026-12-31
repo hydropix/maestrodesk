@@ -2,7 +2,9 @@
 What each does with a file absent, invalid or unreadable, a write cut short and several folders, and the bytes it writes: an older
 version of the desk must be able to read them (rollback). Written against the stores as they were before they shared any code.
 No server. Run: python3 tests/test_store_file.py"""
+import contextlib
 import inspect
+import io
 import json
 import os
 import sys
@@ -55,6 +57,10 @@ class Files(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory(prefix="stores-")
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
+        self.err = io.StringIO()  # what the journal of the service receives
+        quiet = contextlib.redirect_stderr(self.err)
+        quiet.__enter__()
+        self.addCleanup(quiet.__exit__, None, None, None)
 
     def paths(self, name):
         return [self.tmp / "web" / name, self.tmp / "files" / name]
@@ -264,39 +270,91 @@ class Versioned(Files):
     def test_set_aside_impossible(self, name, store):
         web = self.paths(name)[0]
         self.put(web, "{")
-        with mock.patch.object(Path, "write_text", side_effect=OSError(28, "No space left on device")):
+        with mock.patch.object(Path, "write_bytes", side_effect=OSError(28, "No space left on device")):
             s = store([web])
             s._load()
         self.assertEqual(s.doubt, f"{web} invalide, copie gardée : impossible (No space left on device)")
+        self.assertIn(s.doubt, self.err.getvalue())
+
+    @every(VERSIONED)
+    def test_not_set_aside_at_load_moved_at_the_write(self, name, store, field, entry):
+        """No copy could be made: the file itself is renamed before the write that would replace it."""
+        web = self.paths(name)[0]
+        bad = json.dumps(self.file(field, entry, 3)).encode() + b"\xff"
+        new = {"postits.json": {"op": "new", "title": "n"}, "mindmaps.json": {"op": "new", "title": "n"},
+               "boxes.json": {"op": "new", "id": "b2", "name": "n"}}[name]
+        for method in ("write_bytes", "read_bytes"):  # disk full; file that cannot be read
+            self.put(web, bad)
+            s = store([web])
+            with mock.patch.object(Path, method, side_effect=OSError(5, "Input/output error")):
+                s._load()
+            self.assertEqual(self.left(), [f"web/{name}"])
+            with mock.patch("time.strftime", lambda *a, m=method: m):
+                s.change([new])
+                s.change([{**new, "id": "b3"}])
+            aside = web.with_name(f"{name}.illisible-{method}")
+            self.assertEqual(aside.read_bytes(), bad)
+            self.assertIn(str(aside), self.err.getvalue())
+            self.assertEqual(json.loads(self.text(web))["rev"], 2)
+            self.assertEqual(self.left(), [f"web/{name}", f"web/{aside.name}"])
+            aside.unlink()
+
+    @every(VERSIONED)
+    def test_not_text(self, name, store, field, entry):
+        """Bytes that are not UTF-8: set aside as they are and reported, never taken for an empty file then written over."""
+        web, files = self.paths(name)
+        bad = json.dumps(self.file(field, entry, 3)).encode() + b"\xff\xfe"
+        self.put(web, bad)
+        new = {"postits.json": {"op": "new", "title": "n"}, "mindmaps.json": {"op": "new", "title": "n"},
+               "boxes.json": {"op": "new", "id": "b2", "name": "n"}}[name]
+        with mock.patch("time.strftime", lambda *a: "date"):
+            s = store([web, files])
+            self.assertEqual((s.rev(), s.get()[field]), (0, []))
+            s.change([new])
+        aside = web.with_name(f"{name}.illisible-date")
+        self.assertEqual(aside.read_bytes(), bad)
+        self.assertEqual(s.doubt, f"{web} invalide, copie gardée : {aside}")
+        self.assertEqual(self.err.getvalue().count(s.doubt), 1, "in the journal, once")
+        self.assertEqual(len(json.loads(self.text(web))[field]), 1)
+        self.put(web, bad)
+        self.put(files, self.file(field, entry, 3))
+        self.assertEqual(store([web, files])._load()["rev"], 3, "the other copy")
 
     @every(VERSIONED)
     def test_unreadable_file(self, name, store, field, entry):
-        """Bytes that are not text, folder that cannot be read: skipped, except by the boxes, whose copies of files would be deleted."""
+        """A file that cannot be read (here a folder): the other copy is used, and it is reported."""
         web, files = self.paths(name)
         self.put(files, self.file(field, entry, 3))
-        self.put(web, b"\xff\xfe")
-        s = store([web, files])
-        if name == "boxes.json":
-            self.assertRaises(UnicodeDecodeError, s._load)
-            self.assertIsNone(s.data)
-        else:
-            self.assertEqual((s._load()["rev"], s.doubt), (3, None))
-        web.unlink()
-        web.mkdir()
+        web.mkdir(parents=True)
         s = store([web, files])
         self.assertEqual(s._load()["rev"], 3)
-        self.assertEqual(s.doubt, f"{web} illisible (Is a directory)" if name == "boxes.json" else None)
+        self.assertEqual(s.doubt, f"{web} illisible (Is a directory)")
+        self.assertIn(s.doubt, self.err.getvalue())
         self.assertEqual(self.left(), [f"files/{name}"], "nothing set aside")
 
     @every(VERSIONED)
     def test_rev_that_is_not_a_number(self, name, store, field, entry, change):
-        """Refused at every reading, never taken for empty: nothing is written over it."""
-        web = self.paths(name)[0]
+        """Counts as 0: the content is shown and can be changed. The file is set aside: another copy may win over it."""
+        web, files = self.paths(name)
+        for i, rev in enumerate(("abc", [3], float("inf"), float("nan"))):
+            self.put(web, self.file(field, entry, rev))
+            raw = web.read_bytes()
+            with mock.patch("time.strftime", lambda *a, i=i: f"date{i}"):
+                s = store([web, files])
+                s.get()
+                self.assertEqual((s.rev(), s._load()[field]), (0, [entry]), rev)
+                change(s)
+            self.assertEqual(json.loads(self.text(web))["rev"], 1)
+            aside = web.with_name(f"{name}.illisible-date{i}")
+            self.assertEqual(aside.read_bytes(), raw)
+            self.assertIn(str(aside), self.err.getvalue())
         self.put(web, self.file(field, entry, "abc"))
-        raw, s = web.read_bytes(), store([web])
-        for call in (s.rev, s.get, lambda s=s: change(s)):
-            self.assertRaises(ValueError, call)
-        self.assertEqual((web.read_bytes(), self.left()), (raw, [f"web/{name}"]))
+        raw = web.read_bytes()
+        self.put(files, self.file(field, entry, 3))
+        with mock.patch("time.strftime", lambda *a: "last"):
+            change(store([web, files]))
+        self.assertEqual(json.loads(self.text(web))["rev"], 4)
+        self.assertEqual(web.with_name(f"{name}.illisible-last").read_bytes(), raw)
 
     @every(VERSIONED)
     def test_fallback_folder(self, name, store, field, entry, change):

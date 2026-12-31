@@ -110,7 +110,8 @@ class Store:
         self.lock = threading.Lock()
         self.clock = clock  # epoch ms
         self.data = None
-        self.doubt = None  # an existing file was invalid at load: set aside (<name>.illisible-<date>)
+        self.doubt = None  # an existing file was damaged at load (store_file.read_newest)
+        self.unsaved = set()  # damaged files not copied yet
 
     @classmethod
     def beside(cls, layout_paths, **kw):
@@ -121,20 +122,17 @@ class Store:
     def _load(self):
         if self.data is not None:
             return self.data
-        self.data = store_file.read_newest(self.paths, "maps", lambda m: isinstance(m, dict)
+        self.data, self.doubt, self.unsaved = store_file.read_newest(self.paths, "maps", lambda m: isinstance(m, dict)
                                            and ID_RE.fullmatch(str(m.get("id", ""))) and isinstance(m.get("nodes"), dict)
-                                           and m.get("rootId") in m["nodes"], self._invalid)
+                                           and m.get("rootId") in m["nodes"])
         for m in self.data["maps"]:
             m.setdefault("pending", [])
             m.setdefault("pmt", m.get("mt", 0))
         return self.data
 
-    def _invalid(self, path, raw):
-        self.doubt = i18n.t("srv.invalide_copie_gardee", path, store_file.set_aside(path, raw))  # before the next write replaces it
-
     def _write(self):
         body = json.dumps({"version": 1, **self.data}, ensure_ascii=False, separators=(",", ":"))
-        errors = store_file.write(self.paths, body)
+        errors = store_file.write(self.paths, body, unsaved=self.unsaved)
         if errors is not None:
             raise MindmapError(503, i18n.t("srv.mm_non_enregistrees", "; ".join(f"{path.parent}: {e.strerror or e}" for path, e in errors)))
 

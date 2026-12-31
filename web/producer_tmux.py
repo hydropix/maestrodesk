@@ -136,7 +136,7 @@ def _entries(data):
     for line in data.splitlines():
         try:
             d = json.loads(line)
-        except json.JSONDecodeError:
+        except ValueError:  # not JSON, or not UTF-8
             continue
         if isinstance(d, dict):
             yield d

@@ -10,7 +10,8 @@ in `dead`: no older operation brings it back. Each change increments `rev`,
 published in /api/state (`boxes_rev`).
 
 File: boxes.json next to layout.json (= {"version": 1, "rev", "at", "boxes": [...], "dead": [...]}),
-atomic write into the first writable folder; read: the file with the highest "rev".
+atomic write into the first writable folder; read: the file with the highest "rev"
+(a damaged one is set aside first: store_file.read_newest).
 
 Keep: copy on the host of the files filed in a box (task files, attachments),
 which escapes the purges (14 d on the PCs, 30 d for attachments, 7 d of cache); deleted when
@@ -97,7 +98,8 @@ class Store:
         self.paths = [Path(p) for p in paths]
         self.lock = threading.Lock()
         self.data = None
-        self.doubt = None  # file present but unreadable at load: copies never deleted (trusted)
+        self.doubt = None  # file present but damaged at load: copies never deleted (trusted)
+        self.unsaved = set()  # damaged files not copied yet
         self.on_change = on_change  # called (outside the lock) with the file cards still filed
         # Card identity: canon(key) → canonical key; fix(data) → number of keys put back
         # reformatted (migration at load, backup <file>.avant-identite before the first write)
@@ -111,28 +113,9 @@ class Store:
     def _load(self):
         if self.data is not None:
             return self.data
-        best = None
-        for path in self.paths:
-            try:
-                raw = path.read_text()
-            except FileNotFoundError:
-                continue
-            except OSError as e:
-                self.doubt = i18n.t("srv.illisible_raison", path, e.strerror or e)
-                continue
-            try:
-                d = json.loads(raw)
-            except ValueError:
-                d = None
-            if not (isinstance(d, dict) and isinstance(d.get("boxes"), list)):
-                self.doubt = i18n.t("srv.invalide_copie_gardee", path, store_file.set_aside(path, raw, None))
-                continue
-            if best is None or int(d.get("rev") or 0) > best["rev"]:
-                best = {"rev": int(d.get("rev") or 0), "at": d.get("at"),
-                        "boxes": [b for b in d["boxes"] if isinstance(b, dict) and ID_RE.match(str(b.get("id", "")))],
-                        "dead": [x for x in d.get("dead") or [] if isinstance(x, str)]}
-        self.data = best or {"rev": 0, "at": None, "boxes": [], "dead": []}
-        if self.fix and best:
+        self.data, self.doubt, self.unsaved = store_file.read_newest(
+            self.paths, "boxes", lambda b: isinstance(b, dict) and ID_RE.match(str(b.get("id", ""))), None)
+        if self.fix and self.data["boxes"]:
             try:
                 changed = self.fix(self.data)
             except Exception:  # noqa: BLE001  (documents index unreadable: boxes as they are)
@@ -157,7 +140,7 @@ class Store:
 
     def _write(self):
         body = json.dumps({"version": 1, **self.data}, ensure_ascii=False, separators=(",", ":"))
-        errors = store_file.write(self.paths, body, None)
+        errors = store_file.write(self.paths, body, None, self.unsaved)
         if errors is not None:
             raise BoxError(503, i18n.t("srv.boites_non_enregistrees")
                            + " ; ".join(f"{path.parent} : {e.strerror or e}" for path, e in errors) + ")")

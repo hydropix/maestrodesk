@@ -12,8 +12,8 @@ Operations (POST /api/postits {ops: [...]}):
 - undel {id}.
 
 File: postits.json next to layout.json (= {"version": 1, "rev", "at", "notes": [...], "dead": [...]}), atomic write
-into the first writable folder; read: the file with the highest "rev" (an invalid one is copied to
-<name>.illisible-<date> first, like boxes.json). Note: {id, title, body, by, at, mt, mby, gone?}
+into the first writable folder; read: the file with the highest "rev" (a damaged one is copied to
+<name>.illisible-<date> first: store_file.read_newest). Note: {id, title, body, by, at, mt, mby, gone?}
 (`at`, `mt`, `gone`: epoch milliseconds; `mt` strictly increases at each change of the note; `by` / `mby`: who created
 it / changed it last, "director" or "producer"). Each change increments `rev`, published in /api/state (`postits_rev`)."""
 import json
@@ -69,7 +69,8 @@ class Store:
         self.lock = threading.Lock()
         self.clock = clock  # epoch ms
         self.data = None
-        self.doubt = None  # an existing file was invalid at load: set aside (<name>.illisible-<date>)
+        self.doubt = None  # an existing file was damaged at load (store_file.read_newest)
+        self.unsaved = set()  # damaged files not copied yet
 
     @classmethod
     def beside(cls, layout_paths, **kw):
@@ -78,16 +79,13 @@ class Store:
     def _load(self):
         if self.data is not None:
             return self.data
-        self.data = store_file.read_newest(self.paths, "notes", lambda n: isinstance(n, dict)
-                                           and ID_RE.match(str(n.get("id", ""))), self._invalid)
+        self.data, self.doubt, self.unsaved = store_file.read_newest(self.paths, "notes", lambda n: isinstance(n, dict)
+                                           and ID_RE.match(str(n.get("id", ""))))
         return self.data
-
-    def _invalid(self, path, raw):
-        self.doubt = i18n.t("srv.invalide_copie_gardee", path, store_file.set_aside(path, raw))  # before the next write replaces it
 
     def _write(self):
         body = json.dumps({"version": 1, **self.data}, ensure_ascii=False, separators=(",", ":"))
-        errors = store_file.write(self.paths, body)
+        errors = store_file.write(self.paths, body, unsaved=self.unsaved)
         if errors is not None:
             raise PostitError(503, i18n.t("srv.pi_non_enregistres", "; ".join(f"{path.parent}: {e.strerror or e}" for path, e in errors)))
 

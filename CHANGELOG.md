@@ -358,6 +358,11 @@ once releases start.
 
 ### Fixed
 
+- Desk: one damaged line (bytes that are not UTF-8) in the Producer's conversation no longer blocks its display and the sending of
+  messages, even after a restart; it is skipped and reported in the journal. Same fix for the quota read in the output of a task.
+  Damaged `postits.json`, `mindmaps.json` or `boxes.json`: the file is always set aside (`<name>.illisible-<date>`) and reported
+  before anything is written, and no longer stops the whole desk. **Upgrading**: deploy `web` and `dispatch` together (texts),
+  restart `maestro-web`. See [docs/architecture.md](docs/architecture.md#damaged-files-of-the-desk).
 - Desk, new installation: the very first message to the Producer arrived but was shown as not taken. **Upgrading**: deploy `web`,
   restart `maestro-web`.
 - `install.sh` says at the end whether the Producer runs, instead of taking a start for a success. The start check never holds back a

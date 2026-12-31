@@ -145,7 +145,7 @@ def derived_from(path):
                         if s.get("via") == "clear" and re.fullmatch(r"[\w-]{8,64}", str(s.get("id", ""))):
                             prev = path.parent / f"{s['id']}.jsonl"
                             return prev if prev.is_file() else None
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):  # ValueError: not JSON, or not UTF-8
         pass
     return None
 
