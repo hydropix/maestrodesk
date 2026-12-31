@@ -50,16 +50,17 @@ const phase = () => `--ph:-${Math.round((document.timeline?.currentTime ?? perfo
 const paceDot = (w, ring) => (w && w.pace != null ? `<i class="pace ${ring}${w.ahead ? ' ahead' : ''}" style="--a:${w.pace / 100}turn"></i>` : '');
 const kOf = (w) => (w && w.ahead ? w.pace : w ? w.pc : 0);
 const mOf = (w) => (w ? Math.max(w.pc, w.pace ?? 0) : 0);
+// title null: no tooltip (row of pc-list.js), the label stays
 function dialHtml(Q, busy, title, cls = '') {
-  return `<div class="dial ${cls}${busy ? ' busy' : ''}${Q.five ? '' : ' dim'}${Q.stale ? ' stale' : ''}${Q.crit ? ' crit' : ''}" data-tm role="img" aria-label="${esc([Q.aria, ...Q.tips].join('. '))}" title="${esc([title, ...Q.tips].join('\n'))}"
+  return `<div class="dial ${cls}${busy ? ' busy' : ''}${Q.five ? '' : ' dim'}${Q.stale ? ' stale' : ''}${Q.crit ? ' crit' : ''}" data-tm role="img" aria-label="${esc([Q.aria, ...Q.tips].join('. '))}" ${title == null ? '' : `title="${esc([title, ...Q.tips].join('\n'))}"`}
     style="--c5:${Q.c5};--c7:${Q.c7};--p5:${Q.p5}%;--p7:${Q.p7}%;--k5:${kOf(Q.five)}%;--k7:${kOf(Q.week)}%;--m5:${mOf(Q.five)}%;--m7:${mOf(Q.week)}%;${phase()}${critPhase()}">
     <div class="dial-gap"><div class="dial-wk"><div class="dial-core"><b>${Q.five ? Q.p5 : '—'}</b>${Q.five ? '<small>%</small>' : ''}</div></div></div>
     ${paceDot(Q.five, 'p5')}${paceDot(Q.week, 'p7')}
   </div>`;
 }
-function chipsHtml(Q, none, short) { // short: console header, resume time in the tooltip only
-  const chip = (c, k, p, w) => `<span class="q-chip${w.ahead ? ' ahead' : ''}${p > CRIT ? ' crit' : ''}" data-tm title="${esc(w.tip)}"${p > CRIT ? ` style="${critPhase()}"` : ''}><i style="background:${c}"></i>${k} <b>${p} %</b>${w.ahead ? `<span class="q-ahead" aria-label="${i18n.t('ui.en_avance_de_points_sur_le', p - w.pace)}">+${p - w.pace}</span>` : ''}${short ? '' : `<span class="q-r">${w.fresh ? i18n.t('ui.repartie') : '↻ ' + resetAt(w.reset)}</span>`}</span>`;
-  return Q.five ? chip(Q.c5, '5 h', Q.p5, Q.five) + (Q.week ? chip(Q.c7, i18n.t('ui.sem'), Q.p7, Q.week) : '') : `<span class="q-none">${none}</span>`;
+function chipsHtml(Q, none, short, beside) { // short: console header, resume time in the tooltip only; beside: next to its dial (row of pc-list.js), which says the 5 h share
+  const chip = (c, k, p, w, bare) => `<span class="q-chip${w.ahead ? ' ahead' : ''}${p > CRIT ? ' crit' : ''}" data-tm title="${esc(w.tip)}"${p > CRIT ? ` style="${critPhase()}"` : ''}><i style="background:${c}"></i>${k}${bare ? '' : ` <b>${p} %</b>`}${w.ahead ? `<span class="q-ahead" aria-label="${i18n.t('ui.en_avance_de_points_sur_le', p - w.pace)}">+${p - w.pace}</span>` : ''}${short ? '' : `<span class="q-r">${w.fresh ? i18n.t('ui.repartie') : '↻ ' + resetAt(w.reset)}</span>`}</span>`;
+  return Q.five ? chip(Q.c5, '5 h', Q.p5, Q.five, beside) + (Q.week ? chip(Q.c7, i18n.t('ui.sem'), Q.p7, Q.week) : '') : `<span class="q-none">${none}</span>`;
 }
 // PC resources (metrics_probe.py, every minute): gauge color based on SEUILS (seuils.js)
 const GiB = 2 ** 30;

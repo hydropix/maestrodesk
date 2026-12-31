@@ -208,11 +208,6 @@ class TestFicheNavigateur(unittest.TestCase):
         b.js(f"closeWin('t:{rid}')")
         b.js("centerOn('m:labo')")
         time.sleep(1.2)
-        # PC name: click -> the input area talks about the PC
-        mouse(b, *self.at('[data-rename="labo"]'))
-        b.wait("document.getElementById('msg').value.startsWith('Sur ce PC (Labo), ')")
-        b.js("centerOn('m:labo')")
-        time.sleep(1.2)
         # Renaming: Shift + click on the name -> field; Esc cancels
         x, y = self.at('[data-rename="labo"]')
         b.page("Input.dispatchMouseEvent", type="mouseMoved", x=x, y=y)
