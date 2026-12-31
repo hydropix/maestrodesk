@@ -521,7 +521,7 @@ Each card uses the same fields: **Problem** · **Principle** · **Reference** ·
     into its tmux session, under a lock shared with the events watcher, and checks the transcript that each
     message arrived.
   - It shows tasks, per-machine cards, quota gauges, pending decisions with option buttons, files (copied from
-    workers on demand), meetings, memory, a daily journal, and context size.
+    workers on demand), meetings, memory, and a daily journal.
   - The answer to a decision becomes a message to the coordinator. A human can also message a worker directly or
     inject into a running task.
 - **Reference.** `web/app.py`, `web/static/app.js`, `web/files.py`, `web/journal.py`, `web/auth.py`; `docs/architecture.md`; `SECURITY.md`.
