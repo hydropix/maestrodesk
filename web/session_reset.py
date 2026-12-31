@@ -43,13 +43,12 @@ def auto_thresholds(base, context, calls):
 # Reset of Maestro's conversation (/clear in tmux: same process, same dispatch MCP server, same
 # scheduled tasks, same Remote Control address), preceded by a handoff note
 # written by Maestro. The SessionStart hook (source "clear") reinjects it with the latest messages
-# of the Director. MAESTRO_SESSION_RESET setting: off (default: greyed-out "soon" button), manual (button),
-# auto (button + automatic rule).
+# of the Director. MAESTRO_SESSION_RESET setting: off (default), manual (only on request,
+# POST /api/session/reset), auto (also by the automatic rule). Nothing on the desk shows nor asks for it.
 
 RESET_MODE = os.environ.get("MAESTRO_SESSION_RESET", "off").strip().lower()
 if RESET_MODE not in ("off", "manual", "auto"):
     RESET_MODE = "off"
-CONTEXT_WINDOW = int(os.environ.get("MAESTRO_CONTEXT_WINDOW", "400000"))  # jauge (≈ autocompact)
 HANDOFF = Path(os.environ.get("MAESTRO_HANDOFF", HOME / "maestro/handoff.md"))
 SESSION_TITLE = os.environ.get("MAESTRO_SESSION_TITLE", "Maestro")  # /rename after /clear (title of the notifications)
 AUTO_IDLE = int(os.environ.get("MAESTRO_RESET_IDLE", "600"))            # s without a Director message (low threshold)
@@ -65,7 +64,7 @@ def handoff_prompt(why, path):
 
 
 # State of the request kept on disk (resumed at startup: a desk restart no longer loses
-# the Director's click). Dedicated folder ~/.dispatch/web (ReadWritePaths of the service); as long as the
+# the request). Dedicated folder ~/.dispatch/web (ReadWritePaths of the service); as long as the
 # installed service does not allow it, fall back to ~/.dispatch/files (already writable, root never purged).
 RESET_STATE = [Path(p) for p in os.environ.get(
     "MAESTRO_RESET_STATE", f"{dispatch.HOME / 'web/session-reset.json'}:{dispatch.HOME / 'files/session-reset.json'}").split(":") if p]
@@ -90,7 +89,7 @@ class SessionReset:
         self.quiet_since = None
         self.last = None  # {"at", "ok", "by", "error"?}
         self.auto_at = 0.0
-        self.wait = None  # why the request is still waiting (shown on the button)
+        self.wait = None  # why the request is still waiting (/api/state)
         self.thr_log = 0
         # What the keys of the cleanup had reached, saved BEFORE each of them (recovery after a restart, _recover):
         # ask (instruction being pasted) | typed (/clear being typed, Enter not pressed) | entered (Enter pressed or
@@ -104,7 +103,7 @@ class SessionReset:
 
     def public(self):
         with self.lock:
-            return {"mode": RESET_MODE, "step": self.step, "by": self.by, "since": self.since, "last": self.last,
+            return {"mode": RESET_MODE, "step": self.step, "last": self.last,
                     "wait": self.wait if self.step else None}
 
     def _save(self):

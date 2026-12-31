@@ -20,6 +20,19 @@ happens when the desk stops in the middle.
 The state is in `session-reset.json` (`MAESTRO_RESET_STATE`); each phase is saved **before** its keys. `/api/state`
 (`session.step`) and `/api/presence` (`reset_step`) show the step: `maestro-events` does not write until it is over.
 
+## What the desk shows
+
+No gauge, button nor setting: the automatic rule needs nobody.
+
+| Where | What |
+|---|---|
+| Conversation | Line "handover note requested", then "New session"; an [answer to a decision card](answer-queue.md) that waits for the end is marked "queued" |
+| `/api/state` `session` | `mode`, `step`, `wait` (why it waits), `last` (`at`, `ok`, `by`, `error`: result of the last one); also `context`, for the price of an aside |
+| Log of `maestro-web` | `session cleanup: …`: reason of a failure, resumed request; `auto cleanup: …`: thresholds |
+
+On request (`manual`, or a request lost by a restart: `deploy.sh` prints the command): `POST /api/session/reset`
+`{"action": "request"}`, `"cancel"` to give up while it is not `clearing`.
+
 ## Rules for the keys
 
 | Rule | How |

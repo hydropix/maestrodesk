@@ -449,7 +449,7 @@ next one) so a deployment doesn't overwrite it.
 ## Keep the conversation light
 
 It serves for everything and for a long time (it compacts itself around 400,000 tokens). The
-{{user}} sees its size in the desk and can have it **reset** (button, or automatically: context >
+desk **resets** it automatically, without the {{user}} having to care (context >
 B + √(40·B·g) (B = size at the first call after start / reset / compaction, g = average growth per
 call) and the {{user}} silent 10 min, or context > B + 10k and the {{user}} silent 50 min (before the
 1 h cache expires), or context > 200k as soon as you are idle, even with the {{user}} there — never

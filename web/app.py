@@ -101,7 +101,7 @@ from producer_tmux import (EVENTS_LOCK, INFLIGHT, INFLIGHT_LOCK, InputBusy, KEY_
                            tmux_alive, tmux_lock, wait_input, withdraw)
 import session_reset  # noqa: E402  (session cleanup)
 from session_reset import (AUTO_FACTOR, AUTO_GAP, AUTO_HIGH, AUTO_IDLE, AUTO_IDLE2, AUTO_MARGIN, BASE_DEFAULT, CLEAR,  # noqa: E402,F401
-                           CLEAR_POLL, CONTEXT_WINDOW, GROWTH_DEFAULT, GROWTH_MAX, GROWTH_MIN, HANDOFF, HANDOFF_TIMEOUT,
+                           CLEAR_POLL, GROWTH_DEFAULT, GROWTH_MAX, GROWTH_MIN, HANDOFF, HANDOFF_TIMEOUT,
                            RECOVER_MAX, RECOVER_SETTLE, RECOVER_WAIT, RESET_AFTER_USER, RESET_KEYS, RESET_MODE,
                            RESET_QUIET, RESET_STATE, RESET_TYPING, SESSION_TITLE, SessionReset, UserFirst, auto_thresholds,
                            clear_maestro, cleared_from, handoff_prompt, note_stale, rename_command, rename_session,
@@ -300,13 +300,9 @@ def state():
     CARDS.annotate(loops, tasks)
     mach, checked, maestro_quota = machines(tasks)
     chat = TRANSCRIPT.snapshot()
-    thr = auto_thresholds(chat.get("base"), chat["context"], chat.get("calls") or 0)
-    session = {"context": chat["context"], "window": CONTEXT_WINDOW, "auto_context": thr[2], "auto_high": AUTO_HIGH,
-               "auto_idle": AUTO_IDLE, "auto_context2": thr[3], "auto_idle2": AUTO_IDLE2,
-               "base": thr[0], "growth": round(thr[1]), **RESET.public()}
     online = tmux_alive()
     return {"now": time.time(), "online": online, "menu": pane_menu() if online else None, "busy": chat["busy"], "model": producer_model(chat), "rc_url": chat["rc_url"],
-            "session": session,
+            "session": {"context": chat["context"], **RESET.public()},  # context: cost of an aside; step, mode: deploy.sh
             "boxes_rev": BOXES.rev(), "postits_rev": POSTITS.rev(), "mindmaps_rev": MINDMAPS.rev(), "layout_at": LAYOUT.ats(),
             "public_url": dispatch.settings.get("public_url"), **MODULES.values("state"),
             "maestro_expires": maestro_expiry(), "maestro_quota": maestro_quota, "health_checked": checked,

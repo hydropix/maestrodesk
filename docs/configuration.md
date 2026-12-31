@@ -94,7 +94,7 @@ These are read directly, not through the table. Most are set by the unit files; 
 | `MAESTRO_WEB_INSECURE_NO_AUTH` | — | `1` lets the desk start on a non-loopback address without authentication (also `--insecure-no-auth`). Do not use it outside a closed test network |
 | `MAESTRO_MODULES_DIR` | `modules/` next to `dispatch/` | Engine modules folder |
 | `MAESTRO_MODULES_PATH` | — | Extra module folders, separated by `os.pathsep` (tests, development) |
-| `MAESTRO_SESSION_RESET` | `off` | Session reset of the desk: `off` (button greyed out), `manual` (button), `auto` (button and automatic rule) |
+| `MAESTRO_SESSION_RESET` | `off` | Session reset of the desk: `off`, `manual` (only on request, `POST /api/session/reset`), `auto` (also by the automatic rule). The desk has no control for it ([session cleanup](session-cleanup.md#what-the-desk-shows)) |
 | `MAESTRO_STT_URL` | — | Address of the speech service for the `voice` module; the desk unit sets it to `http://127.0.0.1:8741` when dictation is installed |
 | `MAESTRO_QUIET_HOURS` | `22-8` | Hours without notifications (`events.env`, `loops.env`) nor spoken announcements of the module `speak` (`web.env`): each unit reads its own `env/<unit>.env`. Same hour twice (`0-0`): no quiet hours |
 | `MAESTRO_SPEAK_URL` | `http://127.0.0.1:8742` | Address of the voice of the module `speak`; loopback only |

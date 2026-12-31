@@ -466,33 +466,11 @@ html:not(.phone) .win.min:not(.dwin) .win-bar.mt-bar{margin-bottom:-12px;padding
 .counters>span{white-space:nowrap}
 .counters>span[hidden]{display:none}
 .con-quota .m-q{flex-direction:column;align-items:flex-start}
-/* Context size + session cleanup (console header) */
-.con-ctx{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:6px;flex:none;font:600 13px 'JetBrains Mono',monospace}
-.con-ctx[hidden]{display:none}
-.ctx-m{display:flex;flex-direction:column;gap:6px;outline:none;cursor:help}
-.ctx-v{color:var(--txt2);white-space:nowrap}
-.ctx-v b{color:var(--txt-h);font-variant-numeric:tabular-nums}
-.ctx-bar{width:84px;height:5px}
-.ctx-bar>b{background:var(--o);top:-3px;bottom:-3px}
-.ctx-acts{display:flex;align-items:center;gap:6px;min-height:24px}
+/* Button of the menu left open (menuHtml) */
 .ctx-btn{height:26px;padding:0 11px;border:1px solid color-mix(in srgb,var(--o) 45%,transparent);border-radius:8px;background:var(--key-bg);box-shadow:var(--key-sh);color:var(--txt-h);font:600 12px Inter,sans-serif;white-space:nowrap;cursor:pointer}
 .ctx-btn:hover:not(:disabled){background:var(--key-bg-h);border-color:var(--o);color:var(--txt-h)}
 .ctx-btn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .ctx-btn:disabled{opacity:.55;cursor:default;border-color:transparent;box-shadow:none;color:var(--txt2)}
-.ctx-btn small{margin-left:4px;font:600 10px 'JetBrains Mono',monospace;color:var(--txt3);text-transform:uppercase;letter-spacing:.06em}
-.ctx-btn.on{background:var(--o);border-color:var(--o);color:#fff}
-.ctx-btn.ctx-x{width:24px;height:24px;padding:0;border-color:transparent;box-shadow:none;background:none;color:var(--txt2);font-size:16px;line-height:1}
-.ctx-btn.ctx-x:hover{color:var(--txt-h);background:var(--grip-h)}
-.ctx-btn.ctx-sub{background:none;border-color:transparent;box-shadow:none;color:var(--txt2);text-decoration:underline;text-underline-offset:3px;padding:0 4px}
-.ctx-st{display:flex;align-items:center;gap:6px;font:500 12px Inter,sans-serif;color:var(--txt2);white-space:nowrap}
-.ctx-st .led{animation:pulse 1.6s ease-in-out infinite}
-.ctx-st small{font:400 11px Inter,sans-serif;color:var(--txt2)}
-.ctx-tip{position:absolute;z-index:6;top:calc(100% + 8px);right:-12px;width:340px;padding:12px 14px;border-radius:14px;background:var(--panel-bg);box-shadow:var(--panel-sh);font:400 13px/1.45 Inter,sans-serif;color:var(--txt2);opacity:0;visibility:hidden;transition:opacity .15s,visibility .15s;pointer-events:none}
-.ctx-tip b{display:block;margin-bottom:6px;color:var(--txt-h);font-weight:600}
-.ctx-tip p{margin:6px 0 0}
-.ctx-tip .ctx-off{color:var(--o3)}
-.ctx-tip .ctx-err{color:var(--r3)}
-.ctx-m:hover~.ctx-tip,.ctx-m:focus~.ctx-tip{opacity:1;visibility:visible}
 .dial.sm{width:58px;height:58px}
 .dial.sm .dial-gap{width:48px;height:48px}
 .dial.sm .dial-wk{width:44px;height:44px}
@@ -1069,7 +1047,7 @@ html.phone .con-head>div:nth-child(2){flex:1;min-width:0}
 html.phone .con-head>.grow{display:none} /* otherwise it takes half the space and the status is cut off */
 html.phone .logo{width:36px;height:36px;margin:0}
 html.phone .con-head h1{font-size:15px;letter-spacing:.16em}
-html.phone #con-sub,html.phone #c-quota,html.phone #c-ctx,html.phone .counters,html.phone .con-tools{display:none}
+html.phone #con-sub,html.phone #c-quota,html.phone .counters,html.phone .con-tools{display:none}
 .ph-status{align-items:center;gap:6px;margin-top:5px;font:500 12.5px Inter,sans-serif;color:var(--txt2);white-space:nowrap;overflow:hidden;min-width:0}
 .ph-status>span:last-child{overflow:hidden;text-overflow:ellipsis}
 .ph-status .led{width:7px;height:7px}
