@@ -61,7 +61,7 @@ class TestDesk(unittest.TestCase):
     def test_button_of_the_menu_banner(self):
         self.assertEqual(self.b.js("""(() => { const d = document.createElement('div'); d.className = 'b-menu';
           d.innerHTML = '<button type="button" class="ctx-btn">x</button>'; document.body.append(d);
-          const c = getComputedStyle(d.firstChild), r = [c.height, c.borderTopWidth, c.cursor].join(' '); d.remove(); return r; })()"""), "34px 1px pointer")
+          const c = getComputedStyle(d.firstChild), r = [Math.round(parseFloat(c.height)), Math.round(parseFloat(c.borderTopWidth)), c.cursor].join(' '); d.remove(); return r; })()"""), "34 1 pointer")  # rounded: the page may be scaled
 
 
 if __name__ == "__main__":

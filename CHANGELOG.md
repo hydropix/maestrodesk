@@ -360,15 +360,6 @@ once releases start.
   « Tâches » (the machine's tasks; meetings left out) and « Réunions » (concluded meetings, archived ones folded
   under « Archivées »), none open by default ([architecture](docs/architecture.md#flow)).
 
-### Removed
-
-- Desk, Producer's window: the size of its context and the "Clean up" button, with their explanations. The automatic cleanup
-  (`MAESTRO_SESSION_RESET=auto`) is unchanged; the conversation still shows "handover note requested" and "New session". The reason
-  of a failed cleanup is in the log of `maestro-web` and in `/api/state` (`session.last`). With `manual`, a cleanup is asked by
-  `POST /api/session/reset`. `MAESTRO_CONTEXT_WINDOW` (scale of the gauge) is no longer read. **Upgrading**: deploy `dispatch`
-  (texts) and `web` together, restart `maestro-web`, reload the pages, then render the Producer prompt. See
-  [docs/session-cleanup.md](docs/session-cleanup.md#what-the-desk-shows).
-
 ### Fixed
 
 - Desk: a large file asked while it is still being copied from its PC is no longer saved as a small wrong file under the right name.
