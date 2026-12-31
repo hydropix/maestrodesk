@@ -46,6 +46,8 @@ keep their room at the size already saved. Phone: neither.
 | | A PC never seen goes last; one gone from the registry finds its place again when it comes back. The activity never moves a row |
 | Drop of a row (`pcsZone`) | Over the card: the order, the rows make room. Over the floor of the desk: own card there; a dashed outline « Detach here » shows its place and size, and the list does not move. Over another window, a bar, outside the page, or a PC already detached: nothing, forbidden cursor |
 | Own card | Dropped on the floor: card `m:<machine>` where the outline was (20 px grid), even over a neighbour; the view does not move. « Detach » in the pane: same card, at the place it had last if nothing is there now, else at a free one (beside the card « Machines », or to the right of everything): no other window moves; 580 × 620 at first, its own size (`sizes['m:<machine>']`), what does not fit scrolls. Its row stays, with a mark; a click on it goes to the card, which has « Put back » |
+| Put back by a drop (`pcsBackDrag`) | The card `m:<machine>` moved (mouse: anywhere; finger, stylus: its handle) until the **pointer** is over « Machines », the held card aside: dashed outline « Put back here » on its row, « Machines » outlined, held card faded. Dropped: same as « Put back », the PC chosen, its row where it was in the order (the held card hides the list: no place to aim at). An overlap without the pointer, another window in front of « Machines », a bar: an ordinary move |
+| | Escape during the move, over « Machines » or not, or a second finger: the card goes back where it was taken. Its place from before the drag stays in `pos`, for the next « Detach » |
 | Redraw | Each row and each pane is written alone, only if what it says changed (`machPut`): scroll, focus and name being typed stay. During a drag the rows slide (`transform`); a PC that comes or goes waits for the drop, and so does the reload after a change on another PC (`laySafe`) |
 
 Layout key `pcs`: `{order, sel, prev, out}` (`pcsSaved`).
@@ -63,5 +65,5 @@ unless a PC has been detached since and its card moved, by hand (drop on the flo
 
 ## Not verified
 
-- With a finger or a stylus: handle, scroll of the list, phone panels.
+- With a finger or a stylus: handle of a row, scroll of the list, phone panels; a detached card put back is tested with emulated touch only.
 - A real desk with its many windows: first place of the card.

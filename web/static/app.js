@@ -655,6 +655,7 @@ vp.addEventListener('pointerdown', (e) => {
     const id = obj.dataset.obj;
     mode = 'move';
     start = { id, px: e.clientX, py: e.clientY, ox: pos[id][0], oy: pos[id][1], moved: false };
+    if (isMach(id)) start.back = pcsBackDrag(start, e.pointerId); // dropped on « Machines »: its row again
     toFront(id);
     capture(e.pointerId);
     e.preventDefault();
@@ -679,6 +680,7 @@ vp.addEventListener('pointermove', (e) => {
     pos[s.id] = [s.ox + (e.clientX - s.px) / V.z, s.oy + (e.clientY - s.py) / V.z];
     placeObj(s.id); drawMini();
     s.toBox = boxOver(s.id, e.clientX, e.clientY);
+    s.back?.over(e.clientX, e.clientY);
     return;
   }
   if (!pts.has(e.pointerId)) return;
@@ -698,6 +700,7 @@ function endPointer(e) {
   if (mode === 'rclick') { if (e.pointerId === start.pid) rcEnd(e.type === 'pointercancel'); return; }
   if (mode === 'move') {
     const id = start.id;
+    if (start.back?.end(e.type === 'pointerup')) return;
     if (!start.moved) { mode = null; save(); return; }
     boxOver(null);
     if (start.toBox) { objs.get(id).classList.remove('lift', 'to-box'); mode = null; boxStore(id, start.toBox.box, start.toBox.idx); return; } // filed in a box
