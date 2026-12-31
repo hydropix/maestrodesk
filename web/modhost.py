@@ -282,7 +282,7 @@ class Host:
             return (404 if method == "GET" else 400), {"error": str(e)}
         if isinstance(e, (RuntimeError, OSError)):
             return 503, {"error": str(e)}
-        print(f"module route: {e!r}", file=sys.stderr, flush=True)
+        print(f"route: {e!r}", file=sys.stderr, flush=True)
         traceback.print_exc()
         return 500, {"error": i18n.t("srv.erreur_interne", type(e).__name__)}
 

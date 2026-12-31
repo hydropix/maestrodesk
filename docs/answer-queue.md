@@ -41,7 +41,8 @@ before the first key:
 
 `answer-queue.json` next to `layout.json` (same folders, atomic, newest copy read, unreadable file set aside as `.bad-<time>`).
 Each entry holds the final text (frames and notes of the modules included). `try` (transcript, position, time) is saved **before**
-the keys; the entry is removed only once seen in the transcript.
+the keys; the entry is removed only once seen in the transcript, or in the one that appeared since the keys (`taken` in
+`web/producer_tmux.py`: a session just started writes its first message in a new file), for chat messages too.
 
 | After a restart of the desk or a failed delivery | Done |
 |---|---|

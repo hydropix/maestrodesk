@@ -179,6 +179,19 @@ write. To recover: stop
 `maestro-web`, repair the set-aside file, put it back under its name, start `maestro-web`, reload the open pages (a page ignores a
 `rev` lower than the one it holds).
 
+### Errors of the desk
+
+Every request that reaches a route gets an answer, body `{error}` (`web/app.py` `_get`, `_post`, `_run`; routes of the modules:
+[modules](modules.md)). Frozen route by route in `tests/route_answers.json`.
+
+| What fails | Answer |
+|---|---|
+| Refusal of a store (layout, boxes, post-its…) | Its own code |
+| `ValueError`; body of a POST that is not a JSON object | GET 404, POST 400 with `sent: false` |
+| Disk or remote PC (`OSError`, `RuntimeError`) | 503 with the message of the error. "Notifications unavailable" only on `/api/push/key` |
+| Anything else | 500 "internal error: <type>", traceback in the journal. No `sent`: the page asks `/api/send/check` before giving a text back |
+| Failure once the answer has begun (file cut half-way) | Connection cut: nothing may be added to what the browser saves |
+
 ### Box copies set aside
 
 `boxfiles/` (`~/.dispatch/web/`, fallback `~/.dispatch/files/`) holds the copies of the files filed in a box

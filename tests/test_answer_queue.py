@@ -134,6 +134,37 @@ class Order(Base):
         self.run_queue()
         self.assertEqual(self.got(), [A])
 
+    def fresh(self):
+        """Producer just started again: Claude Code creates the transcript of the new session with its first message."""
+        self.path = self.tmp / "transcripts" / "session-9.jsonl"
+
+    def test_new_session_seen_at_once(self):
+        for keep_typed, keys in ((False, 4), (True, 3)):  # C-u for the chat only, load, paste, one Enter
+            with self.subTest(keep_typed=keep_typed):
+                self.fresh()
+                self.app.send_to_maestro("bonjour toi", keep_typed=keep_typed)
+                self.assertEqual((self.got(), self.tmux.keys), (["bonjour toi"], keys))
+                self.tearDown()
+                self.setUp()
+
+    def test_answer_to_a_new_session(self):
+        self.fresh()
+        self.answer(A)
+        self.run_queue(aq.QUIET + 1)
+        self.assertEqual((self.got(), self.tmux.keys, self.q.waiting()), ([A], 3, 0), "taken at the first pass")
+
+    def test_new_session_that_begins_with_older_messages(self):
+        """The same words said earlier, copied at the head of the new transcript, are not the message just sent."""
+        self.fresh()
+        self.tmux.lost = 1
+
+        def on_key(args):
+            if args[-1] == "Enter" and not self.path.exists():
+                self.user_msg("bonjour toi", age=300)
+        self.tmux.on_key = on_key
+        self.app.send_to_maestro("bonjour toi")
+        self.assertEqual((self.got(), self.tmux.keys), (["bonjour toi"] * 2, 5), "Enter pressed again")
+
     def test_queued_at_claude_code(self):
         self.write(type="queue-operation", operation="enqueue", content="autre")
         self.answer(A)
