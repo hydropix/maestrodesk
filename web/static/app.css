@@ -21,7 +21,7 @@
   --pre-bg:#121315;--pre-sh:inset 0 2px 8px rgba(0,0,0,.7);
   --tu-read:#338ced;--tu-write:#e24d8b;--tu-out:#c9b98a;--tu-all:#8e9097;--tu-ok:#2fae4a;--tu-warn:#d9b21f;--tu-crit:#dc4a4b;--tu-track:rgba(255,255,255,.08);--tu-cm:#c9c4b8;--tu-cs:#7d7a73;--tu-cm-t:#1c1d20;--tu-cs-t:#f1eee8; /* task usage gauges */
   --card-bg:linear-gradient(160deg,#2f3136,#24262a);--card-bg-h:linear-gradient(160deg,#35383d,#282a2f);--card-sh:inset 0 1px 0 rgba(255,255,255,.07),0 10px 20px rgba(0,0,0,.5);
-  --ring-in:#26282c;--track:#3a3c41;--ahead:#ffc46b;--pace:#f0f0f2;
+  --ring-in:#26282c;--track:#3a3c41;--ahead:#ffc46b;--pace:#f0f0f2;--margin:40%;
   --sel-sh:inset 0 3px 12px rgba(0,0,0,.8),0 0 0 1px rgba(255,122,47,.5);
   --q-sh:inset 0 1px 0 rgba(255,255,255,.09),0 0 0 1px rgba(155,123,212,.4),0 0 60px rgba(155,123,212,.22),0 30px 60px rgba(0,0,0,.55);
   --gauge-glow:0 0 22px rgba(255,122,47,.3);--gauge-in:radial-gradient(circle at 40% 35%,#303237,#18191c);--gauge-in-sh:inset 0 2px 7px rgba(0,0,0,.65);
@@ -57,7 +57,7 @@
   --pre-bg:#e6dfd3;--pre-sh:inset 0 2px 8px rgba(90,65,30,.18);
   --tu-read:#257de0;--tu-write:#d6407e;--tu-out:#a8935a;--tu-all:#9c968c;--tu-ok:#2f9a46;--tu-warn:#c39a12;--tu-crit:#d33b3c;--tu-track:rgba(90,65,30,.10);--tu-cm:#4d473e;--tu-cs:#9c958a;--tu-cm-t:#fffefb;--tu-cs-t:#fffefb;
   --card-bg:linear-gradient(160deg,#fffdf9,#f3eee6);--card-bg-h:linear-gradient(160deg,#fff,#f7f3ec);--card-sh:inset 0 1px 0 #fff,0 8px 18px rgba(90,65,30,.14),0 0 0 1px rgba(90,65,30,.05);
-  --ring-in:#f7f3ec;--track:#e3dccf;--ahead:#f5a524;--pace:#2b2621;
+  --ring-in:#f7f3ec;--track:#e3dccf;--ahead:#f5a524;--pace:#2b2621;--margin:36%;
   --sel-sh:inset 0 3px 10px rgba(90,65,30,.2),0 0 0 1.5px rgba(242,104,28,.6);
   --q-sh:inset 0 1px 0 #fff,0 0 0 1.5px rgba(143,111,214,.5),0 0 50px rgba(143,111,214,.22),0 30px 60px rgba(90,65,30,.16);
   --gauge-glow:0 0 18px rgba(242,104,28,.22);--gauge-in:radial-gradient(circle at 40% 35%,#fff,#ece6db);--gauge-in-sh:inset 0 2px 6px rgba(90,65,30,.2);
@@ -438,10 +438,11 @@ html:not(.phone) .win.min:not(.dwin) .win-bar.mt-bar{margin-bottom:-12px;padding
 .gauge{width:72px;height:72px;border-radius:50%;display:grid;place-items:center;box-shadow:var(--gauge-glow);flex:none}
 .gauge.dim{box-shadow:none}
 .gauge>div{width:56px;height:56px;border-radius:50%;background:var(--gauge-in);display:grid;place-items:center;font:600 19px 'JetBrains Mono',monospace;box-shadow:var(--gauge-in-sh)}
-/* Quota dial: outer ring = 5 h, inner ring = 7 days */
-.dial{position:relative;width:84px;height:84px;border-radius:50%;flex:none;display:grid;place-items:center;background:conic-gradient(var(--c5) 0 var(--k5,var(--p5)),var(--ahead) var(--k5,var(--p5)) var(--p5),var(--track) var(--p5) 100%);box-shadow:var(--gauge-glow)}
+/* Quota dial: outer ring = 5 h, inner ring = 7 days. Each ring: used, ahead of the pace (amber), margin before the
+   marker (pale color of the ring, also when the used part is red; share --margin), rest */
+.dial{position:relative;width:84px;height:84px;border-radius:50%;flex:none;display:grid;place-items:center;background:conic-gradient(var(--c5) 0 var(--k5,var(--p5)),var(--ahead) var(--k5,var(--p5)) var(--p5),color-mix(in srgb,var(--o) var(--margin),var(--track)) var(--p5) var(--m5,var(--p5)),var(--track) var(--m5,var(--p5)) 100%);box-shadow:var(--gauge-glow)}
 .dial-gap{width:70px;height:70px;border-radius:50%;background:var(--ring-in);display:grid;place-items:center}
-.dial-wk{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--c7) 0 var(--k7,var(--p7)),var(--ahead) var(--k7,var(--p7)) var(--p7),var(--track) var(--p7) 100%)}
+.dial-wk{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--c7) 0 var(--k7,var(--p7)),var(--ahead) var(--k7,var(--p7)) var(--p7),color-mix(in srgb,var(--v) var(--margin),var(--track)) var(--p7) var(--m7,var(--p7)),var(--track) var(--m7,var(--p7)) 100%)}
 .dial-core{width:54px;height:54px;border-radius:50%;background:var(--gauge-in);box-shadow:var(--gauge-in-sh);display:flex;align-items:baseline;justify-content:center;padding-top:15px;font:600 20px/1 'JetBrains Mono',monospace;color:var(--txt-h)}
 .dial-core small{font-size:11px;margin-left:1px;color:var(--txt2)}
 /* Pace marker: dot on the ring axis (center at 4 % / 15 % of the edge), surrounded by the background to
