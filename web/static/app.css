@@ -1656,6 +1656,25 @@ html.phone .win.peek{outline:none} /* phone: italic title + bar badge are enough
 .jr-kpi.cost b{font-size:20px;line-height:26px}
 .jr-kpi .lbl{display:block;font-size:9.5px;margin-top:5px;line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .jr-kpi.sig b{color:var(--sig-t)}
+/* Fourteen days: the two neutrals of the task gauges, the tasks' one softened so the Producer reads first */
+.jr-pu{margin:2px 4px 4px;padding:12px 14px 8px;border-radius:12px;box-shadow:inset 0 0 0 1px var(--row-rim)}
+.jr-pu-h{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 10px;font:500 13px/1.35 Inter,sans-serif;color:var(--txt2)}
+.jr-pu-h>b{font:500 20px/1.2 'Space Grotesk',sans-serif;color:var(--txt-h);white-space:nowrap}
+.jr-pu-h strong{font-weight:600;color:var(--txt-h)}
+.jr-pu-leg{display:flex;flex-wrap:wrap;gap:2px 12px;margin-left:auto;font-size:12px}
+.jr-pu-leg i{display:inline-block;width:10px;height:10px;margin-right:5px;border-radius:2px;vertical-align:-1px}
+.jr-pu-note{margin-top:2px;font:12px/1.35 Inter,sans-serif;color:var(--txt3)}
+.jr-pu-p{background:var(--tu-cm)}.jr-pu-t{background:var(--tu-cs);opacity:.55}
+.jr-pu-cols{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));margin-top:8px}
+.jr-pu-c{display:flex;flex-direction:column;align-items:center;min-width:0;padding:6px 0 5px;border:0;border-radius:9px;background:none;color:var(--txt3);cursor:pointer}
+.jr-pu-c:hover{background:var(--row-bg)}
+.jr-pu-c.on{background:var(--key-bg);box-shadow:var(--key-sh);color:var(--txt-h)}
+.jr-pu-c:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.jr-pu-st{display:flex;flex-direction:column;justify-content:flex-end;gap:2px;width:min(24px,66%);height:92px}
+.jr-pu-st i{display:block;flex:none;border-radius:3px}
+.jr-pu-0{height:1px;background:var(--txt3);opacity:.45}
+.jr-pu-c b{margin-top:7px;font:600 12px/1 Inter,sans-serif;font-variant-numeric:tabular-nums;color:var(--txt)}
+.jr-pu-c>span:last-child{margin-top:5px;font:11.5px/1 Inter,sans-serif;color:var(--txt2)}
 .jr-grp{margin:8px 0 0;border-radius:12px;box-shadow:inset 0 0 0 1px var(--row-rim)}
 .jr-grp>summary{display:flex;align-items:center;gap:10px;padding:9px 12px;cursor:pointer;list-style:none;min-width:0}
 .jr-grp>summary::-webkit-details-marker{display:none}
@@ -1700,6 +1719,12 @@ html.phone .jr-main{flex:1;padding:0 8px 14px}
 html.phone .jr-kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px 2px 4px}
 html.phone .jr-kpi{padding:8px 10px}
 html.phone .jr-kpi b{font-size:21px}
+html.phone .jr-kpi.cost{grid-column:span 2} /* an amount of two digits and more is read in full */
+html.phone .jr-pu{margin:4px 2px;padding:10px 6px 6px}
+html.phone .jr-pu-h{padding:0 4px}
+html.phone .jr-pu-leg{width:100%;margin:4px 0 0}
+html.phone .jr-pu-note{padding:0 4px}
+html.phone .jr-pu-st{height:74px}
 html.phone .jr-row{grid-template-columns:36px 26px minmax(0,1fr) auto;column-gap:8px;padding:9px 8px}
 html.phone .jr-tm{font-size:11.5px}
 html.phone .jr-tt{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:14.5px}

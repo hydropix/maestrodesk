@@ -1,6 +1,7 @@
 """Consolidated journal "Day summary" (web/journal.py, /api/journal, "Journal" window of the desk) -
 Fake data in a temporary folder (DISPATCH_HOME, transcripts, registry,
 deployment root), never the real ~/.dispatch; journald off (MAESTRO_JOURNALD=off) except for the dedicated test.
+Band of fourteen days (web/producer_usage.py, its reading tested in test_producer_usage.py): price, tasks' sessions.
 Browser: button under "homelab", window, days, chips, machine, grouping, search, click on a task,
 phone (menu -> Journal). Screenshots if MAESTRO_SHOTS=<folder>.
 Run: ~/dispatch/.venv/bin/python -m unittest tests.test_journal"""
@@ -126,6 +127,15 @@ def fill(base, transcripts, loops, root, now):
     (transcripts / "s1.jsonl").write_text("".join(json.dumps(x) + "\n" for x in lines), encoding="utf-8")
 
 
+def reply(f, mid, at, usage, model="claude-opus-5-6"):
+    """One response of the Producer appended to a transcript, written twice like Claude Code does."""
+    f.parent.mkdir(parents=True, exist_ok=True)
+    row = json.dumps({"type": "assistant", "uuid": mid, "timestamp": iso(at),
+                      "message": {"id": mid, "model": model, "usage": usage, "content": []}})
+    with f.open("a", encoding="utf-8") as fh:
+        fh.write(row + "\n" + row + "\n")
+
+
 @unittest.skipIf(app is None, SKIP)
 class TestJournalSources(unittest.TestCase):
     @classmethod
@@ -231,6 +241,29 @@ class TestJournalSources(unittest.TestCase):
         self.assertIn("ZeroDivisionError", r["sources"]["réunions"]["error"])
         self.assertTrue(any(e["k"] == "task" for e in r["events"]), "les autres sources restent")
 
+    def test_bandeau_du_producer(self):
+        folder = Path(os.environ["MAESTRO_TRANSCRIPTS"])
+        usage = {"input_tokens": 1_000_000, "output_tokens": 100_000, "cache_read_input_tokens": 1_000_000,
+                 "cache_creation_input_tokens": 200_000,
+                 "cache_creation": {"ephemeral_5m_input_tokens": 100_000, "ephemeral_1h_input_tokens": 100_000}}
+        reply(folder / "pu.jsonl", "pu-1", self.now - 60, usage, "claude-opus-5-6")
+        reply(folder / "pu" / "subagents" / "agent-a.jsonl", "pu-2", self.now - 50, usage, "claude-sonnet-5-6")
+        reply(folder / "S1.jsonl", "pu-3", self.now - 40, usage, "claude-opus-5-6")  # session of a task: its cost is a task's
+        try:
+            _, r = self.ev()
+            band = r["producer"]
+            self.assertTrue(band["ready"])
+            x = band["days"][-1]
+            # opus: 4 in + 2 out + 0.2 read + 0.5 (5 min) + 0.8 (1 h) = 7.5 $; sonnet: half of it
+            self.assertEqual((x["day"], x["p"], x["t"], x["open"]), (self.day, 11.25, 1.75, True))
+            self.assertEqual(x["share"], 87)
+            self.assertEqual(r["kpi"]["cost"], 1.75, "le chiffre des tâches ne change pas")
+            self.assertEqual(r["sources"]["producer_usage"]["n"], 3)
+            self.assertNotIn("producer_usage", app.journal_obj()._all[2], "le cache des sources n'est pas modifié")
+        finally:
+            for f in ("pu.jsonl", "pu/subagents/agent-a.jsonl", "S1.jsonl"):
+                (folder / f).unlink()
+
     def test_rechargement_a_chaud(self):
         first = app.journal_obj()
         self.assertIs(app.journal_obj(), first)
@@ -261,6 +294,15 @@ class TestJournalNavigateur(unittest.TestCase):
         # "now" pinned at 14:00 as in TestJournalSources: just after midnight the events of the last hour are the day before's
         self.now = time.mktime((*time.localtime()[:3], 14, 0, 0, 0, 0, -1))
         fill(home, t / "transcripts", self.s.loops, self.root, self.now)
+        # thirteen earlier days of the Producer and of one task each, none for the eleventh day back; today 11.20 $ of output
+        for back in range(13, -1, -1):
+            if back == 11:
+                continue
+            out = 560_000 if not back else 60_000 + 9_000 * (back % 5)
+            reply(t / "transcripts" / "pu.jsonl", f"d{back}", self.now - back * DAY - 30, {"output_tokens": out})
+            if back > 1:
+                make_task(home, f"1100-1000{back:02d}-pu", self.now - back * DAY, cost=18.0 + 6 * (back % 4), title=f"Lot {back}")
+        make_task(home, "1100-110000-gros", self.now - 1100, cost=31.75, title="Gros lot")
         self.s.start()
         self.profs, self.brs = [], []
 
@@ -310,12 +352,21 @@ class TestJournalNavigateur(unittest.TestCase):
         time.sleep(0.8)
         jw = '[data-obj="jr"]'
         kpis = b.js(f"[...document.querySelectorAll('{jw} .jr-kpi b')].map((x) => x.textContent)")
-        self.assertEqual([k.split(" ")[0] for k in kpis[:4]], ["5", "1", "2", "1"])
-        self.assertEqual(kpis[0], "5 · 1 en cours")
+        self.assertEqual([k.split(" ")[0] for k in kpis[:4]], ["6", "1", "2", "1"])
+        self.assertEqual(kpis[0], "6 · 1 en cours")
         groups = b.js(f"[...document.querySelectorAll('{jw} .jr-gn')].map((x) => x.textContent)")
         self.assertIn("alpha", groups)
         self.assertEqual(set(groups[-2:]), {"Conversation", "Système"}, "conversation et système après les projets")
-        self.assertEqual(b.js(f"document.querySelectorAll('{jw} .jr-day').length"), 2)
+        self.assertEqual(b.js(f"document.querySelectorAll('{jw} .jr-day').length"), 13)
+        # band: fourteen columns, share of the day under each, today selected and said to be in progress
+        b.wait(f"document.querySelectorAll('{jw} .jr-pu-c').length === 14")
+        shares = b.js(f"[...document.querySelectorAll('{jw} .jr-pu-c b')].map((x) => x.textContent)")
+        self.assertEqual(shares[13 - 11], "—", "jour sans dépense")
+        self.assertEqual(shares[-1], "25", "11,20 $ du Producer contre 33,50 $ de tâches")
+        head = b.js(f"document.querySelector('{jw} .jr-pu-h').textContent")
+        self.assertIn("≈ 11,20 $", head)
+        self.assertIn("25 % du total, d’habitude", head)
+        self.assertIn("surestimée", b.js(f"document.querySelector('{jw} .jr-pu-note').textContent"))
         self.shot(b, "journal-sombre.png")
         # "Questions" chip: tasks with a question + registry decisions
         self.click(b, f'{jw} [data-jr-ft="ask"]')
@@ -327,8 +378,17 @@ class TestJournalNavigateur(unittest.TestCase):
         b.js(f"{{ const s = document.querySelector('{jw} .jr-grp'); s.value = 'm'; s.dispatchEvent(new Event('change', {{bubbles: true}})); }}")
         b.wait(f"[...document.querySelectorAll('{jw} .jr-gn')].some((x) => x.textContent === 'pc-render')")
         b.js(f"{{ const s = document.querySelector('{jw} .jr-grp'); s.value = 'p'; s.dispatchEvent(new Event('change', {{bubbles: true}})); }}")
+        # a column selects its day; a machine filter hides the band (its figures are of the whole day)
+        self.click(b, f'{jw} .jr-pu-c:nth-child(12)')
+        b.wait(f"(document.querySelector('{jw} .jr-pu-c.on span:last-child')?.textContent) === String(new Date(Date.now() - 2 * 864e5).getDate())")
+        self.assertIsNone(b.js(f"document.querySelector('{jw} .jr-pu-note')"), "jour fini : rien à signaler")
+        b.js(f"{{ const s = document.querySelector('{jw} .jr-mach'); s.value = 'pc1'; s.dispatchEvent(new Event('change', {{bubbles: true}})); }}")
+        b.wait(f"!document.querySelector('{jw} .jr-pu')")
+        b.js(f"{{ const s = document.querySelector('{jw} .jr-mach'); s.value = ''; s.dispatchEvent(new Event('change', {{bubbles: true}})); }}")
+        self.click(b, f'{jw} .jr-pu-c:nth-child(14)')
+        b.wait(f"document.querySelector('{jw} .jr-sub').textContent.startsWith('Aujourd')")
         # veille
-        self.click(b, f'{jw} .jr-day:not(.on)')
+        self.click(b, f'{jw} .jr-day:nth-child(2)')
         b.wait(f"document.querySelector('{jw} .jr-sub').textContent.startsWith('Hier')")
         self.assertTrue(b.js(f"[...document.querySelectorAll('{jw} .jr-tt')].some((x) => x.textContent === 'Mesure GPU')"))
         # search across all days
@@ -340,6 +400,18 @@ class TestJournalNavigateur(unittest.TestCase):
         # copy: text of the view
         self.assertIn("Mesure GPU suite", b.js("jrText()"))
         self.assertEqual(b.js("window.__errs"), [])
+
+    def test_captures_du_bandeau(self):
+        if not td.SHOTS:
+            self.skipTest("captures only (MAESTRO_SHOTS)")
+        for name, w, h, mobile, theme in (("clair", 1600, 1000, False, "light"), ("sombre", 1600, 1000, False, "dark"),
+                                          ("tel-clair", 390, 844, True, "light"), ("tel-sombre", 390, 844, True, "dark")):
+            b = self.browser(w, h, mobile, theme)
+            b.js("openJrWin()")
+            b.wait("document.querySelectorAll('.jr-pu-c').length === 14")
+            if not mobile:
+                b.js("V.z = 1; centerOn('jr')")
+            self.shot(b, f"bandeau-{name}.png")
 
     def test_rechargement_et_clair(self):
         b = self.browser(theme="light")
@@ -363,6 +435,10 @@ class TestJournalNavigateur(unittest.TestCase):
         self.assertLessEqual(w, 390)
         self.assertLessEqual(b.js("document.querySelector('#ph-body .jr-main').scrollWidth - document.querySelector('#ph-body .jr-main').clientWidth"), 1,
                              "pas de défilement horizontal")
+        b.wait("document.querySelectorAll('#ph-body .jr-pu-c').length === 14")
+        cut = "[...document.querySelectorAll('#ph-body %s')].filter((x) => x.scrollWidth > x.clientWidth).map((x) => x.textContent)"
+        self.assertEqual(b.js(cut % ".jr-kpi.cost b"), [], "montant à deux chiffres lu en entier")
+        self.assertEqual(b.js(cut % ".jr-pu-c"), [], "parts lisibles sous les colonnes")
         self.shot(b, "journal-telephone.png")
         self.assertEqual(b.js("window.__errs"), [])
 
