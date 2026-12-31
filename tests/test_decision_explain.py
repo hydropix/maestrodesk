@@ -282,10 +282,9 @@ class PageTest(td.TestFenetresDecisions):
         b.js(self.sel("[data-explain]", card) + ".click()")
         self.shot("expliquer-telephone-champ.png")
         inside = f"[...document.querySelectorAll(\"{card} .bv-act .key, {card} .q-explain:not([hidden]) *\")].every((e) => e.getBoundingClientRect().right <= 391)"
-        self.assertTrue(b.js(inside) and b.js("document.documentElement.scrollWidth <= 390"))
+        b.wait(inside + " && document.documentElement.scrollWidth <= 390", 5)  # the panel slides in: measured once in place
         b.screen(360, 740, True)  # narrow phone: the three buttons and the field still fit
-        time.sleep(0.5)
-        self.assertTrue(b.js(inside.replace("391", "361")) and b.js("document.documentElement.scrollWidth <= 360"))
+        b.wait(inside.replace("391", "361") + " && document.documentElement.scrollWidth <= 360", 5)
         self.shot("expliquer-telephone-etroit.png")
         b.screen(390, 844, True)
         b.js(f"{self.sel('.q-explain input', card)}.value = 'Laquelle est la plus sûre ?'; {self.sel('.q-explain', card)}.requestSubmit()")
