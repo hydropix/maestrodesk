@@ -362,10 +362,6 @@ once releases start.
 
 ### Fixed
 
-- Desk: images only cited by the Producer (`FILE:` lines) no longer open a gallery window by themselves when there are two or more:
-  they stay thumbnails, opened by a click. `OPEN:` still opens the file it names, and only that one; a cited `.md` still opens once.
-  A gallery already on the desk stays until it is closed. **Upgrading**: deploy `web`, restart `maestro-web`, reload the pages. See
-  [docs/desk-tools.md](docs/desk-tools.md#showing-a-file).
 - Desk: a large file asked while it is still being copied from its PC is no longer saved as a small wrong file under the right name.
   Its window and the viewer show the progress of the copy ("Copying from … 42 %") and offer "Download" only once the file is there; a
   text, a PDF or a picture then opens by itself. **Upgrading**: deploy `dispatch` (texts) and `web` together, restart
