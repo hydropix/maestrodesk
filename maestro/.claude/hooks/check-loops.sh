@@ -60,16 +60,20 @@ for n, it in enumerate(data["items"]):
     if it.get("status") not in STATUS:
         fail(f"item \"{iid}\": status \"{it.get('status')}\" (expected: {', '.join(STATUS)})")
 
-actions = [it for it in data["items"] if it["status"] == "open" and it.get("steps")]
-if actions:
+shown = [it for it in data["items"] if it["status"] == "open" and (it.get("steps") or it.get("explanations"))]
+if shown:
     try:  # limits of the desk: dispatch/open_loops.py
         sys.path.insert(0, os.environ.get("MAESTRO_DISPATCH_DIR") or os.path.expanduser("~/dispatch"))
-        from open_loops import is_action, steps_problems
+        from open_loops import explanations_problems, is_action, steps_problems
     except Exception:  # noqa: BLE001  (dispatch missing or older: the registry itself is valid)
         sys.exit(0)
-    bad = [f"item \"{it['id']}\": {p}" for it in actions if is_action(it) for p in steps_problems(it)]
+    bad = [f"item \"{it['id']}\": {p}" for it in shown if is_action(it) for p in steps_problems(it)]
+    lost = [f"item \"{it['id']}\": {p}" for it in shown if not is_action(it) for p in explanations_problems(it)]
     if bad:
         print(f"WARNING: {path} is valid, but the \"To do\" window cannot show everything — {'; '.join(bad)}. Fix it now: "
               "split the step or the item, or put the long command in a file and give its path.", file=sys.stderr)
+    if lost:
+        print(f"WARNING: {path} is valid, but \"To decide\" cannot show every explanation — {'; '.join(lost)}. Fix it now.", file=sys.stderr)
+    if bad or lost:
         sys.exit(2)
 PY

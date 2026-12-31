@@ -62,12 +62,25 @@ function decItems() {
 const byAsked = (a, b) => (a.at == null || b.at == null ? (a.at == null) - (b.at == null) : a.at - b.at);
 // Row of the state behind a card: registry item (l:<id>) or worker question (t:<task>), with the server's mark
 // (answered_at: answered from any browser, PC or phone; reasked: the Producer rewrote it after the answer; dsig)
-const decRow = (key) => { const id = String(key).slice(2); return String(key).startsWith('l:') ? (D?.open_loops || []).find((l) => l.id === id) : (D?.tasks || []).find((t) => t.id === id); };
+const decRow = (key) => { const id = String(key).slice(2); return String(key).startsWith('l:') ? (D?.open_loops || []).find((l) => l.id === id) : [...(D?.tasks || []), ...(D?.older || [])].find((t) => t.id === id); };
+// Text of the free answer given to this question ("Other…"), null without one: the card stays, with this text, until the item is
+// closed or the task goes on (docs/registry-desk.md#answered-marks). This tab's own answer first: its mark may not be read yet
+const decFree = (key) => {
+  const r = decRow(key), m = decMine.get(key);
+  if (r && m && !m.ok && m.sig === r.dsig) return m.free ?? null;
+  return r?.answered_at ? r.free ?? null : null;
+};
+// Card that stands for the question of a task: the registry item that took it up, else the question itself
+const askKey = (t) => { const l = (D?.open_loops || []).find((x) => x.task_id === t.id && !x.kind); return l ? 'l:' + l.id : 't:' + t.id; };
+const taskOpen = (t) => t.state === 'needs_input' && !t.answered;
+const taskAsks = (t) => taskOpen(t) && !decSent(askKey(t));                             // still in "To decide"
+const taskSent = (t) => taskOpen(t) && (decSent(askKey(t)) || decFree(askKey(t)) != null); // answered, not passed on yet
 // Answer sent, not yet closed by the Producer: mark of the server (no time limit), otherwise this desk's
 // own mark for DEC_SENT_TTL (server without the mark, or mark not recorded), for the question answered only
 function decSent(key) {
   if (decSending.has(key)) return true;
   const r = decRow(key);
+  if (decFree(key) != null) return false;
   if (r?.answered_at) return true;
   const m = decMine.get(key);
   if (m && r?.dsig && m.sig !== r.dsig) return false; // rewritten since this tab's answer
@@ -75,22 +88,28 @@ function decSent(key) {
   return (dec.sent[key] || 0) > Date.now() - DEC_SENT_TTL;
 }
 // Answered (server mark, any browser) and not re-asked: its window and box card leave every desk
-const decDone = (key) => { const r = decRow(key); return !!r?.answered_at && !r.reasked; };
-// Last answer of this tab: key → {sig: question answered, ok: the server has the mark, readings started before it are over}
+const decDone = (key) => { const r = decRow(key); return !!r?.answered_at && !r.reasked && decFree(key) == null; };
+// Last answer of this tab: key → {sig: question answered, free: text of a free answer, ok: the server has the mark, readings started before it are over}
 const decMine = new Map();
 // Mark kept on the server (answered.json), for the fingerprint of the question answered; failure = local mark only
-function decMark(key, sig) {
+function decMark(key, sig, free) {
   const r = decRow(key); sig = sig || r?.dsig;
   if (!sig) return;
-  if (r && r.dsig === sig) { r.answered_at = Date.now(); r.reasked = false; } // rewritten during the send: still to decide
-  const m = { sig, ok: false }; decMine.set(key, m);
-  post('/api/decision/answered', { key, sig }).then(() => setTimeout(() => { m.ok = true; }, POLL_TIMEOUT)).catch(() => {});
+  if (r && r.dsig === sig) { r.answered_at = Date.now(); r.free = free ?? null; r.reasked = false; } // rewritten during the send: still to decide
+  const m = { sig, free, ok: false }; decMine.set(key, m);
+  post('/api/decision/answered', { key, sig, ...(free == null ? {} : { free }) }).then((a) => {
+    const now = decRow(key); if (a?.at && now?.dsig === sig) now.answered_at = a.at; // told back by the next answer (decCard)
+    setTimeout(() => { m.ok = true; }, POLL_TIMEOUT);
+  }).catch(() => {});
 }
+
+// Card as this page knows it, for the send: a free answer already given (its time) may be followed by a choice
+const decCard = (c) => [c.key, c.dsig, decFree(c.key) != null ? decRow(c.key)?.answered_at : 0];
 
 // Buttons of a question without options: Yes / No, or "Follow the recommendation"; one click answers (picks, when the card
 // has several questions)
 function directBtns(s) {
-  const done = qDone(s), pick = qPicks.get(s.id), dis = done ? 'disabled' : '', other = `<button type="button" class="key" data-other ${dis}>${i18n.t('ui.repondre')}</button>`;
+  const done = qDone(s), pick = qPicks.get(s.id), dis = done ? 'disabled' : '', other = `<button type="button" class="key" data-other ${dis}>${i18n.t('ui.repondre')}</button>${DX.btn(s)}`;
   if (s.yesNo) return `<div class="q-btns">${[i18n.t('ui.oui'), i18n.t('ui.non')].map((a, i) => `<button type="button" class="key${i ? '' : ' hot'}${(done || pick) === a ? ' on' : ''}" data-ans="${a}" ${dis}>${a}</button>`).join('')}
       ${other}</div>`;
   return `<div class="q-btns">${s.reco ? `<button type="button" class="key hot${pick === i18n.t('ui.je_suis_ta_recommandation_ze') ? ' on' : ''}" data-ans="${i18n.t('ui.je_suis_ta_recommandation_ze')}" ${dis}>${i18n.t('ui.suivre_la_recommandation')}</button>` : ''}
@@ -102,7 +121,7 @@ function secHtml(s) {
   return `<div class="q-sec" data-sec="${esc(s.id)}">${s.label ? `<div class="q-sec-head"><span class="lbl">${esc(s.label)}</span></div>` : ''}
     <div class="q-text b-mae">${qMd(s.text)}</div>${s.dv ? dvHtml(...s.dv) : ''}
     ${directBtns(s)}${done ? ('<div class="q-sent">' + i18n.t('ui.envoye_au_producer_2') + '</div>') : ''}
-    ${BV.reply(s, true)}
+    ${BV.reply(s, true)}${DX.form(s)}
   </div>`;
 }
 // Card of a decision, alone in the pane of "To decide" or in the phone panel: decision-view.js; several questions: one
@@ -113,7 +132,7 @@ function cardHtml(c) {
   if (!decSent(c.key) && c.secs.every((s) => qDone(s))) for (const s of c.secs) qAnswered.delete(s.id);
   if (c.secs.length === 1) return BV.html(c, c.secs[0], c.secs[0].opts.length ? '' : directBtns(c.secs[0]));
   const n = c.secs.filter((s) => qPicks.has(s.id) && !qDone(s)).length;
-  return `<div class="bv bv-multi" data-card="${esc(c.key)}"><div class="bv-scroll" data-scroll>${BV.head(c)}
+  return `<div class="bv bv-multi" data-card="${esc(c.key)}"><div class="bv-scroll" data-scroll>${BV.head(c)}<div class="bv-slot">${DX.notes(c)}</div>
     ${c.intro ? `<div class="q-text b-mae">${qMd(c.intro)}</div>` : ''}${c.secs.map(secHtml).join('')}</div>
     <div class="bv-foot"><div class="q-btns"><button type="button" class="key hot" data-send-all ${n ? '' : 'disabled'}>${i18n.many(n) ? i18n.t('ui.envoyer_les_reponses', n) : i18n.t('ui.envoyer_la_reponse')}</button></div></div>
   </div>`;
@@ -229,14 +248,16 @@ function autoDecs() {
 // Answer sent: marked here and on the server, the decision is out of "To decide" (window and phone list) until the
 // Producer closes or rewrites it
 // c: the card as answered (its dsig), not the current one: the Producer may have rewritten it during the send
-function decAnswered(c, quiet) {
+// free: text of a free answer: the card stays, with it. The question of its task is covered by the item, and does not come back
+// once the item is closed
+function decAnswered(c, quiet, free) {
   const { key, task } = c;
-  dec.sent[key] = Date.now();
-  if (task) dec.sent['t:' + task] = dec.sent[key]; // item linked to a task: its question is answered too
-  decMark(key, c.dsig);
+  if (free == null) dec.sent[key] = Date.now(); else delete dec.sent[key];
+  if (task) dec.sent['t:' + task] = Date.now(); // item linked to a task: its question is answered too
+  decMark(key, c.dsig, free);
   if (task && !decRow('t:' + task)?.answered) decMark('t:' + task);
   save();
-  if (!quiet) decClosed(key, i18n.t('ui.reponse_envoyee_au_producer'), i18n.t('ui.ad_decision_suivante'));
+  if (!quiet && free == null) decClosed(key, i18n.t('ui.reponse_envoyee_au_producer'), i18n.t('ui.ad_decision_suivante'));
 }
 // Answer sent or question filed: confirmation in the "To decide" window when it shows this decision, then the next one
 function decClosed(key, title, small) {
@@ -245,14 +266,20 @@ function decClosed(key, title, small) {
   renderPend();
 }
 const qRender = () => { sigs.questions = null; renderQuestions(); ad.sig = ''; renderAd(); };
-async function qSend(text, ids, c, fixes, inp = false) { // inp: answer field, its pasted pieces go with the text
-  if (c && decSending.has(c.key)) return false; // its answer is already leaving
-  // this send answers the whole card: it leaves "To decide" at once (decLeave), back on failure
-  const leave = c && c.secs.every((s) => qDone(s) || ids.some(([id]) => id === s.id)) ? [c.key] : [];
+const qFlying = new Set(); // cards whose free answer is leaving
+async function qSend(text, ids, c, fixes, inp = false) { // inp: field of a free answer, its pasted pieces go with the text
+  if (c && (decSending.has(c.key) || qFlying.has(c.key))) return false; // its answer is already leaving
+  // this send answers the whole card: it leaves "To decide" at once (decLeave), back on failure; not after words of one's own
+  const free = !!inp || !!c?.secs.some((s) => qDone(s) && qAnswered.get(s.id).free);
+  const leave = c && !free && c.secs.every((s) => qDone(s) || ids.some(([id]) => id === s.id)) ? [c.key] : [];
   if (leave.length) decLeave(leave);
-  if (!await send(text, inp, fixes, extAns(c?.secs || [], ids), true, c ? [[c.key, c.dsig]] : [])) { if (leave.length) decBack(leave); return false; }
-  for (const [id, a] of ids) { const s = c?.secs.find((x) => x.id === id); qAnswered.set(id, { a, sig: s ? qSig(s) : '' }); qPicks.delete(id); BV.drop(id); }
-  if (c && c.secs.every((s) => qDone(s))) decAnswered(c);
+  if (c && free) qFlying.add(c.key);
+  const ok = await send(text, inp, fixes, extAns(c?.secs || [], ids), true, c ? [decCard(c)] : []);
+  if (c) qFlying.delete(c.key);
+  if (!ok) { if (leave.length) decBack(leave); return false; }
+  if (inp) inp.blur(); // the card stays: a focused field would keep it as it was
+  for (const [id, a] of ids) { const s = c?.secs.find((x) => x.id === id); qAnswered.set(id, { a, sig: s ? qSig(s) : '', free: !!inp }); qPicks.delete(id); BV.drop(id); }
+  if (c && c.secs.every((s) => qDone(s))) decAnswered(c, false, free ? (c.secs.length === 1 ? qDone(c.secs[0]) : c.secs.map((s) => s.part(qDone(s))).join('\n')) : undefined);
   for (const k of leave) decSending.delete(k);
   qRender();
   return true;
@@ -269,7 +296,8 @@ function renderPend() {
   const { items, n } = pendCounts();
   setProp(pendBtn, 'hidden', !items.length);
   setProp(pendBtn.firstElementChild, 'className', 'led ' + (n ? 'led-s' : ''));
-  setText(pendBtn.lastElementChild, i18n.t('ui.en_attente_5', n));
+  setText(pendBtn.lastElementChild, i18n.t('ui.en_attente_5', n) + (DX.fresh() ? ' •' : ''));
+  setProp(pendBtn, 'title', DX.fresh() ? i18n.t('ui.dx_recue') : i18n.t('html.a_decider_questions_des_pc_et'));
   pendBtn.classList.toggle('none', !n);
   renderTodoBtn();
 }
@@ -328,11 +356,12 @@ function onQClick(e) {
 }
 async function onQSubmit(e) {
   e.preventDefault();
+  if (e.target.matches('.q-explain')) { DX.submit(e); return; }
   const inp = e.target.querySelector('input'), v = inp.value.trim(), d = dictPrefixOf(inp); // dictated answer: "[voice]" at the start
   const c = qCards[e.target.closest('[data-card]')?.dataset.card], s = c?.secs.find((x) => x.id === e.target.closest('[data-sec]').dataset.sec);
   if (!(v || fpList(inp.id).length) || !s) return;
   Object.assign(BV.S(s), { open: true }); BV.typed(s, inp.value); // kept if the send fails
-  if (await qSend(d.prefix + s.msg(v), [[s.id, v]], c, d.prefix ? d.fixes : [], inp)) { dictClear(inp); return; }
+  if (await qSend(d.prefix + s.msg(v), [[s.id, v || i18n.t('ui.piece_jointe_2')]], c, d.prefix ? d.fixes : [], inp)) { dictClear(inp); return; }
   // not sent: the card was rewritten when it came back; the typed answer returns to its field
   const back = [...document.querySelectorAll(`[data-card="${CSS.escape(c.key)}"] [data-sec="${CSS.escape(s.id)}"] .q-reply`)].find((f) => f.isConnected);
   const bi = back?.querySelector('input');
@@ -340,6 +369,7 @@ async function onQSubmit(e) {
 }
 
 function decisionsInit() {
+  DX.init();
   pendBtn.addEventListener('click', (e) => { e.stopPropagation(); pendGo(); });
   $('#questions').addEventListener('click', onQClick); $('#questions').addEventListener('submit', onQSubmit);
   $('#questions').addEventListener('click', onAdClick); $('#questions').addEventListener('input', onAdInput);

@@ -80,11 +80,13 @@ const phHistTitle = () => (phHistAt === 'unread' ? i18n.t('ui.ph_a_lire') : phHi
 const phRunning = (t) => t.state === 'running' || t.state === 'queued';
 function phHistHtml() {
   const all = phTasks(), un = phUnreads(), ids = new Set(un.map((t) => t.id)), run = all.filter(phRunning);
-  const ask = all.filter((t) => t.state === 'needs_input' && !t.answered), arch = all.filter((t) => !ids.has(t.id) && !run.includes(t) && !ask.includes(t));
+  const ask = all.filter(taskAsks), sent = all.filter((t) => taskOpen(t) && !taskAsks(t)); // sent: answered, out of "To decide", not passed on yet
+  const arch = all.filter((t) => !ids.has(t.id) && !run.includes(t) && !taskOpen(t));
   const read = phSec(i18n.t('ui.ph_a_lire'), un.map(phTaskRow), i18n.t('ui.ph_rien_a_lire'),
     un.length ? `<button type="button" class="key" data-ph-read>${i18n.t('ui.ph_tout_lu')}</button>` : '');
   const now = phSec(i18n.t('ui.en_cours_5'), run.map(phTaskRow), i18n.t('ui.ph_rien_en_cours'));
   return (phHistAt === 'run' ? now + read : read + now) + (ask.length ? phSec(i18n.t('ui.questions'), ask.map(phTaskRow), '') : '') +
+    (sent.length ? phSec(i18n.t('ui.dx_envoyees'), sent.map(phTaskRow), '') : '') +
     (arch.length ? `<details class="hist-arch ph-arch"${wins[HIST_ID]?.arch !== false ? ' open' : ''}><summary>${i18n.t('ui.archives')} <span>${arch.length}</span></summary><div class="ph-lines">${arch.map(phTaskRow).join('')}</div></details>` : '');
 }
 function phHistOpen(at) {

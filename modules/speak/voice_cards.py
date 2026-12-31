@@ -99,7 +99,8 @@ class Cards:
                 else f"{i18n.t('ui.reponse_a_la_question_de_la', key[2:], project)} : {answer}"
             note = i18n.marker("spoken", i18n.t(HOW[how], *(re.sub(r"[\[\]]", "", x) for x in (asked, heard))))
             app.send_post({"text": f"[voice] {line}\n{note}", "answer": True, "external": [option] if option else [], "fixes": fixes}, handler)
-            app.decision_answered({"key": key, "sig": sig})
+            # words of one's own: the card stays with them, like "Other…" (docs/registry-desk.md)
+            app.decision_answered({"key": key, "sig": sig, **({} if option or kind in ("yes", "no") else {"free": heard})})
             linked = key[0] == "l" and row.get("task_id") and self._task(row["task_id"])
             if linked:
                 app.decision_answered({"key": "t:" + linked["id"], "sig": self._sig("t:", linked)})

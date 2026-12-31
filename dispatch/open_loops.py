@@ -12,6 +12,9 @@ scheduled reminder) and never writes it. Format:
                               "quota_override": same (optional: Director's override of the quota rule),
                               "constraint": true (optional: prohibition in force, shown first at startup),
                               "keep": true (optional: never put to sleep), "dormant_at" / "woken_at" (upkeep),
+                              "explanations": [{"question", "answer", "at": "YYYY-MM-DD HH:MM"}] (optional: what the
+                                Director asked about the decision and the answer, oldest first; docs/decision-explain.md),
+                              "asked_again" (written by core.decision: question asked again after an answer),
                               "label" (short title), "chantier" (group key) + "chantier_titre" (its label),
                               "kind": "action" + "steps": ["..."] + "due" (optional: an `open` thing TO DO by the
                                 Director, not a decision: desk window "To do", out of "To decide")}]}
@@ -41,6 +44,7 @@ MAX_OPTIONS = 8
 MAX_STEPS = 30
 MAX_STEP = 4000  # characters of a step; beyond: a notice instead of the text (a cut command must never be copied)
 MAX_IMAGE = 1000
+MAX_EXPLANATIONS = 20  # the latest ones
 ACTION = "action"
 
 
@@ -99,6 +103,33 @@ def _step(s) -> str:
     if "\n" not in t and "\r" not in t:
         return " ".join(t.split())
     return "\n".join(line.rstrip() for line in t.splitlines())
+
+
+def explanations_of(it: dict) -> list[dict]:
+    """Explanations given on a decision, oldest first: [{question, answer, at}]; entries without an answer skipped."""
+    raw = it.get("explanations")
+    res = []
+    for e in raw if isinstance(raw, list) else []:
+        if isinstance(e, dict) and isinstance(e.get("answer"), str) and e["answer"].strip():
+            res.append({"question": str(e.get("question") or "").strip()[:MAX_TEXT], "answer": e["answer"].strip()[:MAX_TEXT],
+                        "at": str(e.get("at") or "").strip()[:40]})
+    return res[-MAX_EXPLANATIONS:]
+
+
+def explanations_problems(it: dict) -> list[str]:
+    """What explanations_of cannot show, said to the Producer as soon as it writes (check-loops.sh)."""
+    raw = it.get("explanations")
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        return ["explanations must be a list of {question, answer, at}: the desk shows nothing"]
+    res = []
+    for n, e in enumerate(raw, 1):
+        if not isinstance(e, dict) or not isinstance(e.get("answer"), str) or not e["answer"].strip():
+            res.append(f"explanation {n} has no `answer` text: the desk does not show it")
+        elif len(e["answer"].strip()) > MAX_TEXT:
+            res.append(f"explanation {n} has {len(e['answer'].strip())} characters ({MAX_TEXT} max): the desk cuts it")
+    return res
 
 
 def is_action(it: dict) -> bool:
@@ -164,11 +195,39 @@ def open_items(today: dt.date | None = None, path: Path = PATH) -> list[dict]:
         row["kind"] = ACTION if is_action(it) else None
         row["steps"] = steps_of(it) if row["kind"] else None
         row["options"] = options_of(it)
+        row["explanations"] = [] if row["kind"] else explanations_of(it)
+        row["asked_again"] = str(it["asked_again"])[:40] if it.get("asked_again") else None
         rec = it.get("recommended")
         row["recommended"] = rec if isinstance(rec, int) and not isinstance(rec, bool) else (str(rec)[:300] if rec else None)
         res.append(row)
     res.sort(key=lambda r: r["asked_at"] or r["date"] or "9999")
     return res
+
+
+# ---------- answers given on the desk, read by core.decision (docs/decision-card.md) ----------
+
+def _desk_items(home: Path, name: str):
+    """`items` of a file of the desk, of each folder it may be in."""
+    for folder in ("web", "files"):
+        try:
+            items = json.loads((home / folder / name).read_text(encoding="utf-8")).get("items")
+        except (OSError, ValueError, AttributeError):
+            continue
+        if items:
+            yield items
+
+
+def desk_marks(home: Path) -> set[str]:
+    """Keys (`l:<item>`, `t:<task>`) of the cards answered on the desk (web/answered.py)."""
+    return {str(k) for items in _desk_items(home, "answered.json") for k in items}
+
+
+def answer_on_its_way(home: Path, ids: set[str]) -> bool:
+    """Is an answer naming one of these items or tasks still waiting for the end of the Producer's turn (web/answer_queue.py)?
+    A request for an explanation is not an answer."""
+    named = re.compile(r"(?<![\w.#-])(?:" + "|".join(map(re.escape, sorted(ids))) + r")(?![\w#-])")
+    texts = [str(x.get("text") or "") for items in _desk_items(home, "answer-queue.json") for x in items if isinstance(x, dict)]
+    return any(named.search(t) and not any(m in t.split("\n", 1)[0] for m in i18n.forms("explain")) for t in texts)
 
 
 # ---------- account freezes (docs/quota.md) ----------

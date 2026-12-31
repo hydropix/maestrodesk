@@ -29,7 +29,7 @@ let peekId = null;
 const WIN_KINDS = { hist: { tool: true }, box: { docs: false }, mbox: { docs: false } };
 const MOD = { tools: new Set() }, STATES = { running: ['EN COURS'], queued: ['EN ATTENTE'], done: ['FINI'], cancelled: ['ANNULÉE'] };
 const i18n = { t: (k, n) => k.slice(3) + (n ?? ''), many: (n) => n > 1 }, esc = String, tm = (s) => s, dur = (s) => s + 's';
-const taskTitle = (t) => t.title || t.id, stateKey = (t) => t.state, hhmm = () => 'HH:MM', dayMonth = () => 'JJ mois', relLbl = () => 'joint', machShort = (m) => m;
+const taskTitle = (t) => t.title || t.id, stateKey = (t) => t.state, taskOpen = (t) => t.state === 'needs_input' && !t.answered, taskAsks = (t) => taskOpen(t) && !t.sent, hhmm = () => 'HH:MM', dayMonth = () => 'JJ mois', relLbl = () => 'joint', machShort = (m) => m;
 const whyHtml = (w) => (w ? `<span class="row-why">${w}</span>` : ''), waitNote = (t) => t.queued || '';
 const phTitle = (id) => wins[id].name || id;
 const save = () => { saves++; }, phNotify = (id) => notes.push(id), closeWin = (id) => { closed.push(id); objs.delete(id); delete wins[id]; };

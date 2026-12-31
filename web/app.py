@@ -47,6 +47,7 @@ import mindmaps  # noqa: E402  (mind maps of the desk, the Producer only propose
 import desk  # noqa: E402  (queue of the Producer's commands: show / close a window)
 import answer_queue  # noqa: E402  (their answers, waiting for the end of the Producer's turn: answer-queue.json)
 import answered  # noqa: E402  (decisions answered, shared by every browser: answered.json)
+import explain  # noqa: E402  (explanations asked on a decision: explain.json)
 import todo  # noqa: E402  (steps of the things to do ticked by the Director, shared by every browser: todo.json)
 import fiches  # noqa: E402  (card identity: a document delivered several times = a single card)
 import memlog  # noqa: E402  (memory record of this service, docs/architecture.md#memory-record)
@@ -83,7 +84,8 @@ import registry_view  # noqa: E402  (registry, memory, journal and deadlines)
 from registry_view import (INSTRUCTIONS, JOURNAL_SRC, LOOPS_TEXT_MAX, LOOP_FIELDS, MEMORY_FILES_MAX, MEMORY_ORDER,  # noqa: E402,F401
                            MEMORY_TEXT_MAX, _CURVE, _HIST, _JOURNAL, _JOURNAL_LOCK, agenda_now, armed_loops,
                            decision_answered, journal_director, journal_obj, loop_histories, loop_image, maestro_expiry,
-                           maestro_memory, memory_curve, memory_rank, open_loop, pending_decisions, read_doc, todo_step)
+                           maestro_memory, memory_curve, memory_rank, open_ids, open_loop, pending_decisions, read_doc, todo_step,
+                           explain_card, explanation_seen)
 import transcript  # noqa: E402  (reading of the Producer's conversation)
 from transcript import CHAT_LIMIT, COMPACT_DROP, Transcript, iso_age, iso_epoch  # noqa: E402,F401
 from transcript_text import (COMPACT_PREFIX, EVENT_TAGS, FIX_NOTE, HANDOFF_TAG, HANDOFF_TAGS, HIDDEN, INTERRUPTED,  # noqa: E402,F401
@@ -173,6 +175,7 @@ def keep_sync(kept):
 DESK = desk.Store.beside(LAYOUT.paths)
 # Decisions answered by the Director (same mark on PC and phone, until the Producer closes or rewrites them)
 ANSWERED = answered.Store.beside(LAYOUT.paths)
+EXPLAIN = explain.Store.beside(LAYOUT.paths)
 # Their answers, handed to the Producer one per turn (docs/answer-queue.md)
 ANSWERS = answer_queue.Queue.beside(LAYOUT.paths)
 ANSWER_LOCK = threading.RLock()  # one answer per card: checked, queued (and marked by the module speak) in one go
@@ -251,6 +254,7 @@ STATIC_FILES = {
     "/win-decide.js": ("win-decide.js", "text/javascript; charset=utf-8"),
     "/dictation.js": ("dictation.js", "text/javascript; charset=utf-8"),
     "/composer.js": ("composer.js", "text/javascript; charset=utf-8"),
+    "/decision-explain.js": ("decision-explain.js", "text/javascript; charset=utf-8"),
     "/decisions-chat.js": ("decisions-chat.js", "text/javascript; charset=utf-8"),
     "/win-boxes.js": ("win-boxes.js", "text/javascript; charset=utf-8"),
     "/phone.js": ("phone.js", "text/javascript; charset=utf-8"),
@@ -287,7 +291,7 @@ task_view.DOCS, task_view.KEEP, task_view.FILE_CACHE = DOCS, KEEP, FILE_CACHE
 producer_tmux.TRANSCRIPT = session_reset.TRANSCRIPT = TRANSCRIPT
 session_reset.TRANSCRIPTS, session_reset.ANSWERS = TRANSCRIPTS, ANSWERS
 task_talk.UPLOADS, task_talk.MAX_MESSAGE, task_talk.refuse_if_stopping = UPLOADS, MAX_MESSAGE, refuse_if_stopping
-registry_view.ANSWERED, registry_view.TODO, registry_view.FILE_CACHE = ANSWERED, TODO, FILE_CACHE
+registry_view.ANSWERED, registry_view.EXPLAIN, registry_view.TODO, registry_view.FILE_CACHE = ANSWERED, EXPLAIN, TODO, FILE_CACHE
 registry_view.TRANSCRIPTS, registry_view.MEMORY_DIR, registry_view.upload_local = TRANSCRIPTS, MEMORY_DIR, upload_local
 
 
@@ -295,7 +299,9 @@ def state():
     dirs = task_dirs()
     tasks = doc_ids(list_tasks(dirs=dirs))
     loops = pending_decisions()
-    ANSWERED.annotate(loops, tasks)
+    older = doc_ids(older_tasks(tasks, dirs))
+    ANSWERED.annotate(loops, [*tasks, *older])
+    EXPLAIN.annotate(loops, tasks)
     TODO.annotate(loops)
     CARDS.annotate(loops, tasks)
     mach, checked, maestro_quota = machines(tasks)
@@ -306,7 +312,7 @@ def state():
             "boxes_rev": BOXES.rev(), "postits_rev": POSTITS.rev(), "mindmaps_rev": MINDMAPS.rev(), "layout_at": LAYOUT.ats(),
             "public_url": dispatch.settings.get("public_url"), **MODULES.values("state"),
             "maestro_expires": maestro_expiry(), "maestro_quota": maestro_quota, "health_checked": checked,
-            "chat": slip_cards(cited_files(ANSWERS.chat(chat["items"]), tasks)), "tasks": tasks, "older": doc_ids(older_tasks(tasks, dirs)), "machines": mach, "open_loops": loops,
+            "chat": slip_cards(cited_files(ANSWERS.chat(chat["items"]), tasks)), "tasks": tasks, "older": older, "machines": mach, "open_loops": loops,
             "meetings": meeting_rows(), "meeting_extra": True,  # managed associated projects (app.js: controls shown)
             "meeting_archive": True,  # managed meeting archives ("Archive" button shown)
             "desk": DESK.public(),  # Producer commands (show / close): read and claimed by the browser
@@ -443,11 +449,21 @@ def queue_answer(text):
 
 
 def hand_over(text, data):
-    """Message of /api/send: at once, except the answer to a decision card (`answer`), which waits for its turn."""
-    if data.get("answer") is True:
+    """Message of /api/send: at once, except the answer to a decision card (`answer`) and a request for an explanation
+    (`explain` {key, q}, never an answer: docs/decision-explain.md), which wait for their turn."""
+    if isinstance(data.get("explain"), dict):
+        key, q, given = explain_card(data["explain"])
+        queue_answer(text)
+        try:
+            EXPLAIN.ask(key, q, given, open_ids())
+        except answered.AnsweredError as e:  # the message leaves all the same, only the mark of the card is missing
+            explain.log(e)
+    elif data.get("answer") is True:
         with ANSWER_LOCK:
-            for x in data.get("cards") or []:  # [{key, sig}] shown by a page that does not know yet of an answer given elsewhere
-                if ANSWERED.status(str(x.get("key")), x.get("sig"))[0]:
+            for x in data.get("cards") or []:  # [{key, sig, at}] shown by a page that does not know yet of an answer given elsewhere
+                key, sig = str(x.get("key")), x.get("sig")
+                at = ANSWERED.status(key, sig)[0]
+                if at and (ANSWERED.free(key, sig) is None or x.get("at") != at):  # after a free answer it knows of: may choose
                     raise ValueError(i18n.t("srv.deja_repondu"))
             queue_answer(text)
     else:
@@ -1154,6 +1170,7 @@ ROUTES = {
     ("POST", "/api/desk/push"): lambda d, h: desk_push(h, d),
     ("POST", "/api/desk/ack"): lambda d, h: DESK.ack(str(d.get("id", "")), str(d.get("status", "")), str(d.get("client", ""))),
     ("POST", "/api/decision/answered"): lambda d, h: decision_answered(d),
+    ("POST", "/api/decision/explained"): lambda d, h: explanation_seen(d),
     ("POST", "/api/todo/step"): lambda d, h: todo_step(d),
     ("POST", "/api/boxes"): lambda d, h: boxes_post(d),
     ("POST", "/api/postits"): lambda d, h: POSTITS.change(d.get("ops")),

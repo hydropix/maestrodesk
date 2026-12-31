@@ -12,6 +12,7 @@ from pathlib import Path
 
 import server as dispatch  # registry, task reading
 import agenda  # noqa: E402  (upcoming deadlines of the clock: quota resets, dated registry, timers)
+import answered
 import files
 import i18n
 import journal
@@ -30,7 +31,7 @@ from transcript_text import (COMPACT_PREFIX, FIX_NOTE, NOT_USER_TAGS, PASTED, WH
                              unpaste)
 
 HOME = Path.home()
-ANSWERED = TODO = FILE_CACHE = MODULES = None  # set by app.py: answered marks, ticked steps, copies of files, module host
+ANSWERED = EXPLAIN = TODO = FILE_CACHE = MODULES = None  # set by app.py: answered marks, explanations asked, ticked steps, copies of files, module host
 TRANSCRIPTS = MEMORY_DIR = upload_local = None  # set by app.py: folders of the Producer, reading of an attachment
 
 
@@ -68,11 +69,34 @@ def pending_decisions():
     return [{**it, "historique": hist.get(it["id"]), "pushed": sent.get(it["id"])} for it in open_loops.open_items()]
 
 
-def decision_answered(data):
-    """POST /api/decision/answered {key, sig}: the Director answered this card (any browser)."""
+def open_ids():
+    """Ids of the open registry items, None if it is unreadable."""
     items = open_loops.load_items()
-    ids = None if items is None else {str(i.get("id")) for i in items if i.get("status") == "open"}
-    return ANSWERED.mark(data.get("key"), data.get("sig"), ids)
+    return None if items is None else {str(i.get("id")) for i in items if i.get("status") == "open"}
+
+
+def decision_answered(data):
+    """POST /api/decision/answered {key, sig, free?}: the Director answered this card (any browser); free = text of "Other…"."""
+    free = data.get("free")
+    return ANSWERED.mark(data.get("key"), data.get("sig"), open_ids(), free if isinstance(free, str) else None)
+
+
+def explanation_seen(data):
+    """POST /api/decision/explained {key, sig}: the last explanation of this card was in front of the Director."""
+    return EXPLAIN.see(data.get("key"), data.get("sig"), open_ids())
+
+
+def explain_card(ask):
+    """`explain` of /api/send {key, q} -> (key, q, explanations already given); ValueError: card gone."""
+    key, q = str(ask.get("key") or ""), str(ask.get("q") or "").strip()
+    if not q or not answered.KEY_RE.match(key):
+        raise ValueError(i18n.t("srv.parametres_invalides"))
+    if key[0] == "t":
+        return key, q, []
+    try:
+        return key, q, open_loops.explanations_of(open_loop(key[2:]))
+    except LookupError as e:
+        raise ValueError(str(e)) from None
 
 
 def open_loop(iid):

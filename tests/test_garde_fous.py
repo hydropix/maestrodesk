@@ -46,6 +46,17 @@ class CheckLoops(unittest.TestCase):
             self.assertIn(why, err)
             self.assertIn("Fix it immediately", err)
 
+    def test_explications_que_le_bureau_ne_montre_pas(self):
+        def item(explanations):
+            return {"items": [{"id": "a", "status": "open", "explanations": explanations}]}
+        with mock.patch.dict(os.environ, {"MAESTRO_DISPATCH_DIR": str(ROOT / "dispatch")}):
+            self.assertEqual(self.run_hook("open-loops.json", item([{"question": "Q", "answer": "R", "at": "2026-01-01 10:00"}]))[0], 0)
+            for bad, why in (("texte", "must be a list"), ([{"question": "Q"}], "explanation 1 has no `answer`"), ([{"answer": "x" * 4001}], "4001 characters")):
+                code, err = self.run_hook("open-loops.json", item(bad))
+                self.assertEqual(code, 2)
+                self.assertIn(why, err)
+                self.assertNotIn("INVALID", err)
+
     def test_etapes_que_le_bureau_ne_montre_pas(self):
         """Step too long or too many steps in an open thing to do: said at once; the registry itself is valid."""
         def item(steps, **kw):

@@ -25,7 +25,7 @@ const isPhone = () => phone, phStack = [], wins = {}, objs = new Map(), V = { z:
 const D = { tasks: [], older: [], machines: [], meetings: [], chat: [], dec: [], todo: [], speak_said: [] };
 const isMach = (id) => id.startsWith('m:');
 const PCS_ID = 'pcs', pcs = { out: new Set() }, pcsRow = (n) => `.pcs-ln[data-pc="${n}"]`, pcsPick = (n) => calls.push(['pick', n]), pcsGo = (w) => calls.push(['go', w]);
-const isVisible = (id) => view.has(id), adItems = () => D.dec, todoItems = () => D.todo, adTarget = (k) => k, decId = (k) => 'd:' + k;
+const isVisible = (id) => view.has(id), adItems = () => D.dec, todoItems = () => D.todo, decFree = () => null, adTarget = (k) => k, decId = (k) => 'd:' + k;
 const todoTitle = (l) => l.label, taskTitle = (t) => t.title, meetById = (id) => D.meetings.find((m) => m.id === id);
 const world = { querySelector: (s) => rows.has(s) };
 const open = (n) => (...a) => calls.push([n, ...a]);

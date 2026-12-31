@@ -102,8 +102,8 @@ function adPatch(el, html, st, k) {
   return false;
 }
 function adListHtml(g, sel) {
-  return (g.chantiers.length ? `<div class="lbl ad-sec">${i18n.t('ui.ad_chantiers')}</div>` + g.chantiers.map((x) => adRowHtml(x.id, x.title, adMeta(nDec(x.items.length), { age: oldestAge(x.items) }), x.items.length, x.id === sel)).join('') : '') +
-    (g.singles.length ? `<div class="lbl ad-sec">${i18n.t('ui.ad_seules')}</div>` + g.singles.map((c) => adRowHtml(c.key, c.title, adMeta(c.meta, { age: c.age }), 0, c.key === sel)).join('') : '') ||
+  return (g.chantiers.length ? `<div class="lbl ad-sec">${i18n.t('ui.ad_chantiers')}</div>` + g.chantiers.map((x) => adRowHtml(x.id, x.title, DX.tag(x.items) + adMeta(nDec(x.items.length), { age: oldestAge(x.items) }), x.items.length, x.id === sel)).join('') : '') +
+    (g.singles.length ? `<div class="lbl ad-sec">${i18n.t('ui.ad_seules')}</div>` + g.singles.map((c) => adRowHtml(c.key, c.title, DX.tag([c]) + adMeta(c.meta, { age: c.age }), 0, c.key === sel)).join('') : '') ||
     `<div class="win-msg">${i18n.t('ui.rien_a_decider')}</div>`;
 }
 // Answer of a chantier block: ticked and an answer chosen (option, recommendation or free text)
@@ -117,7 +117,7 @@ function adAns(c) {
   const p = adPicked(c);
   return p === AD_OTHER ? (adOther.get(c.key) || '').trim() : p;
 }
-const adOn = (c) => !adSkip.has(c.key) && !!adAns(c);
+const adOn = (c) => !adSkip.has(c.key) && !!adAns(c) && (decFree(c.key) == null || adPick.has(c.key)); // free answer sent: only a new choice
 const loopImg = (id, i) => `/api/loop/image?id=${encodeURIComponent(id)}&i=${i}`; // picture of an option of the registry
 // Block of a decision in the chantier pane: tick, question, options as radios (recommended preselected) or pictures,
 // "Other…" with a free answer, details (task window)
@@ -133,11 +133,11 @@ function adBlockHtml(c, scope = 'w') {
   const other = pick === AD_OTHER;
   return `<div class="ad-blk${on ? '' : ' off'}" data-blk="${k}">
     <div class="ad-blk-h"><input type="checkbox" class="ad-inc" data-inc aria-label="${i18n.t('ui.ad_inclure')}" ${on ? 'checked' : ''}><div class="ad-blk-q">
-      <div class="q-text b-mae">${qMd(s.text)}</div>${s.recoLine ? `<div class="l-reco">${i18n.t('ui.recommandation_2', inline(s.recoLine))}</div>` : ''}${s.dv && !pics ? dvHtml(...s.dv) : ''}
+      <div class="q-text b-mae">${qMd(s.text)}</div>${s.recoLine ? `<div class="l-reco">${i18n.t('ui.recommandation_2', inline(s.recoLine))}</div>` : ''}<div class="bv-slot">${DX.notes(c)}</div>${s.dv && !pics ? dvHtml(...s.dv) : ''}
       <div class="lbl ad-blk-m">${adMeta(c.meta, { age: c.age })}${c.task ? ' · ' + taskLink(c.task) : ''}</div></div></div>
     ${pics ? `<div class="bv-slot">${BV.banner(m)}</div><div class="bv-media">${BV.media(s, pick, 'data-adpick')}</div><div class="bv-slot">${BV.more(s)}</div>` : ''}
     <div class="ad-opts">${opts}${radio(AD_OTHER, `<span class="ad-opt-l">${i18n.t('ui.autre')}</span>`)}
-      <input class="ad-other" data-adother autocomplete="off" placeholder="${i18n.t('ui.ta_reponse')}" value="${esc(adOther.get(c.key) || '')}"${other ? '' : ' hidden'}></div>
+      <input class="ad-other" data-adother autocomplete="off" placeholder="${i18n.t('ui.ta_reponse')}" value="${esc(adOther.get(c.key) || '')}"${other ? '' : ' hidden'}>${DX.btn(s, 'q-more')}${DX.form(s)}</div>
   </div>`;
 }
 const adTodos = (ch) => todoItems().filter((l) => l.chantier === ch);
@@ -195,17 +195,19 @@ const adNext = (before, now, sel) => { const i = before.indexOf(sel); return bef
 // Chantier pane: one message, one line per decision ticked; each one marked answered (dsig) and confirmed
 async function adSend(ch, reco) {
   const x = adGroups().chantiers.find((y) => y.ch === ch); if (!x) return;
-  if (reco) for (const c of x.items) { const a = adRecAns(c); if (a) { adPick.set(c.key, a); adSkip.delete(c.key); } else adSkip.add(c.key); }
+  if (reco) for (const c of x.items) { if (decFree(c.key) != null) continue; const a = adRecAns(c); if (a) { adPick.set(c.key, a); adSkip.delete(c.key); } else adSkip.add(c.key); }
   const go = x.items.filter(adOn); if (!go.length) { renderAd(); return; }
-  const ans = go.map(adAns), keys = go.map((c) => c.key);
+  // words of one's own: these cards stay, with them; the others leave the window at once
+  const ans = go.map(adAns), free = go.map((c) => adPicked(c) === AD_OTHER), keys = go.filter((c, i) => !free[i]).map((c) => c.key);
   const lines = go.map((c, i) => '· ' + c.secs[0].msg(ans[i]));
   const text = (i18n.many(go.length) ? i18n.t('ui.ad_lot', ch, go.length) : i18n.t('ui.ad_lot_1', ch)) + '\n' + lines.join('\n');
-  decLeave(keys); // out of the window at once; the choices (adPick / adOther) are kept until the send succeeds
-  if (!await send(text, false, null, go.flatMap((c, i) => extAns(c.secs, [[c.secs[0].id, ans[i]]])), true, go.map((c) => [c.key, c.dsig]))) { decBack(keys); return; }
+  const a = document.activeElement; if (a?.matches?.('[data-adother]')) a.blur();
+  if (keys.length) decLeave(keys); // the choices (adPick / adOther) are kept until the send succeeds
+  if (!await send(text, false, null, go.flatMap((c, i) => extAns(c.secs, [[c.secs[0].id, ans[i]]])), true, go.map(decCard))) { if (keys.length) decBack(keys); return; }
   go.forEach((c, i) => {
     const s = c.secs[0];
     qAnswered.set(s.id, { a: ans[i], sig: qSig(s) });
-    decAnswered(c, true);
+    decAnswered(c, true, free[i] ? ans[i] : undefined);
     adPick.delete(c.key); adOther.delete(c.key); adSkip.delete(c.key);
   });
   for (const k of keys) decSending.delete(k);
@@ -260,7 +262,7 @@ function onAdClick(e) {
   const key = blk.dataset.blk, c = decItems().find((y) => y.key === key); if (!c) return;
   if (BV.click(e, c, c.secs[0], blk, adPicked(c))) return;
   const inc = e.target.closest('[data-inc]');
-  if (inc) { if (inc.checked) { adSkip.delete(key); if (!adAns(c)) adPick.set(key, AD_OTHER); } else adSkip.add(key); adRefresh(blk); return; }
+  if (inc) { if (inc.checked) { adSkip.delete(key); if (!adAns(c)) adPick.set(key, AD_OTHER); else if (!adOn(c)) adPick.set(key, adPicked(c)); } else adSkip.add(key); adRefresh(blk); return; }
   const p = e.target.closest('[data-adpick]');
   if (p) {
     BV.hold(blk, c.secs[0]);

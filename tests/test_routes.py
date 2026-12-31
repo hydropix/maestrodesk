@@ -66,6 +66,7 @@ CASES = {
     ("POST", "/api/layout"): ("", {"c": "desktop", "layout": {"x": 1, "ink": 2}, "base": "b", "force": True}),
     ("POST", "/api/desk/push"): ("", {"kind": "task", "target": "t1"}),
     ("POST", "/api/decision/answered"): ("", {"key": "l:d1", "sig": "s"}),
+    ("POST", "/api/decision/explained"): ("", {"key": "l:d1", "sig": "s"}),
     ("POST", "/api/todo/step"): ("", {"id": "d1", "i": 0, "done": True}),
     ("POST", "/api/desk/ack"): ("", {"id": "c1", "status": "applied", "client": "w"}),
     ("POST", "/api/boxes"): ("", {"ops": [1]}),

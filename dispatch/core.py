@@ -813,22 +813,15 @@ def card_latest(task_id: str) -> str | None:
     return max(ids, default=None)
 
 
-def card_answered(task_id: str) -> str:
-    """Why the question of this task no longer waits ("" = it waits): dismissed, continued, or answered on the desk."""
+def card_answered(task_id: str, desk: bool = True) -> str:
+    """Why the question of this task no longer waits ("" = it waits): dismissed, continued, or (desk) answered on the desk."""
     if read_meta(task_dir(task_id)).get("dismissed"):
         return "dismissed"
     for o, m in _tasks_meta():
         back = m.get("card_return") == task_id
         if (back and card_holds(o, m, state_of(o))) or (not back and m.get("parent") == task_id):
             return f"continued by {o.name}"
-    for folder in ("web", "files"):  # web/answered.py
-        try:
-            items = json.loads((HOME / folder / "answered.json").read_text(encoding="utf-8")).get("items") or {}
-        except (OSError, ValueError, AttributeError):
-            continue
-        if f"t:{task_id}" in items:
-            return "answered on the desk"
-    return ""
+    return "answered on the desk" if desk and f"t:{task_id}" in _open_loops().desk_marks(HOME) else ""
 
 
 def probe_heads(machine: dict, paths: list[str]) -> list[bytes]:
@@ -992,7 +985,7 @@ def decision(task_id: str, title: str, question: str = "", id: str = "") -> str:
     """Files the question of a task in the registry (To decide), or completes the item that already carries it. title: 40
     characters at most; question: your wording, 300 at most, without the options (empty = the lead's own). Options, letters,
     order, recommendation and files come from the report. id: item to complete (default: the open one of this task, otherwise a
-    new one, q-<task>). Checks the report first: when it is sent back to the lead, says which task to wait for."""
+    new one, q-<task>). A question answered on the desk is asked again as long as nothing went to the lead. Checks the report first: when it is sent back to the lead, says which task to wait for."""
     title, question, id = " ".join(str(title or "").split()), str(question or "").strip(), str(id or "").strip()
     if not title or len(title) > CARD_TITLE_MAX:
         raise ValueError(i18n.t("core.card_title", CARD_TITLE_MAX, len(title)))
@@ -1009,7 +1002,7 @@ def decision(task_id: str, title: str, question: str = "", id: str = "") -> str:
     st, meta = state_of(d), read_meta(d)
     if st in ("running", "queued") and task_id != asked:
         raise ValueError(i18n.t("core.card_wait", asked, task_id))
-    why = "" if st != "needs_input" else card_answered(task_id)
+    why = "" if st != "needs_input" else card_answered(task_id, desk=False)
     if st != "needs_input" or why:
         raise ValueError(i18n.t("core.card_no_question", task_id, why or st))
     source = question_of((read_output(d) or {}).get("result"))
@@ -1049,12 +1042,16 @@ def _card_file(fields: dict, family: set, iid: str) -> tuple[str, bool]:
         it = next((i for i in items if i["id"] == key), None)
         if it and (it["status"] not in ("open", "dormant") or it.get("kind") == "action" or (it.get("task_id") or fields["task_id"]) not in family):
             raise ValueError(i18n.t("core.card_other_item", key))  # another question, or one already closed
+        if _open_loops().answer_on_its_way(HOME, {key, *family}):  # the Producer has not read it yet
+            raise ValueError(i18n.t("core.card_answer_coming", key))
         row = dict(it or {"id": key, "status": "open", "asked_at": now, "last_reminded": None})
         for k in ("options", "recommendation"):  # what the report now gives
             row.pop(k, None)
         row.update({k: v for k, v in fields.items() if v is not None}, status="open")
         if fields["recommended"] is None:
             row.pop("recommended", None)
+        if f"l:{key}" in _open_loops().desk_marks(HOME):
+            row["asked_again"] = time.strftime("%Y-%m-%d %H:%M:%S")  # same words, new question: the card comes back
         new = {**data, "items": [row if i is it else i for i in items] if it else [*items, row]}
         up.validate(new)
         try:

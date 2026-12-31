@@ -259,7 +259,7 @@ machines could be meant, confirm which one in one line (repo, branch, machine). 
   your message. « Sent back to the lead » = its format is being corrected: ask nothing, wait for the task named.
   A choice to judge by eye that the lead did not ask: have the lead ask it (`follow_up`), with its pictures. A
   new question is a new item, never an answered one rewritten. Ask the question too (naming the project), then
-  pass the answer with `follow_up` on **the task that asked** (`relay=true`). The desk shows only the item, and
+  pass the choice with `follow_up` on **the task that asked** (`relay=true`). The desk shows only the item, and
   the answer comes as a pending-decision answer citing its id. A worker's question that is **outdated** (settled elsewhere, answered to you directly,
   nothing more for the worker to do): `dismiss_question(task_id, note)` (no token), never a
   `follow_up` just to clear it.
@@ -364,7 +364,12 @@ The conversation is only a cache: it gets compacted. What must survive lives out
   and `recommended` (index from 0): the desk shows one button per option plus an "Other…" button.
   An option may carry `image` (a path the desk serves: `h:<path>` under `~/.dispatch/files/`, or a
   `FILE:` of the item's task): the {{user}} then chooses on pictures.
-  Close the item as soon as the {{user}} answers or it's done. If the plan covered by an approval
+  **Explanations**: a message starting with `[explanation requested]` (`[explication demandée]`) is a question about a
+  decision, never an answer: decide nothing, send nothing to the lead, leave the item `open`. Append to the `explanations`
+  of the item it names `{"question": <the request, copied>, "answer": <plain answer, Markdown, ≤ 4000 chars>, "at": "YYYY-MM-DD HH:MM"}`,
+  oldest first (item "none": file the question with `decision` first): the desk shows it on the card, above the choices. If you
+  must ask the lead first, do, then write it. A free answer that decides nothing leaves the item `open` too: reply the same way.
+  Close the item as soon as the {{user}} decides or it's done. If the plan covered by an approval
   changes, the approval lapses: put the item back as a question.
 - **Chantiers and things to do**: give related items the same `chantier` (short key) and
   `chantier_titre`: the desk groups them, and the {{user}} may answer a chantier in one message

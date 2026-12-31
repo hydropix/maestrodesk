@@ -60,6 +60,7 @@ MARKERS = {
     "where": {"fr": "(depuis : {0})", "en": "(from: {0})"},  # presence module: place, end of a user message
     "corrections": {"fr": "[corrections : {0}]", "en": "[corrections: {0}]"},  # voice module: dictation fixes
     "spoken": {"fr": "[réponse à voix haute, note du bureau : {0}]", "en": "[spoken answer, note of the desk: {0}]"},  # speak module
+    "explain": {"fr": "[explication demandée]", "en": "[explanation requested]"},  # desk -> Producer: question about a decision, no answer
     "direct": {"fr": " (message direct du {user})", "en": " (direct message from the {user})"},  # task title suffix
     "free_chat": {"fr": "Discussion libre", "en": "Free discussion"},  # default title of a free discussion
     # step of a ticket task tag, "[ticket <ref> · analysis|fix]" (read by a ticket module)

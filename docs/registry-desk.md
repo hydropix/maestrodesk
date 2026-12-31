@@ -21,6 +21,8 @@ read-only for the desk. All optional; an item without them shows as before.
 | `steps` (with `kind: "action"`) | list of non-empty strings (30 max, 4000 characters each, `MAX_STEPS` / `MAX_STEP`; beyond, a notice replaces the step, or follows the 30th: never a cut command; one line: spaces folded; several lines: lines and indentation kept, line ends trimmed); ignored without `kind` | checklist "Steps" of the "To do" window, Markdown like the conversation (`code`, ``` block with copy button) |
 | `due` | text, 40 characters | shown in the meta line of a thing to do |
 | `options[i].image` | string ≤ 1000 characters → `has_image: true`; **the path never reaches the browser** | picture of the option ([image choice](#picture-of-an-option)) |
+| `explanations` | `[{question, answer, at}]`, oldest first, last 20, 4000 characters each; not on a thing to do | what the user asked about the decision, above its choices: ["Explain"](decision-explain.md) |
+| `asked_again` | text, written by `core.decision` when it asks again a question already answered on the desk | part of `dsig` when present: the card comes back with the same words |
 | `irreversible` | true / absent, read by the module `speak` only, never sent to the browser | deletion, publication, sending to others: never [answered out loud](../modules/speak/reply.md#only-a-click), a click is needed |
 
 Fingerprint `dsig` (`answered.loop_sig`): unchanged by these fields (question, recommendation, option labels and
@@ -35,13 +37,36 @@ of an open thing to do that the desk cannot show (`open_loops.steps_problems`: t
 | Item | Behaviour |
 |---|---|
 | Age (`open_loops.open_items`) | `age_days` from `asked_at`, otherwise `date` (the field the Producer writes); both read as `YYYY-MM-DD`, `YYYY-MM-DD HH:MM` or ISO (first 10 characters); `date` sent to the desk too (tooltip "asked on"); sort by the same date |
-| Answered | Mark kept on the host, the same for every browser (PC and phone): `POST /api/decision/answered {key, sig}` (key `l:<registry id>` or `t:<task>`), sent by the desk with the answer (`decAnswered` → `decMark`) and by "Mark done" of a thing to do; `answered.json` next to `layout.json` (`{version, items: {key: {at, sig}}}`), atomic write |
+| Answered | Mark kept on the host, the same for every browser (PC and phone): `POST /api/decision/answered {key, sig, free?}` (key `l:<registry id>` or `t:<task>`), sent by the desk with the answer (`decAnswered` → `decMark`) and by "Mark done" of a thing to do; `answered.json` next to `layout.json` (`{version, items: {key: {at, sig, free?}}}`), atomic write |
 | Fingerprint `dsig` | `/api/state` adds `dsig`, `answered_at`, `reasked` to each open registry item (`loop_sig`: question, recommendation, options, recommended; not `last_reminded`) and to each worker question still waiting (`task_sig`: question). `answered_at` = mark with the same fingerprint: out of the "Pending (n)" count, never placed again, out of the phone list, **no time limit** until the Producer closes the item |
-| Answered item | Leaves the "To decide" window, the phone list (and the "To do" window) on every desk at the next read, box card removed; a page back in the foreground reads at once (`visibilitychange` → `poll`, one timer: `pollNext`) |
+| Answered item (option, Yes / No, recommendation; [free answer](#free-answer): stays) | Leaves the "To decide" window, the phone list (and the "To do" window) on every desk at the next read, box card removed; a page back in the foreground reads at once (`visibilitychange` → `poll`, one timer: `pollNext`) |
 | Rewritten after the answer | Mark with another fingerprint → `reasked`: counted again, shown again **once** on PC (`dec.reask` key → fingerprint, in the desktop layout); its buttons are active: the page remembers its own answers (`qAnswered`) by the same `dsig`, so a changed description or recommended option is enough; rewritten while the answer leaves = the mark goes to the question answered, the new one stays to decide |
 | Never greyed while to decide | A card fully answered from this page but not `decSent` (local mark expired, asked again) forgets that answer (`cardHtml`). Double click: a second click (`dblSend`) sends nothing, the next decision being already under the pointer; an answer already leaving (`decSending`) is not sent twice. Phone: some browsers count every tap as a first one, so a send tap within `DBL_TAP_MS` (400 ms) of a departure is ignored too |
 | Local fallback | No server mark (old server, failed POST): this browser's `dec.sent`, 2 h (`DEC_SENT_TTL`); in the page that answered, only for the question answered (`decMine`: key → `dsig`), even if the server still says `reasked` for an earlier answer (failed POST, or `/api/state` read before the mark) |
 | Pruning | At each mark: `l:` keys of items no longer `open` (registry readable only), marks older than 60 days, 500 max |
+
+### Free answer
+
+Words of one's own ("Other…", "Answer…", a block of a chantier, or [out loud](../modules/speak/reply.md)) may decide nothing: they are sent
+as an answer, and the card stays (`free` of the mark = the text; `free` on the rows of `/api/state`, `decFree` in the page).
+
+| Subject | Rule |
+|---|---|
+| Card | "Answer sent, waiting" with the text, above the choices, and on its row; still in the list and in the counters |
+| Choices | still usable: a choice made afterwards is an answer like any other, and the card leaves. `cards[].at` of `/api/send` = time of the free answer the page shows; without it, or another one = refused, as after any answer given elsewhere |
+| Batch of a chantier | a block already answered with words is left out until a new choice is made in it |
+| Until | the item is closed or rewritten; for a question not taken up in the registry: the task goes on, or is dismissed. The question of a task answered through its item takes the plain mark: it does not come back once the item is closed |
+
+### Same thing in every view
+
+`taskAsks` / `taskSent` (`web/static/decisions-chat.js`) read the card that stands for the question of a task (the item, else the question):
+
+| Question of a task | "To decide", counters, light of the PC, "Questions" of the phone | State in the lists of tasks |
+|---|---|---|
+| Waits | yes | TO DECIDE |
+| Free answer sent | yes | ANSWER SENT |
+| Option chosen, not passed on yet | no (phone: "Answers sent") | ANSWER SENT |
+| Task continued / dismissed | no | ANSWERED / FILED |
 
 The answer itself reaches the Producer once its turn is over, one card at a time: [answer queue](answer-queue.md).
 

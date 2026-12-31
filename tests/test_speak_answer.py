@@ -352,6 +352,17 @@ class OnTheDesk(unittest.TestCase):
         self.assertEqual(self.call("/answer", step=s["step"]), (200, {"sent": True}))
         self.assertEqual(len(self.queue()), 1)
 
+    def test_words_of_ones_own_keep_the_card(self):
+        """Like « Autre… » on the screen: an answer, never a request for an explanation, and the card shows it until the item is closed."""
+        self.serve(self.ITEM)
+        self.ask(self.ASK)
+        s = self.call("/hear", text="Pourquoi pas, mais seulement ce soir.")[1]
+        s = self.call("/hear", step=s["step"], text="Oui.")[1]
+        self.assertEqual(self.call("/answer", step=s["step"])[1], {"sent": True})
+        it = self.poll()["open_loops"][0]
+        self.assertEqual((it["free"], it["asks"]), ("Pourquoi pas, mais seulement ce soir.", []))
+        self.assertTrue(self.queue()[0].startswith("[voice] Décision en attente cadre (demo) : Pourquoi pas"))
+
     def test_option_framed_as_the_text_of_somebody_else(self):
         self.serve(self.CHOICE)
         self.assertEqual(self.ask("<!-- say? cadre: Rouge ou bleu ? -->"), "3;1.5")

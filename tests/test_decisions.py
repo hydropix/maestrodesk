@@ -203,7 +203,7 @@ class TestFenetresDecisions(unittest.TestCase):
         self.assertRegex(b.js(f"document.querySelector(\"{pane} .bv-meta\").textContent"), "^appli · demandé il y a ")
         self.assertIn(f"tâche {self.q3} · lead appli · pc2", b.js(f"document.querySelector(\"{pane} .bv-meta\").title"))
         self.pick(f"t:{self.q2}")
-        self.assertEqual(b.js(f"[...document.querySelectorAll(\"{pane} .q-btns .key\")].map((e) => e.textContent.trim())"), ["Suivre la recommandation", "Répondre…"])
+        self.assertEqual(b.js(f"[...document.querySelectorAll(\"{pane} .q-btns .key\")].map((e) => e.textContent.trim())"), ["Suivre la recommandation", "Répondre…", "Expliquer"])
         self.shot("decisions-pc.png", fit=True)
 
         # Shared layout: the window, its selection and dec.seen on the server; no per-decision window
@@ -267,8 +267,10 @@ class TestFenetresDecisions(unittest.TestCase):
         b.js(f"document.querySelector(\"{pane} [data-other]\").click()")
         b.js(f"document.querySelector(\"{pane} .q-reply input\").value = 'Oui, 3 ans'")
         b.js(f"document.querySelector(\"{pane} .q-reply\").requestSubmit()")
-        b.wait("!document.querySelector(\"[data-ad-sel='l:nom-domaine']\")", 8)
+        b.wait("window.__sent.length === 3", 5)
         self.assertEqual(b.js("window.__sent")[-1], "Décision en attente nom-domaine (maestro) : Oui, 3 ans")
+        b.wait(f"document.querySelector(\"{pane} .dx\")?.textContent.includes('Oui, 3 ans')", 5)  # the card stays, with these words
+        self.assertTrue(b.js("!!document.querySelector(\"[data-ad-sel='l:nom-domaine']\")"))
 
         # The Producer closes the decisions and asks a new one: layout entries cleaned up (dec), the window
         # shows the new one (brought forward, not focused); q1 kept "sent"
@@ -300,7 +302,7 @@ class TestFenetresDecisions(unittest.TestCase):
         self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), "En attente (5)")
         b.wait("!!document.querySelector('.ad-pane .q-btns .key.hot')")
         self.assertEqual(b.js("[...document.querySelectorAll('.ad-pane .q-btns .key')].map((e) => e.textContent.trim())"),
-                         ["Suivre la recommandation", "Répondre…"])
+                         ["Suivre la recommandation", "Répondre…", "Expliquer"])
         b.js("document.querySelector('.ad-pane .q-btns .key.hot').click()")
         b.wait("window.__sent.length === 1", 5)
         self.assertEqual(b.js("window.__sent[0]"), "Décision en attente port (appli) : je suis ta recommandation.")
@@ -316,9 +318,9 @@ class TestFenetresDecisions(unittest.TestCase):
         urllib.request.urlopen(req, timeout=5).read()
 
     def test_reponse_immediate(self):
-        """Director's report of 2026-12-14: after Enter in « Autre… », only the left list moved; the pane waited (focus
-        kept in the field = typing guard, and the answer waited for /api/send). Now the decision leaves the pane at once,
-        stays out while the send runs (state reads), comes back with its typed text and a message if the send fails."""
+        """Director's report of 2026-12-14: after an answer, only the left list moved; the pane waited for /api/send. An option:
+        the decision leaves the pane at once, stays out while the send runs (state reads), comes back with a message if the
+        send fails. « Autre… » (2026-12-31): the card stays, with the words sent; refused, they are still in the field."""
         b = self.b
         self.load()
         pane = "[data-obj='ad'] .ad-pane"
@@ -327,10 +329,8 @@ class TestFenetresDecisions(unittest.TestCase):
         b.js(HOLD_SEND)
         self.pick("l:nom-domaine")
         n0 = b.js("document.getElementById('c-pend').textContent.trim()")
-        b.js(f"document.querySelector(\"{pane} [data-other]\").click()")
-        b.js(f"(() => {{ const i = document.querySelector(\"{pane} .q-reply input\"); i.focus(); i.value = 'Oui, 3 ans'; }})()")
-        b.js(f"document.querySelector(\"{pane} .q-reply\").requestSubmit()")
-        # before /api/send answers: row and pane already moved on, the field is no longer focused
+        b.js(f"document.querySelector(\"{pane} .q-btns .key.hot\").click()")
+        # before /api/send answers: row and pane already moved on
         b.wait(f"!document.querySelector(\"{row}\")", 2)
         self.assertEqual(b.js("window.__held.length"), 1, "envoi encore en cours")
         self.assertNotEqual(b.js("wins.ad.sel"), "l:nom-domaine")
@@ -338,22 +338,41 @@ class TestFenetresDecisions(unittest.TestCase):
         self.assertNotEqual(b.js("document.getElementById('c-pend').textContent.trim()"), n0, "compteur à jour tout de suite")
         time.sleep(3)  # state reads during the send: not shown again (no flicker)
         self.assertFalse(b.js(f"!!document.querySelector(\"{row}\")"))
-        # refused: back, selected, typed answer in its field, message
+        # refused: back, selected, message
         b.js("window.__go(false)")
         b.wait(f"!!document.querySelector(\"{row}\") && wins.ad.sel === 'l:nom-domaine'", 3)
-        b.wait(f"document.querySelector(\"{pane} .q-reply input\")?.value === 'Oui, 3 ans'", 3)
-        self.assertFalse(b.js(f"document.querySelector(\"{pane} .q-reply\").hidden"))
         self.assertIn("Réponse non envoyée", b.js("document.getElementById('toast').textContent"))
         self.assertNotRegex(b.js("document.getElementById('toast').textContent"), "zone de saisie|relecture")  # the card is back, not the text
         self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), n0)
-        # sent again, accepted: leaves for good, still out after the state reads
+        # « Autre… », refused: same card, words still in the field
+        b.js(f"document.querySelector(\"{pane} [data-other]\").click()")
+        b.js(f"(() => {{ const i = document.querySelector(\"{pane} .q-reply input\"); i.focus(); i.value = 'Oui, 3 ans'; }})()")
         b.js(f"document.querySelector(\"{pane} .q-reply\").requestSubmit()")
-        b.wait(f"!document.querySelector(\"{row}\")", 2)
+        b.wait("window.__held.length === 1", 3)
+        self.assertTrue(b.js(f"!!document.querySelector(\"{row}\")"))
+        b.js("window.__go(false)")
+        b.wait("!sending && !qFlying.size", 3)
+        self.assertEqual(b.js(f"document.querySelector(\"{pane} .q-reply input\").value"), "Oui, 3 ans")
+        self.assertFalse(b.js(f"document.querySelector(\"{pane} .q-reply\").hidden"))
+        self.assertNotRegex(b.js("document.getElementById('toast').textContent"), "revient dans")
+        # accepted: the card stays and is still counted, with the words sent, field closed, choices usable, after the state reads too
+        b.js(f"document.querySelector(\"{pane} .q-reply\").requestSubmit()")
+        b.wait("window.__held.length === 1", 3)
         b.js("window.__go(true)")
-        b.wait("decSent('l:nom-domaine') && !decSending.size", 3)
+        note = f"document.querySelector(\"{pane} .dx\")?.textContent"
+        b.wait(f"{note}?.includes('Réponse envoyée, en attente') && {note}.includes('« Oui, 3 ans »')", 5)
         time.sleep(3)
-        self.assertFalse(b.js(f"!!document.querySelector(\"{row}\")"))
+        self.assertIn("« Oui, 3 ans »", b.js(note))
+        self.assertTrue(b.js(f"document.querySelector(\"{row}\").textContent.includes('Réponse envoyée, en attente')"))
+        self.assertTrue(b.js(f"document.querySelector(\"{pane} .q-reply\").hidden"))
+        self.assertEqual(b.js(f"[...document.querySelectorAll(\"{pane} .q-btns button\")].filter((e) => e.disabled).length"), 0)
+        self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), n0)
         self.assertEqual(b.js("window.__sent")[-2:], ["Décision en attente nom-domaine (maestro) : Oui, 3 ans"] * 2)
+        # a choice made afterwards is an answer like any other: the card leaves
+        b.js(f"document.querySelector(\"{pane} .q-btns .key.hot\").click()")
+        b.wait("window.__held.length === 1", 3)
+        b.js("window.__go(true)")
+        b.wait(f"!document.querySelector(\"{row}\") && !decSending.size", 5)
         self.assertEqual(b.js("window.__errs"), [])
 
     def test_repondue_ailleurs(self):
@@ -528,8 +547,8 @@ class TestFenetresDecisions(unittest.TestCase):
         self.assertEqual(b.js("window.__errs"), [])
 
     def test_telephone_fiche_repondue_part(self):
-        """Phone, report of 2026-12-23: an answered card stayed in the list, greyed. « Autre… » refused = back with its
-        text and a message; accepted = gone; answered on another device = gone; the last one = « Plus rien à décider »."""
+        """Phone, report of 2026-12-23: an answered card stayed in the list, greyed. Option refused = back with a
+        message; accepted = gone; answered on another device = gone; the last one = « Plus rien à décider »."""
         b = self.b
         self.load(390, 844, mobile=True)
         b.wait("document.getElementById('ph-q').hidden === false")
@@ -538,14 +557,14 @@ class TestFenetresDecisions(unittest.TestCase):
         self.phone_open("l:nom-domaine")
         self.assertRegex(b.js("document.getElementById('ph-title').textContent"), r"^\d sur 5$")
         self.assertEqual(b.js("document.getElementById('ph-back-t').textContent"), "À décider")
-        b.js(f"{card}.querySelector('[data-other]').click(); {card}.querySelector('.q-reply input').value = 'Oui, 3 ans'; {card}.querySelector('.q-reply').requestSubmit()")
+        b.js(f"{card}.querySelector('.q-btns .key.hot').click()")
         b.wait(f"!{card} && window.__held.length === 1", 2)
         b.js("window.__go(false)")
-        b.wait(f"{card}?.querySelector('.q-reply input').value === 'Oui, 3 ans'", 3)
-        self.assertFalse(b.js(f"{card}.querySelector('.q-reply').hidden"))
+        b.wait(f"!!{card}", 3)
+        time.sleep(0.5)  # longer than DBL_TAP_MS
         self.assertIn("Réponse non envoyée", b.js("document.getElementById('toast').textContent"))
         self.assertNotRegex(b.js("document.getElementById('toast').textContent"), "zone de saisie|relecture")  # the card is back, not the text
-        b.js(f"{card}.querySelector('.q-reply').requestSubmit()")
+        b.js(f"{card}.querySelector('.q-btns .key.hot').click()")
         b.js("window.__go(true)")
         b.wait(f"!{card} && !decSending.size", 3)
         self.assertEqual(b.js("document.getElementById('q-title').textContent.trim()"), "4 à décider")

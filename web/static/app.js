@@ -815,7 +815,7 @@ const evLine = (t) => { const ids = [...t.matchAll(/^- \[([^\]]+)\] ([^:]+)/gm)]
 const prettyModel = (m) => { const r = /claude-(\w+)-(\d+)-(\d+)/.exec(m || ''); return r ? r[1][0].toUpperCase() + r[1].slice(1) + ' ' + r[2] + '.' + r[3] : (m || ''); };
 const STATES = {
   running: [i18n.t('ui.en_cours'), 'var(--o3)', 'on'], needs_input: [i18n.t('ui.a_decider'), 'var(--sig-t)', 'led-s'], done: [i18n.t('ui.etat_fait'), 'var(--t3)', 'led-t'],
-  blocked: [i18n.t('ui.bloquee'), 'var(--sig-t)', 'led-s'], failed: [i18n.t('ui.echec'), 'var(--r3)', 'led-r'], interrupted: [i18n.t('ui.etat_interrompue'), 'var(--r3)', 'led-r'], cancelled: [i18n.t('ui.annulee'), 'var(--lbl)', ''], queued: [i18n.t('ui.en_attente_de_quota'), 'var(--o3)', ''], queued_task: [i18n.t('ui.attend_une_tache'), 'var(--o3)', ''], answered: [i18n.t('ui.repondu'), 'var(--lbl)', ''], dismissed: [i18n.t('ui.classee'), 'var(--lbl)', ''],
+  blocked: [i18n.t('ui.bloquee'), 'var(--sig-t)', 'led-s'], failed: [i18n.t('ui.echec'), 'var(--r3)', 'led-r'], interrupted: [i18n.t('ui.etat_interrompue'), 'var(--r3)', 'led-r'], cancelled: [i18n.t('ui.annulee'), 'var(--lbl)', ''], queued: [i18n.t('ui.en_attente_de_quota'), 'var(--o3)', ''], queued_task: [i18n.t('ui.attend_une_tache'), 'var(--o3)', ''], answered: [i18n.t('ui.repondu'), 'var(--lbl)', ''], dismissed: [i18n.t('ui.classee'), 'var(--lbl)', ''], sent: [i18n.t('ui.dx_etat'), 'var(--lbl)', ''],
   refused: [i18n.t('ui.etat_refuse'), 'var(--lbl)', ''], // chat card of a run_task / follow_up that started nothing
 };
 // Quota queue and rerouting (dispatch, docs/quota.md); waits_task = follow-up waiting for the task using its session
@@ -825,7 +825,7 @@ const quotaNote = (t, wait = waitNote(t)) => [wait, t.rerouted ? i18n.t('ui.rero
 // Lists (history, chat card): why the task failed or waits, on lines of its own that wrap, never cut
 const whyHtml = (why) => (why ? `<span class="row-why">${esc(why)}</span>` : '');
 const cardWhy = (t) => t.cause || (t.waits_task ? waitNote(t) : '');
-const stateKey = (t) => (t.state === 'needs_input' && t.dismissed ? 'dismissed' : t.state === 'needs_input' && t.answered ? 'answered' : t.state === 'running' && t.blocked ? 'blocked' : t.state === 'queued' && t.waits_task ? 'queued_task' : t.state);
+const stateKey = (t) => (t.state === 'needs_input' && t.dismissed ? 'dismissed' : t.state === 'needs_input' && t.answered ? 'answered' : taskSent(t) ? 'sent' : t.state === 'running' && t.blocked ? 'blocked' : t.state === 'queued' && t.waits_task ? 'queued_task' : t.state);
 // Blocked task: the worker waits for an action from the Director (ATTENTE: line, docs/tasks.md#blocked-tasks); "It's done" = injected
 // message containing "[c'est fait]": the block drops at once server-side, the worker checks and resumes
 const BLK_ICO = '<path d="M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>';
@@ -1636,7 +1636,7 @@ const loopTasks = () => new Set((D?.open_loops || []).map((l) => l.task_id).filt
 function renderHead() {
   const online = D.online, busy = online && D.busy;
   const run = D.tasks.filter((t) => t.state === 'running').length;
-  const qs = openQs().length;
+  const qs = openQs().filter(taskAsks).length;
   const exp = D.maestro_expires ? Math.floor((Date.parse(D.maestro_expires) - Date.now()) / 864e5) : null;
   setText($('#con-sub'), !online ? i18n.t('ui.producer_arrete') : [i18n.t('html.hote'), prettyModel(D.model), exp != null && exp < 7 ? i18n.t('ui.connexion_ze', exp) : ''].filter(Boolean).join(' · '));
   setProp($('#con-sub'), 'title', online ? '' : i18n.t('ui.producer_arrete_aide'));
@@ -2264,7 +2264,7 @@ function deskFind(ref) {
   };
   if (ask) {
     const c = adItems().find((x) => x.key === 'l:' + id || x.key === 't:' + id || x.task === id);
-    if (c) return spot(c.key.startsWith('t:') ? 'question' : 'decision', c.title, AD_ID, { inside: [q('data-ad-sel', adTarget(c.key)), q('data-blk', c.key)], ways: ['#c-pend'], phWays: ['#ph-q'], box: [decId(c.key)], open: () => openDecWin(c.key) });
+    if (c && (!kind || decFree(c.key) == null)) return spot(c.key.startsWith('t:') ? 'question' : 'decision', c.title, AD_ID, { inside: [q('data-ad-sel', adTarget(c.key)), q('data-blk', c.key)], ways: ['#c-pend'], phWays: ['#ph-q'], box: [decId(c.key)], open: () => openDecWin(c.key) });
     const l = todoItems().find((x) => x.id === id || x.task_id === id);
     if (l) return spot('todo', todoTitle(l), AF_ID, { inside: [q('data-af-sel', l.id)], ways: ['#c-todo'], phWays: ['#ph-menu-btn', '[data-ph="' + AF_ID + '"]'], open: () => openTodoWin(false, l.id) });
     if (kind) return null;

@@ -13,9 +13,10 @@ Same HTML in the "To decide" window (PC, `ad`, 1240 × 780, list 270 px) and in 
 | Head | title, `project · asked … · report` (opens the task window), Dismiss |
 | Question | 78 characters wide at most; a long one scrolls in its own zone on a PC |
 | Banner | one sentence from `defects`, always ending with "you can answer all the same". Not repeated there, as they only concern the author of the report: options without consequence, too many options or views, files without a caption |
+| Notes | last explanation, requests that wait (["Explain"](decision-explain.md)), [free answer](registry-desk.md#free-answer) sent; above the banner |
 | Pictures and options | by `model`, below |
 | See also | captioned attachments (thumbnails), then the files without a caption, folded behind their count. A report without any tagged line keeps its [strip of tiles](registry-desk.md#visuals-of-a-decision) |
-| Foot | always visible: "Your choice: A · label", "Other…", "Validate this choice" |
+| Foot | always visible: "Your choice: A · label", "Explain", "Other…", "Validate this choice" |
 
 | `model` | Layout |
 |---|---|
@@ -35,7 +36,7 @@ Same HTML in the "To decide" window (PC, `ad`, 1240 × 780, list 270 px) and in 
 | Picture that does not come | 202 (copy from the PC in progress): asked again every 3 s; otherwise the reason and "Retry", which asks with `&check=1&retry=1`: the host forgets the failure it keeps 60 s (`FAIL_TTL`) and copies again |
 | "Loading…" | until the picture, the thumbnail of a video or the video being played is there (`waits`). A thumbnail made while the first copy is still running (202) is tried again every 3 s, 15 min at most |
 | HTML board | shown whole under a 48 px band that carries its name and "Enlarge the board" |
-| Kept across refresh and reload | choice, view, text of "Other…", moment of a video: `localStorage` `maestro.dec-drafts`, 14 days, 80 questions, dropped once answered. Another question under the same id: only the text is kept |
+| Kept across refresh and reload | choice, view, texts of "Other…" and "Explain", moment of a video: `localStorage` `maestro.dec-drafts`, 14 days, 80 questions, dropped once answered. Another question under the same id: only the texts are kept |
 | Chantier block | same stage and rows as soon as the decision has pictures, otherwise radios; the answers still leave together |
 | Several questions in one item | former sections, sent together |
 | Phone | list, then one card ("‹ To decide", "1 of 4"; opened at once when there is only one); after an answer, the next one; thumbnails 92 px, 16 : 9 |

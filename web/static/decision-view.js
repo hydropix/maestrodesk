@@ -19,7 +19,7 @@ const BV = (() => {
     const sig = qSig(s);
     let x = st.get(s.id);
     if (!x) st.set(s.id, x = { sig });
-    else if (x.sig !== sig) st.set(s.id, x = { sig, other: x.other, open: x.open });
+    else if (x.sig !== sig) st.set(s.id, x = { sig, other: x.other, open: x.open, ask: x.ask, askText: x.askText });
     return x;
   }
   function save() { clearTimeout(saveT); saveT = setTimeout(flush, 250); }
@@ -27,7 +27,7 @@ const BV = (() => {
     clearTimeout(saveT);
     const q = {}, ad = {};
     for (const [id, x] of [...st].slice(-MAX)) {
-      if (x.pick || x.view || x.other || x.open || x.t) q[id] = { sig: x.sig, pick: x.pick, view: x.view, other: x.other, open: x.open, t: x.t, d: x.d, at: x.at ||= Date.now() };
+      if (x.pick || x.view || x.other || x.open || x.ask || x.askText || x.t) q[id] = { sig: x.sig, pick: x.pick, view: x.view, other: x.other, open: x.open, ask: x.ask, askText: x.askText, t: x.t, d: x.d, at: x.at ||= Date.now() };
     }
     const live = D ? new Set(decItems().map((c) => c.key)) : null; // chantier blocks: choices of the decisions still there
     for (const k of new Set([...adPick.keys(), ...adOther.keys(), ...adSkip])) if (!live || live.has(k)) ad[k] = [adPick.get(k), adOther.get(k), adSkip.has(k)];
@@ -49,12 +49,14 @@ const BV = (() => {
   function typed(s, text) { S(s).other = text; save(); }
   // The fields on screen are the truth (dictation and draft restore write there without an event): read before a render,
   // written after it
+  const FIELDS = '[data-sec] .q-reply input,.q-explain input'; // "Other…" (other), "Explain" (askText)
+  const fieldOf = (i) => { const f = i.closest('.q-explain'); return [st.get(f ? f.dataset.q : i.closest('[data-sec]').dataset.sec), f ? 'askText' : 'other']; };
   function pull(root) {
-    for (const i of root.querySelectorAll('[data-sec] .q-reply input')) { const x = st.get(i.closest('[data-sec]').dataset.sec); if (x && (x.other || '') !== i.value) { x.other = i.value; save(); } }
+    for (const i of root.querySelectorAll(FIELDS)) { const [x, k] = fieldOf(i); if (x && (x[k] || '') !== i.value) { x[k] = i.value; save(); } }
   }
   function after(root) {
-    for (const i of root.querySelectorAll('[data-sec] .q-reply input')) {
-      const v = st.get(i.closest('[data-sec]').dataset.sec)?.other || '';
+    for (const i of root.querySelectorAll(FIELDS)) {
+      const [x, k] = fieldOf(i), v = x?.[k] || '';
       if (i.value !== v && i !== document.activeElement) i.value = v;
     }
     for (const v of root.querySelectorAll('video.bv-vid')) { // a new address only: a render never restarts a video
@@ -265,17 +267,17 @@ const BV = (() => {
   // Card of one question. Options: foot "Your choice / Other… / Validate"; without option: its buttons (direct), as before
   function html(c, s, direct) {
     const m = model(s), a = chosen(s), other = a === AD_OTHER, o = m.opts.find((y) => ansOf(y) === a);
-    const foot = m.opts.length ? `${reply(s)}<div class="bv-act"><span class="bv-choice" aria-live="polite">${other ? i18n.t('ui.bv_choix', i18n.t('ui.autre')) : o ? i18n.t('ui.bv_choix', esc(name(o))) : i18n.t('ui.bv_choisis')}</span>` +
+    const foot = m.opts.length ? `${reply(s)}${DX.form(s)}<div class="bv-act"><span class="bv-choice" aria-live="polite">${other ? i18n.t('ui.bv_choix', i18n.t('ui.autre')) : o ? i18n.t('ui.bv_choix', esc(name(o))) : i18n.t('ui.bv_choisis')}</span>${DX.btn(s)}` +
       `<button type="button" class="key${other ? ' on' : ''}" data-other aria-expanded="${other}">${i18n.t('ui.autre')}</button>` +
       `<button type="button" class="key hot" ${other ? 'data-bv-other' : `data-send-pick="${esc(a)}"`} ${a ? '' : 'disabled'}>${i18n.t('ui.qi_valider')}</button></div>`
-      : reply(s, true) + direct;
-    return `<div class="bv" data-card="${esc(c.key)}"><div class="bv-sec" data-sec="${esc(s.id)}"><div class="bv-scroll" data-scroll>${head(c)}${question(s)}<div class="bv-slot">${banner(m)}</div>` +
+      : reply(s, true) + DX.form(s) + direct;
+    return `<div class="bv" data-card="${esc(c.key)}"><div class="bv-sec" data-sec="${esc(s.id)}"><div class="bv-scroll" data-scroll>${head(c)}${question(s)}<div class="bv-slot">${DX.notes(c)}</div><div class="bv-slot">${banner(m)}</div>` +
       `<div class="bv-slot">${s.dv && isPlain(m) ? dvHtml(...s.dv) : ''}</div><div class="bv-media">${media(s, a, 'data-bv-pick')}</div><div class="bv-slot">${more(s)}</div>${hist(s)}</div><div class="bv-foot">${foot}</div></div></div>`;
   }
 
   // ---------- events: true = handled. root: card or chantier block; a: answer chosen there ----------
   function click(e, c, s, root, a) {
-    const b = e.target.closest('[data-bv-pick],[data-bv-view],[data-bv-play],[data-bv-files],[data-bv-retry],[data-bv-other],[data-bv-zoom],[data-other],.bv-stage');
+    const b = e.target.closest('[data-bv-pick],[data-bv-view],[data-bv-play],[data-bv-files],[data-bv-retry],[data-bv-other],[data-bv-zoom],[data-other],[data-explain],.bv-stage');
     if (!b || !s || !root.contains(b)) return false;
     const x = S(s), d = b.dataset, show = () => { save(); refresh(); return true; };
     x.at = Date.now();
@@ -286,8 +288,14 @@ const BV = (() => {
     if (d.bvRetry != null) { retry(b, d.bvRetry); return true; }
     if ('bvOther' in d) { const f = root.querySelector('.q-reply'), i = f.querySelector('input'); if (i.value.trim() || fpList(i.id).length) f.requestSubmit(); else i.focus({ preventScroll: true }); return true; }
     if ('other' in d) {
-      x.open = !x.open; show();
+      x.open = !x.open; x.ask = false; show();
       if (x.open) document.getElementById('r-' + s.id)?.focus({ preventScroll: true });
+      return true;
+    }
+    if ('explain' in d) { // one field at a time
+      x.ask = !x.ask; if (x.ask) x.open = false;
+      show();
+      if (x.ask) document.getElementById('x-' + s.id)?.focus({ preventScroll: true });
       return true;
     }
     // "Enlarge", or a click on the picture itself
@@ -355,8 +363,8 @@ const BV = (() => {
       if (at?.t && Math.abs(at.d - v.duration) < SAME_LEN) v.currentTime = at.t;
     }, true);
     document.addEventListener('input', (e) => {
-      const i = e.target.closest?.('[data-sec] .q-reply input'), x = i && st.get(i.closest('[data-sec]').dataset.sec);
-      if (x) { x.other = i.value; x.open = true; x.at = Date.now(); save(); }
+      const i = e.target.closest?.(FIELDS), [x, k] = i ? fieldOf(i) : [];
+      if (x) { x[k] = i.value; x[k === 'other' ? 'open' : 'ask'] = true; x.at = Date.now(); save(); }
     });
     addEventListener('pagehide', () => {
       for (const v of document.querySelectorAll('video.bv-vid')) { const x = st.get(v.dataset.of); if (x && Number.isFinite(v.duration)) { x.t = v.currentTime; x.d = v.duration; } }

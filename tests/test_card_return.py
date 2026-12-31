@@ -376,6 +376,39 @@ class Decision(Base):
         core.decision(tid, "Fond")  # again: still one item
         self.assertEqual(len(self.items()), 2)
 
+    def desk(self, name, items):
+        (core.HOME / "web").mkdir(exist_ok=True)
+        f = core.HOME / "web" / name
+        f.write_text(json.dumps({"items": items}), encoding="utf-8")
+        self.addCleanup(f.unlink, missing_ok=True)
+
+    def test_asked_again_while_nothing_went_to_the_lead(self):
+        """Answered on the desk, nothing decided (case of 2026-12-31): the question can be filed; the same words asked again on an
+        item already answered are a new question; once the task went on, refused as before."""
+        import answered
+        tid = self.ask(GOOD)
+        self.desk("answered.json", {f"t:{tid}": {"at": 1, "sig": "0" * 16}})
+        core.decision(tid, "Fond")
+        iid = f"q-{tid}"
+        self.assertNotIn("asked_again", self.items()[iid])
+        before = answered.loop_sig(open_loops.open_items(path=LOOPS)[0])
+        self.desk("answered.json", {f"l:{iid}": {"at": 1, "sig": before}, f"t:{tid}": {"at": 1, "sig": "0" * 16}})
+        core.decision(tid, "Fond")
+        self.assertNotEqual(answered.loop_sig(open_loops.open_items(path=LOOPS)[0]), before)
+        core.resume(tid, "A")
+        with self.assertRaisesRegex(ValueError, "Rien créé"):
+            core.decision(tid, "Fond")
+
+    def test_answer_on_its_way(self):
+        """An answer that the Producer has not received yet: nothing filed over it. A request for an explanation is no answer."""
+        tid = self.ask(GOOD)
+        self.desk("answer-queue.json", [{"text": f"[explication demandée] Ce n’est pas une réponse.\nÉlément : aucun\nTâche : {tid}\nDemande : ?"},
+                                        {"text": "Décision en attente autre (site) : A — Oui"}])
+        core.decision(tid, "Fond")
+        self.desk("answer-queue.json", [{"text": f"Chantier x, 1 décision :\n· Décision en attente q-{tid} (site) : A — Clair"}])
+        with self.assertRaisesRegex(ValueError, "t'attend déjà"):
+            core.decision(tid, "Fond")
+
     def test_new_question_new_item(self):
         tid = self.ask(GOOD)
         self.loops({"id": "other", "status": "open", "task_id": "1201-000000-aaaa"}, {"id": f"q-{tid}", "status": "done", "task_id": tid})

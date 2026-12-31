@@ -91,7 +91,8 @@ The line a click would send, in the same [queue](../../docs/answer-queue.md), wi
 ```
 
 The sentence said is given because a "yes" answers it: it may be worded otherwise than the card. The label of an option is framed like any text the user did not write ([guards](../../docs/guards.md)); an answer in free words is what
-was heard. The replacements of the dictation follow (`[corrections: …]`); nothing is learnt from a spoken answer.
+was heard. Words of one's own keep the card, like "Other…" ([free answer](../../docs/registry-desk.md#free-answer)); never a request for an
+explanation. The replacements of the dictation follow (`[corrections: …]`); nothing is learnt from a spoken answer.
 
 When it leaves, the server reads the card again: same fingerprint `dsig`, still open, no answer yet (mark, or answer still in the
 queue). Otherwise nothing leaves and the voice says why. The card is marked under the same lock, and a click on a page that does not

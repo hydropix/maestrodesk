@@ -89,6 +89,9 @@ checks each finished report, `decision` (below) too if it comes first. One messa
   letter them by position. `recommended` = letter of the report. The files are read from the report through `task_id`, as below.
 - Item: `id` given, otherwise the open or dormant item of the task, otherwise a new `q-<task id>`. Refused: item of another task, or
   closed (new question = new id). The other fields of a completed item stay (`chantier`, `asked_at`…).
+- Answered on the desk, nothing sent to the lead yet (no continuation, not dismissed): filed again. An item already answered gets `asked_again`
+  (time), which changes its fingerprint: the card comes back, even with the same words. Refused while an answer to it still waits in the
+  [answer queue](answer-queue.md) (`open_loops.answer_on_its_way`): the Producer reads it first.
 - The id of a task that was sent back leads to the send-back; while that one runs, nothing is created.
 - Registry written like the daily upkeep (validated, atomic, read again before the write, 3 attempts).
 

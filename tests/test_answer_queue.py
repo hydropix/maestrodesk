@@ -403,10 +403,10 @@ class Page(unittest.TestCase):
     def test_only_the_answers_to_the_cards(self):
         """The two senders of the "To decide" cards carry the flag, with the cards they answer; every other send() does not."""
         src = desk_js()
-        flagged = [ln.strip() for ln in src.splitlines() if re.search(r"await send\(.*, true, (?:c \? \[|go\.map\().*\)", ln)]
+        flagged = [ln.strip() for ln in src.splitlines() if re.search(r"await send\(.*, true, (?:c \? \[|go\.map\().*", ln)]
         self.assertEqual(len(flagged), 2, flagged)
         self.assertTrue(all("extAns(" in ln for ln in flagged), flagged)
-        self.assertIn("...(answer ? { answer: true, cards: ", src)
+        self.assertIn("...(answer?.explain ? answer : answer ? { answer: true, cards: ", src)  # `explain`: tests/test_decision_explain.py
 
 
 class Http(unittest.TestCase):

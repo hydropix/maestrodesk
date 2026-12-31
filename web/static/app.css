@@ -209,7 +209,7 @@ html.phone .msg-act{min-height:40px;padding:0 10px;font-size:13px}
 .field{position:relative}
 .composer textarea{display:block;width:100%;resize:none;padding:16px 18px;border:0;border-radius:16px;font:400 17px/1.45 Inter,sans-serif;color:var(--txt);background:var(--in-bg);box-shadow:var(--in-sh);max-height:220px}
 .field:has(.mic:not([hidden])) textarea{padding-right:70px}
-.composer textarea::placeholder,.q-reply input::placeholder{color:var(--txt3)}
+.composer textarea::placeholder,:is(.q-reply,.q-explain) input::placeholder{color:var(--txt3)}
 /* Placeholder text of input areas (Producer, meeting; suggestion ghost): a single line; "…" set by setPh */
 .composer textarea::placeholder{white-space:nowrap;overflow:hidden}
 /* Mic inside the field, bottom right */
@@ -311,7 +311,7 @@ html.phone .dp-big,html.phone .dp-grip{display:none}
 .pj[hidden]{display:none}
 /* pieces pasted into a dictation field (fld-pj, after its .field): own line under the field and its button */
 .fld-pj{flex-basis:100%;order:1;margin-top:8px}
-:is(.q-reply,.af-ask,.af-drop,.twin-ask form):has(>.fld-pj:not([hidden])){flex-wrap:wrap}
+:is(.q-reply,.q-explain,.af-ask,.af-drop,.twin-ask form):has(>.fld-pj:not([hidden])){flex-wrap:wrap}
 .pj-it{position:relative;display:flex;align-items:center;gap:10px;max-width:280px;padding:6px 34px 6px 6px;border-radius:12px;background:var(--card-bg);box-shadow:var(--card-sh);font-size:13px}
 .pj-it img{width:64px;height:48px;object-fit:cover;border-radius:8px;background:var(--track);flex:none}
 .pj-it.busy{opacity:.6}
@@ -408,10 +408,20 @@ html:not(.phone) .win.min:not(.dwin) .win-bar.mt-bar{margin-bottom:-12px;padding
 .q-text{margin:8px 0 0;max-width:none;font:400 17px/1.55 Inter,sans-serif;color:var(--txt-mae);overflow-wrap:anywhere}
 .q-btns{display:flex;gap:12px;margin-top:14px}
 .q-btns .key{flex:1;height:52px}
-.q-reply{display:flex;gap:10px;margin-top:12px}
-.q-reply[hidden]{display:none}
-.q-reply input{flex:1;padding:14px 16px;border:0;border-radius:14px;font:16px Inter,sans-serif;color:var(--txt);background:var(--in-bg);box-shadow:var(--in-sh)}
-.q-reply .key{padding:0 20px}
+.q-reply,.q-explain{display:flex;gap:10px;margin-top:12px}
+.q-reply[hidden],.q-explain[hidden]{display:none}
+:is(.q-reply,.q-explain) input{flex:1;padding:14px 16px;border:0;border-radius:14px;font:16px Inter,sans-serif;color:var(--txt);background:var(--in-bg);box-shadow:var(--in-sh)}
+:is(.q-reply,.q-explain) .key{padding:0 20px}
+/* Above the choices of a decision (decision-explain.js): explanation, request that waits, free answer sent */
+.dx{margin-top:12px;max-width:78ch;padding:10px 14px;border-radius:10px;background:var(--grip-h);box-shadow:inset 0 0 0 1px var(--divider)}
+.dx.new{box-shadow:inset 3px 0 0 var(--sig),inset 0 0 0 1px var(--divider)}
+.dx .dx-h{text-transform:none;letter-spacing:.04em}
+.dx.new>.dx-h,.ad-row .dx-tag{color:var(--sig-t)}
+.dx-q{margin-top:4px;font:400 14px/1.45 Inter,sans-serif;color:var(--txt2);overflow-wrap:anywhere}
+.dx .q-text{margin-top:6px}
+.dx-old{margin-top:10px;padding-top:8px;border-top:1px dashed var(--divider)}
+.dx-tag{font-style:normal}
+.ad-opts>[data-explain]{align-self:flex-start;padding-left:10px}
 /* Pending: decision registry kept by Maestro (~/maestro/open-loops.json) */
 .l-reco{margin-top:8px;font-size:15px;line-height:1.5;color:var(--txt2);overflow-wrap:anywhere}
 /* Choice cards: one section per question, one option = one button (like the Claude Code dialog) */
@@ -1143,7 +1153,7 @@ html.phone .tip{z-index:45}
 .ph-body .l-reco{font-size:14px}
 .ph-body .q-btns{flex-wrap:wrap}
 .ph-body .q-btns .key{flex:1 1 100%}
-.ph-body .q-reply input{min-width:0;font-size:16px}
+.ph-body :is(.q-reply,.q-explain) input{min-width:0;font-size:16px}
 /* PC: one card under the other */
 .ph-body>.mat{padding:46px 0 0;margin-bottom:22px}
 .ph-body>.mat>.eng{left:6px;top:14px;max-width:calc(100% - 12px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1944,7 +1954,7 @@ html.phone .adwin.ad-tray>.ad-rim{display:none}
 .bv-act .key{flex:none;height:44px;padding:0 18px}
 .bv-act .key.on{box-shadow:inset 0 0 0 2px var(--sig)}
 .bv-foot .q-btns{margin-top:0}
-.bv-foot .q-reply{margin:0 0 12px}
+.bv-foot :is(.q-reply,.q-explain){margin:0 0 12px}
 @container (max-width:640px){
   .bv-cols{grid-template-columns:minmax(0,1fr)}
 }

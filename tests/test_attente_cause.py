@@ -117,6 +117,7 @@ class Page(unittest.TestCase):
         script = f"""
 const FR = {json.dumps(FR)};
 const i18n = {{ t: (k, ...a) => FR[k].replace(/\\{{(\\d)\\}}/g, (_, n) => a[n]) }};
+const taskSent = () => false; // tests/test_decision_explain.py
 const taskById = () => ({{ a: {{ title: 'Refaire le menu' }} }}), taskTitle = (t) => t.title, dur = String;
 {states}
 {src}

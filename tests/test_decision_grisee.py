@@ -25,7 +25,8 @@ def const(name):
     return m.group(0) if m else ""
 
 
-CODE = "\n".join([const(n) for n in ("qAnswered", "qSig", "qDone", "qPicks", "qCards", "decSending", "decRow", "decMine", "ansOf", "extAns")]
+CODE = "\n".join([const(n) for n in ("qAnswered", "qSig", "qDone", "qPicks", "qCards", "decSending", "decRow", "decMine", "decCard", "decDone", "askKey", "taskOpen", "taskAsks", "taskSent", "qFlying", "ansOf", "extAns")]
+                 + [re.search(r"^const decFree = .*?^};", JS, re.M | re.S).group(0)]
                  + [fn(n) for n in ("decSent", "decMark", "decAnswered", "qSend", "cardHtml", "cardOpts", "loopCard")])
 
 HARNESS = """
@@ -36,7 +37,7 @@ const post = (path, b) => { posts.push(b); return postOk ? Promise.resolve({}) :
 let external = null, kept = null;
 const send = async (text, inp, fixes, ext, k) => { sent++; external = ext; kept = k; await null; onSend?.(); return sendOk; };
 const nop = () => {}, save = nop, decLeave = (ks) => ks.forEach((k) => decSending.add(k)), decBack = (ks) => ks.forEach((k) => decSending.delete(k));
-const decClosed = nop, qRender = nop, loopAge = () => '', loopTip = loopAge, dur = loopAge, taskTitle = () => '', decOrigin = () => '', histSteps = () => [];
+const decClosed = nop, renderPend = nop, DX = { btn: () => '', form: () => '', notes: () => '' }, qRender = nop, loopAge = () => '', loopTip = loopAge, dur = loopAge, taskTitle = () => '', decOrigin = () => '', histSteps = () => [];
 const loopOptions = (l) => ({ text: l.question, opts: l.options.map((o, i) => ({ key: 'AB'[i], label: o.label, desc: o.description, rec: i === l.recommended })) });
 const grey = (s) => (qDone(s) ? 'GREY' : 'ACTIVE'), secHtml = grey, directBtns = grey, BV = { html: (c, s) => grey(s), drop: nop };
 %s
@@ -67,7 +68,7 @@ class Grisee(unittest.TestCase):
     def test_echec_message(self):
         """Answer refused: the card comes back, so the message never says that the text is in the input box or the review."""
         self.assertEqual(self.play("row(); sendOk = false; await answer(); out.push(kept, view())"), [True, "ACTIVE"])
-        self.assertRegex(fn("adSend"), r"await send\(.*, true, go\.map\(.*\)\)\) \{ decBack\(keys\)")
+        self.assertRegex(fn("adSend"), r"await send\(.*, true, go\.map\(decCard\)\)\) \{ if \(keys\.length\) decBack\(keys\)")
         for lg in ("en", "fr"):
             t = json.loads((ROOT / "i18n" / f"{lg}.json").read_text(encoding="utf-8"))
             got = self.send_failures(t)
@@ -122,6 +123,22 @@ const post = () => Promise.reject(Object.assign(new Error('refusé'), { status: 
 
     def test_marque_locale_expiree(self):
         self.assertEqual(self.play("postOk = false; row(); await answer(); row(); out.push(view()); dec.sent['l:x'] -= 3 * 3600e3; out.push(view())"), ["out", "ACTIVE"])
+
+    def test_reponse_libre(self):
+        """Words of one's own ("Other…"): the card stays, usable, with them; a choice made afterwards takes it out; closed item: gone."""
+        free = "const inp = { blur() {} }, other = () => qSend('t', [['x', 'Pourquoi ?']], card(), null, inp);"
+        self.assertEqual(self.play(free + "row(); await other(); out.push(posts[0], view(), decFree('l:x'), decDone('l:x'));"
+                                   "row({ answered_at: 5, free: 'Pourquoi ?' }); decMine.clear(); out.push(view(), decFree('l:x'), decCard(card()));"
+                                   "await answer(); out.push(view(), decFree('l:x'))"),
+                         [{"key": "l:x", "sig": "aa", "free": "Pourquoi ?"}, "ACTIVE", "Pourquoi ?", False, "ACTIVE", "Pourquoi ?", ["l:x", "aa", 5], "out", None])
+        self.assertEqual(self.play(free + "row(); sendOk = false; await other(); out.push(posts.length, view(), decFree('l:x'))"), [0, "ACTIVE", None])
+
+    def test_question_de_la_tache_d_un_element(self):
+        """Free answer to an item: the question of its task takes the plain mark, it does not come back once the item is closed."""
+        self.assertEqual(self.play("row({ task_id: 'k' }); D.tasks = [{ id: 'k', state: 'needs_input', dsig: 'bb' }];"
+                                   "await qSend('t', [['x', 'Non']], card(), null, { blur() {} }); out.push(posts, taskAsks(D.tasks[0]), taskSent(D.tasks[0]));"
+                                   "D.open_loops = []; out.push(taskAsks(D.tasks[0]), taskSent(D.tasks[0]))"),
+                         [[{"key": "l:x", "sig": "aa", "free": "Non"}, {"key": "t:k", "sig": "bb"}], True, True, False, True])
 
     def test_envoi_en_echec_puis_double(self):
         self.assertEqual(self.play("row(); sendOk = false; out.push(await answer(), view()); sendOk = true;"

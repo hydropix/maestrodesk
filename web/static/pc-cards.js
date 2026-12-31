@@ -67,7 +67,7 @@ function projRows(m) {
   for (const t of tasks.slice().reverse()) {
     if (t.state === 'running' && t.blocked) { act.push({ k: 'blk', n: t.project, t: oneLine(taskTitle(t)), d: dur(Math.max(0, Date.now() / 1000 - t.blocked.since)), id: t.id, a: t.blocked.action, s: t.duration }); seen.add(t.project); blk = true; }
     else if (t.state === 'running') { act.push({ k: 'run', n: t.project, t: oneLine(taskTitle(t)), d: dur(t.duration), id: t.id, s: t.duration }); seen.add(t.project); }
-    else if (t.state === 'needs_input' && !t.answered) ask = true;
+    else if (taskAsks(t)) ask = true;
   }
   for (const x of meets) { act.push({ k: 'meet', n: x.project, t: oneLine(x.subject, 120), st: meetStateTxt(x), pj: meetProjects(x), d: dur(meetAge(x)), s: meetAge(x), meet: x.id, led: x.turn === 'running' ? 'mt-busy' : meetSt(x)[2] }); seen.add(x.project); }
   const W = { blk: 0, run: 1, meet: 2 }; // blocked (waiting for a Director action) on top
@@ -221,7 +221,7 @@ function machPut(el, html) {
 }
 // The card « Machines » (pc-list.js), then the PCs that have a card of their own: the detached ones; on the phone, all (panel of a PC)
 function renderMachines() {
-  if (!changed('machines', [D.machines, D.machines.map((m) => [cardLinks(m), cardNotes(m)]), D.machines.map((m) => machineTasks(m.name).map((t) => [t.id, t.state, t.answered, tasksRead.has(t.id), t.title, t.blocked])), D.meetings, mhShown, pcsSaved(), pcs.common, pcs.cols, isPhone(), Math.floor(Date.now() / 6e4)])) return;
+  if (!changed('machines', [D.machines, D.machines.map((m) => [cardLinks(m), cardNotes(m)]), D.machines.map((m) => machineTasks(m.name).map((t) => [t.id, stateKey(t), taskAsks(t), tasksRead.has(t.id), t.title, t.blocked])), D.meetings, mhShown, pcsSaved(), pcs.common, pcs.cols, isPhone(), Math.floor(Date.now() / 6e4)])) return;
   let dirty = renderPcs();
   const ph = isPhone(), own = D.machines.filter((m) => ph || pcs.out.has(m.name));
   for (const m of own) {

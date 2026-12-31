@@ -661,14 +661,15 @@ class TestVue(unittest.TestCase):
             self.phone_open(name)
             self.assertEqual(b.js("document.getElementById('ph-title').textContent"),
                              f"{order.index('t:' + self.ids[name]) + 1} sur 2")
-            # foot at the bottom of the screen, two buttons over its width
+            # foot at the bottom of the screen, three buttons over its width (Explain, Other…, Confirm)
             self.assertAlmostEqual(self.rect(f"{PHONE} .bv-foot")["b"], 844, delta=2)
             keys = self.q(f"{PHONE} .bv-act .key", "((r) => [r.left, r.right, r.top])(e.getBoundingClientRect())")
-            self.assertEqual(len(keys), 2)
-            self.assertAlmostEqual(keys[0][2], keys[1][2], delta=1)
+            self.assertEqual(len(keys), 3)
             self.assertLessEqual(keys[0][0], 20)
-            self.assertGreaterEqual(keys[1][1], 370)
-            self.assertLessEqual(keys[0][1], keys[1][0])
+            self.assertGreaterEqual(keys[2][1], 370)
+            for x, y in zip(keys, keys[1:]):
+                self.assertAlmostEqual(x[2], y[2], delta=1)
+                self.assertLessEqual(x[1], y[0])
             # scrolled to the end: the last element is above the foot
             end = self.one(f"{PHONE} .bv-scroll", "(e.scrollTop = e.scrollHeight, [...e.children]"
                            ".filter((c) => c.getBoundingClientRect().height > 0).at(-1).getBoundingClientRect().bottom)")
