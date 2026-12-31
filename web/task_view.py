@@ -34,6 +34,7 @@ def task_row(d, meta, st, now):
         "age": round(now - started), "duration": round((ended or now) - started),
         "ended_ago": round(now - ended) if ended else None,
         "question": question_of(out) if st == "needs_input" else "",
+        "asked_ts": (ended or started) if st == "needs_input" else None,  # rank in "To decide"; absolute: ended_ago is rounded
         "blocked": dispatch.blocked_of(d, st) if st == "running" else None,  # worker ATTENTE: line (docs/tasks.md#blocked-tasks)
         "dismissed": dismissed_of(meta) if st == "needs_input" else None,
         "files": files.public(files.task_extract(out, meta)),

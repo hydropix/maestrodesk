@@ -24,7 +24,7 @@ function taskCard(t) {
   for (const s of secs) s.dsig = t.dsig || '';
   return { key: 't:' + t.id, dsig: t.dsig || '', proj: t.project || '', title: taskTitle(t) || t.project || t.id, meta: decOrigin(t.id, t.project, t.machine),
     age: t.ended_ago != null ? i18n.t('ui.il_y_a_ze', dur(t.ended_ago)) : '', asked: t.ended_ago != null ? i18n.t('ui.bv_demande', dur(t.ended_ago)) : '',
-    rep: t.id, dismiss: t.id, intro: p.subs.length ? p.text : '', secs, all: (parts) => `${head} :\n${parts.join('\n')}` };
+    at: t.asked_ts, rep: t.id, dismiss: t.id, intro: p.subs.length ? p.text : '', secs, all: (parts) => `${head} :\n${parts.join('\n')}` };
 }
 // Origin in small text: "task <id> · <project> · <machine>" or "Maestro · <project>" (+ linked task)
 function decOrigin(task, proj, machine, loop) {
@@ -47,16 +47,19 @@ function loopCard(l, tasks) {
   // Title: the item's own `label`, otherwise the linked task (absent once old), otherwise the project
   const t = tasks[l.task_id], title = l.label || taskTitle(t) || proj || i18n.t('html.producer');
   return { key: 'l:' + l.id, dsig: l.dsig || '', task: l.task_id || '', title, meta: decOrigin(l.task_id, proj, l.machine, true),
-    proj, ch: l.chantier || '', chT: l.chantier_titre || '', days: l.age_days,
+    proj, ch: l.chantier || '', chT: l.chantier_titre || '', days: l.age_days, at: l.asked_ts,
     age: loopAge(l), asked: l.age_days == null ? '' : l.age_days < 1 ? i18n.t('ui.bv_demande_auj') : i18n.t('ui.bv_demande', dur(l.age_days * 86400)), tip: loopTip(l), rep: t ? t.id : '', intro: '',
     secs: [{ id: l.id, card: l.card || null, dsig: l.dsig || '', loop: l.id, label: '', age: '', text: o.text || i18n.t('ui.sans_texte'), opts, reco, recoLine: reco, hist: histSteps(l.historique), part: m, msg: m, dv: [l.task_id || '', `${l.question || ''} ${reco}`] }], all: (parts) => parts.join('\n') };
 }
 // Everything waiting for an answer from the Director ("TO DECIDE"): worker questions not taken over by
-// Maestro, then open registry items (one card each)
+// Maestro and open registry items (one card each), the one asked first on top (docs/registry-desk.md#order)
 function decItems() {
   const covered = loopTasks(), tasks = taskById();
-  return [...openQs().filter((t) => !covered.has(t.id)).map(taskCard), ...(D?.open_loops || []).filter((l) => !l.kind).map((l) => loopCard(l, tasks))]; // kind "action": To do window
+  const qs = openQs().filter((t) => !covered.has(t.id)).sort((a, b) => (a.id < b.id ? -1 : 1)); // state: newest first
+  return [...(D?.open_loops || []).filter((l) => !l.kind).map((l) => loopCard(l, tasks)), ...qs.map(taskCard)].sort(byAsked); // kind "action": To do window
 }
+// Oldest question first, undated ones last; equal: order received kept (registry, then tasks by id)
+const byAsked = (a, b) => (a.at == null || b.at == null ? (a.at == null) - (b.at == null) : a.at - b.at);
 // Row of the state behind a card: registry item (l:<id>) or worker question (t:<task>), with the server's mark
 // (answered_at: answered from any browser, PC or phone; reasked: the Producer rewrote it after the answer; dsig)
 const decRow = (key) => { const id = String(key).slice(2); return String(key).startsWith('l:') ? (D?.open_loops || []).find((l) => l.id === id) : (D?.tasks || []).find((t) => t.id === id); };

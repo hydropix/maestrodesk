@@ -100,6 +100,23 @@ cleaned layout is sent to the server at start (`layMigrated`: not taken as the s
 items `{k: 'dec'}` stay valid (`fiches.item_key` → `d:<key>`), taking one out opens the window at that decision.
 `desk_show` / `desk_close` have no decision target (`web/desk.py` KINDS): nothing to migrate; `desk_view` lists `ad`.
 
+### Order
+
+The question asked first is on top, the latest at the bottom. One sort (`decItems`, `byAsked` in `web/static/decisions-chat.js`) for the
+window, the phone list, « 1 of 4 », the row shown next and the first row selected.
+
+| Case | Rule |
+|---|---|
+| Moment (`asked_ts` in `/api/state`, epoch) | registry item: `asked_at`, otherwise `date` (`open_loops.asked_ts`); task question: end of the task (`task_view.task_row`) |
+| Date without a readable time | 00:00 of that day, host time |
+| No readable date | at the end |
+| Equal | order of the registry file, then the tasks by id |
+| Reminder (`last_reminded`), wake (`woken_at`), rewritten question | place kept. A task question taken up in the registry takes the `asked_at` of its item |
+| Chantiers | always above the decisions alone, even more recent; ranked by their oldest decision, same rule inside |
+
+No other criterion (urgency, project). "To do" keeps its own order: `open_loops.open_items` (text of `asked_at`, otherwise `date`, oldest
+first), things to do with a chantier first. Tests: `tests/test_decide_order.py`.
+
 ### Slate tray
 
 Double contour inspired by the PC card (tray + device; variant A chosen by the Director on 2026-12-14 among three):
@@ -159,6 +176,7 @@ picture). The full-screen viewer already had its bar at the top.
 
 ## Not verified
 
+- Order of "To decide" (2026-12-31): registry reading and page functions tested (node); not seen in a browser nor on a phone.
 - Answered cards leaving the phone list, second tap ignored, reading on return to the foreground (2026-12-23): node tests
   (`test_decision_grisee.PhoneList`) and browser tests (`test_decisions.test_telephone*`, `test_retour_au_premier_plan`);
   not tried on a real phone (touch double tap, installed app woken up, dictated « Autre… »).

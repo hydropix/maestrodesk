@@ -123,6 +123,24 @@ def asked_of(it: dict):
     return None
 
 
+def asked_ts(it: dict):
+    """Moment the question was asked (epoch), rank in "To decide" (docs/registry-desk.md): same field and forms as asked_of.
+    Without a readable time: 00:00 of that day; without an offset: time of the host. None without a readable date."""
+    for k in ("asked_at", "date"):
+        day = parse_date(it.get(k))
+        if not day:
+            continue
+        try:
+            at = dt.datetime.fromisoformat(re.sub(r"[zZ]$", "+00:00", str(it[k]).strip()))
+        except ValueError:
+            at = dt.datetime.combine(day, dt.time())
+        try:
+            return at.timestamp()
+        except (OverflowError, OSError, ValueError):
+            return None
+    return None
+
+
 def open_items(today: dt.date | None = None, path: Path = PATH) -> list[dict]:
     """`open` items of the registry, oldest to newest, with `age_days`
     (days since asked_at, None if the date is unreadable). File missing or unreadable → []."""
@@ -139,6 +157,7 @@ def open_items(today: dt.date | None = None, path: Path = PATH) -> list[dict]:
         row = {k: (str(it[k])[:MAX_TEXT] if it.get(k) is not None else None) for k in FIELDS}
         asked = asked_of(it)
         row["age_days"] = (today - asked).days if asked else None
+        row["asked_ts"] = asked_ts(it)
         for k, n in EXTRA.items():
             v = it.get(k)
             row[k] = " ".join(str(v).split())[:n] if isinstance(v, (str, int, float)) and str(v).strip() else None
