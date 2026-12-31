@@ -1,15 +1,138 @@
 # MaestroDesk
 
-**Run Claude Code on your Windows PCs and your Linux host from one conversation.** One Claude Code session, the
-**Producer**, lives on the Linux host. Tell it what you need: it splits the work into tasks, sends each one to Claude Code
-on the machine that holds the project (over SSH for the PCs), relays the questions to you and brings the results back.
+**One conversation to run Claude Code on your Windows PCs and your Linux host.** You say what you want. The Producer, a
+Claude Code session on the host, hands the work to Claude Code on the machine that holds the project, follows it, and comes
+back to you when there is something to decide or to read.
 
-Talk to it from claude.ai, the Claude apps (Remote Control) or the MaestroDesk web desk.
+![The desk: the conversation with the Producer on the left, a decision with its picture and three options on the right, and below it the four machines with their tasks](docs/images/desk.webp)
+
+[The problem](#the-problem-and-how-it-is-solved) · [How it works](#a-small-studio-with-you-as-the-director) · [A morning with it](#a-morning-with-it) ·
+[What you can do](#what-you-can-do) · [Quick start](#quick-start) · [Documentation](#documentation)
 
 *Unofficial project, not affiliated with, endorsed by or sponsored by Anthropic. Claude and Claude Code are products of
-Anthropic.*
+Anthropic. The projects, machines and messages in the pictures are invented.*
 
-![Diagram: the Producer on a Linux host sends tasks to Claude Code on two Windows PCs and on the host itself](docs/images/overview.png)
+## The problem, and how it is solved
+
+One Claude Code session is easy to follow. With several projects on several PCs, you become the one who keeps it all
+together: you go from window to window, repeat the context, and look for the session that stopped.
+
+![Before: you check four separate sessions, one waiting for an answer, one finished unseen, one perhaps still running, one stopped by the usage limit. After: you talk to the Producer, which follows the four sessions and brings you the question](docs/images/one-conversation.webp)
+
+| What goes wrong | What MaestroDesk does |
+|---|---|
+| A session waits for an answer and nobody sees it | The question comes to you, on the desk or in the Claude apps. Your answer resumes the same session, with its context |
+| The work is on another PC than the one in front of you | Each task runs where the project is: its files, its editor, its GPU. You ask from anywhere |
+| One assistant that codes and coordinates mixes up projects | The Producer only coordinates. Each project has its own session, on its own machine |
+| You think of something while a task is running | Your message goes into the running task; the work done so far is kept |
+| The usage limit stops everything halfway | Usage is watched. When an account runs short, tasks wait in a queue and start again by themselves |
+| After a break, you no longer know where things were | Open decisions, things to do and finished reports are waiting in one place, on the host |
+
+## A small studio, with you as the Director
+
+MaestroDesk is organised like a game studio.
+
+| Role | Who | What they do |
+|---|---|---|
+| **Director** | You | Set the goal, choose, approve |
+| **Producer** | One Claude Code session that stays on the Linux host | Understands the request, asks if it is unclear, splits it, hands it out, follows it, reports |
+| **Leads** | Claude Code sessions on the machines where the projects live | Do the work: read the code, change it, test it, deliver it |
+
+Three rules follow from this.
+
+- **The Producer does not do the work.** It does not write code and does not guess what it does not know about a project: it
+  asks you, or has the lead look. Its attention stays on the whole.
+- **You are interrupted for decisions.** Routine work that can be undone starts at once. The Producer is told to ask you
+  before a publication, a deletion or a long, heavy job.
+- **A decision arrives ready to be made.** The question, the options, what each one leads to, a recommendation, and the
+  pictures when the choice is visual.
+
+The Producer's instructions are a file you can read and extend: [prompts/producer.md](prompts/producer.md).
+
+## A morning with it
+
+An invented example, the one in the pictures.
+
+> **You**, over coffee: The title screen of Tiny Harbor needs a mood: show me a few directions, don't pick for me. And Photo
+> Sorter still misses renamed copies.
+>
+> **Producer**: Two leads are on it. Tiny Harbor, on Oak, draws three moods. Photo Sorter, on Maple, looks for duplicates by
+> content instead of by name. I'll come back when there is something to choose.
+
+You do something else. Later, you add one line about the bakery site: its opening hours change on Saturday. Another lead
+starts, on another PC.
+
+> **Producer**: Photo Sorter is done: renamed copies are now caught. It is on a branch, not merged. Two things wait for you: the
+> mood of the title screen, and publishing the new hours.
+
+You are on the train by then. On your phone, you look at the three title screens and pick the storm. The lead on Oak gets
+the answer in the session that drew them, and goes on.
+
+![A decision on the desk: "Which mood for the title screen?", the picture of the option Storm, the three options Dawn, Storm and Night with their consequences, and the buttons Explain, Other and Validate this choice](docs/images/decision.webp)
+
+## What you can do
+
+### Decide
+
+- See each option with its picture and what it leads to, choose, then validate. "Explain" asks for more without answering;
+  "Other…" takes an answer in your own words. [Decisions](docs/decision-view.md)
+- Keep what only you can do in "To do": plug in a tablet, try a build, with its steps to tick. [To do](docs/registry-desk.md)
+- Hold a meeting with the lead of a project: it reads the project, changes nothing, and the plan goes to the Producer.
+  [Meetings](docs/architecture.md)
+
+### Follow
+
+![The Machines card: four machines with their quota, processor, memory, graphics memory and disk, and the tasks of the one selected](docs/images/machines.webp)
+
+- One line per machine: what it is doing, how loaded it is, how much of the Claude usage is left. [Machines](docs/machines-card.md)
+- Open a task to watch its latest actions, ask where it is at, or slip it a message without stopping it. [Tasks](docs/tasks.md)
+- Read the report when it ends, and open what it delivered: images, videos, sounds, PDF, documents.
+
+![A running task with its context, tokens and latest actions, next to a post-it and the report of a finished task](docs/images/task-and-report.webp)
+
+### Answer from your phone
+
+![Three phone screens: the conversation with the Producer, the decision about the title screen with its three pictures, and the menu with what is to decide, to do, running and to read](docs/images/phone.webp)
+
+- The desk has its own phone layout: the conversation first, and one menu that counts what is to decide, to do, running
+  and to read. [Phone](docs/phone.md)
+- It can notify you, for example when a task is blocked on something only you can do. This needs https and
+  [one setting](docs/configuration.md).
+- The same conversation is also in claude.ai and the Claude apps, through Remote Control.
+
+### Think, and keep your notes
+
+![A mind map of a small game, with changes proposed by the Producer in dashed lines and the buttons Accept all and Refuse all](docs/images/mind-map.webp)
+
+- [Mind maps](docs/mindmap.md) that you draw and that the Producer can only propose changes to: accept them, refuse them, or
+  drop them one by one. They are edited on a PC, not on a phone.
+- [Post-its](docs/postits.md) in Markdown, boxes to sort windows, and a throwaway
+  [aside](modules/aside/README.md) about a passage you select.
+
+### Let it run
+
+- **Usage limits.** The 5-hour and 7-day usage that Claude Code reports decides whether a task starts now, waits, or goes to a twin
+  project on another account, if you declared one. [Quota](docs/quota.md)
+- **The next step at the right moment.** When a task ends or a PC comes back online, the Producer can be woken to carry on.
+  [Events](docs/events.md)
+- **Several tasks at once**, on different machines, or on one project with git worktrees.
+- **Guards** against texts that try to give orders and against handing over secret files, with what they do not stop.
+  [Guards](docs/guards.md)
+
+### Optional modules
+
+Off until you switch them on, except the aside.
+
+| Module | What it adds | To know |
+|---|---|---|
+| [Dictation](modules/voice/README.md) | Speak instead of typing, with a list of corrections that learns your words | Runs on the host, about 700 MB |
+| [Listen](modules/speak/README.md) | Reads replies and short announcements aloud, and takes a spoken answer | French only for now, about 250 MB; a spoken answer also needs dictation |
+| [Screen](modules/screen/README.md) | The screen of a PC in a window of the desk | You bring the remote-screen tool |
+| [Shut down](modules/power/README.md) | Shuts down a Windows PC, with a delay to cancel | Never the host |
+| [Run on a PC](docs/run.md) | Runs a command prepared by the Producer, after you confirm | Remote execution from a web page: read the risks first. Cloudflare Access only |
+| [Presence](modules/presence/README.md) | Tells the Producer where you write from | Uses Tailscale and the public IP |
+
+The desk is in English or French, light or dark.
 
 ## Is it for you?
 
@@ -20,19 +143,6 @@ Anthropic.*
 | Work to run on Macs or on other Linux PCs, or a team with several users | Not supported today |
 
 One Claude subscription is enough. [INTEGRATING.md](INTEGRATING.md) helps you, or your AI assistant, decide in more detail.
-
-## What it does
-
-- **Work stays where the project is.** Each task is a `claude -p` run in a folder you registered, on the machine that has the
-  repository, the GPU or the editor it needs. [Tasks](docs/tasks.md)
-- **Questions reach you, answers go back.** A worker that needs a decision stops on a `QUESTION:`; your answer resumes the
-  same session. [Tasks](docs/tasks.md)
-- **It watches your quota.** It reads the 5-hour and 7-day usage that Claude Code reports, and when an account runs short
-  it queues tasks, or reroutes them to a twin project on another account if you declared one. [Quota](docs/quota.md)
-- **The next step starts at the right moment.** The Producer can be woken when a task ends or when a PC comes back online,
-  and carry on from there. [Events](docs/events.md)
-- **One desk for everything.** A web page with the conversation, the tasks, the open questions and the state of each PC, plus
-  post-its and mind maps. [Post-its](docs/postits.md) · [Mind maps](docs/mindmap.md)
 
 > **Security warning.** MaestroDesk gives whoever controls the host, or the desk, the ability to run
 > Claude Code on every registered PC, and the worker SSH key gives an administrator shell on each PC.
@@ -127,8 +237,6 @@ claude.ai / mobile / desktop app
 - The host can run tasks too, without SSH: ask the Producer to register it as a machine with `shell=local`.
 - A worker that needs an answer ends its output with a line `QUESTION: ...`. You answer, and the reply
   resumes the same session (`claude --resume`).
-- The desk shows tasks, questions, quota gauges and the state of each PC. It can also open meetings with a
-  project's session, read-only.
 
 The full picture is in [docs/architecture.md](docs/architecture.md).
 
@@ -145,9 +253,10 @@ The full picture is in [docs/architecture.md](docs/architecture.md).
   pool or proxy credentials. Each worker uses the Claude account signed in on its own PC, and the Producer
   uses the account of the host user. The quota rules read the 5-hour and 7-day usage that Claude Code reports
   (see [docs/configuration.md](docs/configuration.md)).
-- **Optional**: dictation (`./install.sh --voice`, about 800 MB) and a voice that reads the replies, in French only
+- **Optional**: dictation (`./install.sh --voice`, about 700 MB) and a voice that reads the replies, in French only
   (`./install.sh --speak`, about 250 MB). Reload the page of the desk afterwards; browsers give the microphone only to
-  `localhost` or an https address.
+  `localhost` or an https address. Notifications on a phone or a browser also need https, and the setting `push_subject`
+  ([configuration](docs/configuration.md)).
 
 ## Limits
 
@@ -174,6 +283,7 @@ The full picture is in [docs/architecture.md](docs/architecture.md).
 | [docs/architecture.md](docs/architecture.md) | Principles, data flow, data files, repository layout |
 | [docs/modules.md](docs/modules.md) | Optional modules: manifest, discovery, activation, desk API, shipped modules |
 | [docs/configuration.md](docs/configuration.md) | Every setting, its environment variable and default, precedence, instance folder |
+| [docs/phone.md](docs/phone.md) | The desk on a phone: menu, reports to read, open documents |
 | [docs/tasks.md](docs/tasks.md) | Task lifecycle, cancellation, injected messages, blocked tasks, hygiene |
 | [docs/quota.md](docs/quota.md) | Quota caution rule: levels, twins, queue, hard limit |
 | [docs/events.md](docs/events.md) | `when` subscriptions and the `maestro-events` service |
