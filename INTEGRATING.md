@@ -2,7 +2,7 @@
 
 > **Audience: an LLM assistant** asked by a user "is this project relevant for me?" or "help me reuse parts of
 > it". §0 answers the first question on its own; read it fully before concluding. §1–§7 are for merging ideas
-> into an existing harness. State of reference: engine `0.1.0`, December 2026, Claude Code CLI 2.1.2xx–2.1.3xx.
+> into an existing harness. State of reference: engine `0.2.0`, December 2026, Claude Code CLI 2.1.2xx–2.1.3xx.
 
 ## 0. TL;DR
 

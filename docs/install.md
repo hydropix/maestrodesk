@@ -79,6 +79,9 @@ The installer never writes sudoers rules.
 
 ### 2.4 Updating
 
+From `v0.1.0`, which has no `maestro update`: `git pull --ff-only`, `./install.sh`, `systemctl --user restart maestro-web
+maestro-events`, then the table below by hand. The next updates use `maestro update`.
+
 The installation follows the default branch of the clone. Releases are tagged (`v0.1.0`, …) and listed in
 [CHANGELOG.md](../CHANGELOG.md). As the owner of the installation, user mode:
 

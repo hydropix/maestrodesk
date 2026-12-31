@@ -34,7 +34,7 @@ import sys
 from pathlib import Path
 from typing import NamedTuple
 
-ENGINE_VERSION = "0.1.0"
+ENGINE_VERSION = "0.2.0"
 ID_RE = re.compile(r"[a-z][a-z0-9-]{0,39}")
 MANIFEST = "module.json"
 # Desk assets of a module (manifest `static`): plain file names in <module>/static/, served by the desk under

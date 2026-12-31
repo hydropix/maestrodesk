@@ -1,13 +1,22 @@
 # Changelog
 
 All notable changes to MaestroDesk are listed here. The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions will follow [Semantic Versioning](https://semver.org/)
-once releases start.
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-31
+
 ### Added
 
+- "To decide": "Explain" next to "Other…" asks the Producer for more about a choice, typed, dictated or empty ("more details"), without
+  answering: the card stays, marked "Explanation requested", and the reply shows above the choices (registry field `explanations`).
+  See [docs/decision-explain.md](docs/decision-explain.md). **Upgrading**: deploy `web`, `dispatch`, `hook` and `modules`, restart
+  `maestro-web` and `maestro-events`; add the rule of `prompts/producer.md` ("Explanations") to an instance that has its own instructions.
+- Desk: one card « Machines » for all the PCs: a row of fixed height per PC, in the order you choose (drag, or Alt + ↑ ↓ on the row), and
+  a pane for the chosen one. Tasks no longer change its size nor its place. A PC can be detached into a card of its own, at its
+  last place, or at a free one when something is there now. On the phone, « PC » opens the same list in words, then one panel per machine ([machines-card](docs/machines-card.md)).
+  **Upgrading**: deploy `web` and `dispatch` (texts), restart `maestro-web`, reload the pages. The places of the former PC cards stay in the layout.
 - Module `speak`: after a spoken announcement that asks something (question or decision announced by the desk, sentence of the
   Producer with a question mark), the microphone opens for the answer and closes after 3 s if nobody speaks. The answer goes through
   the review of the dictation, never sent by itself. Only when the browser already allows the microphone; "Answer out loud" in the menu
@@ -210,6 +219,61 @@ once releases start.
 
 ### Changed
 
+- "To decide": a free answer ("Other…", or words said out loud) no longer takes the card out: it shows "Answer sent, waiting" with the
+  text until the item is closed or the task goes on; a choice can still be made. Counters, task lists and phone say the same.
+  `decision` files again a question answered on the desk as long as nothing went to the lead.
+  See [docs/registry-desk.md](docs/registry-desk.md#free-answer).
+- Card « Machines »: the pane no longer shows the resources of the PC (CPU, memory, GPU, disk) nor the alerts already on its row; their
+  details are on hover of the gauges and of the third line of the row. It keeps the name, the commands, the line of the quotas (share
+  and reset, 5 h and week) and what waits for a click. The « Tasks » tab is open at first and at each change of PC, and no longer
+  repeats the tasks shown as tiles. Cards of detached PCs unchanged. **Upgrading**: deploy `web`, restart `maestro-web`, reload the
+  pages. See [docs/machines-card.md](docs/machines-card.md).
+- Worker instructions: sub-agents are for voluminous collecting or a large independent piece of work; a batch that needs
+  judgement stays with the lead, Opus as a sub-agent only for a large independent piece run in parallel; `collecte`
+  before reading more than 5 large files. A change to what is seen that was not looked at on a capture is said in the
+  first sentence of the report; "not verified" is kept for what could change the user's decision. **Upgrading**: deploy
+  `dispatch`, make sure `~/dispatch/core.py` is reloaded (`touch` it, or Reconnect, when it did not change), then
+  restart `maestro-web` and `maestro-events`. An instance that overrides `subagent_rule` or `unverified_rule` keeps its
+  own text. See [docs/subagents.md](docs/subagents.md).
+- Desk: on the quota dials, the margin left before the pace marker shows in a pale version of the color of each ring (5 h and
+  week). Nothing changes once the marker is reached or passed. **Upgrading**: deploy `web`, restart `maestro-web`, reload the
+  pages. See [docs/quota.md](docs/quota.md#dial-on-the-desk).
+- Card « Machines »: a row only informs, nothing in it can be clicked on its own. A click chooses the machine, a drag changes the
+  order, and dropping the row on the background of the desk detaches the machine there (dashed outline while dragging; nothing over
+  another window, Escape cancels). Shut down, screen, « Detach » (now an icon, like « Put back ») and renaming are in the pane,
+  which no longer repeats its row and lists the tasks in one column. Order with the keyboard: Alt + ↑ ↓ on the row. The card has the
+  see-through frame of the cards of PCs. A click on the name of a machine no longer writes it in the message to the Producer,
+  anywhere; Shift + click still renames it. **Upgrading**: deploy `dispatch` (texts) and `web` together, restart `maestro-web`,
+  reload the pages. See [docs/machines-card.md](docs/machines-card.md).
+- Module `speak`: a spoken answer no longer waits in a review window. A clear one (yes, no, one option) is sent after a spoken
+  acknowledgement that Esc or a click cancels; any other is read back and confirmed out loud. The microphone only opens after a
+  question marked by the Producer, `<!-- say? <id>: … -->`, about one open decision: no longer after the announcements of the
+  desk, nor after a mere question mark. Deletion, publication, sending to others (new registry field `irreversible`, or the words
+  of the question): a click only, refused by the server. The Producer sees that the answer was spoken and the words heard.
+  A click on a decision already answered elsewhere is refused. **Upgrading**: deploy `dispatch web modules`, restart
+  `maestro-web`, reload the pages, **then** add "Spoken sentence" of `prompts/producer.md` (section 5) to the `producer.md` of the
+  instance: until then the microphone no longer opens. See [modules/speak/reply.md](modules/speak/reply.md).
+- Desk: the PC cards and their tabs move from `app.js` to `web/static/pc-cards.js`, unchanged.
+  **Upgrading**: deploy `web`, restart `maestro-web`, reload the pages.
+- Desk: the "To do" window moves from `app.js` to `web/static/win-todo.js`, unchanged.
+  **Upgrading**: deploy `web`, restart `maestro-web`, reload the pages.
+- Desk: the "To decide" window moves from `app.js` to `web/static/win-decide.js`, unchanged.
+  **Upgrading**: deploy `web`, restart `maestro-web`, reload the pages.
+- Desk: the boxes, the preview of a card and the menu of the map move from `app.js` to `web/static/win-boxes.js`, unchanged.
+  **Upgrading**: deploy `web`, restart `maestro-web`, reload the pages.
+- Desk: the phone layout (panels, menu sheet) moves from `app.js` to `web/static/phone.js`, unchanged.
+  **Upgrading**: deploy `web`, restart `maestro-web`, reload the pages.
+- Desk: the dictation (microphone, review pop-up, visualizer) moves from `app.js` to `web/static/dictation.js`, unchanged.
+  **Upgrading**: deploy `web`, restart `maestro-web`, reload the pages.
+- Desk: the decision cards, answers and marks move from `app.js` to `web/static/decisions-chat.js`, unchanged.
+  **Upgrading**: deploy `web`, restart `maestro-web`, reload the pages.
+- Desk: the message field (sending, attachments) moves from `app.js` to `web/static/composer.js`, unchanged.
+  **Upgrading**: deploy `web`, restart `maestro-web`, reload the pages.
+- Desk: a kind of window is declared in one place (`WIN_KINDS`), as the modules already do: reopening, closing, titles, place
+  on the phone. Nothing changes on screen nor in the saved layouts. **Upgrading**: deploy `web`, reload the desk.
+  See [docs/desk-layout.md](docs/desk-layout.md#kinds-of-window).
+- Changelog entries are now one file each in `changelog.d/`, assembled into this file at a release
+  (`tools/changelog.py`); `maestro update` lists the pending ones too. See [changelog.d/README.md](changelog.d/README.md).
 - Module `speak`, answer out loud: the microphone closes after 3 s without a voice instead of 4.5, counted from the end of the opening
   sound; still 1.5 s of silence after an answer. Clearer opening sound, a different one when it closes, larger sign with the
   seconds left, filled in red once a voice is heard. **Upgrading**: a `speak_reply_wait` written in `config.json` keeps its value
@@ -362,6 +426,18 @@ once releases start.
 
 ### Fixed
 
+- Desk: the first message or answer to a Producer that has just been started again is seen to arrive at once. It was looked for only
+  in the conversation of before: 15 s of waiting, then a delivery reported as failed. **Upgrading**: deploy `web`, restart
+  `maestro-web`. See [docs/answer-queue.md](docs/answer-queue.md#neither-lost-nor-sent-twice).
+- Desk: a request that fails for a reason nothing foresees gets an answer (500, details in the journal) instead of a cut connection; a
+  body that is not a JSON object is refused (400); a disk error no longer reads "notifications unavailable" everywhere.
+  **Upgrading**: deploy `web`, restart `maestro-web`. See [docs/architecture.md](docs/architecture.md#errors-of-the-desk).
+- Desk: images only cited by the Producer (`FILE:` lines) no longer open a gallery window by themselves when there are two or more:
+  they stay thumbnails, opened by a click. `OPEN:` still opens the file it names, and only that one; a cited `.md` still opens once.
+  A gallery already on the desk stays until it is closed. **Upgrading**: deploy `web`, restart `maestro-web`, reload the pages.
+  See [docs/desk-tools.md](docs/desk-tools.md#showing-a-file).
+- Desk: the clock at the top no longer keeps a wrong width for up to a minute after some loads.
+  **Upgrading**: deploy `web`, restart `maestro-web`, reload the pages.
 - Desk: a large file asked while it is still being copied from its PC is no longer saved as a small wrong file under the right name.
   Its window and the viewer show the progress of the copy ("Copying from … 42 %") and offer "Download" only once the file is there; a
   text, a PDF or a picture then opens by itself. **Upgrading**: deploy `dispatch` (texts) and `web` together, restart
@@ -678,6 +754,12 @@ once releases start.
 
 ### Removed
 
+- Desk, Producer's window: the size of its context and the "Clean up" button, with their explanations. The automatic cleanup
+  (`MAESTRO_SESSION_RESET=auto`) is unchanged; the conversation still shows "handover note requested" and "New session". The reason
+  of a failed cleanup is in the log of `maestro-web` and in `/api/state` (`session.last`). With `manual`, a cleanup is asked by
+  `POST /api/session/reset`. `MAESTRO_CONTEXT_WINDOW` (scale of the gauge) is no longer read. **Upgrading**: deploy `dispatch`
+  (texts) and `web` together, restart `maestro-web`, reload the pages, then render the Producer prompt. See
+  [docs/session-cleanup.md](docs/session-cleanup.md#what-the-desk-shows).
 - Desk: the pen on the background (right click or Ctrl + left click on the floor, eraser, "Clear the whole drawing"
   button, `/api/ink`, `ink_rev`). Right click on the floor without moving still opens the floor menu. An existing
   `~/.dispatch/web/ink.json` is no longer read and can be deleted.

@@ -13,7 +13,7 @@ or kept private in the instance folder.
 | Loader | `dispatch/modules.py` (pure, stdlib, no `fcntl`) | Discovery, manifest, activation, `requires_engine`, import of an entry point (`maestro_module_<id>_<web\|events>`; the module folder is put on `sys.path`). `python3 dispatch/modules.py` lists modules and their state |
 | Desk host | `web/modhost.py` (`Host`, `WebApi`) | Calls `register(api)` of each active module's `web` file, when `web/app.py` loads (after everything else) |
 | Events host | `dispatch/events.py` (`EventsApi`, `load_modules`) | Calls `register(api)` of each `events` file: event condition atoms |
-| Engine version | `modules.ENGINE_VERSION` = `0.1.0` | Compared with `requires_engine` (`>=X.Y`, `>X.Y`, `==X.Y`; a bare `X.Y` means `>=`) |
+| Engine version | `modules.ENGINE_VERSION` = `0.2.0` | Compared with `requires_engine` (`>=X.Y`, `>X.Y`, `==X.Y`; a bare `X.Y` means `>=`) |
 
 ## Manifest `module.json`
 

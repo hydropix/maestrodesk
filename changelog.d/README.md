@@ -31,7 +31,8 @@ python3 tools/changelog.py --check   # validates only
 python3 tools/changelog.py           # inserts under [Unreleased] by category, then deletes the files
 ```
 
-Then turn `[Unreleased]` into the version by hand, leave a new empty `## [Unreleased]` above it (the script needs it),
+Then turn `[Unreleased]` into the version by hand (same version in `ENGINE_VERSION` of `dispatch/modules.py`,
+`docs/modules.md`, `INTEGRATING.md` and `README.md`), leave a new empty `## [Unreleased]` above it (the script needs it),
 commit `CHANGELOG.md` with the deletions. One malformed file and
 nothing changes; running it again adds nothing twice. `tests/test_changelog.py` validates the files of every branch.
 
