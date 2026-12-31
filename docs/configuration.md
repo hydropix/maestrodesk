@@ -57,6 +57,9 @@ Notes:
 | `speak_reply_pause` | `MAESTRO_SPEAK_REPLY_PAUSE` | `1.5` | Same: seconds of silence that end the answer (0.5 to 10) |
 | `speak_words` | `MAESTRO_SPEAK_WORDS` | `{}` | Module `speak`: pronunciations `{written: said}`, by language if wanted (env: JSON) |
 | `update_check_hours` | `MAESTRO_UPDATE_CHECK_HOURS` | `12` | Hours between two checks of the desk for a newer engine on GitHub: one request to `api.github.com` with the installed commit, the repository and the branch. `0` = off, no request. See [update-check](update-check.md) |
+| `ci_watch` | `MAESTRO_CI_WATCH` | empty | Public GitHub repository whose CI is watched, `owner/name` or `owner/name@branch`: the Producer is woken once when it stays red. Empty = off, no request. See [ci-watch](ci-watch.md) |
+| `ci_watch_minutes` | `MAESTRO_CI_WATCH_MINUTES` | `10` | Minutes between two requests of `ci_watch`, 5 at least |
+| `ci_watch_red_minutes` | `MAESTRO_CI_WATCH_RED_MINUTES` | `20` | Minutes of red before the Producer is woken |
 | `memory_warn_gb` | `MAESTRO_MEMORY_WARN_GB` | `8` | Reservable memory (GB) of a PC under which a task starts with a warning. A machine's own value in the registry wins. `0` = off. See [memory](memory.md) |
 | `memory_model_gb` | `MAESTRO_MEMORY_MODEL_GB` | `16` | Reservable memory (GB) of a PC under which a task declared `loads_model` is refused. A machine's own value in the registry wins. `0` = off. See [memory](memory.md) |
 | `secret_paths` | `MAESTRO_SECRET_PATHS` (JSON) | `[]` | Keys and credentials of this installation: not readable by the file tools of tasks, never served by the desk, on top of the built-in list. A list in the registry replaces the instance's, without merging. Format: [guards](guards.md#secret_paths) |

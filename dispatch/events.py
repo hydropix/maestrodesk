@@ -31,6 +31,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
+import ci_watch  # noqa: E402  (CI of a branch on GitHub)
 import core  # noqa: E402  (read_meta, read_output, question_of ; DISPATCH_HOME)
 import guard  # noqa: E402  (frame of a text written by a task)
 import modules  # noqa: E402  (optional modules: their `events` entry adds condition atoms)
@@ -535,7 +536,9 @@ def still_due(events, kind):
     keep, dropped = [], []
     for e in events:
         it = by_id.get(e["id"])
-        if it is None or it.get("status") in ("done", "dropped"):
+        if e["kind"] == "ci":  # not an item of the registry; ci_watch withdraws it itself
+            keep.append(e)
+        elif it is None or it.get("status") in ("done", "dropped"):
             dropped.append((e["id"], i18n.t("evt.clos_2") if it else i18n.t("evt.absent")))
         elif "when_key" in e and when_key(it) != e["when_key"]:
             dropped.append((e["id"], i18n.t("evt.when_change")))
@@ -857,6 +860,9 @@ def framed_why(why):
 
 
 def maestro_message(events):
+    ci, events = [e for e in events if e["kind"] == "ci"], [e for e in events if e["kind"] != "ci"]
+    if not events:
+        return "\n".join([i18n.tp("evt.ci_entete", i18n.marker("event")), *ci_watch.message(ci)])
     lines = [i18n.tp("evt.message_automatique_de_l_observateur_mae", i18n.marker("event"), len(events), str(LOOPS).replace(str(Path.home()), '~', 1))]
     for e in events:
         head = {"fired": i18n.tp("evt.condition_remplie"), "expired": i18n.tp("evt.echeance_depassee"), "error": i18n.tp("evt.condition_illisible_2"),
@@ -865,7 +871,7 @@ def maestro_message(events):
     if any(e["kind"] == "dropped" for e in events):
         lines.append(i18n.tp("evt.abandon_consigne"))
     lines.append(i18n.tp("evt.fais_l_action_ou_pose_la"))
-    return "\n".join(lines)
+    return "\n".join(lines + (ci_watch.message(ci) if ci else []))
 
 
 def push_message(events):
@@ -952,7 +958,8 @@ def tick(state, now=None, send=None, push=None, save=None):
              ("nudge", lambda: nudge_pass(state, now)),
              ("blocked", lambda: blocked_pass(state, now, push, w)),
              ("unreachable", lambda: unreachable_pass(state, now, w)),
-             ("producer_watch", lambda: producer_pass(state, now, push)))
+             ("producer_watch", lambda: producer_pass(state, now, push)),
+             ("ci", lambda: ci_watch.check(state, now, core.settings.get, log)))
     for name, step in steps:
         if STOP["asked"]:
             break  # what is left is due again at the first pass of the next start
@@ -1558,6 +1565,8 @@ def show():
     real = load_json(STATE, {}) or {}
     if real.get("pending"):
         print(i18n.t("evt.en_attente_d_envoi", [e['id'] for e in real['pending']], real.get('waiting') or 'regroupement'))
+    if ci := ci_watch.describe(real):
+        print(ci)
     ok, why = maestro_free()
     try:
         age = time.time() - ALIVE.stat().st_mtime

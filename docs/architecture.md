@@ -233,6 +233,7 @@ cache. Last lines: `tail -n 5 ~/.dispatch/web/web-memory.jsonl`.
 | `dispatch/health_check.py`, `metrics_probe.py`, `loops_reminder.py`, `open_loops.py`, `webpush.py` | Timers and helpers | `~/dispatch/` |
 | `dispatch/decision_card.py`, `web/cards.py` | [Decision card](decision-card.md): options, pictures and defects of a question, for the desk | `~/dispatch/`, folder of `web/app.py` |
 | `dispatch/events.py` | Watcher of `when` subscriptions (service `maestro-events`) | `~/dispatch/` |
+| `dispatch/ci_watch.py` | [CI watch](ci-watch.md), a step of `events.py` | `~/dispatch/` |
 | `dispatch/producer_start.py` | Start of the Producer: login and trust checked before a first session, `--continue` or a new conversation | `~/dispatch/` |
 | `dispatch/guard.py`, `producer_watch.py` | Tools and files refused to tasks, frames of outside texts; watch on the Producer's instructions ([guards](guards.md)) | `~/dispatch/` |
 | `dispatch/registry_upkeep.py`, `memory_watch.py` | Daily, no tokens: archive closed registry items, put forgotten decisions to sleep; watch the always-read memory ([registry](registry.md)) | `~/dispatch/` |
@@ -269,6 +270,7 @@ cache. Last lines: `tail -n 5 ~/.dispatch/web/web-memory.jsonl`.
 | `tools/desk-clip/` | Clipboard helper of a PC displayed by the module `screen` | each PC displayed |
 | `tools/secret-guard/` | Masks the secrets of a command output or a file, and optional hook that refuses to read listed devices unmasked; off until an installation activates it | each PC that wants it |
 | `tools/mesure_couts.py` | Read-only cost estimate from task outputs and transcripts | host |
+| `tools/git-hooks/pre-push` | Quick suite before every push ([CONTRIBUTING](../CONTRIBUTING.md#before-every-push)) | clones that push |
 | `changelog.d/`, `tools/changelog.py` | Pending changelog entries, one file per change, and their assembly into `CHANGELOG.md` at a release ([format](../changelog.d/README.md)) | — |
 | `instance-example/` | Template of the instance folder ([configuration](configuration.md#instance-folder)) | copied to the instance |
 | `tests/` | Test suite (unittest). Browser tests need Chromium; see [CONTRIBUTING](../CONTRIBUTING.md) | — |

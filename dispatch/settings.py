@@ -113,6 +113,13 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("update_check_hours", int, 12, ("MAESTRO_UPDATE_CHECK_HOURS",),
             "Hours between two checks of the desk for a newer engine on GitHub (web/update_check.py): one request to "
             "api.github.com carrying the installed commit, the repository and the branch. 0 = off, no request."),
+    Setting("ci_watch", str, "", ("MAESTRO_CI_WATCH",),
+            "Public GitHub repository whose CI maestro-events watches, \"owner/name\" (branch main) or \"owner/name@branch\": the "
+            "Producer is woken once when it stays red (docs/ci-watch.md). Empty = off, no request."),
+    Setting("ci_watch_minutes", float, 10, ("MAESTRO_CI_WATCH_MINUTES",),
+            "Minutes between two requests of ci_watch to api.github.com, 5 at least."),
+    Setting("ci_watch_red_minutes", float, 20, ("MAESTRO_CI_WATCH_RED_MINUTES",),
+            "Minutes the CI watched by ci_watch must have been red before the Producer is woken: time for whoever pushed to repair it."),
     Setting("follow_cost_guard", int, 150_000, ("MAESTRO_FOLLOW_COST_GUARD",),
             "Context (tokens) from which the Producer's follow_up is refused when it would lose the prompt cache "
             "(last call older than prompt_cache_ttl, or another exact model): the first turn rewrites the whole context "

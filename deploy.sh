@@ -666,7 +666,7 @@ after_steps() {  # repository paths copied; $PARTS = parts of core.py; $RESTARTE
       dispatch/open_loops.py) web=1 ev=1 ;;
       dispatch/tmuxscreen.py) web=1 ev=1 ;;
       dispatch/webpush.py) web=1 ;;
-      dispatch/events.py|dispatch/producer_watch.py) ev=1 ;;
+      dispatch/events.py|dispatch/producer_watch.py|dispatch/ci_watch.py) ev=1 ;;
       maestro/.claude/hooks/*) hook=1 ;;
       modules/*) web=1 ev=1 ;;
       rendered/user/*) units+=("${f#rendered/user/}") ;;
