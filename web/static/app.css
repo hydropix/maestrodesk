@@ -770,6 +770,7 @@ button.m-note:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .win-md th{background:var(--pre-bg);font-weight:600;color:var(--txt-h)}
 .win-md tbody tr:nth-child(even){background:var(--grip-h)}
 .win-msg{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;height:100%;padding:20px;box-sizing:border-box;color:var(--txt2);font-size:14px;text-align:center}
+.win-open[hidden]{display:none}
 .win-dl{padding:10px 16px;text-decoration:none;font-size:14px}
 .win-rs{position:absolute;right:4px;bottom:4px;width:22px;height:22px;cursor:nwse-resize;touch-action:none;
   background:linear-gradient(135deg,transparent 50%,var(--grip-dot) 50%,var(--grip-dot) 56%,transparent 56%,transparent 68%,var(--grip-dot) 68%,var(--grip-dot) 74%,transparent 74%)}
