@@ -255,6 +255,9 @@ def real_path(lines, path):
     return real if real.startswith("/") or re.match(r"[A-Za-z]:\\", real) else path
 
 
+PARTS = {}  # str(dest) -> (temporary file, bytes expected): copies being made by scp, read by Cache.copied
+
+
 def fetch_remote(machine, path, dest, run=_run, name=""):
     """Copies a PC's file (SSH) into dest (via dest.part). Raises FileError."""
     if machine.get("shell", "posix") == "posix" and not path.startswith("/"):
@@ -278,13 +281,24 @@ def fetch_remote(machine, path, dest, run=_run, name=""):
     m = re.fullmatch(r"SIZE (\d+)", last)
     if not m:
         raise FileError(502, i18n.t("srv.reponse_inattendue_de_la_machine"))
-    if int(m.group(1)) > MAX_SIZE:
-        raise FileError(413, i18n.t("srv.fichier_trop_gros_mo_max_mo", format(int(m.group(1)) / 2**20, '.0f'), MAX_SIZE // 2**20))
+    size = int(m.group(1))
+    if size > MAX_SIZE:
+        raise FileError(413, i18n.t("srv.fichier_trop_gros_mo_max_mo", format(size / 2**20, '.0f'), MAX_SIZE // 2**20))
     path = real_path(out, path)
     # One temporary file per copy, renamed atomically; a failure removes only this file, never the shared folder.
     part = dest.with_name(f"{dest.name}.{uuid.uuid4().hex[:8]}.part")
+    PARTS[str(dest)] = (part, size)
+    try:
+        _copy(machine, path, part, run)
+        os.replace(part, dest)
+    finally:
+        PARTS.pop(str(dest), None)
+
+
+def _copy(machine, path, part, run):
+    """scp of path into the temporary file part, tried COPY_TRIES times. Raises FileError, part removed."""
     for attempt in range(COPY_TRIES):
-        dest.parent.mkdir(parents=True, exist_ok=True)
+        part.parent.mkdir(parents=True, exist_ok=True)
         r = run(copy_command(machine, path, part), COPY_TIMEOUT)
         if r.returncode == 0:
             break
@@ -298,7 +312,6 @@ def fetch_remote(machine, path, dest, run=_run, name=""):
     if part.stat().st_size > MAX_SIZE:
         part.unlink(missing_ok=True)
         raise FileError(413, i18n.t("srv.fichier_trop_gros"))
-    os.replace(part, dest)
 
 
 PUSH_TIMEOUT = pushfiles.PUSH_TIMEOUT
@@ -384,6 +397,17 @@ class Cache:
                 raise err
             self.fails.pop(key, None)
             return dest
+
+    def copied(self, task_id, n):
+        """Copy of file n being made: {"done": bytes here, "total": bytes expected}; {} = none, or not begun (probe, queue)."""
+        for dest, (part, total) in list(PARTS.items()):
+            p = Path(dest)
+            if p.parent == self.root / task_id and p.name.startswith(f"{int(n)}-"):
+                try:
+                    return {"done": part.stat().st_size, "total": total}
+                except OSError:  # scp has not created it yet
+                    return {"done": 0, "total": total}
+        return {}
 
     def forget(self, task_id, n):
         """« Retry » of the desk: a copy that failed less than FAIL_TTL ago is tried again at once."""

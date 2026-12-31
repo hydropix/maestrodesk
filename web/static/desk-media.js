@@ -320,7 +320,15 @@ function lbShow(i) {
   lb.img.onerror = async () => {
     if (lb.list[lb.i] !== f) return;
     let why = i18n.t('ui.image_illisible'), here = false; // here: the file is there, only not readable → download
-    try { const r = await fetch(url + '&check=1', { cache: 'no-store' }); const d = await r.json().catch(() => ({})); here = r.ok; if (!r.ok) why = d.error || i18n.t('ui.erreur_0', r.status); } catch (e) { why = e.message; }
+    try {
+      const r = await fetch(url + '&check=1', { cache: 'no-store' }); const d = await r.json().catch(() => ({}));
+      if (r.status === 202) { // large picture: copy from the PC in progress, read again once it is there
+        const on = () => lb.list[lb.i] === f && lb.img.getAttribute('src') === url;
+        if (await fileReady(url, f, (t) => { lb.msg.textContent = t; }, on)) lb.img.src = url;
+        return;
+      }
+      here = r.ok; if (!r.ok) why = d.error || i18n.t('ui.erreur_0', r.status);
+    } catch (e) { why = e.message; }
     if (lb.list[lb.i] === f) lb.msg.replaceChildren(here ? fileCard(f, url, why) : i18n.t('ui.fichier_non_recupere_1', why));
   };
   lb.img.src = url;
@@ -359,9 +367,39 @@ function fileCard(f, url, text, label) {
   box.append(text, Object.assign(document.createElement('a'), { className: 'key hot win-dl', href: url, download: f.name, textContent: label || i18n.t('ui.telecharger_0', f.name) }));
   return box;
 }
+// File of a task, copied from its PC on request: asked again until the copy is on the host. The file itself is neither read
+// nor offered as a download before (docs/architecture.md#flow). -> {size}; null = nobody waits any more (`alive`); throws the reason
+const COPY_POLL_MS = 1000, COPY_LOST = 5; // pause between two questions; unanswered ones in a row before giving up
+async function fileReady(url, f, tell, alive) {
+  for (let copying = false, lost = 0; alive();) {
+    let r = null, d = {};
+    try { r = await fetch(url + '&check=1&poll=1', { cache: 'no-store' }); d = await r.json().catch(() => ({})); lost = 0; } catch (e) {
+      if (!copying || e.expired || ++lost > COPY_LOST) throw e; // the copy goes on without the network of this page
+    }
+    if (!alive()) return null;
+    if (r && r.status !== 202) {
+      if (!r.ok) throw new Error(d.error || i18n.t('ui.erreur_0', r.status));
+      return d;
+    }
+    if (r) { copying = true; tell(copyProgress(f, d)); }
+    await new Promise((ok) => setTimeout(ok, COPY_POLL_MS));
+  }
+  return null;
+}
+function copyProgress(f, d) {
+  const from = f.machine || i18n.t('ui.la_machine');
+  return d.total ? i18n.t('ui.copie_depuis_pct', from, Math.min(99, Math.floor(100 * d.done / d.total))) : i18n.t('ui.copie_depuis', from);
+}
+let lbTurn = 0; // the same file shown again: the wait of the first time is over
 async function lbDoc(f, url) {
   lbVidStop(); lb.img.removeAttribute('src');
-  const here = () => lb.list[lb.i] === f && !lb.el.hidden;
+  const turn = ++lbTurn, here = () => turn === lbTurn && lb.list[lb.i] === f && !lb.el.hidden;
+  if (url.startsWith('/api/file?') && !AUDIO_EXT.has(f.ext)) { // a sound: its player waits by itself, started by the click
+    try { if (!await fileReady(url, f, (t) => { lb.msg.textContent = t; }, here)) return; } catch (e) {
+      if (here()) lb.msg.textContent = i18n.t('ui.fichier_non_recupere_1', e.message);
+      return;
+    }
+  }
   const done = (node) => { if (!here()) return; lb.doc.replaceChildren(node); lb.msg.hidden = true; lb.el.classList.add('lb-ready'); };
   if (f.ext === 'pdf' && !pdfFrameOk()) { done(fileCard(f, url, i18n.t('ui.pdf_telephone'), i18n.t('ui.ouvrir_dans_le_lecteur'))); return; }
   if (f.ext === 'pdf') {

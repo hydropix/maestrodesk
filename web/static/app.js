@@ -974,7 +974,7 @@ function openWin(f, restore, auto, pick) {
   const kind = view === 'md' ? i18n.t('ui.document') : (f.ext || i18n.t('ui.fichier_3')).slice(0, 4).toUpperCase();
   el.innerHTML = `<div class="win-bar">${winTile(view === 'md' || view === 'pdf' ? 'doc' : view === 'image' ? 'img' : view === 'text' ? 'code' : 'file')}
     <div class="win-t"><div class="win-name" title="${esc(f.path)}">${esc(f.name)}</div><div class="lbl">${esc(kind)} · ${esc(f.rel ? relLbl(f) : f.machine || '')}<span class="win-vers"></span></div></div>
-    ${f.inline ? '' : `<a class="key win-btn win-open" href="${url}" download="${esc(f.name)}">${i18n.t('ui.telecharger')}</a>`}${view === 'other' ? '' : FULL_BTN}
+    ${f.inline ? '' : `<a class="key win-btn win-open" hidden href="${url}" download="${esc(f.name)}">${i18n.t('ui.telecharger')}</a>`}${view === 'other' ? '' : FULL_BTN}
     ${MIN_BTN}<button type="button" class="key win-btn win-x" aria-label="${i18n.t('ui.fermer')}" title="${i18n.t('ui.fermer')}">×</button></div>
     <div class="win-body"></div>${view === 'image' || view === 'video' ? '' : '<span class="win-fold" aria-hidden="true"></span>'}<div class="win-rs" title="${i18n.t('ui.redimensionner')}" aria-hidden="true"></div>`;
   world.appendChild(el);
@@ -1026,14 +1026,16 @@ function docReload(id) {
 }
 function docTick() { for (const id of objs.keys()) if (id.startsWith('f:') && wins[id]?.doc) docReload(id); }
 async function loadWin(el, f, view, url) {
-  const body = el.querySelector('.win-body');
-  const show = (node) => body.replaceChildren(node);
+  const body = el.querySelector('.win-body'), dl = el.querySelector('.win-open');
+  const turn = el.loadTurn = (el.loadTurn || 0) + 1, here = () => el.isConnected && el.loadTurn === turn; // window closed, or other version chosen
+  const show = (node) => { if (here()) body.replaceChildren(node); };
   const msg = (text) => show(Object.assign(document.createElement('div'), { className: 'win-msg', textContent: text }));
   msg(f.rel ? i18n.t('ui.chargement') : i18n.t('ui.copie_depuis', f.machine || i18n.t('ui.la_machine')));
   try {
-    const r = await fetch(url + '&check=1', { cache: 'no-store' });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(d.error || i18n.t('ui.erreur_0', r.status));
+    if (dl) dl.hidden = true;
+    const d = await fileReady(url, f, msg, here); // large file: progress of the copy, no download offered before its end
+    if (!d) return;
+    if (dl) dl.hidden = false;
     if (view === 'image') {
       const im = Object.assign(new Image(), { className: 'win-img', alt: f.name, src: url, draggable: false, title: i18n.t('ui.agrandir') });
       im.onclick = () => lbOpen([f], 0);
