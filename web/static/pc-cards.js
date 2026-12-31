@@ -82,7 +82,7 @@ function projRows(m) {
   }
   return { act, recent, idle, ask, blk };
 }
-// Click attributes of a row: task (task window), meeting (meeting window); write to the Producer = click on the PC name ("Sur ce PC (…), ")
+// Click attributes of a row: task (task window), meeting (meeting window)
 // State lights from before the redesign: running = orange pulsing (.led.on), question = slate, finished = turquoise, failed = red; meeting = its card's light
 const LED = { run: 'on', done: 'led-t', fail: 'led-r', blk: 'led-s' };
 const ledOf = (p) => (p.k === 'meet' ? p.led : LED[p.k]) || '';
@@ -185,9 +185,10 @@ function machFacts(m) {
 }
 const badgeHtml = (b) => `<span class="m-badge" title="${b.title}">${esc(b.t)}</span>`;
 const machDial = (m, f, cls) => dialHtml(f.Q, m.running, f.Q.aria + f.Q.seen + (f.conn ? ' · ' + f.conn : ''), cls);
-const machChips = (m, f) => `<div class="m-q" data-tm title="${esc((i18n.t('ui.compte') + ' ') + (m.account || m.name) + f.Q.seen)}">${chipsHtml(f.Q, i18n.t('ui.quota_releve_a_la_prochaine_tache'))}</div>`;
-// Name of a PC: click = write to the Producer about it, Shift + click = rename (pcCardsInit)
-const machName = (m) => `<button type="button" class="eng eng-btn" data-rename="${esc(m.name)}" title="${i18n.t('ui.ecrire_au_producer_a_propos_de_2', esc(m.name))}">${esc(m.place || m.name)}</button>`;
+const machChips = (m, f, beside) => `<div class="m-q" data-tm title="${esc((i18n.t('ui.compte') + ' ') + (m.account || m.name) + f.Q.seen + (beside && f.conn ? ' · ' + f.conn : ''))}">${chipsHtml(f.Q, i18n.t('ui.quota_releve_a_la_prochaine_tache'), false, beside)}</div>`;
+// Name of a PC: Shift + click = rename (pcCardsInit), nothing on a plain click. Phone: text
+const machName = (m) => (isPhone() ? `<span class="eng">${esc(m.place || m.name)}</span>`
+  : `<button type="button" class="eng eng-btn" data-rename="${esc(m.name)}" title="${i18n.t('ui.renommer_la_machine', esc(m.name))}">${esc(m.place || m.name)}</button>`);
 function machineHtml(m) {
   const f = machFacts(m), { P } = f;
   return `<div class="dev machine${f.off ? ' is-off' : ''}${P.ask || P.blk ? ' c-ask' : ''}${P.blk ? ' c-blk' : ''}" style="${phase()}">
@@ -243,12 +244,10 @@ function renderMachines() {
 }
 
 function pcCardsInit() {
-  // Engraved name of a PC: click = write to the Producer about it ("Sur ce PC (…), "), Shift + click = rename
-  // (no double-click: the 1st click brings the view back to the input area)
+  // Engraved name of a PC: Shift + click = rename
   world.addEventListener('click', (e) => {
     const b = e.target.closest('[data-rename]');
-    if (!b || b.querySelector('input')) return;
-    if (!e.shiftKey) { writeAbout(`ce PC (${b.textContent.trim()})`); return; }
+    if (!b || !e.shiftKey) return;
     const name = b.dataset.rename, old = b.textContent;
     const inp = document.createElement('input');
     inp.className = 'eng eng-in'; inp.value = old; inp.maxLength = 40; inp.setAttribute('aria-label', (i18n.t('ui.nom_affiche_de') + ' ') + name);
@@ -260,7 +259,7 @@ function pcCardsInit() {
       if (save && v && v !== old) {
         try { await post('/api/machine', { name, place: v }); } catch (err) { toast((i18n.t('ui.renommage_impossible') + ' ') + err.message); }
       }
-      const card = inp.closest('.pcs-ln,.pcs-pane,.obj'); if (card) card._mk = null; // name button to put back: rewrite even if nothing else changed
+      const card = inp.closest('.pcs-pane,.obj'); if (card) card._mk = null; // name button to put back: rewrite even if nothing else changed
       inp.remove(); delete sigs.machines; renderMachines();
     };
     inp.addEventListener('keydown', (k) => { if (k.key === 'Enter') finish(true); if (k.key === 'Escape') finish(false); });
@@ -269,7 +268,7 @@ function pcCardsInit() {
   world.addEventListener('click', (e) => {
     const bd = e.target.closest('[data-blk-done]');
     if (bd) { blkDone(bd); return; } // "Done" of a blocked task (PC card, task window)
-    const cb = e.target.closest(':is(.machine,.pcs-ln) [data-card-btn]');
+    const cb = e.target.closest('.machine [data-card-btn]');
     if (cb) { // button of a module (desk.cardButton)
       const c = MOD.cards.find((x) => x.click && x.module + ':' + x.id === cb.dataset.cardBtn), m = D.machines.find((x) => x.name === cb.dataset.machine);
       if (c && m) c.click(m, D);

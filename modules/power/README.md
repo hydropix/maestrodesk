@@ -2,7 +2,8 @@
 
 Parent: [modules](../../docs/modules.md). Related: [module `run`](../../docs/run.md) · [SECURITY](../../SECURITY.md).
 
-"Shut down" on the first line of the card of each Windows PC, on a PC and on a phone: confirmation, 15 s to cancel, full
+"Shut down" on the first line of the card of each Windows PC (its pane in the card « Machines »; its row only says that a shutdown
+is under way), on a PC and on a phone: confirmation, 15 s to cancel, full
 shutdown of Windows without forcing any application, then the state until the PC no longer answers.
 
 ## Turning it on

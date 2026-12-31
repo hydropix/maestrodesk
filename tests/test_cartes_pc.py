@@ -174,18 +174,15 @@ class TestCartesPc(unittest.TestCase):
         b.wait(f"!document.querySelector({json.dumps(d)}).open")
 
     def test_nom_du_pc(self):
-        """Click on the PC's engraved name = "Sur ce PC (…)," in the input zone (replaced, not stacked)."""
+        """A click on the PC's engraved name writes nothing to the Producer and moves nothing (Shift + click renames)."""
         b = self.b
         self.load()
         b.js("centerOn('m:actif')")
         time.sleep(1.2)
+        before = b.js("[V.x, V.y, V.z]")
         mouse(b, *self.at('[data-obj="m:actif"] .eng-btn'))
-        b.wait("document.getElementById('msg').value === 'Sur ce PC (Actif), '")
-        b.js("centerOn('m:repos')")
-        time.sleep(1.2)
-        mouse(b, *self.at('[data-obj="m:repos"] .eng-btn'))
-        b.wait("document.getElementById('msg').value === 'Sur ce PC (Repos), '")
-        self.assertFalse(b.js("!!document.querySelector('.eng-in')"))
+        time.sleep(0.3)
+        self.assertEqual(b.js("[document.getElementById('msg').value, !!document.querySelector('.eng-in'), document.activeElement?.id === 'msg', [V.x, V.y, V.z]]"), ["", False, False, before])
 
     def test_liste_en_cours(self):
         """"En cours" list (variant A): one full-width line per task, readable title first, EN COURS / RÉUNION +

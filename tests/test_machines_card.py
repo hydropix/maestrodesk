@@ -1,6 +1,7 @@
 """Card « Machines » (web/static/pc-list.js): one row per PC and a pane. The order is the user's (mouse, keyboard, kept after
 a reload, a new PC last); three tasks that start move nothing; a PC leaves for its own card and comes back to its row; the
-places of the cards of before « Machines » stay in the layout; a detached PC never lands on another window. Test desk on another port, fake data, headless Chromium.
+places of the cards of before « Machines » stay in the layout; a detached PC never lands on another window, except dropped there
+by hand; a row has no button and its pane does not repeat it. Test desk on another port, fake data, headless Chromium.
 Screenshots: MAESTRO_SHOTS=<folder> python3 -m unittest tests.test_machines_card"""
 import os, sys  # noqa: E401
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -144,9 +145,9 @@ class MachinesCard(unittest.TestCase):
         self.press(x, y)
         self.release(x, y)
 
-    def key(self, key, code):
+    def key(self, key, code, alt=False):
         for ty in ("rawKeyDown", "keyUp"):
-            self.b.page("Input.dispatchKeyEvent", type=ty, key=key, code=key, windowsVirtualKeyCode=code)
+            self.b.page("Input.dispatchKeyEvent", type=ty, key=key, code=key, windowsVirtualKeyCode=code, modifiers=int(alt))
 
     def row(self, name, sub=""):
         return f".pcs-ln[data-pc={name}] {sub}".strip()
@@ -215,18 +216,153 @@ class MachinesCard(unittest.TestCase):
         self.load()
         self.assertEqual(self.b.js(ORDER), want, "gardé après rechargement")
 
+    def drag(self, name, *to):
+        """Holds the row of a PC and moves it to each of these points -> what the page says of the drop there."""
+        x, y = self.center(self.row(name, ".pcs-cn"))
+        self.press(x, y)
+        self.ev("mouseMoved", x + 6, y)
+        out = []
+        for x, y in to:
+            self.ev("mouseMoved", x, y)
+            out.append(self.b.js("""(() => { const g = document.querySelector('.pcs-ghost'); return [pcs.drag.zone, pcs.drag.to, g && [g.offsetLeft, g.offsetTop, g.offsetWidth, g.offsetHeight],
+              [...document.querySelectorAll('.pcs-ln')].some((e) => e.style.transform)]; })()"""))
+        return out
+
+    def test_drag_out_of_the_card(self):
+        """Floor: own card where it is dropped, at its size, the view and the order as they were. Another window, Escape: nothing."""
+        self.load(z=0.6)
+        # the card on the right, the console under it, the floor on the left
+        self.b.js("""(() => { const [x, y] = pos.pcs; pos.console = [x, y + 640]; placeObj('console'); V.x = 800 - x * V.z; V.y = 40 - y * V.z; applyView(); return 1; })()""")
+        self.b.settle()
+        state = "[V.x, V.y, V.z, pos.pcs, pos.console, pcs.sel, [...pcs.out], " + ORDER + "]"
+        before = self.b.js(state)
+        con = tuple(self.b.js("(() => { const r = document.querySelector('#o-console').getBoundingClientRect(); return [r.x + 80, r.y + 80]; })()"))
+        floor = (150, 500)
+        self.assertTrue(self.b.js("rcOnFloor(document.elementFromPoint(150, 500))"))
+        # another window: nothing announced, nothing done
+        self.assertEqual(self.drag("dortoir", con), [["none", 3, None, False]])
+        self.release(*con)
+        self.assertEqual(self.b.js(state), before)
+        # floor, then Escape
+        time.sleep(0.5)
+        zone, to, ghost, slides = self.drag("dortoir", floor)[0]
+        self.assertEqual([zone, to, ghost[2:], slides], ["floor", 3, [580, 620], False], "contour à la taille de la fiche, la liste ne bouge pas")
+        self.shot("machines-glisser-dehors")
+        self.key("Escape", 27)
+        self.assertEqual(self.b.js("[pcs.drag, document.querySelectorAll('.pcs-ghost, .to-floor, .lift').length]"), [None, 0])
+        self.release(*floor)
+        self.assertEqual(self.b.js(state), before)
+        # out, then back over the list: the order again
+        time.sleep(0.5)
+        x, y = self.center(self.row("bureau", ".pcs-cn"))
+        got = self.drag("dortoir", floor, (x, y - 5))
+        self.assertEqual([got[0][0], got[1]], ["floor", ["list", 1, None, True]])
+        self.key("Escape", 27)
+        self.release(x, y - 5)
+        # dropped on the floor
+        time.sleep(0.5)
+        ghost = self.drag("dortoir", floor)[0][2]
+        self.release(*floor)
+        self.b.wait("objs.has('m:dortoir')")
+        self.assertEqual(self.b.js(state), before[:6] + [["dortoir"], PCS])
+        at = self.b.js("pos['m:dortoir']")
+        self.assertEqual(at, ghost[:2], "là où le contour était")
+        px, py = self.b.js("worldAt(150, 500)")
+        self.assertTrue(at[0] <= px <= at[0] + 580 and at[1] <= py <= at[1] + 60, "sous le pointeur")
+        self.assertTrue(self.b.js("document.activeElement.matches('[data-obj=\"m:dortoir\"] [data-pcs-back]')"))
+        self.assertEqual(self.b.js("document.querySelectorAll('.pcs-ghost').length"), 0)
+        self.shot("machines-lachee-sur-le-fond")
+        # already out: its row no longer detaches
+        time.sleep(0.5)
+        self.assertEqual(self.drag("dortoir", (150, 120)), [["none", 3, None, False]])
+        self.release(150, 120)
+        self.assertEqual(self.b.js("pos['m:dortoir']"), at)
+        self.assertEqual(self.saved()["pos"]["m:dortoir"], at)
+        self.load()
+        self.assertEqual(self.b.js("[pos['m:dortoir'], [...pcs.out]]"), [at, ["dortoir"]])
+
+    def test_row_informs_pane_commands(self):
+        """No button on a row; the pane has them all and repeats nothing of the row but the name. A shutdown under way: text on the
+        row, before the rest, and a button in the pane."""
+        now, g = time.time(), 2 ** 30
+        res = {"at": now, "cpu": 58, "hist": [[0, 81, 64, 72]] + [[0, 58, 64, 72]] * 3, "ram": {"used": 41 * g, "total": 64 * g}, "commit": {"used": 10 * g, "total": 90 * g},
+               "gpus": [{"util": 72, "mem_used": 14 * 1024, "mem_total": 24 * 1024, "temp": 79, "name": "GPU"}], "disks": [{"id": "C:", "size": 1000 * g, "free": 412 * g}]}
+        (self.s.home / "metrics.json").write_text(json.dumps({"machines": {"atelier": res}}), encoding="utf-8")
+        (self.s.home / "health.json").write_text(json.dumps({"checked": time.strftime("%Y-%m-%dT%H:%M:%S"), "machines": {"atelier": {"state": "ok", "quota": {
+            "at": now, "five_hour": {"used": .46, "resets": now + 7600}, "seven_day": {"used": .31, "resets": now + 3 * 86400}}}}}), encoding="utf-8")
+        self.load()
+        self.b.js("""Maestro.modules.define('demo', (desk) => { desk.cardButton({ place: 'state', icon: 'screen', id: 'x', label: 'Demo', click: (m) => { window.__btn = m.name; } });
+          desk.cardNote({ id: 'n', text: (m) => (window.__note && m.name === 'atelier' ? 'Extinction dans moins de 15 s' : ''), click: (m) => { window.__stop = m.name; } }); desk.cardsChanged(); }); 1""")
+        self.b.wait("!!document.querySelector('.pcs-pane .hact') && !!document.querySelector('.pcs-pane .pcs-res')")
+        text = lambda sel: self.b.js(f"document.querySelector({json.dumps(sel)}).innerText").replace("\u00a0", " ").replace("\u202f", " ")
+        row, pane = text(self.row("atelier")), text(".pcs-pane .pcs-m")
+        for word in ("46", "58 %", "64 %", "412", "1 tâche"):
+            self.assertIn(word, row)
+        for word in ("46 %", "46%", "58 %", "64 %", "412", "1 tâche", "Au travail"):
+            self.assertNotIn(word, pane)
+        for word in ("31 %", "81 %", "41,0 / 64 Go", "72 %", "79 °C", "14,0 / 24 Go", "C:"):
+            self.assertIn(word, pane)
+        self.assertEqual(self.b.js("document.querySelectorAll('.pcs-pane .q-r').length"), 2, "les deux remises à zéro")
+        self.assertEqual(self.b.js("document.querySelectorAll('.pcs-pane :is(.dial, .bar, .pcs-l1 .led)').length"), 0)
+        self.click(".pcs-pane .hact")
+        self.assertEqual(self.b.js("[window.__btn, document.querySelector('.pcs-pane [data-pcs-out]').getAttribute('aria-label')]"), ["atelier", "Détacher, Atelier"])
+        # one column of tiles, over the whole width
+        self.assertEqual(self.b.js("(() => { const t = document.querySelector('.pcs-pane .pcs-t'), w = t.parentElement; return [getComputedStyle(w).gridTemplateColumns.split(' ').length, t.offsetWidth === w.clientWidth]; })()"), [1, True])
+        before = self.b.js(RECTS)
+        self.b.js("window.__note = true; cardsChanged(); 1")
+        self.b.wait("!!document.querySelector('.pcs-pane [data-card-note]')")
+        self.assertIn("Extinction dans moins", text(self.row("atelier", ".pcs-av")))
+        self.assertEqual(self.b.js("document.querySelectorAll('.pcs-ln :is(button, a)').length"), 0)
+        self.assertEqual(self.b.js(RECTS), before)
+        self.click(".pcs-pane [data-card-note]")
+        self.assertEqual(self.b.js("window.__stop"), "atelier")
+        self.shot("machines-volet")
+
+    OWN_ACTION = """[...document.querySelectorAll('.pcs-ln')].flatMap((ln) => [...ln.querySelectorAll('*')].filter((e) => e.closest('button, a, input, select, textarea, summary, label, [tabindex], [contenteditable], [role=button], [role=link], [role=tab]') !== ln
+      || e.hasAttribute('title') || e.tagName === 'title' || [...e.attributes].some((a) => a.name.startsWith('on') || (a.name.startsWith('data-') && a.name !== 'data-tm'))
+      || getComputedStyle(e).cursor !== getComputedStyle(ln).cursor).map((e) => e.outerHTML.slice(0, 120)))"""
+
+    def test_nothing_in_a_row_has_its_own_action(self):
+        """Every element of every kind of row (running, blocked, meeting, alert, off, detached, line of a module): no action, link, tooltip
+        nor cursor of its own, and a real click on each of them chooses the PC and does nothing else."""
+        self.load()
+        self.b.js("""Maestro.modules.define('demo', (desk) => {
+            desk.cardButton({ place: 'state', icon: 'screen', id: 'x', label: 'Demo', click: () => { window.__hit = 1; } });
+            desk.cardNote({ id: 'n', text: (m) => (m.name === 'cave' ? 'Extinction' : ''), click: () => { window.__hit = 1; } }); });
+          window.__state = () => {
+            const T = D.tasks.find((t) => t.state === 'running'); T.blocked = { action: 'Brancher la tablette', since: Date.now() / 1000 - 60 };
+            D.meetings = [{ id: 'rx', project: 'p-bureau', machine: 'bureau', subject: 'Logo', state: 'open', turn: '', created: '2026-01-01 10:00:00', age: 60, turns: 0, projects: ['p-bureau'] }];
+            const g = 2 ** 30, at = Date.now() / 1000;
+            for (const m of D.machines) { m.metrics = { at, cpu: 97, hist: [[0, 99, 50, 0], [0, 97, 50, 0], [0, 97, 50, 0], [0, 97, 50, 0]], ram: { used: 31.5 * g, total: 32 * g }, commit: { used: 10 * g, total: 90 * g }, gpus: [{ util: 9, mem_used: 23900, mem_total: 24000, temp: 90, name: 'GPU' }], disks: [{ id: 'C:', size: 100 * g, free: g }], ...(m.name === 'dortoir' ? { offline: true } : {}) }; m.quota = { at, five_hour: { used: .5, resets: at + 7600 }, seven_day: { used: .3, resets: at + 86400 } }; }
+          }; __state(); pcs.out.add('cave'); pcsRedraw(); 1""")
+        self.assertEqual(self.b.js("['bk', 'al', 'is-off', 'out', 'busy'].map((c) => !!document.querySelector('.pcs-ln.' + c + ', .pcs-ln .' + c))"), [True] * 5, "tous les cas sont là")
+        self.assertEqual(self.b.js(self.OWN_ACTION), [])
+        # real clicks: each element of the row of a PC, the other one being chosen before
+        self.b.js("pcs.out.clear(); pcsRedraw(); 1")
+        self.b.settle()
+        wins = "[objs.size, document.getElementById('msg').value, window.__hit ?? null, !!document.querySelector('.eng-in'), [V.x, V.y, V.z]]"
+        before = self.b.js(wins)
+        for name, other in (("atelier", "bureau"), ("bureau", "atelier"), ("cave", "atelier"), ("dortoir", "atelier")):
+            pts = self.b.js(f"""[...document.querySelectorAll('{self.row(name)} *')].map((e) => {{ const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, r.width * r.height]; }})
+              .filter((p) => p[2] > 0).map((p) => p.slice(0, 2).map(Math.round)).filter((p, i, a) => a.findIndex((q) => q[0] === p[0] && q[1] === p[1]) === i)""")
+            self.assertGreater(len(pts), 10)
+            for x, y in pts:
+                self.b.js(f"__state(); pcs.sel = '{other}'; pcs.prev = ''; pcsRedraw(); 1")
+                self.press(x, y)
+                self.release(x, y)
+                self.assertEqual(self.b.js("pcs.sel"), name, (x, y))
+        self.assertEqual(self.b.js(wins), before)
+
     def test_keyboard_then_a_new_machine_last(self):
         self.load()
-        self.b.js(f"document.querySelector('{self.row('cave', '.pcs-grab')}').focus(); 1")
-        self.key("ArrowUp", 38)
-        self.key("ArrowUp", 38)
-        self.key("ArrowUp", 38)  # already first
+        self.b.js(f"document.querySelector('{self.row('cave')}').focus(); 1")
+        for _ in range(3):  # the third: already first
+            self.key("ArrowUp", 38, alt=True)
         self.assertEqual(self.b.js(ORDER), ["cave", "atelier", "bureau", "dortoir"])
-        self.assertTrue(self.b.js(f"document.activeElement === document.querySelector('{self.row('cave', '.pcs-grab')}')"), "le focus suit la ligne")
+        self.assertTrue(self.b.js(f"document.activeElement === document.querySelector('{self.row('cave')}')"), "le focus suit la ligne")
         self.assertIn("1 sur 4", self.b.js("document.querySelector('.pcs-live').textContent"))
         self.assertEqual(self.b.js("pcs.sel"), "atelier", "le volet ne change pas")
         # rows: arrows move the focus, Enter chooses
-        self.b.js(f"document.querySelector('{self.row('cave')}').focus(); 1")
         self.key("ArrowDown", 40)
         self.key("ArrowDown", 40)
         self.key("Enter", 13)
@@ -264,8 +400,12 @@ class MachinesCard(unittest.TestCase):
         self.assertEqual(self.b.js("[objs.get('m:bureau').offsetWidth, objs.get('m:bureau').offsetHeight]"), [640, 480])
         self.assertEqual(self.b.js(RECTS)[:5], rows)
         self.shot("machines-detachee")
-        # put back from its row: the pane shows it, its row has not moved
-        self.click(self.row("bureau", "[data-pcs-back]"))
+        # put back from its card: the pane shows it, its row has not moved
+        self.assertEqual(self.b.js(f"document.querySelectorAll('{self.row('bureau', '.pcs-mark')}').length"), 1, "la ligne dit qu'elle est à part")
+        self.click(self.row("bureau", ".pcs-cn"))  # its card, in front and in view
+        self.b.wait("!T")
+        self.b.settle()
+        self.click("[data-obj='m:bureau'] [data-pcs-back]")
         self.assertEqual(self.b.js("[objs.has('m:bureau'), document.querySelector('.pcs-pane').dataset.pcPane, pos['m:bureau']]"), [False, "bureau", old["pos"]["m:bureau"]])
         self.assertEqual(self.b.js(ORDER), PCS)
         self.assertEqual(self.saved()["pcs"]["out"], [])
@@ -320,11 +460,11 @@ class MachinesCard(unittest.TestCase):
         self.b.js("document.querySelector('.pcs-body').scrollTop = 120; window.__body = document.querySelector('.pcs-body'); 1")
         self.b.js("D.tasks.find((t) => t.title === 'Tâche longue 3').title = 'Autre titre'; pcsRedraw(); 1")
         self.assertEqual(self.b.js("[__body.isConnected, __body.scrollTop]"), [True, 120])
-        self.b.js(f"document.querySelector('{self.row('cave', '.eng-btn')}').dispatchEvent(new MouseEvent('click', {{ bubbles: true, shiftKey: true }})); 1")
-        self.b.js("document.querySelector('.pcs-ln .eng-in').value = 'Sous-sol'; pcsRedraw(); 1")
-        self.assertEqual(self.b.js("document.querySelector('.pcs-ln .eng-in').value"), "Sous-sol", "le champ reste pendant une lecture")
+        self.b.js("document.querySelector('.pcs-pane .eng-btn').dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })); 1")
+        self.b.js("document.querySelector('.pcs-pane .eng-in').value = 'Sous-sol'; pcsRedraw(); 1")
+        self.assertEqual(self.b.js("document.querySelector('.pcs-pane .eng-in').value"), "Sous-sol", "le champ reste pendant une lecture")
         self.key("Enter", 13)
-        self.b.wait(f"document.querySelector('{self.row('cave', '.eng-btn')}')?.textContent === 'Sous-sol'", 15)
+        self.b.wait("['.pcs-pane .eng-btn', '.pcs-ln[data-pc=atelier] .eng'].every((s) => document.querySelector(s)?.textContent === 'Sous-sol')", 15)
 
     def test_phone_takes_the_order_of_the_desk(self):
         self.load()
@@ -335,7 +475,7 @@ class MachinesCard(unittest.TestCase):
         self.b.wait("isPhone() && document.querySelectorAll('.pcs-ln').length === 4")
         self.b.js("phOpen('pc'); 1")
         self.b.wait(f"{ORDER}[0] === 'dortoir'", 10)
-        self.assertEqual(self.b.js("document.querySelectorAll('.pcs-pane, .pcs-grab').length"), 0)
+        self.assertEqual(self.b.js("document.querySelectorAll('.pcs-pane, .pcs-grab, .pcs-ln :is(button, a)').length"), 0)
         self.shot("machines-telephone")
         before = self.b.js(ROWS_PH)
         i = task(self.s.home, 71, "p-cave", "cave", "Tâche", running=True, age=5)

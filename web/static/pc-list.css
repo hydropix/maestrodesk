@@ -1,15 +1,18 @@
 /* MaestroDesk: card « Machines » (pc-list.js, docs/machines-card.md). Loaded after app.css, whose variables it uses.
    Heights are fixed: a row, the line of the notice and a tile keep their size whatever they say. */
-.mat.pcs{display:flex;flex-direction:column;padding:46px 0 14px;border-radius:26px;background:var(--dev-bg);box-shadow:var(--dev-sh)}
-.pcs-top{position:absolute;left:24px;right:24px;top:17px;display:flex;align-items:baseline;justify-content:space-between;gap:16px}
+/* Same frame as the card of a PC: the see-through tray .mat, with the solid plate .dev in it (app.css). Thinner margins, so that the
+   list and the pane keep the room they had at the same size of the card */
+.mat.pcs{display:flex;flex-direction:column;padding:50px 22px 22px}
+.mat.pcs[data-cols="1"]{padding:50px 14px 16px}
+.pcs-top{position:absolute;left:36px;right:36px;top:18px;display:flex;align-items:baseline;justify-content:space-between;gap:16px}
 .pcs-sum{min-width:0;font:500 13px Inter,sans-serif;color:var(--txt2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pcs-live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.pcs-b{flex:1;min-height:0;display:grid;gap:10px 12px;padding:0 10px;grid-template-columns:minmax(0,480px) minmax(0,1fr)}
-.pcs[data-cols="1"] .pcs-b{grid-template-columns:minmax(0,1fr);grid-template-rows:fit-content(max(40%,100% - 340px)) minmax(0,1fr)}
+.pcs-b{flex:1;min-height:0;display:grid;gap:10px 12px;padding:5px 10px;grid-template-columns:minmax(0,480px) minmax(0,1fr)}
+.pcs[data-cols="1"] .pcs-b{padding:5px;grid-template-columns:minmax(0,1fr);grid-template-rows:fit-content(max(40%,100% - 340px)) minmax(0,1fr)}
 .pcs[data-cols="3"] .pcs-b{grid-template-columns:minmax(0,480px) repeat(2,minmax(0,1fr))}
 
 /* Rows */
-.pcs-li{position:relative;min-height:0;display:flex;flex-direction:column;gap:2px;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:var(--scroll) transparent}
+.pcs-li{position:relative;min-height:0;display:flex;flex-direction:column;gap:2px;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:var(--scroll) transparent;container-type:inline-size}
 .pcs-ln{position:relative;flex:none;display:flex;align-items:center;gap:14px;height:78px;padding:0 14px 0 26px;border-radius:16px;cursor:pointer;user-select:none;-webkit-user-select:none}
 .pcs-ln:hover{background:var(--grip-h)}
 .pcs-ln.sel{background:var(--scr-bg);box-shadow:var(--scr-sh)} /* recessed like its pane */
@@ -17,28 +20,26 @@
 .pcs-ln.nd:not(.sel),.pcs-pane .machine.c-ask{box-shadow:inset 0 0 0 1.5px var(--sig-rim)}
 .pcs-ln:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .pcs-ln.is-off :is(.dial,.pcs-mini){opacity:.45;filter:grayscale(1)}
-.pcs-ln.is-off .eng-btn{color:var(--txt2)}
+.pcs-ln.is-off .eng{color:var(--txt2)}
 .pcs-ln.out .dial{opacity:.55}
 .pcs.sorting .pcs-ln{transition:transform .14s ease-out}
 .pcs.sorting,.pcs.sorting *{cursor:grabbing!important}
 .pcs .pcs-ln.lift{z-index:2;transition:none;background:var(--ring-in);box-shadow:0 0 0 1.5px var(--link),0 10px 24px var(--lift)}
 @media (prefers-reduced-motion:reduce){.pcs.sorting .pcs-ln{transition:none}}
-.pcs-grab{position:absolute;left:0;top:0;bottom:0;width:24px;padding:0;border:0;border-radius:16px 0 0 16px;background:none;cursor:grab;touch-action:none;display:grid;place-items:center;color:var(--txt3)}
+.pcs-grab{position:absolute;left:0;top:0;bottom:0;width:24px;touch-action:none;display:grid;place-items:center;color:var(--txt3)}
 .pcs-grab i{width:8px;height:20px;background:radial-gradient(currentColor 1.3px,transparent 1.5px) 0 0/4px 5px;opacity:.55}
-.pcs-ln:hover .pcs-grab i,.pcs-grab:focus-visible i{opacity:1;color:var(--txt-h)}
-.pcs-grab:focus-visible{outline:2px solid var(--focus);outline-offset:-4px}
+.pcs-ln:is(:hover,:focus-visible) .pcs-grab i{opacity:1}
 @media (pointer:coarse){.pcs-grab{width:44px}.pcs-ln{padding-left:46px}}
 
 .pcs-id{flex:1;min-width:0;display:flex;flex-direction:column}
 .pcs-l1{display:flex;align-items:center;gap:9px;min-width:0;height:21px}
-.pcs .eng-btn,.pcs-m .eng-btn,.pcs-hd .eng{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:.06em;text-shadow:none;color:var(--txt-h)}
+.pcs .eng-btn,.pcs-ln .eng,.pcs-m .eng-btn,.pcs-hd .eng{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:.06em;text-shadow:none;color:var(--txt-h)}
 .pcs .eng-in,.pcs-m .eng-in{position:static;flex:1;min-width:0;width:auto;height:24px;padding:0 6px;margin:-2px -6px;letter-spacing:.06em}
 .pcs-l1 .led{flex:none}
 .pcs-l1 .hact{align-self:center;margin:0;height:21px}
 .pcs-l1 .hact+.hact{margin-left:11px}
-.pcs-ln .pcs-l1 .led+.hact,.pcs-ln .pcs-l1 .st+.hact{margin-left:auto}
 .pcs-l1 .st{flex:1;min-width:0;font:500 14px Inter,sans-serif;color:var(--txt2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pcs-ln .hact:not(:disabled):is(:hover,:focus-visible) .w{max-width:0;margin:0;opacity:0} /* the name keeps its width: the word is in the title */
+.pcs-mark{flex:none;width:15px;height:15px;margin-left:auto;fill:none;stroke:var(--txt2);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round} /* detached: its commands are on its own card */
 .pcs-cn{display:flex;gap:10px;font:500 13px/18px Inter,sans-serif;color:var(--txt2);white-space:nowrap;overflow:hidden}
 .pcs-ln.busy .pcs-cn{font-weight:600;color:var(--txt-h)}
 .pcs-av{display:flex;align-items:center;gap:8px;height:18px;min-width:0;font:500 12.5px/18px Inter,sans-serif;color:var(--txt2);white-space:nowrap}
@@ -48,9 +49,14 @@
 .pcs-av>b{flex:none;font-weight:600}
 .pcs-av .m-note{padding:0;margin:0;font:600 13.5px/20px Inter,sans-serif}
 .pcs .blk-done,.pcs-m .blk-done{flex:none;height:20px;min-height:0;margin:0;padding:0 8px;border-radius:7px;font:600 12px/20px Inter,sans-serif}
-.pcs-pin{flex:none;border:0;background:none;padding:0;font:500 12.5px/18px Inter,sans-serif;color:var(--txt2);text-decoration:underline;text-underline-offset:3px;white-space:nowrap;cursor:pointer}
-.pcs-pin:hover{color:var(--txt-h)}
-.pcs-pin:focus-visible,.pcs-tab:focus-visible,.pcs-t:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+/* « Detach », « Put back »: same look as the actions of the modules next to it (.hact) */
+.pcs-ico{position:relative;flex:none;width:27px;height:27px;margin:0 -5px 0 auto;padding:5px;border:0;border-radius:8px;background:none;color:var(--txt2);cursor:pointer}
+.pcs-ico:is(:hover,:focus-visible){color:var(--txt-h);background:var(--sleep-rim)}
+.pcs-ico svg{display:block;width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.pcs-l1 .pcs-ico+.hact{margin-left:7px}
+.pcs-m .eng-btn,.pc-own>.eng-btn{cursor:default}
+.pcs-m .eng-btn:hover,.pc-own>.eng-btn:hover{background:none}
+.pcs-ico:focus-visible,.pcs-tab:focus-visible,.pcs-t:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 
 .pcs-mini{flex:none;display:grid;grid-template-columns:repeat(3,41px) 48px;gap:9px;min-width:198px}
 .pcs-mini.stale{opacity:.5}
@@ -59,25 +65,31 @@
 .pcs-mini .bar{height:4px;margin-top:3px}
 .pcs-mini .warn b:not(.bar b){color:var(--o3)}
 .pcs-mini .alert b:not(.bar b){color:var(--r3)}
+@container (max-width:400px){.pcs-ln{gap:8px;padding-right:8px}.pcs-mini{gap:6px;min-width:0}}
 
 /* Pane */
-.pcs-pane{min-width:0;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--scroll) transparent;padding:4px;border-radius:18px;background:var(--scr-bg);box-shadow:var(--scr-sh)}
+.pcs-pane{min-width:0;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--scroll) transparent;padding:4px;border-radius:18px;background:var(--scr-bg);box-shadow:var(--scr-sh);container-type:inline-size}
 .pcs-pane>.act-none{padding:24px;color:var(--txt2)}
 .machine.pcs-m{width:auto;height:100%;min-height:270px;padding:14px;gap:11px;border-radius:14px}
 .pcs-hd{display:flex;align-items:center;gap:16px;min-width:0;container-type:inline-size}
 .pcs-pane .pcs-id{gap:6px}
 .pcs-pane .pcs-l1{height:24px}
 .pcs-pane .eng-btn{letter-spacing:.14em}
-.pcs-pane .is-off .pcs-hd .st{color:var(--txt2)}
 .pcs-pane .pcs-av{height:20px;font-size:13.5px;line-height:20px;overflow:hidden}
 .pcs-m .m-q{flex-wrap:nowrap;height:22px;overflow:hidden}
 .pcs-m .q-chip{padding:4px 8px}
-@container (max-width:430px){.pcs-m .q-r{display:none}}
+@container (max-width:345px){.pcs-m .m-q{gap:4px}.pcs-m .q-chip{gap:4px;padding:4px 6px;font-size:11px;letter-spacing:-.04em}}
 .pcs-m .m-res{flex:none;padding:9px 12px;gap:12px;border-radius:12px}
 .pcs-m .res{gap:5px}
+/* Details of the gauges of the row: columns by their share of text, never by the value of the moment */
+.pcs-res{grid-template-columns:minmax(0,58fr) minmax(0,88fr) minmax(0,82fr) minmax(0,88fr) minmax(0,42fr)}
+.pcs-res.few{grid-template-columns:repeat(3,minmax(0,1fr))}
+.pcs-res .res{gap:3px}
+.pcs-res .res-v{font:600 12.5px/17px Inter,sans-serif;overflow:hidden;text-overflow:ellipsis}
+@container (max-width:400px){.pcs-res{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px 12px}}
 .pcs-m :is(.res,.res-k){font-family:Inter,sans-serif}
 .pcs-body{flex:1;min-height:58px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--scroll) transparent;display:flex;flex-direction:column;gap:10px;padding:2px;margin:-2px}
-.pcs-wells{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:58px;gap:6px;flex:none}
+.pcs-wells{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:58px;gap:6px;flex:none}
 .pcs-wells:empty{display:none}
 .pcs-t{min-width:0;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:0 8px;align-content:center;align-items:center;padding:0 10px;border-radius:11px;text-align:left;cursor:pointer;background:var(--key-bg);box-shadow:0 1px 3px var(--sig-sh),inset 0 0 0 1px var(--run-rim)}
 .pcs-t:hover{background:var(--key-bg-h)}
@@ -114,14 +126,20 @@
 .pc-own .m-head,.pc-own .m-res{flex:none}
 .m-low{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--scroll) transparent;display:flex;flex-direction:column;gap:16px;padding:3px;margin:-3px}
 .m-low>*{flex:none}
-.pcs-back{position:absolute;right:30px;top:17px}
+.pcs-back{position:absolute;right:30px;top:17px;margin:0}
+/* Row held over the floor: outline of the card it becomes, above the windows. Over a window: the row is back in the list */
+.pcs-ghost{position:absolute;z-index:100000;display:flex;flex-direction:column;gap:8px;padding:24px 36px;border-radius:26px;border:2px dashed var(--link);background:color-mix(in srgb,var(--ring-in) 82%,transparent);box-shadow:0 26px 48px var(--lift);font:600 15px/20px Inter,sans-serif;color:var(--txt-h);pointer-events:none}
+.pcs-ghost .eng{color:var(--txt-h);text-shadow:none}
+.pcs:is(.to-floor,.to-none) .pcs-ln.lift{background:none;box-shadow:inset 0 0 0 1.5px var(--row-rim)}
+.pcs.to-floor .pcs-ln.lift{opacity:.5}
+.pcs.to-none,.pcs.to-none *{cursor:not-allowed!important}
 
 /* Phone: the list, then the panel of a PC. Small text, no chips, no gauges */
 .ph-body>.mat.pcs,.ph-body>.mat.pc-own{position:static;width:auto!important;height:auto!important;display:block;padding:0;margin:0;background:none;box-shadow:none}
 .ph-body .pcs-top{position:static;justify-content:flex-end;padding:2px 4px 8px}
 .ph-body .pcs-top .eng{display:none}
-.ph-body .pcs-b{display:block;padding:0}
-.ph-body .pcs-li{overflow:visible;gap:8px}
+.ph-body .pcs-b{display:block;padding:0;background:none;box-shadow:none}
+.ph-body .pcs-li{overflow:visible;container-type:normal;gap:8px}
 .ph-body .pcs-ln,.ph-body .pcs-m{display:flex;flex-direction:column;align-items:stretch;gap:7px;height:auto;min-height:0;padding:12px;border-radius:16px;background:var(--dev-bg);box-shadow:inset 0 0 0 1px var(--divider)}
 .ph-body .pcs-ln.nd.nd,.ph-body .pcs-m.c-ask{box-shadow:inset 0 0 0 1.5px var(--sig-rim)}
 .ph-body .pcs-hd{gap:12px}
