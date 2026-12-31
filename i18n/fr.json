@@ -102,6 +102,7 @@
  "ui.chargement": "Chargement…",
  "ui.la_machine": "la machine",
  "ui.copie_depuis": "Copie depuis {0}…",
+ "ui.copie_depuis_pct": "Copie depuis {0}… {1} %",
  "ui.poser_la_video_sur_le_plan": "Poser la vidéo sur le plan, dans une fenêtre",
  "ui.video_illisible_dans_ce_navigateur": "vidéo illisible dans ce navigateur",
  "ui.arretee": "arrêtée",

@@ -24,6 +24,7 @@ UPLOADS = MAX_MESSAGE = refuse_if_stopping = None  # set by app.py: attachments,
 
 COPYING = {}  # (task, n) -> (thread, result): copies of large files in progress, continued after the 202 answer
 COPYING_LOCK = threading.Lock()
+COPY_POLL = 2   # s: same, for a page that shows the progress and asks again (&poll=1)
 COPY_WAIT = 50  # s: below the ~100 s after which a reverse proxy such as Cloudflare cuts (524) a slow answer
 
 
