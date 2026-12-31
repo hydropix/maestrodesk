@@ -90,7 +90,7 @@ const document = { querySelector: () => null }, window = {}, world = {}, sigs = 
 const mhOpen = new Set(), meetOldOpen = new Set(), WIN_ICO = { meet: '' }, MOD = { cards: [], notes: [] };
 let phone = false;
 const isPhone = () => phone, archived = (t) => t.state !== 'running', taskTitle = (t) => t.title, dur = (s) => s + ' s', meetLive = (x) => x.state === 'open', meetsHtml = () => '[réunions]';
-const histRow = (t) => '[ligne ' + t.id + ']', blkDoneBtn = (id) => '[fait ' + id + ']';
+const histRow = (t) => '[ligne ' + t.id + ']', blkDoneBtn = (id) => '[fait ' + id + ']', blkIco = () => '';
 eval(FILES.join('\\n') + `
   const out = {}, m = (n) => D.machines.find((x) => x.name === n), row = (n) => pcsRowHtml(m(n), machFacts(m(n)));
   for (const { name } of D.machines) out[name] = { row: row(name), pane: paneHtml(m(name)), own: machineHtml(m(name)) };
