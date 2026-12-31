@@ -32,7 +32,7 @@ TOOLS = [
     ("pis", "pis", "openPisWin()", "pi.list.el === null && pi.list.sig === ''"),
     ("af", "todo", "openTodoWin()", "af.el === null && af.sig === '' && af.lsig === ''"),
 ]
-MEMO = {"mem", "hist", "ad", "af", "upd", "pis"}  # place and size kept after closing (key `memo` of the layout)
+MEMO = {"jr", "mem", "hist", "talks", "ad", "af", "upd", "pis"}  # place and size kept after closing (key `memo` of the layout)
 WINS = "JSON.parse(snapshot()).wins"
 
 
@@ -51,10 +51,15 @@ class Declared(unittest.TestCase):
               "globalThis.document = { createElement: node, querySelector: node, getElementById: node, addEventListener() {}, documentElement: node() };\n"
               "globalThis.matchMedia = () => ({ matches: false, addEventListener() {} }); globalThis.i18n = { t: (k) => k, locale: 'fr-FR', lang: 'fr' };\n"
               + "\n".join((desk_src.STATIC / n).read_text(encoding="utf-8").replace("'use strict';", "", 1) for n in files)
-              + "\nconsole.log(JSON.stringify(Object.entries(WIN_KINDS).map(([t, k]) => [t, typeof k.restore, k.id ?? null])));")
+              + "\nconsole.log(JSON.stringify(Object.entries(WIN_KINDS).map(([t, k]) => [t, typeof k.restore, k.id ?? null, !!k.tool, !!k.memo, !!k.stay])));")
         r = subprocess.run(["node", "-"], input=js, capture_output=True, text=True, encoding="utf-8", timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
-        got = {t: (restore, wid) for t, restore, wid in json.loads(r.stdout)}
+        rows = json.loads(r.stdout)
+        for t, _, _, tool, memo, stay in rows:
+            if tool:  # a tool of the desk keeps its place and has no « Close » on the phone
+                with self.subTest(tool=t):
+                    self.assertEqual((memo, stay), (True, True))
+        got = {t: (restore, wid) for t, restore, wid, *_ in rows}
         for t, wid in {"jr": "jr", "mem": "mem", "hist": "hist", "talks": "talks", "update": "upd", "pis": "pis", "task": None, "meeting": None, "talk": None, "note": None, "aside": None}.items():
             self.assertEqual(got.get(t), ("function", wid), t)
 
@@ -262,10 +267,11 @@ class Kinds(unittest.TestCase):
         taken = "(t, s) => { try { modWindow('x', t, s || {}); return false; } catch (e) { return true; } }"
         types = ["aside", "task", "mem", "hist", "jr", "report", "box", "pile", "mbox", "meeting", "talks", "talk", "decision", "decide", "todo", "gal", "update", "note", "pis", "mindmap"]
         self.assertEqual(b.js(f"{json.dumps(types)}.filter((t) => !({taken})(t))"), [])
-        pre = ["t:", "r:", "mt:", "d:", "a:", "f:", "u:", "m:", "q:", "g:", "dl:", "bx:"]
+        pre = ["t:", "r:", "mt:", "d:", "a:", "f:", "u:", "m:", "q:", "g:", "n:", "nd:", "n", "dl:", "bx:"]
         self.assertEqual(b.js(f"{json.dumps(pre)}.filter((p, i) => !({taken})('probe-' + i, {{ prefix: p }}))"), [])
         self.assertEqual(b.js(f"['mem', 'hist', 'jr', 'talks', 'af', 'upd', 'pis'].filter((t) => !({taken})(t, {{ tool: true }}))"), [])
         self.assertFalse(b.js(f"({taken})('probe', {{ prefix: 'probe:' }})"), "a free name is accepted")
+        self.assertEqual(b.js("[PH_TITLES.ad, phTitle('ad')]"), ["À décider"] * 2, "« To decide » has its title on the phone too")
 
     # ---------- one declaration is enough ----------
 
@@ -340,7 +346,7 @@ class Kinds(unittest.TestCase):
     # window id: (title of the bar, full title, « Close » shown, in « Open documents »)
     def phone_rows(self):
         tool = {"jr": "Journal", "mem": "Mémoire", "hist": "Historique", "talks": "Discussions", "upd": "Mise à jour", "pis": "Pense-bêtes", "af": "À faire"}
-        rows = {k: (v, v, k == "upd", False) for k, v in tool.items()}
+        rows = {k: (v, v, False, False) for k, v in tool.items()}
         rows.update({"t:" + self.t1: ("Tâche", "Tâche 1", True, True), "r:" + self.t2: ("Rapport", "Tâche 2", True, True), "mt:" + MEET: ("Réunion", "Point", True, True),
                      "dl:" + TALK: ("Discussion", "Essai", True, True), "g:" + MSG: ("Images", "Images · 2", True, True), "n:" + self.note: ("Pense-bête", "Courses", True, True),
                      "m:" + self.map: ("Mind map", "Carte", True, True), "u:" + FILE["rel"]: ("Document", "plan.md", True, True),
@@ -406,7 +412,7 @@ class Kinds(unittest.TestCase):
         for wid in sorted(after):
             with self.subTest(found=wid):
                 self.assertEqual(after[wid], before[wid])
-        for wid, _, _, clean in [("upd", "update", "", TOOLS[4][3])] + self.docs:
+        for wid, _, _, clean in self.docs:
             with self.subTest(close=wid):
                 b.js(f"openReportWin('{self.t2}')" if wid == rep else f"phOpen({json.dumps(wid)})")
                 b.wait(f"phStack.at(-1) === {json.dumps(wid)} && !document.getElementById('ph-close').hidden", 5)
@@ -414,7 +420,7 @@ class Kinds(unittest.TestCase):
                 b.wait(f"!objs.has({json.dumps(wid)}) && !phStack.length", 5)
                 self.assertEqual(b.js(f"[{json.dumps(wid)} in wins, {json.dumps(wid)} in pos, !!({clean})]"), [False, False, True])
         self.reload(b)
-        self.assertEqual(set(b.js(WINS)), {k[0] for k in TOOLS if k[0] != "upd"} | {"bx:alpha"}, "a tool stays: no « Close »")
+        self.assertEqual(set(b.js(WINS)), {k[0] for k in TOOLS} | {"bx:alpha"}, "a tool stays: no « Close »")
         self.no_error(b)
 
 

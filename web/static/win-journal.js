@@ -12,7 +12,7 @@ const JR_GROUPS = [['p', i18n.t('ui.par_projet')], ['m', i18n.t('ui.par_machine'
 const JR_ST = { ok: i18n.t('ui.finie_c1'), err: i18n.t('ui.echec_2'), ask: i18n.t('ui.question_c1'), run: i18n.t('ui.en_cours_3'), cx: i18n.t('ui.annulee_2'), int: i18n.t('ui.interrompue_c1'), queued: i18n.t('ui.en_file'), warn: i18n.t('ui.attention_c1'), todo: i18n.t('ui.promis_c1') };
 const jr = { el: null, data: null, err: '', sig: '', timer: 0, at: 0, q: '', qTimer: 0, fold: {}, seq: 0, soon: 0 };
 WIN_KINDS.jr = {
-  id: JR_ID, title: i18n.t('html.journal'), icon: 'jr', tool: true, stay: true,
+  id: JR_ID, title: i18n.t('html.journal'), icon: 'jr', tool: true, stay: true, memo: true,
   open: () => openJrWin(), restore: () => openJrWin(true), wake: () => refreshJr(),
   close: () => { clearInterval(jr.timer); clearTimeout(jr.qTimer); clearTimeout(jr.soon); jr.el = null; jr.sig = ''; jr.data = null; },
   tile: { at: 30, show: () => D?.journal, sub: () => i18n.t('ui.ph_par_jour') }, // desk from before the journal: absent

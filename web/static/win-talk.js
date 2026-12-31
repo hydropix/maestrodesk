@@ -29,7 +29,7 @@ WIN_KINDS.talk = {
 };
 const talkList = { el: null, sig: '', gone: new Map(), ask: null }; // gone: id -> {title, timer, done} (pending deletion); ask: id whose deletion is being confirmed
 WIN_KINDS.talks = {
-  id: TALKS_ID, title: i18n.t('ui.discussions'), icon: 'talk', tool: true, stay: true,
+  id: TALKS_ID, title: i18n.t('ui.discussions'), icon: 'talk', tool: true, stay: true, memo: true,
   open: () => openTalksWin(), restore: () => openTalksWin(true),
   close: () => { talkList.el = null; talkList.sig = ''; },
   tile: { at: 40, show: () => Array.isArray(D?.talks), sub: () => { const n = D.talks.filter((t) => t.busy).length; return n ? i18n.t('ui.en_cours_4', n) : ''; } },

@@ -134,12 +134,12 @@ class Checker:
             return 0
 
     def status(self, refresh=False) -> dict:
-        """GET /api/update: {enabled, available, behind, installed, latest, commits, changelog_url, command, checked_at,
-        error}. Checks GitHub when due (or forced, rate-limited), never raises."""
+        """GET /api/update: {enabled, available, behind, installed, latest, commits, changelog_url, compare_url, command,
+        checked_at, error}. Checks GitHub when due (or forced, rate-limited), never raises."""
         try:
             return self._status(refresh)
         except Exception as e:  # noqa: BLE001  (the desk never fails because of this indicator)
-            return {"enabled": False, "available": False, "behind": 0, "commits": [], "command": COMMAND,
+            return {"enabled": False, "available": False, "behind": 0, "commits": [], "compare_url": None, "command": COMMAND,
                     "error": f"update check failed: {e!r}"}
 
     def _status(self, refresh):
@@ -148,7 +148,7 @@ class Checker:
         repo, commit, branch = eng.get("repo"), eng.get("commit"), eng.get("branch")
         out = {"enabled": bool(hours and repo and commit and branch), "available": False, "behind": 0,
                "installed": eng.get("describe") or (commit or "")[:12] or None, "commit": (commit or "")[:12] or None,
-               "latest": None, "commits": [], "command": COMMAND, "checked_at": None, "error": None,
+               "latest": None, "commits": [], "compare_url": None, "command": COMMAND, "checked_at": None, "error": None,
                "changelog_url": f"https://github.com/{repo}/blob/{urllib.parse.quote(branch, safe='/')}/CHANGELOG.md"
                if repo and branch else None}
         if not out["enabled"]:
@@ -169,4 +169,6 @@ class Checker:
         out.update(checked_at=c.get("checked_at"), error=c.get("error"), behind=c.get("behind") or 0,
                    latest=c.get("latest"), commits=c.get("commits") or [])
         out["available"] = not out["error"] and out["behind"] > 0
+        if out["available"]:  # CHANGELOG.md holds the releases only: this page also shows the pending changelog.d/ entries
+            out["compare_url"] = f"https://github.com/{repo}/compare/{commit}...{urllib.parse.quote(branch, safe='/')}"
         return out

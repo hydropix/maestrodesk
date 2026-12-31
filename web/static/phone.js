@@ -9,7 +9,7 @@
 // the history: the phone's back returns to the previous panel, then to the conversation.
 const phSheet = $('#ph-sheet'), phBody = $('#ph-body'), phMenu = $('#ph-menu'), phMenuIn = $('#ph-menu-in'), phNote = $('#ph-note'), phQ = $('#ph-q');
 const phStack = []; // 'questions', 'pc', MEM_ID, HIST_ID, or a window id (f:…, u:…, t:…)
-const PH_TITLES = { questions: i18n.t('html.a_decider'), pc: 'PC', [AF_ID]: i18n.t('ui.af_a_faire'),
+const PH_TITLES = { questions: i18n.t('html.a_decider'), pc: 'PC', [AD_ID]: i18n.t('html.a_decider'), [AF_ID]: i18n.t('ui.af_a_faire'),
   ...Object.fromEntries(Object.values(WIN_KINDS).filter((k) => k.tool).map((k) => [k.id, k.title])) }; // + tool windows of modules
 let phMenuSig = '';
 // Short title for the panel bar (the window already shows its name); long: full name
@@ -87,7 +87,7 @@ function phRender(move) {
   const P = pendCounts();
   const st = $('#ph-status');
   st.firstElementChild.className = 'led ' + (!online ? 'led-r' : busy ? 'on' : 'led-t');
-  st.lastElementChild.textContent = (!online ? i18n.t('ui.hors_ligne') : busy ? i18n.t('ui.reflechit_2') : i18n.t('ui.a_lecoute')) + (run ? (` ` + i18n.t('ui.en_cours_2', run)) : '');
+  st.lastElementChild.textContent = (!online ? i18n.t('ui.producer_arrete') : busy ? i18n.t('ui.reflechit_2') : i18n.t('ui.a_lecoute')) + (run ? (` ` + i18n.t('ui.en_cours_2', run)) : '');
   phQ.hidden = !P.n;
   phQ.querySelector('b').textContent = P.n;
   phQ.setAttribute('aria-label', i18n.t('ui.a_decider_3', P.n));

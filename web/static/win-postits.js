@@ -11,7 +11,7 @@
 const PI_PFX = 'n:', PI_DRAFT = 'nd:', PIS_ID = 'pis', PI_W = 440, PI_H = 320;
 const pi = { srv: { rev: -1, notes: [] }, loaded: false, getting: false, list: { el: null, sig: '', bin: false, ask: null } }; // bin: « Supprimés » unfolded
 const piWins = new Map(); // window id -> {edit: null | {mt}, sig}
-WIN_KINDS.note = { // no pfx: n: was never refused to the modules
+WIN_KINDS.note = { // no pfx: closeWin must not take an id for a note; n: and nd: are refused to the modules by MOD_RESERVED
   title: i18n.t('ui.pi_kicker_court'), icon: 'note', name: (w) => (w.draft ? i18n.t('ui.pi_nouveau') : piTitle(piNote(w.note))),
   restore: (id, w) => { if (w.draft || !w.note) winForget(id); else openNoteWin(w.note, true); }, // draft never created: forgotten; missing note: closed at the 1st read (piSync)
   close: (id) => { piWins.delete(id); },

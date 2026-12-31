@@ -89,6 +89,13 @@ class TestDispoSynchro(unittest.TestCase):
         self.assertIn("Bureau mis à jour", b.js("document.getElementById('toast').textContent"))
         self.assertEqual(b.js("MaestroLayout.sync.base"), self.srv()["at"])
 
+        # 1 bis. A reading of the state made before this tab's own send is not another PC: no reload
+        old = self.srv()["at"]
+        self.mark(b, idle=0, seen=0)
+        self.write(b, "pos.console = [900, 300]; placeObj('console')")
+        b.js(f"D.layout_at = {{ ...D.layout_at, [BOOT.cls]: '{old}' }}; layCheck()")
+        self.still(b, 3)
+
         # 2. Return through the tab becoming visible again (hidden tab: reading every 15 s only)
         self.mark(b)
         self.write(a, "pos.console = [1000, 300]; placeObj('console')")

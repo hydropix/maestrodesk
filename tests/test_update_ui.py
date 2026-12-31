@@ -16,7 +16,7 @@ from pathlib import Path
 
 import test_layout as tl  # noqa: E402
 import test_decisions as td  # noqa: E402  (Server, make_task)
-from test_update_check import C2, FakeGitHub, compare, sha, write_engine  # noqa: E402
+from test_update_check import C1, C2, FakeGitHub, compare, sha, write_engine  # noqa: E402
 
 SHOTS = os.environ.get("MAESTRO_SHOTS")
 BTN = "document.getElementById('c-upd')"
@@ -78,7 +78,8 @@ class TestUpdateUi(unittest.TestCase):
                          [sha(102)[:7], sha(101)[:7], sha(100)[:7]])
         self.assertEqual(b.js("document.querySelector('.updwin .upd-c span').textContent"), "Change 2")
         self.assertEqual(b.js("document.querySelector('.updwin .upd-link').href"),
-                         "https://github.com/owner/maestrodesk/blob/main/CHANGELOG.md")
+                         f"https://github.com/owner/maestrodesk/compare/{C1}...main")
+        self.assertEqual(b.js("document.querySelector('.updwin .upd-link').textContent"), "Les changements sur GitHub ↗")
         self.assertEqual(b.js("document.querySelector('.updwin pre').textContent"), "maestro update")
         self.assertTrue(b.js("!!document.querySelector('.updwin .cb-copy')"))
         self.shot("update-fenetre.png")

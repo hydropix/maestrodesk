@@ -114,6 +114,7 @@ class CheckerTest(unittest.TestCase):
         self.assertEqual(st["installed"], "v0.1.0-3-g1111111")
         self.assertEqual(st["command"], "maestro update")
         self.assertEqual(st["changelog_url"], "https://github.com/owner/maestrodesk/blob/main/CHANGELOG.md")
+        self.assertEqual(st["compare_url"], f"https://github.com/owner/maestrodesk/compare/{C1}...main")  # pending entries too
         self.assertIsNone(st["error"])
         self.assertEqual(st["checked_at"], self.now[0])
         path, headers = self.gh.hits[0]
@@ -134,6 +135,7 @@ class CheckerTest(unittest.TestCase):
         self.gh.answer = (200, compare(0))
         st = self.checker().status()
         self.assertEqual((st["available"], st["behind"], st["commits"], st["error"]), (False, 0, [], None))
+        self.assertIsNone(st["compare_url"])  # nothing to compare: the window links the CHANGELOG
 
     def test_errors_never_raise(self):
         self.gh.answer = (404, {"message": "Not Found"})

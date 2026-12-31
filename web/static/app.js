@@ -91,7 +91,7 @@ const wins = saved.wins || {}; // open file windows: id -> {task, n, name, …, 
 // Tool windows (Memory, History, module tools): position and size at close, to reopen in the same place
 //: {id: {x, y, w, h, s: [screen width, height]}}
 const memo = saved.memo && typeof saved.memo === 'object' ? saved.memo : {};
-const MEMO_IDS = ['ad', 'af']; // + tool windows declared by modules (Maestro.modules); ad / af: To decide, To do; upd: Update; pis: post-its list
+const MEMO_IDS = ['ad', 'af']; // To decide, To do + tool windows declared by modules (Maestro.modules); the core kinds say `memo` (WIN_KINDS)
 const ad = { el: null, sig: '', lsig: '', done: null, empty: 0 }, af = { el: null, sig: '', lsig: '', ask: false, drop: false };
 // Update window (UPD_ID, wins type 'update'): last answer of GET /api/update (data), time of that answer (at)
 const UPD_ID = 'upd', upd = { el: null, sig: '', data: null, at: 0 };
@@ -2098,7 +2098,7 @@ addEventListener('pageshow', (e) => { if (e.persisted && !cfExpired) try { local
 
 // ---------- layout changed on another PC ----------
 // Director's choice (2026-12-08, answer A): on returning to a tab, the desk takes over the up-to-date layout if another
-// PC (or tab) changed it, drafts kept. Detection: D.layout_at ("at" kept on the homelab) ≠ base of the
+// PC (or tab) changed it, drafts kept. Detection: D.layout_at ("at" kept on the host) newer than the base of the
 // send (MaestroLayout.sync.base: "at" read at startup or returned by our last send). Takeover = page reload
 // (same path as startup), drafts restored by cfRestore, "Desk updated" banner. When:
 //  - on return only (tab became visible again, or pointer / key after LAY_IDLE with nothing here): layout
@@ -2131,7 +2131,9 @@ function layRefresh() {
   location.reload();
   return true;
 }
-const layBehind = (at) => !!at && !!laySync() && !laySync().busy && at !== laySync().base;
+// `at`: ISO UTC, strictly increasing on the host (web/layout.py), compared as text. A reading older than our last send
+// (state read before it) is not another PC. After a refused send (stale) the host is ahead whatever it says.
+const layBehind = (at) => { const s = laySync(); return !!at && !!s && !s.busy && (s.stale ? at !== s.base : !s.base || at > s.base); };
 // Return to this tab: layout re-read right away (the hidden reading only runs every 15 s)
 async function layCheck() {
   if (layChecking || layReloading || !laySync()) return;
@@ -2223,7 +2225,7 @@ window.__stab = { report: () => stabReport(), reset: () => { stab.t0 = Date.now(
 // card, with icon and active(m, D)), desk.cardNote({id, text(m, D), tone(m, D), click(m, D), clickable(m, D)}), desk.cardsChanged(), desk.messageButton({id, label(it), icon(it), title(it), visible(it),
 // active(it), click(it)}), desk.messagesChanged(), desk.onMic(fn), desk.onState(fn(D)), desk.onPoll(fn({idle})),
 // desk.icon(name, svgPaths), desk.dictKind(name, spec). Exports: Maestro.modules.get(id).
-const MOD_RESERVED = ['d:', 'f:', 'u:', 'm:', 'q:', 'g:', PCS_ID, ...Object.values(WIN_KINDS).map((k) => k.pfx).filter(Boolean)]; // window keys of the core
+const MOD_RESERVED = ['d:', 'f:', 'u:', 'm:', 'q:', 'g:', PI_PFX, PI_DRAFT, PCS_ID, ...Object.values(WIN_KINDS).map((k) => k.pfx).filter(Boolean)]; // window keys of the core
 const modShown = (x, d) => { try { return x.visible ? !!x.visible(d) : true; } catch (e) { return false; } };
 function modWindow(mid, type, spec) {
   const pre = spec.prefix || '';

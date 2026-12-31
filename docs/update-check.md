@@ -36,9 +36,11 @@ Without `commit`, `branch` or `repo` the desk makes no request and shows nothing
 | Test hook | `MAESTRO_UPDATE_API` replaces `https://api.github.com` (tests: a local fake server) |
 
 Answer (same authentication as every `/api` route): `{enabled, available, behind, installed, commit, latest, commits:
-[{sha, title, date}], changelog_url, command: "maestro update", checked_at, error}`. `available` = `behind > 0` and no
+[{sha, title, date}], changelog_url, compare_url, command: "maestro update", checked_at, error}`. `available` = `behind > 0` and no
 error. `changelog_url` = `https://github.com/<repo>/blob/<branch>/CHANGELOG.md`
 (without the [pending entries](../changelog.d/README.md) of `changelog.d/`, not yet released).
+`compare_url` = `https://github.com/<repo>/compare/<commit>...<branch>` when `available`, else null: the commits and
+files the branch adds, pending entries included.
 
 ## Desk (`web/static/win-update.js`)
 
@@ -47,7 +49,7 @@ error. `changelog_url` = `https://github.com/<repo>/blob/<branch>/CHANGELOG.md`
 | Poll | `/api/update` at load, then every hour while the page is visible, and when the page comes back after more than an hour; never in the `/api/state` loop |
 | `#c-upd` (console header, next to « À faire (n) ») | Shown only when `available` and `latest` is not the sha hidden on this browser |
 | Phone | Menu entry « Mise à jour » with the count, same condition |
-| Window `upd` (wins type `update`) | Opened only by a click, never by itself: installed version, number of new commits, list, link to the CHANGELOG on GitHub, `maestro update` with a copy button, "Check now", "Hide until the next version" |
+| Window `upd` (wins type `update`) | Opened only by a click, never by itself: installed version, number of new commits, list, link to `compare_url` on GitHub (else to the CHANGELOG), `maestro update` with a copy button, "Check now", "Hide until the next version" |
 | Hide | Stores `latest` in `localStorage` `maestro.updHide` (this browser only); the indicator comes back when a newer commit is published |
 
 ## Tests

@@ -52,6 +52,17 @@ class MenuTelephone(Base):
         b.page("Input.dispatchKeyEvent", type="keyUp", key="Escape", code="Escape", windowsVirtualKeyCode=27)
         b.wait("document.getElementById('ph-menu').hidden")
 
+    def test_producer_arrete(self):
+        """The phone says what the PC says of a stopped Producer, and it fits in the header."""
+        b = self.b
+        self.open(self.w.base, 390, 844, True)
+        b.wait("document.documentElement.classList.contains('phone') && !!D")
+        got = b.js("(() => { D = { ...D, online: false, tasks: [] }; phRender(); renderHead(); const s = document.querySelector('#ph-status>span:last-child');"
+                   " return [s.textContent, i18n.t('ui.producer_arrete'), s.scrollWidth <= s.clientWidth, document.documentElement.scrollWidth <= innerWidth]; })()")
+        self.assertEqual(got[0], got[1])
+        self.assertEqual(got[2:], [True, True], "cut or wider than the screen at 390 px")
+        self.shot("telephone-producer-arrete.png")
+
     def test_bureau_inchange(self):
         self.open(self.w.base, 1280, 800, False)
         self.assertFalse(self.shown("#ph-menu"))
