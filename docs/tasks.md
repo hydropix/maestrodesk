@@ -60,9 +60,11 @@ strings, not translated; see the i18n page.
   Reconnect.
 - Instructions injected into every task (`prompts/worker/<lang>.md`, slots, overridable by the instance): report,
   `QUESTION:` with options `A: …` and the **same labels** in the report; `WAIT:`; subagents (`subagent_rule`:
-  protect the lead's own context, delegate reading and collecting to `collecte` and well-defined code batches to
-  `execution`, model per the subagent's work through `model_rule`, condensed return; a `Subagents:` line in the
-  report; agents, default model and delegation signals: [sub-agents](subagents.md)); foreground; `FILE:`; hygiene
+  for voluminous collecting or a large independent piece of work; reading and collecting to `collecte`,
+  well-defined code batches to `execution`, judgement stays with the lead; model per the subagent's work through
+  `model_rule`, condensed return; a `Subagents:` line in the
+  report; agents, default model and delegation signals: [sub-agents](subagents.md)); foreground; untested behaviour and unseen display
+  (`unverified_rule`: said in the first sentence of the report when no capture was looked at); `FILE:`; hygiene
   (below). Options and their pictures: slot `choice_rule`, [decision card](decision-card.md), which also describes the one message
   sent back when a question does not follow it.
 - A worker that leaves processes behind after the report gets `leftover` (`[processes left on the PC]`); they are
