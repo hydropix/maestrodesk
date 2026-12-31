@@ -362,12 +362,6 @@ once releases start.
 
 ### Fixed
 
-- Desk: the first message or answer to a Producer that has just been started again is seen to arrive at once. It was looked for only
-  in the conversation of before: 15 s of waiting, then a delivery reported as failed. **Upgrading**: deploy `web`, restart
-  `maestro-web`. See [docs/answer-queue.md](docs/answer-queue.md#neither-lost-nor-sent-twice).
-- Desk: a request that fails for a reason nothing foresees gets an answer (500, details in the journal) instead of a cut connection; a
-  body that is not a JSON object is refused (400); a disk error no longer reads "notifications unavailable" everywhere.
-  **Upgrading**: deploy `web`, restart `maestro-web`. See [docs/architecture.md](docs/architecture.md#errors-of-the-desk).
 - Desk: a large file asked while it is still being copied from its PC is no longer saved as a small wrong file under the right name.
   Its window and the viewer show the progress of the copy ("Copying from … 42 %") and offer "Download" only once the file is there; a
   text, a PDF or a picture then opens by itself. **Upgrading**: deploy `dispatch` (texts) and `web` together, restart
