@@ -587,6 +587,19 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "maestro-web"
     sys_version = ""
 
+    begun = False  # an answer has begun: no other one may follow it (_json)
+
+    def send_response(self, code, message=None):
+        self.begun = True
+        super().send_response(code, message)
+
+    def _run(self, serve, *args):
+        """An error that nothing foresees is answered too."""
+        try:
+            return serve(*args)
+        except Exception as e:  # noqa: BLE001  (mapped to an HTTP status; no `sent`: the page then looks for the message)
+            self._json(*MODULES.status(e, self.command))
+
     def log_message(self, fmt, *args):
         if self.command != "GET" or not self.path.startswith("/api/state"):
             sys.stderr.write("%s %s\n" % (self.address_string(), fmt % args))
@@ -604,6 +617,8 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def _json(self, code, obj):
+        if self.begun:  # file cut half-way: nothing is added to what the browser saves, the connection is cut
+            raise ConnectionAbortedError("answer already begun")
         body = json.dumps(obj, ensure_ascii=False).encode()
         self._headers(code, "application/json; charset=utf-8", len(body))
         self.wfile.write(body)
@@ -838,7 +853,10 @@ class Handler(BaseHTTPRequestHandler):
             return
         path = self.path.split("?", 1)[0]
         if raw := find_route(RAW_ROUTES, "GET", path):
-            return raw(self)
+            return self._run(raw, self)
+        return self._run(self._get, path)
+
+    def _get(self, path):
         try:
             if route := find_route(ROUTES, "GET", path):
                 q = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
@@ -847,8 +865,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(e.code, {"error": str(e), **getattr(e, "extra", {})})
         except ValueError as e:
             return self._json(404, {"error": str(e)})
-        except OSError as e:  # VAPID keys cannot be created (ReadWritePaths)
-            return self._json(503, {"error": i18n.t("srv.notifications_indisponibles", e)})
+        except OSError as e:  # push key: the VAPID keys cannot be created (ReadWritePaths)
+            return self._json(503, {"error": i18n.t("srv.notifications_indisponibles", e) if path == "/api/push/key" else str(e)})
         if path in STATIC_FILES:
             name, ctype = STATIC_FILES[path]
             body = render_page(name) if name in ("index.html", "i18n.js") else (STATIC / name).read_bytes()
@@ -867,9 +885,9 @@ class Handler(BaseHTTPRequestHandler):
         if MODULES.handle(self, "POST"):
             return
         if raw := find_route(RAW_ROUTES, "POST", self.path):
-            return raw(self)
+            return self._run(raw, self)
         with inflight() if launches(self.path) else contextlib.nullcontext():
-            return self._post()
+            return self._run(self._post)
 
     def _post(self):
         try:
@@ -882,6 +900,8 @@ class Handler(BaseHTTPRequestHandler):
             route = find_route(ROUTES, "POST", self.path)
             if not route:
                 return self._json(404, {"error": i18n.t("srv.introuvable")})
+            if not isinstance(data, dict):
+                raise ValueError(i18n.t("srv.objet_json_attendu"))
             self._answer(route(data, self))
         except (layout.LayoutError, boxes.BoxError, desk.DeskError, answered.AnsweredError, todo.TodoError,
                 postits.PostitError, mindmaps.MindmapError, files.FileError, uploads.UploadError) as e:

@@ -1,6 +1,7 @@
 """The Producer's terminal (tmux): screen read, menu closed, message pasted and seen to arrive, keys of a session cleanup; what a stop of
 the desk waits for and refuses. web/app.py imports every name of this file again and gives it TRANSCRIPT."""
 import contextlib
+import datetime as dt
 import fcntl
 import json
 import re
@@ -154,6 +155,18 @@ def received(path, offset, text):
     return any(is_message(d, text) for d in _entries(data))
 
 
+def taken(path, offset, text, since):
+    """received(), or in a transcript that appeared since the message left (epoch `since`): a session just started, or cleared,
+    writes its first message in a new file. That file may begin with older messages: they are not this one."""
+    if received(path, offset, text):
+        return True
+    now = latest_transcript()
+    if not path or not now or now == path:
+        return False
+    first = dt.datetime.fromtimestamp(since - 2, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+    return any(is_message(d, text) and str(d.get("timestamp") or first)[:19] >= first for d in _entries(now.read_bytes()))
+
+
 class NotSent(RuntimeError):
     """Safe failure: nothing was pasted into Maestro's session (the page returns the text to the field)."""
 
@@ -224,17 +237,17 @@ def paste_carefully(text, path, offset):
 
     subprocess.run([*TMUX, "load-buffer", "-b", "web", "-"], input=text.encode(), check=True)
     subprocess.run([*TMUX, "paste-buffer", "-p", "-d", "-b", "web", "-t", TARGET], check=True)
-    line = None
+    line, since = None, time.time()
     for _ in range(4):
         time.sleep(0.6)
         line = pane_input()
         if ours(line):
             press("Enter")
-        elif line and not received(path, offset, text):
+        elif line and not taken(path, offset, text, since):
             raise RuntimeError(i18n.t("srv.nettoyage_texte_laisse_dans_le_terminal"))
         for _ in range(10):
             time.sleep(0.3)
-            if received(path, offset, text):
+            if taken(path, offset, text, since):
                 return
     line = pane_input()
     if ours(line):
@@ -265,6 +278,7 @@ def send_to_maestro(text, keep_typed=False, before=None):
             before(path, offset)
         if keep_typed:
             return paste_carefully(text, path, offset)
+        since = time.time()
         # Clear the input area (leftover of a failed send or of typing) so as not to mix everything up
         subprocess.run([*TMUX, "send-keys", "-t", TARGET, "C-u"], check=True)
         time.sleep(0.2)
@@ -275,7 +289,7 @@ def send_to_maestro(text, keep_typed=False, before=None):
             subprocess.run([*TMUX, "send-keys", "-t", TARGET, "Enter"], check=True)
             for _ in range(10):
                 time.sleep(0.3)
-                if received(path, offset, text):
+                if taken(path, offset, text, since):
                     return
         raise RuntimeError(i18n.t("srv.le_producer_n_a_pas_pris"))
 

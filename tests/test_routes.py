@@ -7,6 +7,7 @@ fakes that note their calls, except in test_real (temporary folders). No PC, no 
 import os, sys  # noqa: E401
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import importlib.util
+import io
 import json
 import socket
 import tempfile
@@ -135,7 +136,7 @@ class Routes(unittest.TestCase):
     def setUpClass(cls):
         cls.httpd = app.ThreadingHTTPServer(("127.0.0.1", 0), app.Handler)
         cls.httpd.daemon_threads = True
-        cls.httpd.handle_error = lambda *a: None  # an error no route foresees: the connection is cut
+        cls.httpd.handle_error = lambda *a: None  # an error after the start of an answer: the connection is cut
         cls.port = cls.httpd.server_address[1]
         app.HOSTS.add(f"127.0.0.1:{cls.port}")
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
@@ -179,6 +180,12 @@ class Routes(unittest.TestCase):
                 return ["note"], [lambda: self.calls.append(["undo"])]
             return RETURNS[name] if name in RETURNS else {"from": name}
         return call
+
+    def quiet(self):
+        """The journal of the errors nothing foresees, kept out of the output of the tests."""
+        p = mock.patch.object(sys, "stderr", io.StringIO())
+        self.addCleanup(p.stop)
+        return p.start()
 
     def patch(self, owner, name, new):
         p = mock.patch.object(owner, name, new)
@@ -275,8 +282,9 @@ class Routes(unittest.TestCase):
         self.frozen("refused", self.grouped(rows))
 
     def test_errors(self):
-        """What is called fails: code and body of the answer, per route."""
+        """What is called fails: code and body of the answer, per route. Always an answer."""
         self.fakes()
+        self.quiet()
         errors = {"ValueError": ValueError("x"), "ChatError": app.chats.ChatError("x"), "OSError": OSError("x"), "RuntimeError": RuntimeError("x"),
                   "NotSent": app.NotSent("x"), "InputBusy": app.InputBusy("x"), "Busy": app.Busy("x"),
                   "CalledProcessError": app.subprocess.CalledProcessError(1, "x"), "HTTPError": urllib.error.URLError("x"),
@@ -290,8 +298,36 @@ class Routes(unittest.TestCase):
             rows[f"{m} {p}"] = row = {}
             for name, self.broken in errors.items():
                 r = self.row(m, p + more, body)
-                row[name] = r if r == "cut" else [r[0], r[2]]
+                self.assertNotEqual(r, "cut", (m, p, name))
+                row[name] = [r[0], r[2]]
         self.frozen("errors", self.grouped(rows))
+
+    def test_error_nothing_foresees(self):
+        """500 and a line in the journal. Without `sent`: the message may have left, the page looks for it before giving it back."""
+        self.fakes()
+        journal, self.broken = self.quiet(), KeyError("x")
+        self.assertEqual(self.row("POST", "/api/send", {"text": "a"})[::2], [500, {"error": "internal error: KeyError"}])
+        self.assertIn("KeyError", journal.getvalue())
+        self.assertEqual(app.INFLIGHT[0], 0)
+
+    def test_disk_error(self):
+        """Notifications are named only where they are asked for."""
+        self.fakes()
+        self.broken = OSError("disk full")
+        self.assertEqual(self.row("GET", "/api/boxes")[::2], [503, {"error": "disk full"}])
+        self.assertEqual(self.row("GET", "/api/push/key")[::2], [503, {"error": "notifications unavailable: disk full"}])
+
+    def test_error_during_an_answer(self):
+        """A file cut half-way: nothing is added to what the browser saves."""
+        self.fakes()
+
+        def half(handler, *args, **kw):
+            handler._headers(200, "text/plain", 10)
+            handler.wfile.write(b"abc")
+            raise OSError("x")
+        self.patch(app.Handler, "_send_file", half)
+        code, _, body = self.ask("GET", "/api/talk/file?id=c1&name=a.txt")
+        self.assertEqual((code, body), (200, b"abc"))
 
     def test_other_requests_on_the_same_paths(self):
         """Other method, parameters, slash, level added: POST compares the path with its parameters."""
