@@ -11,6 +11,7 @@ import shutil
 import os
 import subprocess
 import tempfile
+import threading
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -295,6 +296,36 @@ class Wrapper(unittest.TestCase):
                        env={**env, **core.wrapper_env(d), "GRACE": "1", "BG_WAIT": str(bg_wait), "MODE": mode,
                             "NOISE_WAIT": "3", "RESULT": RESULT, "CHANGED": CHANGED})
         return d, time.time() - t0
+
+    def test_exit_never_read_empty(self):
+        """state_of reads `exit` as soon as it exists: empty = "failed". Reading out.json (long on a big one) comes before."""
+        shim = Path(tempfile.mkdtemp(dir=TMP.name))
+        (shim / "grep").write_text(f"""#!/bin/sh
+case "$*" in *is_error*) sleep 1 ;; esac
+exec {shutil.which("grep")} "$@"
+""")
+        (shim / "grep").chmod(0o755)
+        path, stop, seen = os.environ["PATH"], threading.Event(), set()
+
+        def watch():
+            while not stop.is_set():
+                for f in Path(TMP.name).glob("tmp*/exit"):
+                    if f not in before:
+                        seen.add(f.read_text())
+                time.sleep(0.02)
+        before = set(Path(TMP.name).glob("tmp*/exit"))
+        th = threading.Thread(target=watch)
+        th.start()
+        os.environ["PATH"] = f"{shim}:{path}"
+        try:
+            d, _ = self.run_wrapper("leftover")
+        finally:
+            os.environ["PATH"] = path
+            time.sleep(0.1)
+            stop.set()
+            th.join()
+        self.assertEqual(seen, {"0\n"})
+        self.assertFalse((d / "exit.tmp").exists())
 
     def test_waits_for_turn_after_background(self):
         d, _ = self.run_wrapper("bg_then_final")

@@ -266,6 +266,22 @@ class TestNavigateur(unittest.TestCase):
         time.sleep(0.6)
         self.assertAlmostEqual(b.js("innerWidth - document.getElementById('clk').getBoundingClientRect().right"), 24, delta=2)
 
+    def test_echelle_posee_apres_la_reponse(self):
+        """/api/agenda answers before layout.js sets the interface scale (slow script): the thread is measured again."""
+        b = self.b
+        b.page("Page.enable")
+        b.page("Page.addScriptToEvaluateOnNewDocument", source="""(() => { const real = window.fetch;
+          window.fetch = (u, o) => { if (u !== '/api/agenda' || document.querySelector('script[src="/layout.js"]')) return real(u, o);
+            const x = new XMLHttpRequest(); x.open('GET', u, false); x.send(); window.__early = true;  // answer read before the next script tag
+            return Promise.resolve({ ok: true, json: async () => JSON.parse(x.responseText) }); }; })()""")
+        self.load(1600, 1000)
+        b.wait("document.querySelectorAll('#clk .clk-ev').length >= 4", 10)
+        self.assertTrue(b.js("window.__early"))
+        self.assertLess(b.js("MaestroLayout.uiK()"), 1)
+        r = b.js("(() => { const c = document.getElementById('clk').getBoundingClientRect(); return [c.left, innerWidth - c.right]; })()")
+        self.assertAlmostEqual(r[0], 24, delta=2, msg=r)
+        self.assertAlmostEqual(r[1], 24, delta=2, msg=r)
+
     def test_telephone(self):
         self.load(390, 800, True)
         self.assertEqual(self.b.js("getComputedStyle(document.getElementById('clk')).display"), "none")

@@ -135,6 +135,7 @@
   }
   let rz = 0;
   addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (!phone()) render(); }, 120); });
+  addEventListener('uiscale', () => { if (!phone()) render(); }); // set by layout.js, maybe after the first answer
   tick();
   load();
   setInterval(load, POLL);

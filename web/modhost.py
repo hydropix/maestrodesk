@@ -262,7 +262,7 @@ class Host:
                 data = {k: v[0] for k, v in q.items()}
             else:
                 length = int(handler.headers.get("Content-Length", "0"))
-                if length > (route["max_body"] or self.app.MAX_MESSAGE * 4):
+                if handler._too_long(length, route["max_body"] or self.app.MAX_MESSAGE * 4):
                     raise ValueError(i18n.t("srv.message_trop_long"))
                 data = json.loads(handler.rfile.read(length) or b"{}")
                 if not isinstance(data, dict):

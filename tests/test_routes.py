@@ -13,6 +13,7 @@ import socket
 import tempfile
 import threading
 import types
+import time
 import unittest
 import urllib.error
 from pathlib import Path
@@ -353,6 +354,22 @@ class Routes(unittest.TestCase):
                        "length not a number": self.row(m, p, b"{}", length="x", short=True),
                        **{f"{n} bytes": self.row(m, p, b"", length=n, short=True) for size in (send, lay, maps) for n in (size, size + 1)}}
         self.frozen("bodies", self.grouped(rows))
+
+    def test_refusal_while_the_body_is_still_leaving(self):
+        """Body refused for its size, sent slowly: the answer arrives, the connection is not cut under the sender."""
+        self.fakes()
+        big = 24 * 1024 * 1024  # above every limit, and far more than what the sockets hold
+        for path, code in (("/api/send", 400), ("/api/upload", 413), ("/api/file/thumb?task=x&n=0", 413), ("/api/m/fake/x", 400)):
+            with self.subTest(path=path), socket.create_connection(("127.0.0.1", self.port), timeout=20) as s:
+                s.sendall(f"POST {path} HTTP/1.0\r\nHost: 127.0.0.1:{self.port}\r\nX-Maestro: 1\r\nContent-Length: {big}\r\n\r\n".encode())
+                time.sleep(0.3)  # time to refuse on the header alone
+                s.sendall(b"x" * big)
+                raw = b""
+                while chunk := s.recv(1 << 16):
+                    raw += chunk
+                self.assertEqual(int(raw.split()[1]), code)
+                self.assertIn(b"error", raw)
+        self.assertEqual(self.calls, [])
 
     def test_service_stopping(self):
         """Starts and sends are refused once their body is read, the rest goes on; both counted as in flight or not."""
