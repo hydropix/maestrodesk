@@ -49,8 +49,11 @@ def is_path(m):
         (len(parts) > 2 and bool(re.search(r"[_.@*\d]", s)))
 
 
-def words_of(raw):
-    """Valid entries of the setting speak_words: {written: said}."""
+def words_of(raw, lang=None):
+    """Valid entries of the setting speak_words: {written: said}. An object under a language code ({"en": {…}}) holds the
+    entries of that language only, and wins over the others."""
+    if isinstance(raw, dict) and lang and isinstance(raw.get(lang), dict):
+        raw = {**{k: v for k, v in raw.items() if k != lang}, **raw[lang]}
     out = {}
     for k, v in (raw.items() if isinstance(raw, dict) else ()):
         if isinstance(k, str) and isinstance(v, str) and k.strip() and len(k) <= 80 and len(v) <= 200 and len(out) < MAX_WORDS:

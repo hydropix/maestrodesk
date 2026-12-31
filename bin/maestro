@@ -682,6 +682,9 @@ def cmd_doctor(a) -> int:
     if conf["SPEAK"] == "on":
         eng = h / ".local/share/maestro-speak/pocket-tts"
         r.add("ok" if eng.exists() else "FAIL", "speak engine", str(eng) if eng.exists() else "missing: sh ~/modules/speak/install.sh")
+        q = run([sys.executable, str(ENGINE / "modules/speak/voice_lang.py"), "--check"],
+                env={**os.environ, **unit_env(inst, "speak"), "HOME": str(h), "MAESTRO_INSTANCE": str(inst)})
+        r.add("ok" if q.returncode == 0 else "FAIL", "speak voice", (q.stdout or q.stderr).strip()[-200:])
 
     # 3. instance and settings
     if not inst.is_dir():

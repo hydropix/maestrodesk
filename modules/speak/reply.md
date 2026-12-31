@@ -70,7 +70,7 @@ send nothing, and a message says so. 6 answers heard at most for one question.
 
 Rules, no model (`understand.py`). An answer is clear when **all** its words belong to a short list: yes, no, politeness, the words
 of one label, its rank ("the second one", "option two"), "your recommendation". One other word, and it is read back. Accents, final
-`e` / `s` and digits do not matter. Word list: French (`WORDS`); another `speak_lang` needs its own, without it the microphone stays closed.
+`e` / `s` and digits do not matter. Word list: French (`WORDS`); with another [voice](README.md#language-of-the-voice), English included, the microphone stays closed.
 
 ### Only a click
 

@@ -1,8 +1,9 @@
 #!/bin/sh
 # Installs the voice of the module speak in ~/.local/share/maestro-speak (about 250 MB): the Pocket TTS program of the
-# official release, the French model and one voice. No root, no system package. Pinned release and Hugging Face
+# official release, the model of one language and one voice. No root, no system package. Pinned release and Hugging Face
 # revision; size and sha256 of each file checked (mismatch -> stop, the file is not kept).
-#   sh install.sh [voice]      voice: SPEAK_VOICE of <instance>/env/speak.env, else paul
+#   sh install.sh [voice]      voice: SPEAK_VOICE of <instance>/env/speak.env, else the default one of the language
+# Language: voice_lang.py (setting speak_lang, else the voice already installed, else lang). Files: voice_<lang>.txt.
 # Re-runnable: what is already in place and right is not downloaded again. Remove: delete the folder.
 # Only voices recorded in VCTK (CC BY 4.0) are offered: some others of the model forbid commercial use.
 set -eu
@@ -10,29 +11,30 @@ here=$(cd "$(dirname "$0")" && pwd)
 dest=${SPEAK_HOME:-$HOME/.local/share/maestro-speak}
 instance=${MAESTRO_INSTANCE:-$HOME/maestro-instance}
 release=${SPEAK_RELEASE_URL:-https://github.com/kyutai-labs/pocket-tts/releases/download/v4.0.1}
-model=${SPEAK_MODEL_URL:-https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/1e08e6a23401048648a9fdcfde2f89348215c2a7/languages/french}
+
+# setting <NAME>: its value in <instance>/env/speak.env
+setting() { sed -n "s/^$1=//p" "$instance/env/speak.env" 2>/dev/null | tail -n 1 | tr -d "\"' "; }
+
+for name in MAESTRO_LANG MAESTRO_SPEAK_LANG; do # same variables as the service, which reads this file
+  value=$(setting $name)
+  [ -z "$value" ] || export "$name=$value"
+done
+lang=$(SPEAK_HOME=$dest MAESTRO_INSTANCE=$instance python3 "$here/voice_lang.py")
+sheet=$here/voice_$lang.txt
+if [ ! -f "$sheet" ]; then
+  echo "no voice for speak_lang = $lang (one of:$(cd "$here" && ls voice_*.txt | sed 's/^voice_\(.*\)\.txt$/ \1/' | tr -d '\n'))" >&2
+  exit 2
+fi
+folder=$(sed -n 's/^model //p' "$sheet")
+model=${SPEAK_MODEL_URL:-https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/$(sed -n 's/^revision //p' "$sheet")/languages/$folder}
 
 voice=${1:-}
-[ -n "$voice" ] || voice=$(sed -n 's/^SPEAK_VOICE=//p' "$instance/env/speak.env" 2>/dev/null | tail -n 1 | tr -d "\"' ")
-voice=${voice:-paul}
+[ -n "$voice" ] || voice=$(setting SPEAK_VOICE)
+[ -n "$voice" ] || voice=$(sed -n 's/^default //p' "$sheet")
 
-voices='
-7a7fae31e4b0e16102cb2514f96189cdb57c8403f5f7aba2b37aa942e2d03488 7620408 anna
-d5f6e1176878323101cecf7595c3a8fd998048a0a5eefb864dbfcc0e453065f8 7178040 azelma
-956942f32745023f512ca99a45514648c8bbf4a4edc5bb5fdcb7c1a5dd5fbf97 6195000 charles
-8e216220a7e8a69f7aa01ec85db2e63a445f9af6b907c43640a53a1889e6125b 6932280 eponine
-b642a43b786fb60571656814cc66f9c24f8a457ea9f727903ea97d647d5ceedb 6145848 eve
-2ebba7baef8586851c589226e58414b21386a20dbac4c45746cd4317e51ff57b 6440760 fantine
-b7513caf686418ec303dfd87dc6ddbcc020df9bf5964cb4afcd0b72b602afa6f 5900088 george
-1482685d8a1a22a7294df650f61293bab353445710e26a60ae057cbf4ad85221 7325496 jane
-8d5d4f03bce7660da0ea81d96f8a0ea0913685b21fbbbd7bba714242822368dc 5949240 mary
-7dc7c44c71e514fcec8203a310676c410b3a68280dd52f6d60c424d51a8b638a 7128888 michael
-85d2f623d5de93dbc33b56f7cbdb90bfaf100c1a7a0958848326223bc7cda5ed 6833976 paul
-dca0db2aa7d5e63dab39a1826f7a4833b6852057eebb1ce21f4cd0945dce9870 6686520 vera
-'
-line=$(printf '%s' "$voices" | awk -v v="$voice" '$3 == v')
+line=$(awk -v v="$voice" '$1 == "voice" && $4 == v { print $2, $3, $4 }' "$sheet")
 if [ -z "$line" ]; then
-  echo "unknown voice: $voice (one of:$(printf '%s' "$voices" | awk '{ printf " %s", $3 }'))" >&2
+  echo "unknown voice: $voice (one of:$(awk '$1 == "voice" { printf " %s", $4 }' "$sheet"))" >&2
   exit 2
 fi
 
@@ -60,7 +62,7 @@ fetch() {
   mv "$2.part" "$2"
 }
 
-mkdir -p "$dest/french"
+mkdir -p "$dest/$folder"
 cd "$dest"
 # shellcheck disable=SC2086  # "sha256 size"
 if ! right pocket-tts $program; then
@@ -73,10 +75,13 @@ if ! right pocket-tts $program; then
   mv unpack/pocket-tts pocket-tts # replaced in one go: a running service keeps the old one until it restarts
   rm -rf unpack engine.tar.gz
 fi
-fetch "$model/tokenizer.json" french/tokenizer.json 6211acffe9cb95172f71f0051f18e26ea305b2b32ea00b331ee976551c70887f 246403
-fetch "$model/model.safetensors" french/model.safetensors 56366cfed6c25bfcd3bf4c61e66e06efaf52e78a5d06e1dcade1c588495bc699 219029196
+sed -n 's/^file //p' "$sheet" > "$folder/files"
+while read -r sha size file; do
+  fetch "$model/$file" "$folder/$file" "$sha" "$size"
+done < "$folder/files"
+rm -f "$folder/files"
 # shellcheck disable=SC2086
 set -- $line
-fetch "$model/embeddings/$3.safetensors" "french/$3.safetensors" "$1" "$2"
-cp "$here/french.yaml" french/config.yaml
-echo "voice ready: $dest (french, $voice). Service: maestro-speak"
+fetch "$model/embeddings/$3.safetensors" "$folder/$3.safetensors" "$1" "$2"
+cp "$here/$folder.yaml" "$folder/config.yaml" # last: this file says that the language is installed
+echo "voice ready: $dest ($folder, $voice). Service: maestro-speak"

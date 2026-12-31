@@ -3,7 +3,8 @@
 Parent: [modules](../../docs/modules.md).
 
 "Listen" on each reply of the Producer: a voice that runs on the host reads it aloud in the browser. No language model is
-called and the text never leaves the machine. French only for now ([other languages](#other-languages)).
+called and the text never leaves the machine. English or French ([language](#language-of-the-voice)); [spoken answers](reply.md)
+in French only for now.
 
 | On the button | Effect |
 |---|---|
@@ -81,7 +82,7 @@ The desk looks at the tasks, the registry and the PCs every 5 s (`watch.py`, no 
 | No repeat | A sentence of the Producer written after the change hides it: by its ids, otherwise by the title of the task in the sentence, or the name of the project (except for a block, a failure or a question). The other way round, a sentence without a question mark (nor `say?`) is dropped when the desk said the same thing less than 5 min before |
 | Given up | 90 s, or 10 min for a block, a failure or a question while it still holds; the 3 min gap does not count |
 | Names | Title of the task or label of the item, 55 characters at most, otherwise name of the project, otherwise none. Never said: identifier, path, address, long number, anything about a password or a key. A title is only read aloud, whoever wrote it |
-| Language | That of the voice (`speak_lang`), texts `m_speak.dit_*` of `i18n/` |
+| Language | That of the [voice](#language-of-the-voice), texts `m_speak.dit_*` of `i18n/` |
 
 The notifications do not change: a block still gives a push. A task launched again under another title is not recognised as a
 relaunch, and a task cut by the hard quota limit is not a failure (it goes back to the queue).
@@ -99,7 +100,7 @@ of the desk only informs.
 
 ## Install
 
-About 250 MB in `~/.local/share/maestro-speak/` (program, French model, one voice); no system package, no Python
+About 250 MB in `~/.local/share/maestro-speak/` (program, model of one language, one voice); no system package, no Python
 dependency. x86_64 with AVX2, or aarch64. As the owner of the installation:
 
 ```sh
@@ -115,9 +116,9 @@ Then `maestro module speak on` and restart `maestro-web`. An installation update
 | File | Source (pinned in `install.sh`) | Size |
 |---|---|---|
 | `pocket-tts` | Release `v4.0.1` of `github.com/kyutai-labs/pocket-tts` (archive 8.6 MB, not kept) | 25 MB |
-| `french/model.safetensors`, `tokenizer.json` | `huggingface.co/kyutai/pocket-tts-without-voice-cloning`, revision `1e08e6a2` | 219 MB |
-| `french/<voice>.safetensors` | same | 7 MB |
-| `french/config.yaml` | `french.yaml` of this folder: configuration of the release with local paths, so that nothing is downloaded at start | — |
+| `<model>/model.safetensors`, `tokenizer.json` (`english` or `french`) | `huggingface.co/kyutai/pocket-tts-without-voice-cloning`, revision of the [voice sheet](#voice-sheets) | 219 MB |
+| `<model>/<voice>.safetensors` | same | 7 MB |
+| `<model>/config.yaml` | `<model>.yaml` of this folder: configuration of the release with local paths, so that nothing is downloaded at start | — |
 
 Uninstall: `systemctl --user disable --now maestro-speak`, `SPEAK=off`, `maestro units --install`, `maestro module speak off`,
 restart `maestro-web`, then remove the folder `~/.local/share/maestro-speak`.
@@ -126,21 +127,44 @@ restart `maestro-web`, then remove the folder `~/.local/share/maestro-speak`.
 
 | Setting | Where | Default | Meaning |
 |---|---|---|---|
-| `speak_words` | `config.json` | `{}` | Pronunciations, `{written: said}`. Whole words, longest first; an entry with a capital letter only matches as written. Read again at each reading |
-| `speak_lang` | `config.json` | `fr` | Language of the text preparation: that of the installed model |
+| `speak_words` | `config.json` | `{}` | Pronunciations, `{written: said}`. Whole words, longest first; an entry with a capital letter only matches as written. Under a language code, for that language only. Read again at each reading |
+| `speak_lang` | `config.json` | empty | `en` or `fr`. Empty: follows the desk ([language](#language-of-the-voice)) |
 | `speak_reply_wait`, `speak_reply_pause` | `config.json` | `3`, `1.5` | [Answer out loud](reply.md): seconds without a voice before the microphone closes (`0`: never opens), seconds of silence that end the answer |
-| `SPEAK_VOICE` | `env/speak.env` | `paul` | `anna`, `azelma`, `charles`, `eponine`, `eve`, `fantine`, `george`, `jane`, `mary`, `michael`, `paul`, `vera`. After a change: `install.sh`, then restart `maestro-speak` |
+| `SPEAK_VOICE` | `env/speak.env` | `paul` in French, `michael` in English | `anna`, `azelma`, `charles`, `eponine`, `eve`, `fantine`, `george`, `jane`, `mary`, `michael`, `paul`, `vera`. After a change: `install.sh`, then restart `maestro-speak` |
 | `SPEAK_SPEED` | `env/speak.env` | `1.0` | [Speed](#speed) of the voice, 0.8 to 1.5, decimal point. After a change: restart `maestro-speak` only |
 | `SPEAK_PORT` | `env/speak.env` | `8742` | Port on 127.0.0.1; then also `MAESTRO_SPEAK_URL=http://127.0.0.1:<port>` in `env/web.env` (loopback only, any other address is refused) |
 
 ```json
 {
   "modules": ["speak"],
-  "speak_words": {"homelab": "homme lab", "GitHub": "guite hub"}
+  "speak_words": {"homelab": "home lab", "fr": {"homelab": "homme lab", "GitHub": "guite hub"}}
 }
 ```
 
-A pronunciation is written as a French reader would say it; adjust by ear.
+A pronunciation is written as a reader of that language would say it; adjust by ear.
+
+### Language of the voice
+
+One voice at a time. `voice_lang.py` decides, for the desk, the service and `install.sh`:
+
+| `speak_lang` | Voices installed | Language |
+|---|---|---|
+| set | any | `speak_lang` |
+| empty | none, or that of `lang` among them | `lang` (English when `lang` has no [voice sheet](#voice-sheets)) |
+| empty | only another one | that one: an installation made before the English voice keeps its French voice |
+
+To change: `speak_lang` in `config.json`, `sh ~/modules/speak/install.sh` (about 226 MB more; the program is shared), then
+restart `maestro-speak`. The other language stays on disk; remove its folder (`french` or `english`) to free the space. While the
+voice of the chosen language is not installed, "Listen" says so instead of reading with the other voice, and `maestro doctor`
+fails on `speak voice`. `MAESTRO_LANG` or `MAESTRO_SPEAK_LANG` given by the environment goes in both `env/web.env` and `env/speak.env`.
+
+A message in the other language is read by the installed voice, with its rules.
+
+### Voice sheets
+
+`voice_<lang>.txt`, one line per item: `model <folder>`, `revision <commit of the model repository>`, `default <voice>`,
+`file <sha256> <size> <name>`, `voice <sha256> <size> <name>`. The revision is the one named by the configuration of the engine's
+release for that language: they differ between languages.
 
 ### Speed
 
@@ -165,8 +189,9 @@ move. The pause between two sentences (0.12 s) is not changed.
 | Inline code that does not read like words (options, `a_b`) | Inline code of one to three words (`main`) |
 | Lists that end the message after a `---` | Prose after a `---` |
 
-`speak_fr.py` writes in full letters numbers, decimals, ordinals, times, dates, percentages, amounts, units, ranges, fractions
+`speak_fr.py` and `speak_en.py` write in full letters numbers, decimals, ordinals, times, dates, percentages, amounts, units, ranges, fractions
 and versions: the voice cannot read digits. 30/12 is a date; 10/12 only after a word such as "le", else "dix sur douze".
+In English: day first, as on the desk (12/31 is read as a date all the same when the year is there), 18:20 is "six twenty PM", 2026 "twenty twenty-six".
 
 Limits: 6,000 characters for one message (the page says when the rest is not read), 160 for one sentence, 60 s of sound for one
 sentence, 2 sentences computed at the same time for all browsers (then 429 after 2 s).
@@ -192,22 +217,22 @@ discarded, because the engine writes the start of some sentences in its warnings
 
 ```sh
 systemctl --user stop maestro-speak && cd ~/.local/share/maestro-speak
-RAYON_NUM_THREADS=1 ./pocket-tts serve --host 127.0.0.1 --port 8742 --config french/config.yaml --default-voice french/paul.safetensors --quantize
+RAYON_NUM_THREADS=1 ./pocket-tts serve --host 127.0.0.1 --port 8742 --config english/config.yaml --default-voice english/michael.safetensors --quantize
 ```
 
-`maestro doctor` says when `SPEAK=on` and the program is missing.
+(`french/…` for the French voice.) `maestro doctor` says when `SPEAK=on` and the program or the voice of the language is missing.
 
 ## Other languages
 
-Not done. Needed: `speak_<lang>.py` with `normalise(text)`, a `<model>.yaml` with local paths, its files in `install.sh`,
-`SPEAK_MODEL` (folder of the model) in `env/speak.env`, and `speak_lang`.
+Needed: `speak_<lang>.py` with `normalise(text)`, a `<model>.yaml` with local paths, a [voice sheet](#voice-sheets), the texts
+`m_speak.*` of `i18n/`. For the spoken answers, a word list in `understand.py` (French only today).
 
 ## Attribution
 
 | Work | Author and licence |
 |---|---|
 | Program Pocket TTS | Kyutai, [MIT](https://github.com/kyutai-labs/pocket-tts/blob/v4.0.1/LICENSE) |
-| French model, [pocket-tts-without-voice-cloning](https://huggingface.co/kyutai/pocket-tts-without-voice-cloning) | Kyutai, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Files unchanged (converted to int8 in memory). Its page lists prohibited uses (impersonation, deception…) |
+| English and French models, [pocket-tts-without-voice-cloning](https://huggingface.co/kyutai/pocket-tts-without-voice-cloning) | Kyutai, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Files unchanged (converted to int8 in memory). Its page lists prohibited uses (impersonation, deception…) |
 | Voices | Speakers of the [VCTK corpus](https://datashare.ed.ac.uk/handle/10283/3443) (CSTR, University of Edinburgh), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), recordings enhanced and turned into voice states by Kyutai ([tts-voices](https://huggingface.co/kyutai/tts-voices)); "paul" is the speaker p259 |
 
 The other voices of the model are not offered: some forbid commercial use.
@@ -218,7 +243,8 @@ The tests use a fake voice service. With the real one, on a real host:
 
 - `SPEAK_SPEED`: how it sounds by ear, and the service under systemd. Measured with the real engine and the voice `michael` outside
   systemd (2026-12-29): duration divided by the speed, same pitch, same time to the first sound;
-- complete run of `install.sh`, start of the service with the local configuration, memory, time to the first sound;
+- the service under systemd, with the language chosen by `voice_lang.py`. Measured outside systemd (English, WSL on a Ryzen 9 7900X, one
+  thread, 2026-12-31): complete `install.sh`, 8 times real time, first sound in 0.05 to 0.1 s, 435 MB at most;
 - how it sounds: pauses between sentences, short sentences, long ones cut at a comma, acronyms, names;
 - "Stop" through a reverse proxy, real computing stopped;
 - announcements: hidden or minimised window (polls slowed down, tab put to sleep), installed app, Firefox and Safari, two real

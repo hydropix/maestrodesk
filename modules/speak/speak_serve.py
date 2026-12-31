@@ -5,6 +5,8 @@
 The engine has no speed setting. At 1.0 (default) this program replaces itself with the engine, given command unchanged.
 At another speed the engine listens on a free loopback port, and this program listens on N: it passes POST /tts on and
 shortens (or lengthens) the sound while it streams, without changing its pitch. No text is logged.
+
+`--config auto` and `--default-voice auto` are replaced by the model and the voice of the language (voice_lang.py).
 """
 import http.client
 import http.server
@@ -211,7 +213,17 @@ def free_port():
         return s.getsockname()[1]
 
 
+def chosen(command):
+    """The command with the files of the language in place of "auto"."""
+    if "auto" not in command:
+        return command
+    import voice_lang
+    files = dict(zip(("--config", "--default-voice"), voice_lang.start()))
+    return [files.get(before, x) if x == "auto" else x for before, x in zip(["", *command], command)]
+
+
 def main(command):
+    command = chosen(command)
     speed, warning = speed_of(os.environ.get("SPEAK_SPEED"))
     if warning:
         warn(warning)

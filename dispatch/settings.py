@@ -99,12 +99,12 @@ SETTINGS: tuple[Setting, ...] = (
             "Other words for the user, accepted in event conditions (`<alias> at|on ...`, next to `director` and "
             "user_title) and recognised in task titles (\"Request from <alias>: ...\"), e.g. a first name used in "
             "older registry items. Env form is comma-separated."),
-    Setting("speak_lang", str, "fr", ("MAESTRO_SPEAK_LANG",),
-            "Module speak: language in which the Producer's replies are read (numbers and units in full letters). Needs a "
-            "file modules/speak/speak_<lang>.py: fr only for now. Must be the language of the installed voice model."),
+    Setting("speak_lang", str, "", ("MAESTRO_SPEAK_LANG",),
+            "Module speak: language of the voice (en | fr). Empty = lang, or the language of the only voice installed "
+            "(modules/speak/voice_lang.py). After a change: modules/speak/install.sh, then restart maestro-speak."),
     Setting("speak_words", dict, {}, ("MAESTRO_SPEAK_WORDS",),
             "Module speak: pronunciations, {written: said}, e.g. {\"homelab\": \"home lab\"}. Whole words; an entry with a "
-            "capital letter only matches as written. Env form is a JSON object."),
+            "capital letter only matches as written. For one language only: {\"en\": {written: said}}. Env form is a JSON object."),
     Setting("speak_reply_wait", float, 3, ("MAESTRO_SPEAK_REPLY_WAIT",),
             "Module speak: seconds the microphone stays open after a spoken question when nobody speaks "
             "(modules/speak/reply.md), 1 to 30. 0 = the microphone never opens by itself."),

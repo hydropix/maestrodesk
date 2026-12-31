@@ -38,6 +38,7 @@ import announce
 import converse
 import speak_text
 import understand
+import voice_lang
 import watch
 _DISPATCH = os.environ.get("DISPATCH_CODE") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "dispatch")
 if _DISPATCH not in sys.path:
@@ -109,14 +110,20 @@ def plan_of(item):
     return prepare(row.get("text") or "")
 
 
-def prepare(text):
-    get = app.dispatch.settings.get
+def words_for(lang):
+    """Pronunciations of a language (setting speak_words)."""
     try:
-        words = speak_text.words_of(get("speak_words"))
+        return speak_text.words_of(app.dispatch.settings.get("speak_words"), lang)
     except ValueError:  # not a JSON object: read without it
-        words = {}
+        return {}
+
+
+def prepare(text):
+    lang = voice_lang.language()
+    if voice_lang.missing(lang):  # the voice of another language would read it
+        raise SpeakError(503, i18n.t("m_speak.langue"))
     try:
-        return _plan(text, str(get("speak_lang")).lower(), tuple(words.items()))
+        return _plan(text, lang, tuple(words_for(lang).items()))
     except ValueError:
         raise SpeakError(503, i18n.t("m_speak.langue")) from None
 
@@ -250,7 +257,7 @@ def quiet(now):
 
 def text_of(key, *args):
     """Text said by the desk: in the language of the voice, not of the page."""
-    return i18n.t_in(str(app.dispatch.settings.get("speak_lang")).lower(), key, *args)
+    return i18n.t_in(voice_lang.language(), key, *args)
 
 
 WATCH = watch.Watch(HOLD)
@@ -389,7 +396,7 @@ class Port:
 
 
 CARDS = None
-TALKS = converse.Talks(Port(), lang=lambda: str(app.dispatch.settings.get("speak_lang")).lower())
+TALKS = converse.Talks(Port(), lang=voice_lang.language)
 
 
 def scan():
@@ -422,12 +429,9 @@ def short(text, room=SAID):
 
 def lines_of(text):
     """Sentences of a text of the dialogue, none left out nor shortened: what is confirmed must have been heard."""
-    lang = speak_text.language(str(app.dispatch.settings.get("speak_lang")).lower())
-    try:
-        words = speak_text.words_of(app.dispatch.settings.get("speak_words"))
-    except ValueError:
-        words = {}
-    return [speak_text.ended(s) for s in speak_text.sentences(speak_text.tidy(lang.normalise(speak_text.pronounce(text, words))))]
+    lang = voice_lang.language()
+    said = speak_text.language(lang).normalise(speak_text.pronounce(text, words_for(lang)))
+    return [speak_text.ended(s) for s in speak_text.sentences(speak_text.tidy(said))]
 
 
 def waits():

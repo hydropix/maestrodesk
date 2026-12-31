@@ -44,9 +44,9 @@ This product includes or uses the following third-party components.
 
 4. Pocket TTS (optional voice that reads the replies, module speak)
 
-   Program and French model by Kyutai, downloaded by modules/speak/install.sh.
+   Program, English and French models by Kyutai, downloaded by modules/speak/install.sh.
    https://github.com/kyutai-labs/pocket-tts (MIT License); its configuration
-   file french.yaml is copied, with local paths, in modules/speak/.
+   files english.yaml and french.yaml are copied, with local paths, in modules/speak/.
    https://huggingface.co/kyutai/pocket-tts-without-voice-cloning
    Licensed under CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
    Voices: speakers of the VCTK corpus (CSTR, University of Edinburgh), CC BY 4.0,
