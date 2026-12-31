@@ -7,6 +7,7 @@ building and running MaestroDesk; they are generic and carry no dates, machines 
 
 | Symptom | Method |
 |---|---|
+| A branch goes red on GitHub although its tests "passed" here (2026-12-31): the full suite had been cut by the 10 min limit of a command, only the modules thought to be concerned were rerun, and a table frozen by another module (`test_routes`, `route_answers.json`) was out of date | A cut run proves nothing. `tests/run.sh rapide` to its end before every push, done by the [pre-push hook](../CONTRIBUTING.md#before-every-push) |
 | The suite reports OK while many tests did not run: without Chromium or without the dispatch venv, `skipUnless` skips them silently | Run the suite through `tests/run.sh`, which refuses to start without them; use `rapide` to skip browser tests on purpose. Read the count of skipped tests |
 | A browser test passes alone and fails on a loaded machine: a fixed wait (`wait(..., 5)`) while animations slow down under load, or a server layout kept from the previous test decides where windows open | Wait for the real state (end of the animation) with a wide bound (60 s); start each `setUp` from an empty layout. Reproduce load with several `python3 -c 'while 1: pass'` processes |
 | `python -m unittest tests.test_x` fails with `ModuleNotFoundError` for a helper module, while `discover tests` works | A test module that imports another test module inserts the `tests/` folder into `sys.path` first. Check each module by importing `tests.test_x` from the root |

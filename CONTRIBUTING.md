@@ -66,6 +66,32 @@ MAESTRO_ENGINE=<engine> bash <engine>/tests/isolated.sh ~/dispatch/.venv/bin/pyt
 A test that needs a fake worker uses the fakes of `tests/`, never a real PC or a real account. Add a test for
 each behaviour you change.
 
+### Before every push
+
+The quick suite is green **here** before a branch leaves: GitHub only confirms it, and sends an e-mail for every red. Selected
+modules, or a run cut before its end, do not count. The hook [`tools/git-hooks/pre-push`](tools/git-hooks/pre-push) does it:
+it runs `tests/run.sh rapide` on a throwaway clone of the exact commit and refuses the push if it is not green. Install it in
+each new clone (its worktrees share it):
+
+```sh
+cp tools/git-hooks/pre-push "$(git rev-parse --git-common-dir)/hooks/"
+```
+
+Or once per machine, for all its clones of this repository, present and future (git 2.36 or later):
+
+```sh
+mkdir -p ~/.config/maestrodesk/hooks && cp tools/git-hooks/pre-push ~/.config/maestrodesk/hooks/
+git config -f ~/.config/maestrodesk/gitconfig core.hooksPath "$HOME/.config/maestrodesk/hooks"
+git config --global includeIf."hasconfig:remote.*.url:$(git remote get-url origin)".path "$HOME/.config/maestrodesk/gitconfig"
+```
+
+- A copy, never `core.hooksPath` on the folder of the repository: checking out a branch from outside would then run its hooks.
+- Allow 4 min (`MAESTRO_TESTS_JOBS=12` shortens it), and 10 min to the command that pushes. Files already green are not tested
+  again: landing the same commit on `main` is immediate. If GitHub closed the connection meanwhile, push again.
+- Windows: `git` of Windows; the suite runs in the default WSL distribution.
+- Whole output of the last run: `quick-last.log` in the git folder. Browser tests are not run: see the full suite above.
+- `git push --no-verify` skips it: only for a throwaway branch meant to be red. A clone without the hook checks nothing.
+
 ### On GitHub
 
 [`tests.yml`](.github/workflows/tests.yml) runs on GitHub's machines, with a read-only token and no secret:
@@ -174,13 +200,13 @@ gh api user --jq '"\(.id)+\(.login)@users.noreply.github.com"'
 git config user.email <address printed above>
 ```
 
-Then, on your branch, one command at a time:
+Install the [hook that tests before every push](#before-every-push) in the same clone. Then, on your branch, one command at a time:
 
 ```sh
 git fetch origin
 git merge origin/main                                             # "Already up to date" is fine
 git log --format='%ae %ce' origin/main..HEAD                      # only noreply addresses
-git push origin HEAD
+git push origin HEAD                                              # the hook runs the quick suite first
 gh run list --workflow tests.yml --commit <full sha of HEAD>      # id of the run; repeat if still empty
 gh run watch <id> --exit-status                                   # quick must be green
 git push origin HEAD:main
