@@ -203,6 +203,10 @@ once releases start.
 - Tasks: `maestro-events` injects one reminder to delegate or write progress notes after a compaction or
   `nudge_turns` turns without a sub-agent; `follow_up` advises a fresh start past `chain_follow_max` follow-ups or
   `chain_compact_max` compactions; the `tasks` row shows sub-agents, their models and compactions.
+- One-year token on a worker PC (`claude setup-token`, variable `CLAUDE_CODE_OAUTH_TOKEN`): the daily check and the badge of the PC
+  recognise it and follow the end date declared in the registry (`token_until`), with an alert 14 days before. A token without a
+  date is said, without an alert; PCs with a classic login are followed as before. **Upgrading**: deploy `dispatch` and `web`
+  together, restart `maestro-web`, reload the pages; no Reconnect. See [docs/worker-token.md](docs/worker-token.md).
 
 ### Changed
 

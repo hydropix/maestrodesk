@@ -154,20 +154,32 @@ function cardsChanged() {
   cardsDue = true;
   queueMicrotask(() => { cardsDue = false; if (D) renderMachines(); });
 }
+// Claude login of a PC (health.json): conn = sentence of the dial, badge only if it requires an action. `login: 'token'` =
+// one-year token (docs/worker-token.md): `expires` is its declared end, `warn_days` the threshold of the daily check
+function loginFacts(h, now) {
+  const days = h.expires ? (Date.parse(h.expires) - now) / 864e5 : null;
+  const day = (opt) => (days != null ? new Date(h.expires).toLocaleDateString(i18n.locale, { day: 'numeric', month: 'long', ...opt }) : '');
+  if (h.login === 'token') {
+    const date = day({ year: 'numeric' });
+    const left = days == null || days >= h.warn_days ? '' : days < 0 ? i18n.t('ui.jeton_date_passee') : days < 1 ? i18n.t('ui.expire_aujourdhui') : i18n.t('ui.0_j', Math.floor(days));
+    const t = h.state === 'error' ? i18n.t('ui.jeton_a_renouveler') : days == null ? i18n.t('ui.jeton_sans_date') : left && i18n.t('ui.jeton_0', left);
+    return { conn: date && i18n.t('ui.jeton_valable_jusquau_0', date),
+      badge: t ? { t, title: days == null && h.state !== 'error' ? i18n.t('ui.jeton_sans_date_aide') : i18n.t('ui.jeton_renouveler_aide') } : null };
+  }
+  const t = days != null && days < 7 ? i18n.t('ui.connexion_0', days < 1 ? i18n.t('ui.expire_aujourdhui') : i18n.t('ui.0_j', Math.floor(days))) : h.state === 'error' ? i18n.t('ui.connexion_a_refaire') : '';
+  const date = day();
+  return { conn: date && i18n.t('ui.connexion_valable_jusquau_0', date), badge: t ? { t, title: i18n.t('ui.lancer_claude_auth_login_sur_ce') } : null };
+}
 // What the card of a PC, its row and its pane in the card « Machines » (pc-list.js) all show
 function machFacts(m) {
-  const h = m.health || {};
   const Q = quotaParts(m.quota, m.account);
   const R = resParts(m.metrics);
   const { off, ok } = machPower(m);
   const l = m.last;
   const lastTxt = l && l.state !== 'running' ? `${esc(l.title || l.project)} · ${LAST[l.state] || esc(l.state)} ${tm(esc(ago(l.ended_ago ?? l.age)))}` : '';
-  // Connection: only if it requires an action
-  const days = h.expires ? (Date.parse(h.expires) - Date.now()) / 864e5 : null;
-  const signin = days != null && days < 7 ? i18n.t('ui.connexion_0', days < 1 ? i18n.t('ui.expire_aujourdhui') : i18n.t('ui.0_j', Math.floor(days))) : h.state === 'error' ? i18n.t('ui.connexion_a_refaire') : '';
-  const conn = days != null ? i18n.t('ui.connexion_valable_jusquau_0', new Date(h.expires).toLocaleDateString(i18n.locale, { day: 'numeric', month: 'long' })) : '';
+  const { conn, badge } = loginFacts(m.health || {}, Date.now());
   const badges = [...(R && !R.offline ? R.alerts : []).map((t) => ({ t, title: i18n.t('ui.limite_atteinte_les_performances_peuvent') })),
-    ...(signin ? [{ t: signin, title: i18n.t('ui.lancer_claude_auth_login_sur_ce') }] : [])];
+    ...(badge ? [badge] : [])];
   const offTxt = R ? i18n.t('ui.eteint_ou_injoignable') : i18n.t('ui.eteint_a_la_derniere_verification');
   return { Q, R, off, ok, lastTxt, conn, badges, offTxt, P: projRows(m) };
 }

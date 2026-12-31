@@ -31,6 +31,7 @@ One built-in list in `guard.py`, completed by the setting `secret_paths`, used i
 | Never served by the desk (`_NOT_SERVED`, on top) | whole folders `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.azure`, `~/.kube`, `gh`, `gcloud`, Windows credential stores; `~/.claude.json*`, `/proc`, `~/.dispatch/push`, `<instance>/env` |
 
 A key of `~/.ssh` under another name (`~/.ssh/deploy`) is **not** covered for reading: add it to `secret_paths`.
+A [one-year token](worker-token.md) is an environment variable, not a file: the tasks of that PC can read it.
 `~/.ssh/config`, `known_hosts` and `*.pub` stay readable by tasks. A denied folder cannot even be listed: name files.
 
 ### `secret_paths`

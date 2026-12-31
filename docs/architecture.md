@@ -126,7 +126,7 @@ are relative to the service user's home.
 
 | Path | Content | Written by |
 |---|---|---|
-| `.dispatch/config.json` | Registry: `machines` (host, shell, claude path, place, account, kill_tree, unreachable_minutes, memory_warn_gb, memory_model_gb) and `projects` (machine, path, permission_mode, allowed_tools, model, notes); runtime keys such as `twins`, `maestro_account`, `quota_survival`, `quota_survival_start` (and their `_7d` forms) ([configuration](configuration.md#precedence)) | dispatch tools (`register_*`) |
+| `.dispatch/config.json` | Registry: `machines` (host, shell, claude path, place, account, kill_tree, unreachable_minutes, memory_warn_gb, memory_model_gb, [token_until](worker-token.md)) and `projects` (machine, path, permission_mode, allowed_tools, model, notes); runtime keys such as `twins`, `maestro_account`, `quota_survival`, `quota_survival_start` (and their `_7d` forms) ([configuration](configuration.md#precedence)) | dispatch tools (`register_*`) |
 | `.dispatch/tasks/<MMDD-HHMMSS-xxxx>/` | `prompt.txt`, `out.json` (`claude -p` output), `err.log`, `exit`, `meta.json`, `notified` | dispatch, `wait-any.sh`, desk |
 | `.dispatch/tasks/meetings/<rMMDD-HHMMSS-xxxx>/` | Meetings: `meeting.json`, `plan.md`, one folder per turn | dispatch, desk |
 | `.dispatch/tasks/locks/launch.lock` | Lock of the launches ([tasks](tasks.md#simultaneous-launches-and-cancellations)); empty, recreated if missing | dispatch, desk, `maestro-events` |

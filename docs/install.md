@@ -233,6 +233,8 @@ Then, on the host, as the user that runs the Producer:
    answer that question, and fail until the key is accepted.
 3. Ask the Producer to register `my-pc` (tool `register_machine`, `host` = this SSH name) and to test it.
 
+The login of a PC is redone about every 30 days. To do it once a year instead: [one-year token](worker-token.md).
+
 ## 7. Uninstall
 
 ```sh

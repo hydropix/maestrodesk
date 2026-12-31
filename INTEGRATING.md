@@ -645,7 +645,7 @@ A typical order, smallest first:
 | Coordinator ignores a constraint after `/clear` | Hook output over ~10k chars is replaced by a 2 KB preview, and the model doesn't open the saved file. Keep it under ~8 KB, most important first, and enforce the rule in code. |
 | Switching model on a follow-up costs far more than expected | The prompt cache is per model. Keep the model on large recent contexts (C18). |
 | Two sessions swapped each other's changes | `refs/stash` is shared by all worktrees of a repo. Never stash with concurrent worktrees. |
-| Workers suddenly fail with "OAuth session expired" | CLI logins last about 30 days and are not extended. Check expiry daily (`refreshTokenExpiresAt` in the credentials file) and re-login by hand. |
+| Workers suddenly fail with "OAuth session expired" | CLI logins last about 30 days and are not extended. Check expiry daily (`refreshTokenExpiresAt` in the credentials file) and re-login by hand, or put a `claude setup-token` token (one year) on the workers: [docs/worker-token.md](docs/worker-token.md). |
 | No usage data in `--output-format json` | Use `stream-json --verbose` and read `rate_limit_event`. |
 | Session stuck on an invisible permission prompt | No coordinator tool in `ask`. Use `allow` plus confirmation in the conversation. |
 | `deny` rule blocks a folder you allowed a file in | A `deny` on `<dir>/*` blocks the folder itself. Target sub-paths by prefix. |

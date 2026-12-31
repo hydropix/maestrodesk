@@ -3,7 +3,9 @@
 
 Non-zero exit (=> mail alert via OnFailure) if:
   - Maestro's login expires in less than WARN_DAYS days or has expired;
-  - a reachable PC answers with an authentication error, or its login expires soon.
+  - a reachable PC answers with an authentication error, or its login expires soon;
+  - a PC signed in with a one-year token (docs/worker-token.md) is within TOKEN_WARN_DAYS days of its declared end.
+A token without a declared end is only noted.
 A PC that is off or unreachable is only noted (no alert: it may legitimately be off).
 """
 import base64
@@ -24,6 +26,7 @@ if _DISPATCH not in _sys.path:
 import i18n  # noqa: E402
 
 WARN_DAYS = 5
+TOKEN_WARN_DAYS = 14  # one-year token: also the threshold of the badge of the desk (`warn_days` of health.json)
 now = dt.datetime.now(dt.timezone.utc)
 problems, lines = [], []
 # Read by the web interface. DAILY reading (8 am) of the logins: never the "reachable" state of the moment
@@ -39,22 +42,44 @@ def days_left(when: dt.datetime) -> float:
     return (when - now).total_seconds() / 86400
 
 
-# Only the expiry date leaves the PC (never the token): field refreshTokenExpiresAt.
-EXPIRY_PS = ("$ProgressPreference='SilentlyContinue'; $p=Join-Path $env:USERPROFILE '.claude\\.credentials.json'; "
+# Only the expiry date leaves the PC (never the token): field refreshTokenExpiresAt. A one-year token
+# (CLAUDE_CODE_OAUTH_TOKEN) wins over that login: only its presence is tested, its value is never expanded.
+TOKEN_MARK = "one-year-token"
+EXPIRY_PS = ("$ProgressPreference='SilentlyContinue'; "
+             f"if(Test-Path Env:CLAUDE_CODE_OAUTH_TOKEN){{'{TOKEN_MARK}'; exit}}; "
+             "$p=Join-Path $env:USERPROFILE '.claude\\.credentials.json'; "
              "if(Test-Path $p){(Get-Content $p -Raw|ConvertFrom-Json).claudeAiOauth.refreshTokenExpiresAt}")
 
 
-def pc_expiry(machine: dict) -> dt.datetime | None:
+def pc_login(machine: dict) -> tuple[bool, dt.datetime | None]:
+    """(signed in with a one-year token, expiry of the classic login). (False, None) = unknown."""
     if machine.get("shell", "cmd") not in ("cmd", "powershell"):
-        return None
+        return False, None
     enc = base64.b64encode(EXPIRY_PS.encode("utf-16-le")).decode()
     try:
         r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", machine["host"],
                             f"powershell -NoProfile -EncodedCommand {enc}"], capture_output=True, text=True, timeout=60)
     except subprocess.TimeoutExpired:
-        return None
+        return False, None
+    if re.search(rf"^\s*{TOKEN_MARK}\s*$", r.stdout, re.M):
+        return True, None
     m = re.search(r"^\s*(\d{12,14})\s*$", r.stdout, re.M)
-    return dt.datetime.fromtimestamp(int(m.group(1)) / 1000, dt.timezone.utc) if m else None
+    return False, dt.datetime.fromtimestamp(int(m.group(1)) / 1000, dt.timezone.utc) if m else None
+
+
+def token_end(machine: dict) -> dt.datetime | None:
+    """Declared end of the token: `token_until` (YYYY-MM-DD) of the machine in config.json; None = absent or not a
+    date. Noon UTC: the same day in the browser whatever its time zone."""
+    try:
+        return dt.datetime.strptime(machine.get("token_until"), "%Y-%m-%d").replace(hour=12, tzinfo=dt.timezone.utc)
+    except (TypeError, ValueError):
+        return None
+
+
+def token_status(machine: dict) -> dict:
+    """What health.json says of a machine signed in with a one-year token."""
+    end = token_end(machine)
+    return {"login": "token", "warn_days": TOKEN_WARN_DAYS, **({"expires": end.isoformat()} if end else {})}
 
 
 # 1. Maestro's login (host)
@@ -98,16 +123,20 @@ for name, machine in server.load_config()["machines"].items():
             out = obj
         elif obj.get("type") == "rate_limit_event":
             quota = server.quota_of(obj)
+    # Also after an error: `claude auth login` does not repair a PC that uses a token
+    token, exp = (False, None) if local else pc_login(machine)
+    signed = token_status(machine) if token else {}
     if out is None:
-        status["machines"][name] = {"state": "error"}
+        status["machines"][name] = {"state": "error", **signed}
         problems.append(i18n.t("health.reponse_illisible_de_claude", name, (r.stderr or r.stdout)[-200:].strip()))
         continue
     if out.get("is_error"):
-        status["machines"][name] = {"state": "error"}
-        problems.append(i18n.t("health.erreur_lancer_claude_auth_login_sur", name, out.get('result')))
+        status["machines"][name] = {"state": "error", **signed}
+        problems.append(i18n.t("health.erreur_jeton", name, out.get('result')) if token else
+                        i18n.t("health.erreur_lancer_claude_auth_login_sur", name, out.get('result')))
         continue
     msg = f"{name} : OK"
-    status["machines"][name] = {"state": "ok"}
+    status["machines"][name] = {"state": "ok", **signed}
     if quota:
         status["machines"][name]["quota"] = {**quota, "at": now.timestamp()}
     if local:  # same login as Maestro, already checked (and reported) at step 1
@@ -115,8 +144,18 @@ for name, machine in server.load_config()["machines"].items():
             status["machines"][name]["expires"] = status["maestro"]["expires"]
         lines.append(msg + " (" + i18n.t("health.connexion_de_maestro") + ")")
         continue
-    exp = pc_expiry(machine)
-    if exp:
+    if token:
+        exp = token_end(machine)
+        if exp:
+            left = days_left(exp)
+            msg += i18n.t("health.jeton_valable", format(exp, '%Y-%m-%d'), format(left, '.0f'))
+            if left < TOKEN_WARN_DAYS:
+                problems.append(i18n.t("health.jeton_a_renouveler", name, format(exp, '%Y-%m-%d')))
+        elif machine.get("token_until"):
+            msg += i18n.t("health.jeton_date_illisible", machine["token_until"])
+        else:
+            msg += i18n.t("health.jeton_sans_date")
+    elif exp:
         left = days_left(exp)
         status["machines"][name]["expires"] = exp.isoformat()
         msg += i18n.t("health.connexion_valable_jusqu_au_j", format(exp, '%Y-%m-%d'), format(left, '.0f'))

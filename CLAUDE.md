@@ -10,6 +10,7 @@ the **engine** with Claude Code. The Producer's own role is `prompts/producer.md
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | **Entry point.** Principle, flow, services, data on the host, repository map |
 | [docs/install.md](docs/install.md) | Installing the host and the workers, instance folder, `maestro` commands, troubleshooting |
+| [docs/worker-token.md](docs/worker-token.md) | One-year token of a worker PC (`CLAUDE_CODE_OAUTH_TOKEN`), declared end `token_until`, daily check and badge, installing, checking, going back |
 | [docs/configuration.md](docs/configuration.md) | Every setting, its environment variable and default, precedence, instance folder |
 | [docs/modules.md](docs/modules.md) | Optional modules: manifest, discovery, activation, desk API |
 | [docs/run.md](docs/run.md) | Module `run` (off by default): "Run on <machine>" on the Producer's `run:<machine>` blocks, server checks, SSH execution, timeout and stop, journal `run.jsonl`, GUI and interactive commands, risks |
