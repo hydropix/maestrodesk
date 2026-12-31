@@ -5,7 +5,7 @@
 3. a language without a voice sheet (`voice_<lang>.txt`): English.
 
     python3 voice_lang.py            prints the language (install.sh)
-    python3 voice_lang.py --check    one line on the installed voice; exit 1 when it cannot start (maestro doctor)
+    python3 voice_lang.py --check    one line on the program and the voice installed; exit 1 when it cannot start (maestro doctor)
 """
 import os
 import sys
@@ -81,7 +81,7 @@ def main(args):
     except OSError:
         print(f"no voice for speak_lang = {lang} (one of: {', '.join(sheets())})")
         return 1
-    gone = [f for f in files if not (home() / f).is_file()]
+    gone = [f for f in ("pocket-tts", *files) if not (home() / f).is_file()]
     print(f"{lang}: {files[1]}" + (f"; missing: {', '.join(gone)}: sh ~/modules/speak/install.sh" if gone else ""))
     return 1 if gone else 0
 
