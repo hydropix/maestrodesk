@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "dispatch"))
 import tmuxscreen  # noqa: E402
 import test_nettoyage as tn  # noqa: E402
+from steady_clock import stamp  # noqa: E402
 
 
 class Killed(BaseException):
@@ -96,6 +97,7 @@ class Base(tn.Base):
         old = self.path.stem
         self.path = self.path.with_name(f"session-{next(self.n) + 1}.jsonl")
         self.path.write_text(json.dumps({"type": "derived-from", "sessions": [{"id": old, "via": "clear"}]}) + "\n")
+        stamp(self.path)
 
     def restart(self):
         """New desk process: only the disk and the terminal remain."""

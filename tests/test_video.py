@@ -302,7 +302,7 @@ class TestNavigateur(unittest.TestCase):
         tid = self.f.task("Vidéo cassée", f"Fait.\n\nFICHIER: {self.f.out / 'casse.webm'}")
         b.screen(1500, 950)
         b.goto(self.f.s.base + "/")
-        b.wait("typeof MaestroLayout === 'object'", 20)
+        b.wait("typeof MaestroLayout === 'object' && !!MaestroLayout.boot && document.getElementById('o-console').style.left !== ''", 20)  # app.js run
         f = f"{{ task: '{tid}', n: 0, name: 'casse.webm', ext: 'webm', kind: 'file', machine: 'labo' }}"
         b.js(f"lbOpen([{f}], 0)")
         b.wait("!lb.msg.hidden && lb.msg.textContent.startsWith('vidéo illisible')", 20)

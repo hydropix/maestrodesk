@@ -5,6 +5,7 @@ in a fake transcript. Run: ~/dispatch/.venv/bin/python -m unittest tests.test_ne
 import os, sys  # noqa: E401
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lang_fr  # noqa: E402,F401  (French texts verified: MAESTRO_LANG=fr, tests/lang_fr.py)
+from steady_clock import stamp  # noqa: E402  (transcript, note and desk compared by date)
 import datetime as dt
 import importlib.util
 import itertools
@@ -25,7 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def iso(age=0.0):
-    return (dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=age)).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+    return dt.datetime.fromtimestamp(time.time() - age, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
 
 PARTS = ("producer_tmux", "session_reset")  # files taken out of web/app.py that read the names replaced by these tests
@@ -153,6 +154,7 @@ class Base(unittest.TestCase):
     def new_session(self):
         self.path = self.tmp / "transcripts" / f"s{next(self.n) + 1}.jsonl"
         self.path.write_text("")
+        stamp(self.path)
         time.sleep(0.01)
 
     def write(self, **d):
@@ -160,6 +162,7 @@ class Base(unittest.TestCase):
         d.setdefault("uuid", str(uuid.uuid4()))
         with self.path.open("a") as f:
             f.write(json.dumps(d) + "\n")
+        stamp(self.path)
 
     def user_msg(self, text, age=0.0):
         self.write(type="user", message={"role": "user", "content": text}, origin={"kind": "human"}, timestamp=iso(age))
@@ -179,6 +182,7 @@ class Base(unittest.TestCase):
         """Full handover turn: note written, "ready", end of turn."""
         time.sleep(0.01)
         self.handoff.write_text("# note\n## Tâches en cours\n- 1207-x : relire")
+        stamp(self.handoff)
         self.maestro("prêt", context=60_000)
 
     def tick(self, n=1):
@@ -417,6 +421,56 @@ class TestUserDAbord(Base):
         self.assertEqual(self.cleared(), 0)
         self.assertEqual(self.reset.step, "pending")
         self.assertIsNone(self.reset.last)
+
+    def just_before_clear(self, happens):
+        """`happens` runs between the decision to send /clear and the check under the lock of the terminal."""
+        self.start()
+        self.maestro_writes_note()
+        orig, seen = self.app.user_first, []
+
+        def late(sent):
+            seen.append(self.app.SEND_LOCK.locked())
+            time.sleep(0.01)
+            happens()
+            return orig(sent)
+        put(self.app, user_first=late)
+        try:
+            self.tick()
+        finally:
+            put(self.app, user_first=orig)
+        self.assertEqual(seen, [True], "checked once, no send can slip in")
+        self.assertEqual((self.cleared(), self.tmux.typed, self.tmux.line), (0, [], ""), "nothing typed")
+        self.assertEqual((self.reset.step, self.reset.last), ("pending", None), "same request, another note first")
+
+    def test_main_reprise_juste_avant_clear(self):
+        """The Producer starts working again by itself (end of a background wait): /clear would cut its turn."""
+        self.just_before_clear(lambda: self.maestro("je reprends", end=False))
+        self.assertIn("a repris la main", self.reset.wait)
+
+    def test_note_depassee_juste_avant_clear(self):
+        """An event received and dealt with in between: at rest again, but the note does not tell it."""
+        def event():
+            self.write(type="user", message={"role": "user", "content": self.app.EVENT_TAGS[0] + " tâche finie"})
+            self.maestro("vu")
+        self.just_before_clear(event)
+        self.assertIn("nouvelle note", self.reset.wait)
+
+    def test_note_depassee_sans_redemarrage(self):
+        """Same event before the decision: no key at all, then a second note and /clear."""
+        self.start()
+        self.maestro_writes_note()
+        time.sleep(0.01)
+        self.write(type="user", message={"role": "user", "content": self.app.EVENT_TAGS[0] + " tâche finie"})
+        self.maestro("vu")
+        self.tick()
+        self.assertEqual((self.cleared(), self.reset.step, self.tmux.typed), (0, "pending", []))
+        self.assertIn("nouvelle note", self.reset.wait)
+        self.tick()
+        self.assertEqual((self.reset.step, len(self.sent)), ("handoff", 2))
+        self.maestro_writes_note()
+        self.tick()
+        self.assertEqual(self.cleared(), 1)
+        self.assertTrue(self.reset.last["ok"], self.reset.last)
 
     def test_consigne_absorbee_pas_user(self):
         self.user_msg("salut", age=300)
