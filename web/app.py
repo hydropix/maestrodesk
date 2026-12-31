@@ -75,7 +75,7 @@ from task_view import (ACTIVITY_TAIL, MACHINE_HIST, TOOL_ARG, _DIR_INFO, _OLD_RO
                        slips_view, task_detail, task_dirs, task_file, task_row, unreachable_cause, usage_view)
 import task_talk  # noqa: E402  (talking to a task from its window)
 from task_talk import (ASKED, ASKING, ASK_ARGS, ASK_CONTEXT, ASK_COOLDOWN, ASK_DEFAULT, ASK_LOCK, ASK_PARALLEL,  # noqa: E402,F401
-                       ASK_PROMPT, ASK_QUESTION_MAX, ASK_SYSTEM, ASK_TAIL, CLAUDE, COPYING, COPYING_LOCK, COPY_WAIT,
+                       ASK_PROMPT, ASK_QUESTION_MAX, ASK_SYSTEM, ASK_TAIL, CLAUDE, COPYING, COPYING_LOCK, COPY_POLL, COPY_WAIT,
                        Busy, FOLLOW_LOCK, FOLLOW_STATES, TASK_ID, WORKER_ATTACH_MAX, _event_lines, ask_context, ask_task,
                        direct_follow_up, dismiss_task, maestro_token_fresh, task_file_wait, with_lines,
                        worker_attachments)
@@ -623,9 +623,14 @@ class Handler(BaseHTTPRequestHandler):
         self._json(421, {"error": i18n.t("srv.hote_non_autorise")})
         return False
 
+    def _file_error(self, e, check, **more):
+        """Copy in progress: 202 for a check only. The file itself was asked: 503, a browser saves the body of any 2xx."""
+        copying = e.code == 202
+        self._json(503 if copying and not check else e.code, {"error": str(e), **({"copying": True, **more} if copying else {})})
+
     def _file(self):
-        """GET /api/file?task=<id>&n=<index>[&check=1]: file n cited by the task.
-        check=1: copy only (JSON response), to report an error without leaving the page."""
+        """GET /api/file?task=<id>&n=<index>[&check=1[&poll=1]]: file n cited by the task.
+        check=1: copy only (JSON response), to report an error without leaving the page; poll=1: short wait, with the progress."""
         # A page from another site (booby-trapped image...) does not trigger an SSH copy
         if self.headers.get("Sec-Fetch-Site") not in (None, "same-origin", "none"):
             return self._json(403, {"error": i18n.t("srv.origine_refusee")})
@@ -634,14 +639,15 @@ class Handler(BaseHTTPRequestHandler):
             return self._thumb_get(q.get("task", [""])[0], q.get("n", [""])[0])
         if q.get("retry"):
             FILE_CACHE.forget(q.get("task", [""])[0], q.get("n", [""])[0])
+        task, n, check = q.get("task", [""])[0], q.get("n", [""])[0], bool(q.get("check"))
         try:
-            entry, local = task_file_wait(q.get("task", [""])[0], q.get("n", [""])[0])
+            entry, local = task_file_wait(task, n, **({"wait": COPY_POLL} if check and q.get("poll") else {}))
             size = local.stat().st_size
         except files.FileError as e:
-            return self._json(e.code, {"error": str(e), **({"copying": True} if e.code == 202 else {})})
+            return self._file_error(e, check, **(FILE_CACHE.copied(task, n) if e.code == 202 else {}))
         except OSError as e:
             return self._json(500, {"error": f"cache inaccessible : {e}"})
-        if q.get("check"):
+        if check:
             return self._json(200, {"ok": True, "size": size})
         # view=1: HTML board shown in a sandboxed frame (files.HTML_VIEW_CSP); any other type is served as usual
         self._send_file(local, entry, view=bool(q.get("view")) and entry["ext"] in files.HTML_VIEW)
@@ -656,7 +662,7 @@ class Handler(BaseHTTPRequestHandler):
             entry, local = loop_image(q.get("id", [""])[0], q.get("i", [""])[0], retry=bool(q.get("retry")))
             size = local.stat().st_size
         except files.FileError as e:
-            return self._json(e.code, {"error": str(e), **({"copying": True} if e.code == 202 else {})})
+            return self._file_error(e, bool(q.get("check")))
         except OSError as e:
             return self._json(500, {"error": f"cache inaccessible : {e}"})
         if q.get("check"):

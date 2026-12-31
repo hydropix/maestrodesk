@@ -102,6 +102,7 @@
  "ui.chargement": "Loading…",
  "ui.la_machine": "the machine",
  "ui.copie_depuis": "Copying from {0}…",
+ "ui.copie_depuis_pct": "Copying from {0}… {1} %",
  "ui.poser_la_video_sur_le_plan": "Place the video on the map, in a window",
  "ui.video_illisible_dans_ce_navigateur": "video unreadable in this browser",
  "ui.arretee": "stopped",

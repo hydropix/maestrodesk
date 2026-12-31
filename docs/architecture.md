@@ -51,8 +51,12 @@ maestro-events (user service): `when` conditions of the registry → `[event]` m
   dispatch: [tasks](tasks.md#delivered-files)). The desk copies them on request
   (SFTP for PCs, local copy for the host), up to `files.MAX_SIZE` = 500 MB, `scp` timeout `files.COPY_TIMEOUT` = 30 min.
   A copy longer than `COPY_WAIT` (`web/task_talk.py`) = 50 s (a reverse proxy such as Cloudflare cuts a slow answer at about 100 s)
-  goes on in a thread (`app.task_file_wait`): `/api/file` answers **202** `{copying: true}`, a later request joins the
-  same copy (never a second `scp`), and a video or sound player retries every 3 s; images and PDFs are reloaded by hand.
+  goes on in a thread (`app.task_file_wait`): a later request joins the same copy
+  (never a second `scp`). Until its end `/api/file` answers no 2xx: **503** `{copying: true}` for the file itself (a browser
+  saves the body of any 2xx under the name of the file), **202** `{copying: true, done, total}` with `check=1` (bytes, once
+  `scp` has begun; `files.PARTS`). `&poll=1` shortens the wait of a check to `COPY_POLL` = 2 s: `fileReady` (`desk-media.js`)
+  asks that way every second, for the windows and the viewer: "Copying from … x %", then the file is read and "Download"
+  offered. A video or sound player retries every 3 s.
   Files are then served in chunks with `Range` → 206. `files.clean_path` drops a size suffix written after the path
   (`SIZE_SUFFIX`: `(23,7 Mo)`, `(1.2 GB)`, never `(1)` or `(v2)`). The `ssh` probe is tried twice; a machine still
   unreachable answers **503**, and the `ssh` / `scp` stderr is logged (logger `maestro.files`, journal of `maestro-web`).
@@ -385,7 +389,7 @@ code that moves takes its row with it. What each folder is for: [Repository](#re
   `/model`, permission prompt) are untested. The desk banner has never run in a browser (`test_menu_ouvert.Bandeau`
   needs Chromium). The session clean-up waiting before `/clear` is tested with fakes only.
 - Large files (2026-12-12): a real copy of about 500 MB from a Windows PC through a reverse proxy (202, then the player
-  resumes in a real browser), real `scp` throughput against `COPY_TIMEOUT`; large images and PDFs have no automatic retry.
+  resumes in a real browser), real `scp` throughput against `COPY_TIMEOUT`, the progress shown on a real copy, a download on a phone.
 - Files opened in the installed app (2026-12-13): PDF window and viewer, discussion links in the app on
   Android / iPhone and on a computer. Not tried in a real installed app.
 - Sounds (2026-12-14): a real iPhone / Android (tap, lock screen), Safari (`ogg`, `opus` unsupported there), 24-bit or
