@@ -1,13 +1,16 @@
 """Producer's window without the management of its context (docs/session-cleanup.md, "What the desk shows"): nothing in the page
 nor in the texts, `session` of /api/state reduced to what still has a reader; in a browser, header, price of an aside, menu banner."""
+import os, sys  # noqa: E401
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lang_fr  # noqa: E402,F401
 import json
 import re
 import tempfile
 import unittest
 import urllib.request
 
-from tests import test_decisions as td
-from tests import test_layout as tl
+import test_decisions as td  # noqa: E402  (Server)
+import test_layout as tl  # noqa: E402
 
 ROOT = tl.ROOT
 
