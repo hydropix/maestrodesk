@@ -362,6 +362,10 @@ once releases start.
 
 ### Fixed
 
+- Desk: images only cited by the Producer (`FILE:` lines) no longer open a gallery window by themselves when there are two or more:
+  they stay thumbnails, opened by a click. `OPEN:` still opens the file it names, and only that one; a cited `.md` still opens once.
+  A gallery already on the desk stays until it is closed. **Upgrading**: deploy `web`, restart `maestro-web`, reload the pages. See
+  [docs/desk-tools.md](docs/desk-tools.md#showing-a-file).
 - "To decide", on the PC and on the phone: the question asked first is on top. The questions of the tasks came before the registry
   items, the latest first. Chantiers stay above the decisions alone. **Upgrading**: deploy `dispatch` and `web` together, restart
   `maestro-web` and `maestro-events`, reload the pages. See [docs/registry-desk.md](docs/registry-desk.md#order).

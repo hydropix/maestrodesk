@@ -1527,7 +1527,7 @@ for (const [id, w] of Object.entries(wins)) {
 document.addEventListener('error', (e) => { const b = e.target.closest?.('.att-img'); if (b) b.classList.add('att-broken'); }, true);
 
 // Markdown document re-copied by Maestro (FICHIER: line), or any file of an OUVRIR: / OPEN: line (f.open, any format):
-// opened only once in its window, without reopening old messages (new browser); closed, it reopens via its attachment.
+// opened only once in its window (an image of a FICHIER: line: never), without reopening old messages (new browser); closed, it reopens via its attachment.
 const DOCS_FRESH = 30 * 60e3;
 function autoDocs() {
   const done = new Set(autoList('doc') || []), add = [];
@@ -1545,7 +1545,7 @@ function autoDocs() {
       }
     }
     for (const f of it.files) {
-      if (gal && f.kind === 'image') continue; // in the gallery
+      if (gal?.includes(f)) continue; // in the gallery
       const key = docKey(it, f);
       if (!(MD_EXT.has(f.ext) || f.open) || done.has(key)) continue;
       done.add(key); add.push(key);

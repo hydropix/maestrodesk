@@ -67,8 +67,8 @@ sound, `.md`, text): `web/files.py` `OPENED`, `extract(text, opens=True)` called
 `open: true`), `app.js` `autoDocs` (same rules as a cited `.md`: message younger than 30 min, never reopened, not
 when the card is filed in a box, quiet `autoOpen`). The path must be one the desk can serve: a `FILE:` path of a task
 report, or a document of the Producer under `~/.dispatch/files/`; otherwise nothing is attached. A `FILE:` /
-`FICHIER:` line keeps its behaviour (attachment; a `.md` opens by itself). In a worker report an `OUVRIR:` line is
-ignored. Two images or more in one message (`OUVRIR:` or `FICHIER:`): one gallery window instead
+`FICHIER:` line keeps its behaviour (attachment; a `.md` opens by itself, an image never does: thumbnail, opened by a click). In a worker report an `OUVRIR:` line is
+ignored. Two images or more to open in one message (`OUVRIR:` lines): one gallery window instead
 ([gallery](registry-desk.md#gallery-of-images)). For a window to open or close at a given moment, or urgently, use
 `desk_show` / `desk_close`.
 
@@ -85,7 +85,8 @@ ignored. Two images or more in one message (`OUVRIR:` or `FICHIER:`): one galler
 `tests/test_desk.py` (guard, force, archive, journal, boxes against a fake desk serving the real `web/boxes.py`, registration),
 `tests/test_desk_bureau.py` (queue, real `app.py` routes, tools, journal source, wiring). No browser test of `deskTick`.
 `tests/test_postits.py` (`postit` tool, kind `postit`; [postits](postits.md#tests)).
-`tests/test_ouvrir.py` (`OUVRIR:` / `OPEN:` lines: extraction, `cited_files`, worker reports ignored, `autoDocs` condition).
+`tests/test_ouvrir.py` (`OUVRIR:` / `OPEN:` lines: extraction, `cited_files`, worker reports ignored, `autoDocs` condition;
+in node, what `autoDocs` opens: cited images never, designated ones, a `.md` once).
 
 ## Not verified
 

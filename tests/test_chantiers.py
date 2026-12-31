@@ -324,11 +324,11 @@ class DeskWiringTest(unittest.TestCase):
                 self.assertIn(k, keys, (lg, k))
 
     def test_galerie_fichier_seul(self):
-        """2 images or more in one Producer message, OUVRIR: or FICHIER: only: a gallery; one image alone: none."""
+        """Gallery = 2 images or more of OUVRIR: lines; an image of a FICHIER: line never opens by itself."""
         i = self.APP.index("function galOf(")
         body = self.APP[i:self.APP.index("\n}", i)]
         self.assertIn("if (imgs.length < 2) return null;", body)
-        self.assertNotIn(".open", body, "FICHIER: seul suffit")
+        self.assertIn("f.kind === 'image' && f.open", body)
 
     def test_photo_barre_en_haut(self):
         """Image windows (photo, gallery): header bar (fold, close) at the top like the other windows."""

@@ -71,7 +71,7 @@ function openUpdWin(restore) {
   queueMicrotask(() => pollStep(renderUpd));
 }
 // ---------- Gallery: several images of one Producer message (docs/registry-desk.md#gallery) ----------
-// A message whose OUVRIR: / FICHIER: lines cite 2 images or more, one of them at least to open (OUVRIR:): one window
+// A message whose OUVRIR: / OPEN: lines name 2 images or more: one window
 // g:<message id> (wins type 'gal': grid of thumbnails, caption = file name), instead of one window per image. Click =
 // viewer with ‹ › across the gallery. One card for the boxes and the automatic opening (autoSeen.doc: every image marked).
 const galFile = (f) => ({ task: f.task, n: f.n, name: f.name, ext: f.ext, kind: f.kind, inline: !!f.inline, machine: f.machine, path: f.path, rel: f.rel });
@@ -101,12 +101,12 @@ function openGalWin(g, restore, auto) {
   arrived(id, auto, restore);
   if (!restore && !auto) phOpen(id);
 }
-// Images of a Producer message that make a gallery (null: not a gallery)
-// Gallery of a Producer message: 2 images or more, cited by OUVRIR: or FICHIER: (one image alone: unchanged)
+// Images of a Producer message that make a gallery (null: not a gallery): 2 or more to open (OUVRIR:). An image only cited
+// (FICHIER:) never opens by itself: it stays a thumbnail of the message
 function galOf(it) {
-  const imgs = (it.files || []).filter((f) => f.kind === 'image');
+  const imgs = (it.files || []).filter((f) => f.kind === 'image' && f.open);
   if (imgs.length < 2) return null;
-  // message order (the server lists FICHIER: lines before OUVRIR: ones; its indexes n stay as they are)
+  // message order (the server lists a file also cited by FICHIER: before the others; its indexes n stay as they are)
   const text = String(it.text || ''), at = (f) => { const i = [f.path, f.name].map((x) => (x ? text.indexOf(x) : -1)).find((i) => i >= 0); return i ?? Infinity; };
   return imgs.map((f, k) => [at(f), k, f]).sort((x, y) => x[0] - y[0] || x[1] - y[1]).map((x) => x[2]);
 }
