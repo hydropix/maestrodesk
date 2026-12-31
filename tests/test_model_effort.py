@@ -524,13 +524,17 @@ class Consignes(unittest.TestCase):
         self.assertIn(core.MODEL_RULE, brief)
         for words in ("indépendantes et volumineuses", "pas ce que tu finis toi-même", "ni pour vérifier",
                       "sans refaire le travail", "étapes, fichiers, critère de fin",
-                      # frictions 2026-12-13: the lead's context, delegate reading and collecting, measurable report
-                      "protège ton contexte", "relit à chaque tour", "lire ou collecter",
+                      # frictions 2026-12-13: delegate reading and collecting, measurable report
+                      "lire ou collecter",
+                      # opens with the use; judgement stays with the lead; collecte before a long reading
+                      "pour une collecte volumineuse ou un gros travail indépendant", "jugement reste chez toi",
+                      "seulement pour un gros travail indépendant", "plus de 5 gros fichiers", "ne relis pas",
                       "Garde pour toi le raisonnement", "'Sous-agents :'",
                       # audit of 2026-12-18: agents given by dispatch, routing, condensed return
                       "`collecte`", "`execution`", "Opus", "2 000 tokens", "réellement lancé"):
             self.assertIn(words, core.SUBAGENT_RULE)
-        for words in ("en parallèle quand c'est possible", "Vérifie toujours"):  # official audit of 2026-12-10
+        for words in ("protège ton contexte", "cadrage reste flou",
+                      "en parallèle quand c'est possible", "Vérifie toujours"):  # official audit of 2026-12-10
             self.assertNotIn(words, core.SUBAGENT_RULE)
         self.assertLess(brief.index(core.SUBAGENT_RULE), brief.index("Tâche :"))
         meeting = core.MEETING_BRIEF.format(project="p")
@@ -538,7 +542,17 @@ class Consignes(unittest.TestCase):
         self.assertIn("modèle conseillé", meeting)
         self.assertIn(core.SUBAGENT_WHEN, meeting)
         self.assertNotIn("résultat toujours vérifié", meeting)
-        self.assertLess(len(core.SUBAGENT_RULE), 1700)  # a short paragraph
+        self.assertLess(len(core.SUBAGENT_RULE), 1900)  # a short paragraph
+
+    def test_non_verifie(self):
+        rule = core.prompts.render("unverified_rule", lg="fr")
+        self.assertIn(rule, core.WORKER_BRIEF)
+        for words in ("comportement non testé comme fait", "pas regardé une capture", "première phrase",
+                      "« non vérifié »", "pourrait changer la décision"):
+            self.assertIn(words, rule)
+        en = core.prompts.render("unverified_rule", lg="en")
+        for words in ("not looked at a capture", "first sentence", "'not verified'", "decision"):
+            self.assertIn(words, en)
 
     def test_depot_propre_apres_checkin(self):
         """Hygiene rule 5: phantom changes undone after check-in / commit, byte for byte, without cm diff."""

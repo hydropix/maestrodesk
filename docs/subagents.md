@@ -24,8 +24,8 @@ ranks above the project's `.claude/agents/` and the user's `~/.claude/agents/` a
 | `execution` | `sonnet` | `medium` | the task's | a code batch with a well-defined plan (steps, files, done criterion), reviewed by the lead |
 | `Explore` | setting `subagent_model` (empty: the lead's) | `medium` | read only, as `collecte` | replaces the built-in `Explore`, which runs on the lead's model whatever `CLAUDE_CODE_SUBAGENT_MODEL` says |
 
-- Model of a sub-agent, first match: the `model` of the Agent call (the lead may ask for `opus` when the batch needs
-  judgement), the agent's definition, `CLAUDE_CODE_SUBAGENT_MODEL` (setting `subagent_model`, default `sonnet`:
+- Model of a sub-agent, first match: the `model` of the Agent call (the lead may ask for `opus` for a large independent
+  piece of work), the agent's definition, `CLAUDE_CODE_SUBAGENT_MODEL` (setting `subagent_model`, default `sonnet`:
   `general-purpose`), the lead's. `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is not used: it would ignore the call's model.
   Built-in `Plan` keeps the lead's model.
 - Texts of the agents: `AGENT_TEXTS` in `core.py`, short English (read by the models only). The JSON crosses SSH and
@@ -34,9 +34,11 @@ ranks above the project's `.claude/agents/` and the user's `~/.claude/agents/` a
   escaping (`win_arg`); `powershell` with MSVCRT escaping inside PowerShell quotes (Windows PowerShell 5.1 hands `"`
   unescaped to a native program). The `kill_tree` launcher gzips its PowerShell script behind a short bootstrap
   (`-EncodedCommand` is base64 of UTF-16).
-- The instruction (`subagent_rule`, every brief) names both agents, the routing (well-defined batches →
-  `execution`, judgement or unclear scope → Opus, collecting → `collecte`), the brief (goal, sources, bounds, return
-  format) and a return of at most 2 000 tokens, and asks for a `Subagents:` line listing the calls actually made. A
+- The instruction (`subagent_rule`, every brief) opens with the use (voluminous collecting or a large independent
+  piece of work), then names both agents and the routing: well-defined batches → `execution`; collecting →
+  `collecte`, before the lead reads more than 5 large files to understand; judgement stays with the lead; Opus only
+  for a large independent piece of work run in parallel. It gives the brief (goal, sources, bounds, return format)
+  and a return of at most 2 000 tokens, and asks for a `Subagents:` line listing the calls actually made. A
   follow-up's reminder (`follow_up_brief`) adds one sentence (`delegate_reminder`).
 - Meetings are unchanged (read only, no `--agents`).
 
