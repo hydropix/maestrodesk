@@ -162,9 +162,9 @@ function loginFacts(h, now) {
   if (h.login === 'token') {
     const date = day({ year: 'numeric' });
     const left = days == null || days >= h.warn_days ? '' : days < 0 ? i18n.t('ui.jeton_date_passee') : days < 1 ? i18n.t('ui.expire_aujourdhui') : i18n.t('ui.0_j', Math.floor(days));
-    const t = h.state === 'error' ? i18n.t('ui.jeton_a_renouveler') : days == null ? i18n.t('ui.jeton_sans_date') : left && i18n.t('ui.jeton_0', left);
+    const t = h.state === 'error' ? i18n.t('ui.jeton_a_verifier') : days == null ? i18n.t('ui.jeton_sans_date') : left && i18n.t('ui.jeton_0', left);
     return { conn: date && i18n.t('ui.jeton_valable_jusquau_0', date),
-      badge: t ? { t, title: days == null && h.state !== 'error' ? i18n.t('ui.jeton_sans_date_aide') : i18n.t('ui.jeton_renouveler_aide') } : null };
+      badge: t ? { t, title: h.state === 'error' ? i18n.t('ui.jeton_a_verifier_aide') : days == null ? i18n.t('ui.jeton_sans_date_aide') : i18n.t('ui.jeton_renouveler_aide') } : null };
   }
   const t = days != null && days < 7 ? i18n.t('ui.connexion_0', days < 1 ? i18n.t('ui.expire_aujourdhui') : i18n.t('ui.0_j', Math.floor(days))) : h.state === 'error' ? i18n.t('ui.connexion_a_refaire') : '';
   const date = day();

@@ -9,7 +9,7 @@ classic login (Remote Control refuses this token).
 | Subject | Detail |
 |---|---|
 | Where the token is | User environment variable `CLAUDE_CODE_OAUTH_TOKEN` of the Windows account used by SSH. It wins over the classic login, which can stay in place |
-| Where its end date is | `token_until` (`YYYY-MM-DD`) of the machine in `~/.dispatch/config.json` on the host. The date is declared by hand: Claude Code gives no way to read it |
+| Where its end date is | `token_until` (`YYYY-MM-DD`) of the machine in `~/.dispatch/config.json` on the host. The date is declared by hand: no documented way to read it |
 | How the check knows | `dispatch/health_check.py` (08:00) runs `Test-Path Env:CLAUDE_CODE_OAUTH_TOKEN` over SSH, in the environment the tasks get. Only the presence is read, never the value |
 | What it writes | `~/.dispatch/health.json`, entry of the PC: `login: "token"`, `warn_days`, `expires` (declared day, 12:00 UTC; absent without a readable date) |
 
@@ -20,7 +20,7 @@ classic login (Remote Control refuses this token).
 | Declared end 14 days away or more | valid until, days left | none (the date is in the description of the dial) |
 | Less than 14 days, or passed (`TOKEN_WARN_DAYS`) | alert every day, non-zero exit | days left, or "end date passed" |
 | No `token_until`, or not a date | said on the line of the PC, no alert | "token: end date to declare" |
-| Claude answers with an error | alert: renew the token (`claude auth login` would not help) | "token to renew" |
+| Claude answers with an error | alert with the message; if the token is refused, renew it (`claude auth login` would not help) | "token to check" |
 | `token_until` declared, variable absent | classic login followed, the date is ignored | as for a classic login |
 
 Only Windows PCs (`shell` `cmd` or `powershell`) are read, as for the classic login.

@@ -162,7 +162,8 @@ class Badge(unittest.TestCase):
         self.assertEqual(self.facts(10.5, state="ok", **tok)[1], "jeton : 10 j")
         self.assertEqual(self.facts(0.5, state="ok", **tok)[1], "jeton : expire aujourd’hui")
         self.assertEqual(self.facts(-2, state="ok", **tok)[1], "jeton : date de fin dépassée")
-        self.assertEqual(self.facts(300, state="error", **tok)[1], "jeton à renouveler")
+        self.assertEqual(self.facts(300, state="error", **tok)[1], "jeton à vérifier")
+        self.assertIn("Si le jeton est refusé", self.facts(state="error", **tok)[2])
         self.assertEqual(self.facts(state="ok", **tok)[:2], ("", "jeton : date de fin à déclarer"))
         self.assertIn("token_until", self.facts(state="ok", **tok)[2])
         for days in (10.5, -2):
