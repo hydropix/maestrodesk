@@ -1652,64 +1652,10 @@ function renderHead() {
   setText($('#c-run span:last-child'), i18n.t('ui.en_cours_4', run));
   setProp($('#c-run .led'), 'className', 'led' + (run ? ' on' : ''));
   renderPend();
-  renderCtx();
   setProp($('#stop'), 'hidden', !busy);
   renderVoice();
   if (mic.dataset.state === 'idle') mic.title = modActive('voice') && D.voice ? i18n.t('html.dicter_au_producer') : i18n.t('ui.dicter_dans_lapp_claude_meme_conversatio');
 }
-
-// Size of Maestro's session context + session cleanup (reset with a handover note)
-const kTok = (n) => n >= 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + 'M' : Math.round(n / 1000) + 'k';
-let ctxAsk = 0; // button confirmation open since (ms)
-function renderCtx() {
-  const S = D.session;
-  const box = $('#c-ctx');
-  box.hidden = !S;
-  if (!S) return;
-  const confirm = Date.now() - ctxAsk < 6000;
-  const fresh = S.last && Date.now() / 1000 - S.last.at < 600 ? S.last : null;
-  if (!changed('ctx', [S, confirm, fresh, D.online])) return;
-  const n = S.context, pc = n ? Math.min(100, (n / S.window) * 100) : 0;
-  $('.ctx-v b', box).textContent = n ? kTok(n) : '—';
-  const bar = $('.ctx-bar', box);
-  bar.className = 'bar ctx-bar' + (pc >= 90 ? ' alert' : pc >= 75 ? ' warn' : '');
-  bar.innerHTML = `<i style="width:${pc}%"></i>` + (S.mode === 'auto' ? `<b style="left:${(S.auto_context / S.window) * 100}%"></b>` + (S.auto_high ? `<b style="left:${Math.min(100, (S.auto_high / S.window) * 100)}%"></b>` : '') : '');
-  const off = S.mode === 'off';
-  let acts;
-  if (S.step) {
-    const what = S.step === 'pending' ? i18n.t('ui.prevu') : S.step === 'handoff' ? i18n.t('ui.passation') : i18n.t('ui.nettoyage');
-    // why not yet: "1 task running", "Maestro is working"... (in a tooltip and beside it, small)
-    const why = S.step === 'pending' && S.wait ? i18n.t('ui.en_attente_2', S.wait) : S.step === 'handoff' ? i18n.t('ui.le_producer_ecrit_sa_note_de') : '';
-    acts = `<span class="ctx-st" title="${esc(why)}"><span class="led led-o"></span>${what}${S.step === 'pending' && S.wait ? ` <small>· ${esc(S.wait)}</small>` : ''}</span>` + (S.step !== 'clearing' ? ('<button type="button" class="ctx-btn ctx-x" data-ctx="cancel" title="' + i18n.t('ui.annuler_le_nettoyage') + '" aria-label="' + i18n.t('ui.annuler_le_nettoyage') + '">×</button>') : '');
-  } else if (confirm) {
-    acts = ('<button type="button" class="ctx-btn on" data-ctx="yes" title="' + i18n.t('ui.nettoyer_la_session_maintenant_sans_clic') + '">' + i18n.t('ui.confirmer') + '</button>');
-  } else {
-    acts = `<button type="button" class="ctx-btn" data-ctx="ask" title="${off ? i18n.t('ui.nettoyer_la_session_pas_encore_active') : i18n.t('ui.nettoyer_la_session_note_de_passation')}"${off ? ' disabled' : ''}>${i18n.t('ui.nettoyer_ze')}${off ? (' <small>' + i18n.t('ui.bientot') + '</small>') : ''}</button>`;
-  }
-  $('#ctx-acts').innerHTML = acts;
-  const by = S.by === 'auto' ? i18n.t('ui.regle_automatique') : i18n.t('ui.ta_demande_ze');
-  $('#ctx-tip').innerHTML = `<b>${i18n.t('ui.contexte_de_la_session', n ? n.toLocaleString(i18n.locale) + ' tokens' : i18n.t('ui.pas_encore_mesure'))}</b>`
-    + `<p>${i18n.t('ui.tout_ce_que_le_producer_relit', kTok(S.window))}</p>`
-    + `<p>${i18n.t('ui.nettoyer_la_session_repart_dun_contexte')}</p>`
-    + (S.mode === 'auto' ? `<p>${i18n.t('ui.automatique_contexte_au_dela_de_trait', kTok(S.auto_context), kTok(S.base || 45000), S.growth || 600, Math.round((S.auto_idle || 600) / 60), kTok(S.auto_context2 || 55000), Math.round((S.auto_idle2 || 3000) / 60), kTok(S.auto_high || 200000))}</p>` : '')
-    + (off ? ('<p class="ctx-off">' + i18n.t('ui.pas_encore_active_il_faut_ton') + '</p>') : '')
-    + (S.step ? `<p>${i18n.t('ui.en_cours_depuis_ze', by, hhmm(new Date(S.since * 1000).toISOString()), S.step === 'pending' && S.wait ? (` ` + i18n.t('ui.en_attente_3', esc(S.wait))) : '')}</p>` : '')
-    + (fresh ? `<p class="${fresh.ok ? '' : 'ctx-err'}">${fresh.ok ? (fresh.error ? i18n.t('ui.dernier_nettoyage_err_ze', hhmm(new Date(fresh.at * 1000).toISOString()), esc(fresh.error)) : i18n.t('ui.dernier_nettoyage_ze', hhmm(new Date(fresh.at * 1000).toISOString()))) : (fresh.error ? i18n.t('ui.echec_du_nettoyage_err_ze', hhmm(new Date(fresh.at * 1000).toISOString()), esc(fresh.error)) : i18n.t('ui.echec_du_nettoyage_ze', hhmm(new Date(fresh.at * 1000).toISOString())))}</p>` : '');
-}
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && ctxAsk && D) { ctxAsk = 0; renderCtx(); } });
-$('#c-ctx').addEventListener('click', async (e) => {
-  const b = e.target.closest('[data-ctx]');
-  if (!b) return;
-  const a = b.dataset.ctx;
-  if (a === 'ask') { ctxAsk = Date.now(); setTimeout(() => D && renderCtx(), 6100); }
-  else if (a === 'no') ctxAsk = 0;
-  else {
-    ctxAsk = 0;
-    try { const r = await post('/api/session/reset', { action: a === 'cancel' ? 'cancel' : 'request' }); D.session = { ...D.session, ...r.session }; }
-    catch (err) { toast(err.message); }
-  }
-  renderCtx();
-});
 
 // « [pièce jointe : …] » / « [attachment: …] » lines, in either language (i18n.markerRe)
 const PIECE_LINE = new RegExp('^' + i18n.markerRe('attachment') + '(\\S.*?)\\]$', 'gm');
