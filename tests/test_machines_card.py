@@ -368,6 +368,157 @@ class MachinesCard(unittest.TestCase):
         self.load()
         self.assertEqual(self.b.js("[pos['m:dortoir'], [...pcs.out]]"), [at, ["dortoir"]])
 
+    HELD = """(() => { const g = document.querySelector('.pcs-ghost'), a = g?.getBoundingClientRect(), r = document.querySelector('.pcs-ln[data-pc=cave]').getBoundingClientRect(), e = objs.get('m:cave');
+      return { back: !!g, onRow: !!g && ['x', 'y', 'width', 'height'].every((k) => Math.abs(a[k] - r[k]) < 1.5), marks: [document.querySelectorAll('.pcs.to-back').length, e.classList.contains('to-pcs')], at: [...pos['m:cave']] }; })()"""
+    NOT_BACK = {"back": False, "onRow": False, "marks": [0, False]}
+
+    def own_card(self, z=0.6):
+        """« Machines » at the top left of the screen, the card of « cave » to its right -> where it is held."""
+        self.load(z=z)
+        self.b.js("pos.console = [pos.pcs[0], pos.pcs[1] + 1400]; placeObj('console'); pcsOut('cave', true, [pos.pcs[0] + 1300, pos.pcs[1] + 40]); 1")
+        self.b.wait("objs.has('m:cave') && !T")
+        self.view(z)
+        return self.center("[data-obj='m:cave'] > .grip")
+
+    def hold(self, frm, *to):
+        """Takes the card there and moves it to each point -> what the page shows at each."""
+        self.press(*frm)
+        out = []
+        for p in to:
+            self.ev("mouseMoved", *p)
+            out.append(self.b.js(self.HELD))
+        return out
+
+    def not_back(self, got):
+        self.assertEqual({k: got[k] for k in self.NOT_BACK}, self.NOT_BACK)
+
+    def over_pcs(self, dx=300, dy=200):
+        return tuple(self.b.js(f"(() => {{ const r = pcs.el.getBoundingClientRect(); return [r.x + {dx}, r.y + {dy}]; }})()"))
+
+    def test_card_dropped_on_machines(self):
+        """Same end as « Put back »; the pointer decides, not the overlap; Escape brings the card back."""
+        held = self.own_card()
+        rows, at = self.b.js(ORDER), self.b.js("[...pos['m:cave']]")
+        state = "[[...pcs.out], pos['m:cave'], mode, document.querySelectorAll('.pcs-ghost, .to-back, .to-pcs, .obj.lift').length]"
+        over = self.over_pcs()
+        # wide overlap, pointer beside « Machines »: an ordinary move
+        edge = self.b.js("pcs.el.getBoundingClientRect().right")
+        got = self.hold(held, (edge + 12, held[1] + 60))[0]
+        self.not_back(got)
+        self.assertTrue(self.b.js("(() => { const a = objs.get('m:cave').getBoundingClientRect(), b = pcs.el.getBoundingClientRect(); return a.left < b.right - 50 && a.top < b.bottom; })()"), "la fiche recouvre bien un bord")
+        self.release(edge + 12, held[1] + 60)
+        now = self.b.js("[...pos['m:cave']]")
+        self.assertEqual(self.b.js(state), [["cave"], [round(v / 20) * 20 for v in got["at"]], None, 0])
+        self.assertNotEqual(now, at)
+        # over it, then out of it: the signs come and go
+        held = self.center("[data-obj='m:cave'] > .grip")
+        on, away = self.hold(held, over, (held[0], held[1] + 40))
+        self.assertEqual([on["back"], on["onRow"], on["marks"]], [True, True, [1, True]])
+        self.not_back(away)
+        # Escape, over « Machines » then beside it
+        self.ev("mouseMoved", *over)
+        self.assertFalse(self.b.js("laySafe()"), "pas de rechargement pendant le geste")
+        self.key("Escape", 27)
+        self.assertEqual(self.b.js(state), [["cave"], now, None, 0])
+        self.ev("mouseMoved", over[0] + 30, over[1])
+        self.release(*over)
+        self.assertEqual(self.b.js(state), [["cave"], now, None, 0], "le lâcher qui suit ne fait rien")
+        self.hold(held, (held[0] + 60, held[1] + 90))
+        self.key("Escape", 27)
+        self.release(held[0] + 60, held[1] + 90)
+        self.assertEqual(self.b.js(state), [["cave"], now, None, 0])
+        # dropped, with a reading in the middle
+        self.hold(held, over)
+        self.b.js("D.machines[0].place = 'Atelier bis'; pcsRedraw(); 1")
+        self.assertTrue(self.b.js(self.HELD)["back"])
+        for th in ("light", "dark"):
+            self.b.js(f"document.documentElement.setAttribute('data-theme', '{th}'); 1")
+            self.b.settle()
+            self.shot(f"machines-remettre-pendant-{th}")
+        self.release(*over)
+        self.assertEqual(self.b.js("[objs.has('m:cave'), pcs.sel, document.querySelector('.pcs-pane').dataset.pcPane, document.activeElement.dataset.pc]"), [False, "cave", "cave", "cave"])
+        self.assertEqual(self.b.js(state), [[], now, None, 0], "sa place de fiche reste pour le prochain « Détacher »")
+        self.assertEqual(self.b.js(ORDER), rows)
+        self.assertEqual(self.b.js("document.querySelectorAll('.pcs-ln .pcs-mark').length"), 0)
+        for th in ("light", "dark"):
+            self.b.js(f"document.documentElement.setAttribute('data-theme', '{th}'); 1")
+            self.b.settle()
+            self.shot(f"machines-remettre-apres-{th}")
+        lay = self.saved()
+        self.assertEqual([lay["pcs"]["out"], lay["pcs"]["sel"], lay["pos"]["m:cave"]], [[], "cave", now])
+        self.load()
+        self.assertEqual(self.b.js("[objs.has('m:cave'), pcs.sel]"), [False, "cave"])
+
+    def test_card_dropped_other_cases(self):
+        """Another window in front of « Machines », several zooms, a row out of the view of the list, another page of the desk."""
+        held = self.own_card(z=0.4)
+        # the console over a part of « Machines »: there, an ordinary move; beside it, put back
+        self.b.js("pos.console = [pos.pcs[0] + 500, pos.pcs[1] + 60]; placeObj('console'); toFront('console'); 1")
+        front = self.over_pcs(250, 60)
+        self.assertTrue(self.b.js(f"!!document.elementFromPoint({front[0]}, {front[1]}).closest('#o-console')"))
+        behind, free = self.hold(held, front, self.over_pcs(60, 60))
+        self.not_back(behind)
+        self.assertTrue(free["back"] and free["onRow"])
+        self.key("Escape", 27)
+        self.release(*front)
+        self.b.js("pos.console = [pos.pcs[0], pos.pcs[1] + 1400]; placeObj('console'); save(); 1")
+        # a list that scrolls: the row comes into view
+        self.b.js("pcs.el.style.height = '320px'; pcsPut('cave', 3); pcs.list.scrollTop = 0; 1")
+        self.b.settle()
+        self.assertTrue(self.b.js("pcs.list.scrollHeight > pcs.list.clientHeight + 20"))
+        for z in (0.15, 0.4, 0.75):
+            with self.subTest(zoom=z):
+                self.b.js("pcs.list.scrollTop = 0; 1")
+                self.view(z)
+                held = self.center("[data-obj='m:cave'] > .grip")
+                got = self.hold(held, self.over_pcs(200 * z, 150 * z))[0]
+                self.assertTrue(got["back"] and got["onRow"], got)
+                self.assertTrue(self.b.js("(() => { const a = pcs.rows.get('cave').getBoundingClientRect(), b = pcs.list.getBoundingClientRect(); return a.top >= b.top - 1 && a.bottom <= b.bottom + 1; })()"))
+                self.key("Escape", 27)
+                self.release(*held)
+        self.saved()
+        # another page opened before the drop: it takes the layout over when it is used again
+        other = tempfile.TemporaryDirectory(prefix="machines-card-2-")
+        self.addCleanup(other.cleanup)
+        b2 = tl.Cdp(other.name)
+        self.addCleanup(b2.close)
+        b2.screen(1500, 950)
+        b2.goto(self.s.base + "/")
+        b2.wait("layoutReady && objs.has('m:cave')")
+        over = self.over_pcs()
+        self.hold(held, over)
+        self.release(*over)
+        self.assertEqual(self.saved()["pcs"]["out"], [])
+        b2.js("layCheck(); 1")
+        b2.wait("layoutReady && !!pcs.el && !objs.has('m:cave') && pcs.sel === 'cave'", 20)
+
+    def test_card_put_back_with_a_finger(self):
+        """Its handle; a second finger gives the card back; a touch taken away by the system puts nothing back."""
+        held = self.own_card()
+        over = self.over_pcs()
+        self.b.page("Emulation.setTouchEmulationEnabled", enabled=True, maxTouchPoints=2)
+        touch = lambda kind, *pts: self.b.page("Input.dispatchTouchEvent", type=kind, touchPoints=[{"x": x, "y": y, "id": i} for i, (x, y) in enumerate(pts)])
+        at = self.b.js("[...pos['m:cave']]")
+        for end in ("second", "touchCancel", "touchEnd"):
+            with self.subTest(end=end):
+                touch("touchStart", held)
+                touch("touchMove", (held[0] - 40, held[1] + 20))
+                touch("touchMove", over)
+                self.b.wait("!!document.querySelector('.pcs-ghost')", 5)  # touch moves come with the next frame
+                got = self.b.js(self.HELD)
+                self.assertTrue(got["back"] and got["onRow"], got)
+                if end == "second":
+                    touch("touchStart", over, (over[0] + 100, over[1] + 300))
+                    self.b.wait("!document.querySelector('.pcs-ghost')", 5)
+                    self.not_back(self.b.js(self.HELD))
+                    touch("touchEnd")
+                    self.b.settle()
+                    self.view(0.6)
+                else:
+                    touch(end)
+                    self.b.wait("mode === null", 5)
+                self.assertEqual(self.b.js("[objs.has('m:cave'), pos['m:cave'], document.querySelectorAll('.pcs-ghost, .to-back, .to-pcs, .obj.lift').length]"), [end != "touchEnd", at, 0])
+
     def test_row_informs_pane_commands(self):
         """No button on a row; the pane has them all and repeats nothing of the row but the name and the quotas. A shutdown under way: text on the
         row, before the rest, and a button in the pane."""

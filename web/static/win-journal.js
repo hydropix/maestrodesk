@@ -10,11 +10,11 @@ const JR_ID = 'jr', JR_POLL = 60000, JR_SYS = new Set(['deploy', 'svc', 'health'
 const JR_TYPES = [['all', i18n.t('ui.tout_c1')], ['task', i18n.t('ui.taches')], ['ask', i18n.t('ui.questions')], ['sys', i18n.t('ui.systeme')], ['talk', i18n.t('ui.messages')]];
 const JR_GROUPS = [['p', i18n.t('ui.par_projet')], ['m', i18n.t('ui.par_machine')], ['h', i18n.t('ui.par_heure')]];
 const JR_ST = { ok: i18n.t('ui.finie_c1'), err: i18n.t('ui.echec_2'), ask: i18n.t('ui.question_c1'), run: i18n.t('ui.en_cours_3'), cx: i18n.t('ui.annulee_2'), int: i18n.t('ui.interrompue_c1'), queued: i18n.t('ui.en_file'), warn: i18n.t('ui.attention_c1'), todo: i18n.t('ui.promis_c1') };
-const jr = { el: null, data: null, err: '', sig: '', timer: 0, at: 0, q: '', qTimer: 0, fold: {}, seq: 0 };
+const jr = { el: null, data: null, err: '', sig: '', timer: 0, at: 0, q: '', qTimer: 0, fold: {}, seq: 0, soon: 0 };
 WIN_KINDS.jr = {
   id: JR_ID, title: i18n.t('html.journal'), icon: 'jr', tool: true, stay: true,
   open: () => openJrWin(), restore: () => openJrWin(true), wake: () => refreshJr(),
-  close: () => { clearInterval(jr.timer); clearTimeout(jr.qTimer); jr.el = null; jr.sig = ''; jr.data = null; },
+  close: () => { clearInterval(jr.timer); clearTimeout(jr.qTimer); clearTimeout(jr.soon); jr.el = null; jr.sig = ''; jr.data = null; },
   tile: { at: 30, show: () => D?.journal, sub: () => i18n.t('ui.ph_par_jour') }, // desk from before the journal: absent
 };
 const jrW = () => wins[JR_ID] || {};
@@ -79,6 +79,8 @@ async function refreshJr(tick) {
   } catch (e) { if (seq === jr.seq) jr.err = e.message; }
   jr.at = Date.now();
   renderJr();
+  clearTimeout(jr.soon); // first reading of the Producer's transcripts still going on: ask again shortly
+  if (jr.data?.producer?.ready === false && !jr.err) jr.soon = setTimeout(() => refreshJr(true), 2000);
 }
 function jrSub(e) {
   const st = e.st ? `<span class="jr-st st-${e.st}">${esc(e.k === 'dec' ? { ask: i18n.t('ui.a_decider_2'), todo: i18n.t('ui.promis_c1'), ok: i18n.t('ui.tranchee'), cx: i18n.t('ui.abandonnee') }[e.st] || e.st : e.k === 'task' && e.st === 'ask' ? (e.ans ? i18n.t('ui.repondue') : i18n.t('ui.attend_c1')) : e.k === 'meet' ? (e.st === 'run' ? i18n.t('ui.en_cours_3') : i18n.t('ui.conclue_c1')) : JR_ST[e.st] || e.st)}</span>` : '';
@@ -139,6 +141,35 @@ function jrKpis(list) {
     [cost >= 0.01 ? jrMoney(cost) : '—', i18n.t('ui.equiv_api'), 'cost']];
   return `<div class="jr-kpis">${k.map(([v, l, c, x]) => `<div class="jr-kpi ${c}" title="${esc(v + ' ' + l + (x || ''))}"><b>${esc(v)}${x ? `<small>${esc(x)}</small>` : ''}</b><span class="lbl">${esc(l)}</span></div>`).join('')}</div>`;
 }
+// Fourteen days in columns (docs/journal.md): tasks above, the Producer below, its share in percent under each column.
+const jrDayName = (day) => new Date(day + 'T12:00').toLocaleDateString(i18n.locale, { weekday: 'short', day: 'numeric', month: 'short' });
+function jrColumn(x, max, H, on, today) {
+  const px = (v) => (v > 0 ? Math.max(2, v / max * H).toFixed(1) : 0);
+  const none = x.share == null, share = none ? '—' : x.share;
+  const tip = i18n.t('ui.jr_pu_tip', jrDayName(x.day), x.p == null ? '—' : jrMoney(x.p), jrMoney(x.t), none ? '—' : x.share + ' %') +
+    (x.open ? '\n' + i18n.t('ui.jr_pu_open') : '');
+  return `<button type="button" class="jr-pu-c${x.day === on ? ' on' : ''}" data-jr-day="${esc(x.day === today ? '' : x.day)}" title="${esc(tip)}" aria-label="${esc(tip)}"${x.day === on ? ' aria-current="date"' : ''}>` +
+    `<span class="jr-pu-st">${x.t > 0 ? `<i class="jr-pu-t" style="height:${px(x.t)}px"></i>` : ''}${x.p > 0 ? `<i class="jr-pu-p" style="height:${px(x.p)}px"></i>` : ''}${!(x.t > 0) && !(x.p > 0) ? '<i class="jr-pu-0"></i>' : ''}</span>` +
+    `<b>${share}</b><span>${+x.day.slice(8)}</span></button>`;
+}
+function jrHead(d) {
+  const pu = d.producer, x = pu.days.find((v) => v.day === d.day);
+  if (!pu.ready) return { money: '', text: i18n.t('ui.jr_pu_reading') };
+  if (!x || x.p == null) return { money: '—', text: i18n.t('ui.jr_pu_none') };
+  const text = x.share == null ? i18n.t('ui.jr_pu_nothing') :
+    i18n.t('ui.jr_pu_share', x.share) + (pu.usual == null ? '' : i18n.t('ui.jr_pu_usual', pu.usual));
+  return { money: jrMoney(x.p), text, note: !x.open ? '' : x.day === d.today ? i18n.t('ui.jr_pu_today') : i18n.t('ui.jr_pu_open') };
+}
+function jrBand(d) {
+  const pu = d.producer;
+  if (!pu) return ''; // desk server from before the band
+  const max = Math.max(0.01, ...pu.days.map((x) => (x.p || 0) + x.t)), H = isPhone() ? 72 : 90, h = jrHead(d);
+  const key = (c, t) => `<span><i class="${c}"></i>${t}</span>`;
+  return `<section class="jr-pu" aria-label="${esc(i18n.t('ui.jr_pu_label'))}"><div class="jr-pu-h">${h.money ? `<b>${esc(h.money)}</b>` : ''}<span>${h.text}</span>` +
+    `<span class="jr-pu-leg">${key('jr-pu-p', i18n.t('html.producer'))}${key('jr-pu-t', i18n.t('ui.taches_2'))}<span>${i18n.t('ui.jr_pu_bold')}</span></span></div>` +
+    (h.note ? `<div class="jr-pu-note">${esc(h.note)}</div>` : '') +
+    `<div class="jr-pu-cols">${pu.days.map((x) => jrColumn(x, max, H, d.day, d.today)).join('')}</div></section>`;
+}
 function jrSpark(d) {
   const max = Math.max(1, ...d.spark.map((b) => b[0]));
   return `<span class="jr-spark" aria-hidden="true">${d.spark.map(([n, e, a]) => `<i class="${e ? 'e' : a ? 'a' : ''}" style="height:${n ? 2 + Math.round(14 * n / max) : 1}px"></i>`).join('')}</span>`;
@@ -182,7 +213,8 @@ function renderJr() {
     html = `<div class="jr-qh">${!list.length ? i18n.t('ui.aucun_resultat_pour_c1', esc(jr.q)) : i18n.many(list.length) ? i18n.t('ui.n_resultats_pour_c1', list.length, esc(jr.q)) : i18n.t('ui.n_resultat_pour_c1', list.length, esc(jr.q))}${d.more ? (` ` + i18n.t('ui.et_de_plus_precise_la_recherche', d.more)) : ''}</div>` +
       [...byDay].map(([k, rows]) => `<div class="jr-dayh"><span class="lbl">${esc(jrDayLabel(k, d.today))}</span><hr></div><div class="jr-flat">${rows.map((e) => jrRow(e, 'h')).join('')}</div>`).join('');
   } else {
-    html = jrKpis(base) + (list.length ? jrGroups(list, w.grp || 'p') : `<div class="win-msg">${all.length ? i18n.t('ui.rien_pour_ce_filtre') : i18n.t('ui.rien_ce_jour_la')}</div>`);
+    // The band is a figure of the whole day: hidden when one machine is shown, its share would be wrong
+    html = jrKpis(base) + (w.mach ? '' : jrBand(d)) + (list.length ? jrGroups(list, w.grp || 'p') : `<div class="win-msg">${all.length ? i18n.t('ui.rien_pour_ce_filtre') : i18n.t('ui.rien_ce_jour_la')}</div>`);
   }
   domPatch(main, html);
   main.scrollTop = same ? top : 0;
@@ -193,12 +225,15 @@ function renderJr() {
 }
 // Journal sources: ids sent by web/journal.py (SOURCES, French words), shown in the desk's language
 const jrSrcName = (k) => ({ 'tâches': i18n.t('ui.src_taches'), 'réunions': i18n.t('ui.src_reunions'), 'registre': i18n.t('ui.src_registre'),
-  'déploiements': i18n.t('ui.src_deploiements'), 'santé': i18n.t('ui.src_sante'), 'hygiène': i18n.t('ui.src_hygiene') }[k] || k);
+  'déploiements': i18n.t('ui.src_deploiements'), 'santé': i18n.t('ui.src_sante'), 'hygiène': i18n.t('ui.src_hygiene'),
+  producer_usage: i18n.t('ui.src_producer_usage') }[k] || k);
 function jrText() {
   const d = jr.data; if (!d) return '';
   const list = jrView();
   const head = jr.q ? i18n.t('ui.journal_recherche', jr.q) : i18n.t('ui.journal_jour_c1', jrDayLabel(d.day, d.today), d.day);
-  return head + '\n' + list.slice().reverse().map((e) => {
+  const h = d.producer?.ready && !jr.q && !jrW().mach ? jrHead(d) : null;
+  const band = h ? `${h.money} ${h.text.replace(/<[^>]+>/g, '')}\n` : '';
+  return head + '\n' + band + list.slice().reverse().map((e) => {
     const sub = jrSub(e).replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
     return `${jrTime(e)}  ${e.m ? '[' + e.m + '] ' : ''}${e.p && !JR_SYS.has(e.k) ? e.p + ' · ' : ''}${e.t}${sub ? ' — ' + sub : ''}${e.c ? ' (' + jrMoney(e.c) + ')' : ''}`;
   }).join('\n');

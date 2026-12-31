@@ -7,6 +7,8 @@ tasks (`tasks/<id>/`), meetings (`tasks/meetings/`), registry (`open-loops.json`
 (startups of maestro-web / maestro-voice / maestro-events, health readings, hygiene purges) and
 Director messages (Producer transcripts).
 
+The band of fourteen days (what the Producer itself consumes beside the tasks) comes from `producer_usage.py`.
+
 Each source is read in a try: an unreadable source is reported (`sources[name].error`) without
 blocking the others. Caches: tasks by file signature, transcripts by offset (appends
 only), journald 60 s, all events EVENTS_TTL s.
@@ -26,6 +28,7 @@ if _DISPATCH not in _sys.path:
     _sys.path.insert(0, _DISPATCH)
 import i18n  # noqa: E402
 import lines  # noqa: E402  (web/lines.py)
+import producer_usage  # noqa: E402  (web/producer_usage.py)
 
 EVENTS_TTL = 15          # s: full re-read at most every 15 s (the desk re-reads every 60 s)
 JOURNALD_TTL = 60        # s: journalctl relaunched at most once a minute
@@ -105,6 +108,7 @@ class Journal:
         self._tr = {}         # transcript -> (inode, offset of the first line not read in full, events)
         self._jd = {}         # journald source -> (instant, events)
         self._all = (0, [], {})
+        self.usage = producer_usage.ProducerUsage(self.transcripts, self._price)
 
     # ---------- sources ----------
 
@@ -583,6 +587,25 @@ class Journal:
                             "x": text[:TEXT_MAX], "d": " · ".join(x for x in [where, i18n.t("srv.dicte") if voice else ""] if x)})
         return out
 
+    # ---------- what the Producer consumes (band of fourteen days) ----------
+
+    def _price(self, model, usage):
+        """Dollars of one response, API equivalent: the price table of the engine (dispatch/token_usage.py)."""
+        ds = self.dispatch
+        rate = ds.INPUT_PRICE[ds.model_family(model) or "opus"]
+        return ds._tok_weight(ds._tok(usage)) * rate / 1e6
+
+    def _producer(self, events, sessions, sources, day, today):
+        """(band, sources): the reading goes on in its thread, `ready` False while the first one is not over."""
+        self.usage.refresh()
+        figures, first = self.usage.figures(skip=sessions) if self.usage.ready else ({}, None)
+        bad = self.usage.unreadable
+        src = {"n": len(self.usage), "since": first}
+        if bad:
+            src["error"] = _short(", ".join(bad), 160)
+        band = producer_usage.band(figures, first, events, day, today)
+        return {"ready": self.usage.ready, **band}, {**sources, "producer_usage": src}
+
     # ---------- assemblage ----------
 
     SOURCES = (("tâches", "tasks"), ("réunions", "meetings"), ("registre", "loops"), ("maestro-events", "events_log"),
@@ -642,13 +665,15 @@ class Journal:
         t0 = time.time()
         with self.lock:
             events, sources = self.all_events()
+            sessions = {row["session"] for _, row in self._tasks.values() if row["session"]}
         today = day_of(t0)
         if not day or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
             day = today
         days = self._days(events)
         days.setdefault(today, {"day": today, "n": 0, "tasks": 0, "spark": [[0, 0, 0] for _ in range(SPARK)]})
         sel = [e for e in events if day_of(e["at"]) == day]
-        res = {"day": day, "today": today, "now": t0, "days": sorted(days.values(), key=lambda d: d["day"], reverse=True),
+        band, sources = self._producer(events, sessions, sources, day, today)
+        res = {"producer": band, "day": day, "today": today, "now": t0, "days": sorted(days.values(), key=lambda d: d["day"], reverse=True),
                "events": sel, "kpi": self._kpi(sel), "sources": sources}
         q = " ".join(str(q or "").split()).lower()
         if q:

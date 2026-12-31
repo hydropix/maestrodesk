@@ -1,7 +1,7 @@
 'use strict';
 /* MaestroDesk: card « Machines » (docs/machines-card.md): one row of fixed height per PC, in the order the user gave, and a
    pane for the chosen one (a second one when wide). Tasks never change its size, its place nor the order of its rows. A PC
-   can leave it for a card of its own (m:<machine>, pc-cards.js); its row stays. A row only informs: nothing in it has an action
+   can leave it for a card of its own (m:<machine>, pc-cards.js) and come back, dropped on it (pcsBackDrag); its row stays. A row only informs: nothing in it has an action
    or a cursor of its own; tooltips give the details. Three gestures: click = choose the PC, drag = order, drag onto the floor = card of its own. On the phone: the list, then one panel per PC.
    Each row and each pane is written on its own (machPut), so that scroll, selection and a drag go on.
    Loaded after pc-cards.js and before app.js, whose names it uses at the call only. */
@@ -310,6 +310,44 @@ function pcsDragStart(e, ln) {
   const up = (ev) => { if (ev.pointerId === d.id) end(true); }, stop = (ev) => { if (ev.pointerId === d.id) end(false); };
   const key = (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); end(false); } };
   addEventListener('pointermove', move, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', stop, true); addEventListener('keydown', key, true);
+}
+
+// ---------- a card put back by dropping it on « Machines » ----------
+// The move itself is the one of every window (app.js, mode 'move'; s = its `start`). The pointer decides, not the card: « Machines »
+// must be what is under it, the held card aside; another window in front, a bar or an overlap alone do nothing. Shown: the
+// place it goes back to (its row) and « Machines » outlined. Escape, a second finger: the card where it was taken
+function pcsBackDrag(s, pid) {
+  const el = objs.get(s.id), name = s.id.slice(2);
+  let ghost = null;
+  const clear = () => { ghost?.remove(); ghost = null; pcs.el.classList.remove('to-back'); el.classList.remove('to-pcs'); };
+  const off = () => { removeEventListener('keydown', key, true); removeEventListener('pointerdown', other, true); clear(); };
+  // The place it had is kept in the layout, as with the button: « Detach » finds it again
+  const cancel = () => { off(); mode = null; pos[s.id] = [s.ox, s.oy]; if (objs.has(s.id)) placeObj(s.id); el.classList.remove('lift', 'to-box'); drawMini(); save(); };
+  const key = (ev) => { if (ev.key === 'Escape' && s.moved) { ev.preventDefault(); ev.stopPropagation(); cancel(); } };
+  const other = (ev) => { if (ev.pointerId !== pid) cancel(); };
+  addEventListener('keydown', key, true); addEventListener('pointerdown', other, true);
+  return {
+    over(x, y) {
+      const t = document.elementsFromPoint(x, y).find((n) => !el.contains(n)), ln = pcs.rows.get(name);
+      if (!t || !ln || !pcs.el.contains(t)) { clear(); return; }
+      if (!ghost) {
+        ghost = Object.assign(document.createElement('div'), { className: 'pcs-ghost row' });
+        ghost.innerHTML = `<span class="eng">${esc(placeOf(name))}</span><span>${i18n.t('ui.pcs_remettre_ici')}</span>`;
+        world.appendChild(ghost);
+        pcs.el.classList.add('to-back'); el.classList.add('to-pcs');
+        const a = ln.getBoundingClientRect(), b = pcs.list.getBoundingClientRect(); // its row brought into the view of the list
+        pcs.list.scrollTop += (a.top < b.top ? a.top - b.top : a.bottom > b.bottom ? a.bottom - b.bottom : 0) / V.z;
+      }
+      const c = pcs.el.getBoundingClientRect(), r = ln.getBoundingClientRect();
+      Object.assign(ghost.style, { left: pos[PCS_ID][0] + (r.left - c.left) / V.z + 'px', top: pos[PCS_ID][1] + (r.top - c.top) / V.z + 'px', width: r.width / V.z + 'px', height: r.height / V.z + 'px' });
+    },
+    end(drop) { // -> true: nothing left to do for the move
+      const on = !!ghost;
+      if (on) cancel(); else off();
+      if (on && drop) pcsOut(name, false);
+      return on;
+    },
+  };
 }
 
 function pcsInit() {

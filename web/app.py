@@ -1211,6 +1211,7 @@ def memory_probes():
         return lambda: fn(_JOURNAL["obj"]) if _JOURNAL["obj"] is not None else 0
     return {"journal_tasks": jr(lambda j: len(j._tasks)), "journal_files": jr(lambda j: len(j._tr)),
             "journal_messages": jr(lambda j: sum(len(v[2]) for v in list(j._tr.values()))), "journal_events": jr(lambda j: len(j._all[1])),
+            "journal_responses": jr(lambda j: len(j.usage)),
             "chat_items": lambda: len(TRANSCRIPT.items), "docs": lambda: len(DOCS.cache), "titles": lambda: len(TITLES),
             "dir_info": lambda: len(_DIR_INFO), "old_rows": lambda: len(_OLD_ROWS), "quota_seen": lambda: len(QUOTAS.seen),
             "copying": lambda: len(COPYING), "out_cache": lambda: len(dispatch._OUT_CACHE),
