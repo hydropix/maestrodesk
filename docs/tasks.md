@@ -33,7 +33,8 @@ strings, not translated; see the i18n page.
   `ScheduleWakeup`, `CronCreate`, `CronDelete`, `RemoteTrigger`) and `PublishPlugin`, which waits for a human "yes":
   publishing a plugin is an action for the Director in an interactive session (meetings deny it too). Not verified:
   a real worker trying `PublishPlugin` (the refusal is the CLI's, not tested here).
-- A detached `sh -c` wrapper writes `out.json` and `exit`; it survives a restart of the MCP server.
+- A detached `sh -c` wrapper writes `out.json` and `exit`; it survives a restart of the MCP server. `exit` is written
+  as `exit.tmp` then renamed: whoever sees it never reads it empty (an empty `exit` counts as `failed`).
 - **A task ends at its final `result` line**, because a worker may leave a test server that keeps the SSH connection
   open. Only a new turn (`assistant`, `user`, `system/init`), a running background task or an unread injected message
   cancels that end; any other event written after it (`ui_…`, `commands_changed` after a plugin install, unknown) does

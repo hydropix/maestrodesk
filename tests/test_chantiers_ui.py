@@ -91,6 +91,13 @@ class TestChantiers(unittest.TestCase):
         with urllib.request.urlopen(self.s.base + "/api/state", timeout=10) as r:
             return {l["id"]: l for l in json.loads(r.read())["open_loops"]}
 
+    def answered(self, lid, timeout=10):
+        """Mark of the answer on the server: posted by the page after the send, so after the texts it shows at once."""
+        end = time.monotonic() + timeout
+        while not self.state()[lid]["answered_at"]:
+            self.assertLess(time.monotonic(), end, f"{lid}: no answered mark on the server")
+            time.sleep(0.1)
+
     def test_a_decider_chantier(self):
         b = self.b
         self.load()
@@ -254,7 +261,7 @@ class TestChantiers(unittest.TestCase):
         b.wait("window.__sent.length === 2", 5)
         self.assertEqual(b.js("window.__sent[1]"), "Fait : test-pont (jeu) — Tester le pont")
         b.wait("document.getElementById('c-todo').textContent.trim() === 'À faire (1)'", 5)
-        self.assertTrue(self.state()["test-pont"]["answered_at"])
+        self.answered("test-pont")
         # drop the other one: "Drop…" reveals the why, nothing sent before "Confirm the drop"
         b.wait("!!document.querySelector('.afwin [data-af-drop]')", 5)
         b.js("document.querySelector('.afwin [data-af-drop]').click()")
@@ -264,7 +271,7 @@ class TestChantiers(unittest.TestCase):
         b.js("document.querySelector('.afwin .af-drop').requestSubmit()")
         b.wait("window.__sent.length === 3", 5)
         self.assertEqual(b.js("window.__sent[2]"), "Abandon : sauvegarde (maison) — Brancher le disque de sauvegarde · Pourquoi : Plus de disque")
-        self.assertTrue(self.state()["sauvegarde"]["answered_at"])
+        self.answered("sauvegarde")
         b.wait("document.getElementById('c-todo').textContent.trim() === 'À faire (0)'", 5)
         # fold: stays open, bar only
         b.js("document.querySelector(\"[data-obj='af'] .win-min\").click()")

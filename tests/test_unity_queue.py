@@ -6,6 +6,7 @@ Run: python3 -m unittest tests.test_unity_queue (Linux: fcntl)."""
 import os, sys  # noqa: E401
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lang_fr  # noqa: E402,F401  (French texts verified: MAESTRO_LANG=fr, tests/lang_fr.py)
+import steady_clock  # noqa: E402,F401  (order of arrival = time.time() of each task)
 import importlib
 import json
 import shutil

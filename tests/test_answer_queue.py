@@ -5,6 +5,7 @@ Run: ~/dispatch/.venv/bin/python -m unittest tests.test_answer_queue"""
 import os, sys  # noqa: E401
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lang_fr  # noqa: E402,F401  (MAESTRO_LANG=fr)
+import steady_clock  # noqa: E402,F401  (before answer_queue, which keeps time.time as a default value)
 import json
 import re
 import time
@@ -73,7 +74,7 @@ class Base(ti.Base):
             for d in map(json.loads, p.read_text().splitlines()):
                 if d.get("type") == "user" and d["message"]["content"] != "salut":
                     rows.append((d["timestamp"], d["message"]["content"]))
-        return [t for _, t in sorted(rows)]
+        return [t for _, t in sorted(rows, key=lambda r: r[0])]  # same millisecond: order of the file
 
 
 class Order(Base):

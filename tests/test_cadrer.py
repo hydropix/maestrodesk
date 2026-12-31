@@ -95,6 +95,11 @@ class TestCadrer(unittest.TestCase):
         l, t, r, bt = self.b.js(f"{RECT}({json.dumps(sel)})")
         return (l + r) / 2, (t + bt) / 2
 
+    def center_on(self, oid, z):
+        """Object at the center of the screen at level z. A level alone (goView(V.x, V.y, z)) zooms around the origin of the
+        map: how far the object slides depends on where it opened, sometimes out of the screen."""
+        self.b.js(f"(() => {{ const r = rectOf({json.dumps(oid)}); goView(vp.clientWidth / 2 - (r.x + r.w / 2) * {z}, vp.clientHeight / 2 - (r.y + r.h / 2) * {z}, {z}, true); }})()")
+
     def on_screen(self, oid, margin=0):
         l, t, r, bt = self.b.js(f"{RECT}('[data-obj=\"{oid}\"]')")
         return l >= margin - 1 and t >= margin - 1 and r <= self.W - margin + 1 and bt <= self.H - margin + 1
@@ -194,7 +199,8 @@ class TestCadrer(unittest.TestCase):
         mid = json.dumps(self.mid)
         sel = f'[data-obj={json.dumps(self.mid)}]'
         # Expected target: the same view as F (frameObj), computed then undone
-        b.js(f"goView(V.x, V.y, 0.4, true); toFront({mid})")  # zoomed out: the bar is drawn and hit
+        self.center_on(self.mid, 0.4)  # zoomed out: the bar is drawn and hit
+        b.js(f"toFront({mid})")
         v0 = b.js("[V.x, V.y, V.z]")
         b.js(f"frameObj({mid})"); self.settle()
         want = b.js("[V.x, V.y, V.z]")
@@ -212,7 +218,7 @@ class TestCadrer(unittest.TestCase):
             self.assertAlmostEqual(a, w, delta=1)
 
         # 2. Double-click on a word of the text -> word selected, view unchanged
-        b.js(f"goView(V.x, V.y, V.z * 0.7, true)")
+        self.center_on(self.mid, b.js("V.z * 0.7"))
         v1 = b.js("[V.x, V.y, V.z]")
         wx, wy = b.js(f"""(() => {{ const p = [...document.querySelectorAll({json.dumps(sel + ' .win-md p')})].find((p) => {{
             const r = p.getBoundingClientRect(); return r.top > 150 && r.bottom < innerHeight - 150; }});

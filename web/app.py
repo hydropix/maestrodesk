@@ -222,6 +222,7 @@ try:
 except auth.AuthConfigError as e:
     AUTH, AUTH_ERROR = None, e
 MAX_MESSAGE = 20_000
+DRAIN_MAX = 64 * 1024 * 1024  # bytes read of a body refused for its size; beyond, the connection is cut
 
 STATIC_FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
@@ -632,6 +633,16 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header(name, value)
         self.end_headers()
 
+    def _too_long(self, length, limit):
+        """Body refused for its size. Read all the same, up to DRAIN_MAX: closing on an unread body cuts the connection of a
+        browser that is still sending, and the refusal never gets there."""
+        if length <= limit:
+            return False
+        left = min(length, DRAIN_MAX)
+        while left > 0 and (got := len(self.rfile.read(min(left, 65536)))):
+            left -= got
+        return True
+
     def _json(self, code, obj):
         if self.begun:  # file cut half-way: nothing is added to what the browser saves, the connection is cut
             raise ConnectionAbortedError("answer already begun")
@@ -738,7 +749,7 @@ class Handler(BaseHTTPRequestHandler):
         task_id, n = q.get("task", [""])[0], q.get("n", [""])[0]
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            if length > files.THUMB_MAX:
+            if self._too_long(length, files.THUMB_MAX):
                 raise files.FileError(413, i18n.t("srv.vignette_trop_grosse"))
             tp = self._thumb_of(task_id, n)
             data = self.rfile.read(length)
@@ -847,7 +858,7 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             return self._json(400, {"error": i18n.t("srv.longueur_invalide")})
-        if length > uploads.MAX_SIZE:
+        if self._too_long(length, uploads.MAX_SIZE):
             return self._json(413, {"error": i18n.t("srv.fichier_trop_gros_max_mo", uploads.MAX_SIZE // 1024 // 1024)})
         name = urllib.parse.unquote(self.headers.get("X-Filename", ""))[:300]
         try:
@@ -908,7 +919,7 @@ class Handler(BaseHTTPRequestHandler):
     def _post(self):
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            if length > BODY_MAX.get(self.path, MAX_MESSAGE * 4):
+            if self._too_long(length, BODY_MAX.get(self.path, MAX_MESSAGE * 4)):
                 raise ValueError(i18n.t("srv.message_trop_long"))
             data = json.loads(self.rfile.read(length) or b"{}")
             if launches(self.path):  # body read first: closing on an unread body could lose the reply

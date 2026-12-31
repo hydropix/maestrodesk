@@ -47,7 +47,7 @@ class TestZoomTrajectoire(unittest.TestCase):
         b.screen(self.W, self.H)
         b.page("Emulation.setFocusEmulationEnabled", enabled=True)
         b.goto(self.w.base + "/")
-        b.wait("typeof MaestroLayout === 'object' && !!MaestroLayout.boot && document.getElementById('o-console').style.left !== ''", 20)
+        b.wait("typeof MaestroLayout === 'object' && !!MaestroLayout.boot && document.getElementById('o-console').style.left !== '' && objs.has('pcs')", 20)  # pcs: created by the first /api/state
         b.js("window.__errs = []; addEventListener('error', (e) => window.__errs.push(String(e.message)));"
              "for (const id of Object.keys(wins)) closeWin(id);")
 

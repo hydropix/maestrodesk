@@ -610,7 +610,9 @@ class TestBoitesNavigateur(unittest.TestCase):
         self.assertFalse(b.js(f"!!document.querySelector(\"{box}\")"))
         # reload: the remaining box comes back to its place, folded if it was
         b.js(f"winMin('bx:{nb['id']}', true)")
-        b.settle()
+        end = time.time() + 10  # the page saves 1.8 s later; the one that loads reads the layout of the server
+        while time.time() < end and not ((self.f.s.layout_of() or {}).get("wins", {}).get(f"bx:{nb['id']}") or {}).get("min"):
+            time.sleep(0.2)
         b.goto(self.base + "/")
         b.wait(f"typeof mbLoaded !== 'undefined' && mbLoaded && objs.has('bx:{nb['id']}')", 20)
         self.assertTrue(b.js(f"objs.get('bx:{nb['id']}').classList.contains('min')"))
@@ -1085,4 +1087,5 @@ class TestBoitesNavigateur(unittest.TestCase):
         tap("#ph-body [data-mb=keep]")
         self.assertFalse(b.js("!!document.querySelector('#ph-body .mbox-ask')"))
         self.assertEqual(b.js("window.__errs"), [])
+        self.end_srv(lambda bs: len(bs[0]["items"]) == 4)  # the card just filed again: the next browser reads the server
         b.close(); self.brs.remove(b)

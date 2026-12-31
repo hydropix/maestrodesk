@@ -57,9 +57,11 @@
     return Math.round(Math.min(k, Math.max(Math.min(k, uiFloor(dpr)), z)) * 100) / 100;
   }
   let uiK = 1;
-  function applyUiScale() {
+  function applyUiScale() { // `uiscale`: for what measured itself at the former scale (horloge.js)
+    const was = uiK;
     uiK = uiScale(innerWidth, innerHeight, window.devicePixelRatio, screenClass() === 'phone');
     document.documentElement.style.setProperty('--ui-k', uiK);
+    if (uiK !== was) dispatchEvent(new Event('uiscale'));
   }
 
   // Send to the server: batched, skipped if nothing changed since the last successful send (or the read).

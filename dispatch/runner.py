@@ -105,12 +105,15 @@ track() {
 }
 close_in() { ( flock -w 20 9 || exit 1; [ "$(sent)" -le "$(reads)" ] || exit 1; : > "$T/inbox.closed" ) 9>> "$T/inbox.lock"; }
 closed() { [ -z "$S" ] || ( flock -w 20 9; : > "$T/inbox.closed" ) 9>> "$T/inbox.lock"; }
+# in one move: a reader that sees `exit` never finds it empty (= failed task)
+end_with() { echo "$1" > "$T/exit.tmp" && mv -f "$T/exit.tmp" "$T/exit"; }
 cut() {
   track; closed
   [ -n "$UNIT_STOPS_ALL" ] || : > "$T/leftover"
   kill $p 2>/dev/null
   wait $p
-  if grep '"type":"result"' "$T/out.json" | tail -n 1 | grep -q '"is_error":true'; then echo 1; else echo 0; fi > "$T/exit"
+  if grep '"type":"result"' "$T/out.json" | tail -n 1 | grep -q '"is_error":true'; then x=1; else x=0; fi
+  end_with $x
   exit 0
 }
 if [ -n "$S" ]; then
@@ -173,7 +176,7 @@ if [ $c = 255 ] && [ -z "$UNIT_STOPS_ALL" ]; then
     fi ;;
   esac
 fi
-echo $c > "$T/exit"
+end_with $c
 """
 
 # ---------- local tasks (the host itself) ----------

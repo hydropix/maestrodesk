@@ -206,17 +206,26 @@ const VT_W = 480;
 function vthumbGrab(src) {
   return new Promise((ok, ko) => {
     const v = Object.assign(document.createElement('video'), { muted: true, preload: 'auto', playsInline: true });
-    let done = false;
+    let done = false, sought = false, painted = false;
     const end = (fn, x) => { if (done) return; done = true; clearTimeout(t); v.removeAttribute('src'); v.load(); fn(x); };
     const t = setTimeout(() => end(ko, new Error(i18n.t('ui.delai_depasse'))), 45000);
     v.onerror = () => end(ko, new Error(i18n.t('ui.video_illisible')));
+    // `seeked` may come before the frame is painted: the canvas would get the frame shown before, or nothing (black)
+    const frame = () => v.requestVideoFrameCallback?.((_, m) => { if (done) return; if (Math.abs(m.mediaTime - v.duration / 2) > Math.min(1, v.duration / 4)) { frame(); return; } painted = true; draw(); });
+    const middle = () => { frame(); v.currentTime = v.duration / 2; };
     v.onloadedmetadata = () => {
-      if (Number.isFinite(v.duration) && v.duration > 0) { v.currentTime = v.duration / 2; return; }
+      if (Number.isFinite(v.duration) && v.duration > 0) { middle(); return; }
       v.currentTime = 1e9; // WebM without duration (MediaRecorder): seeking to the end makes it known
-      v.ondurationchange = () => { if (Number.isFinite(v.duration)) { v.ondurationchange = null; v.currentTime = v.duration / 2; } };
+      v.ondurationchange = () => { if (Number.isFinite(v.duration)) { v.ondurationchange = null; middle(); } };
     };
     v.onseeked = () => {
       if (!Number.isFinite(v.duration) || Math.abs(v.currentTime - v.duration / 2) > 0.5 + v.duration * 0.05) return;
+      sought = true;
+      setTimeout(() => { painted = true; draw(); }, v.requestVideoFrameCallback ? 2000 : 0); // no painting reported (tab hidden): what there is
+      draw();
+    };
+    const draw = () => {
+      if (done || !sought || !painted) return;
       const w = Math.min(VT_W, v.videoWidth || VT_W), h = Math.round(w * (v.videoHeight || 9) / (v.videoWidth || 16));
       const c = Object.assign(document.createElement('canvas'), { width: w, height: h });
       c.getContext('2d').drawImage(v, 0, 0, w, h);

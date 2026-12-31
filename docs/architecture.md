@@ -188,6 +188,7 @@ Every request that reaches a route gets an answer, body `{error}` (`web/app.py` 
 |---|---|
 | Refusal of a store (layout, boxes, post-its…) | Its own code |
 | `ValueError`; body of a POST that is not a JSON object | GET 404, POST 400 with `sent: false` (`/api/upload`, `/api/file/thumb` and the modules: without `sent`) |
+| Body too long (message, image of a video, upload) | 400 or 413, once the body has been read (`_too_long`, 64 MB at most; beyond, connection cut) |
 | Disk or remote PC (`OSError`, `RuntimeError`) | 503 with the message of the error (500 "cache inaccessible" for `/api/file`, `/api/loop/image`, `/api/file/thumb`). "Notifications unavailable" only on `/api/push/key` |
 | Anything else | 500 "internal error: <type>", traceback in the journal. No `sent`: the page asks `/api/send/check` before giving a text back |
 | Failure once the answer has begun (file cut half-way) | Connection cut: nothing may be added to what the browser saves |
