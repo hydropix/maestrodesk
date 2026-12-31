@@ -478,7 +478,7 @@ function renderVoice() {
 function micCancelClick(target) { if (rec && CX === target) { audioCtx(); if (!rec.auto) beep('cancel'); rec.cancelled = true; rec.recorder.stop(); } }
 
 function writeAbout(project) {
-  const v = msgEl.value.replace(/^Sur (?:ce PC \([^)]*\)|[\w.-]+), /, '');
+  const v = msgEl.value.replace(/^Sur [\w.-]+, /, '');
   msgEl.value = i18n.t('ui.sur', project, v);
   phHome();
   if (!isVisible('console')) centerOn('console');

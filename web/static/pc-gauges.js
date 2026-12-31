@@ -48,8 +48,9 @@ const phase = () => `--ph:-${Math.round((document.timeline?.currentTime ?? perfo
 // (--k = start of the lead) takes the --ahead tint.
 const paceDot = (w, ring) => (w && w.pace != null ? `<i class="pace ${ring}${w.ahead ? ' ahead' : ''}" style="--a:${w.pace / 100}turn"></i>` : '');
 const kOf = (w) => (w && w.ahead ? w.pace : w ? w.pc : 0);
+// title null: no tooltip (row of pc-list.js), the label stays
 function dialHtml(Q, busy, title, cls = '') {
-  return `<div class="dial ${cls}${busy ? ' busy' : ''}${Q.five ? '' : ' dim'}${Q.stale ? ' stale' : ''}${Q.crit ? ' crit' : ''}" data-tm role="img" aria-label="${esc([Q.aria, ...Q.tips].join('. '))}" title="${esc([title, ...Q.tips].join('\n'))}"
+  return `<div class="dial ${cls}${busy ? ' busy' : ''}${Q.five ? '' : ' dim'}${Q.stale ? ' stale' : ''}${Q.crit ? ' crit' : ''}" data-tm role="img" aria-label="${esc([Q.aria, ...Q.tips].join('. '))}" ${title == null ? '' : `title="${esc([title, ...Q.tips].join('\n'))}"`}
     style="--c5:${Q.c5};--c7:${Q.c7};--p5:${Q.p5}%;--p7:${Q.p7}%;--k5:${kOf(Q.five)}%;--k7:${kOf(Q.week)}%;${phase()}${critPhase()}">
     <div class="dial-gap"><div class="dial-wk"><div class="dial-core"><b>${Q.five ? Q.p5 : '—'}</b>${Q.five ? '<small>%</small>' : ''}</div></div></div>
     ${paceDot(Q.five, 'p5')}${paceDot(Q.week, 'p7')}

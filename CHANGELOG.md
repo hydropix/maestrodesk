@@ -212,9 +212,10 @@ once releases start.
 
 - Card « Machines »: no button on the rows any more. A click chooses the machine, a drag changes the order, and dropping a row on
   the background of the desk detaches the machine there (dashed outline while dragging; nothing over another window, Escape
-  cancels). Shut down, screen, « Detach » (now an icon, like « Put back »), renaming and writing to the Producer are in the pane. The
-  pane no longer repeats its row, and its tasks are in one column over the whole width. Order with the keyboard: Alt + ↑ ↓ on the
-  row. **Upgrading**: deploy `dispatch` (texts) and `web` together, restart `maestro-web`, reload the pages. See
+  cancels). Nothing in a row has an action, a tooltip or a cursor of its own: shut down, screen, « Detach » (now an icon,
+  like « Put back ») and renaming are in the pane. The pane no longer repeats its row, and its tasks are in one column over the whole width. Order with the keyboard: Alt + ↑ ↓ on the
+  row. The card has the see-through frame of the cards of PCs. A click on the name of a machine no longer writes it in the
+  message to the Producer, anywhere; Shift + click still renames it. **Upgrading**: deploy `dispatch` (texts) and `web` together, restart `maestro-web`, reload the pages. See
   [docs/machines-card.md](docs/machines-card.md).
 - Module `speak`, answer out loud: the microphone closes after 3 s without a voice instead of 4.5, counted from the end of the opening
   sound; still 1.5 s of silence after an answer. Clearer opening sound, a different one when it closes, larger sign with the

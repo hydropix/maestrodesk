@@ -8,12 +8,14 @@ the card of one PC: `web/static/pc-cards.js`; dials and gauges: `web/static/pc-g
 
 ## What goes where
 
-The row informs and has **no button**: a click anywhere chooses the PC. Every command is in the pane. The pane does not repeat
+The row only informs. Nothing in it has an action, a link, a tooltip or a cursor of its own; three gestures, for the whole row:
+choose the PC (click, Enter), change its place (drag, Alt + ↑ ↓), take it out to its own card (drag onto the floor; keyboard:
+Enter, then « Detach » in the pane). Every command is in the pane. The pane does not repeat
 its row, always in the list of the same card: only the name comes back, as its title (two panes on a wide card).
 
 | Element | Row | Pane |
 |---|---|---|
-| Name | Text | Click = write to the Producer, Shift + click = rename |
+| Name | Text | Shift + click = rename; a plain click does nothing |
 | Working, idle, off | Light and words | — (off with a meeting open: said here, the row counts the meeting) |
 | « Detach » (icon), buttons of the modules on the first line (`place: 'state'`: screen, shut down) | — | Icons |
 | Quota | Small dial: 5 h share, ring of the week | 5 h: lead on the pace, reset. Week: share, lead, reset |
@@ -25,6 +27,12 @@ its row, always in the list of the same card: only the name comes back, as its t
 | Question or action waiting | Thin slate outline | Same |
 
 The card of a detached PC (`machineHtml`) and the panel of the phone, seen without the list, say everything.
+
+## Frame
+
+The see-through tray of the cards of PCs, `.mat` (its background and shadow come from `app.css`, not copied), with the solid plate
+`.dev` in it: the floor shows around the plate and behind the title. Margins 22 px (14 when the pane is under the list) instead of 30, so that the list and the pane
+keep their room at the size already saved. Phone: neither.
 
 ## Rules
 

@@ -304,7 +304,6 @@ class MachinesCard(unittest.TestCase):
             self.assertIn(word, pane)
         self.assertEqual(self.b.js("document.querySelectorAll('.pcs-pane .q-r').length"), 2, "les deux remises à zéro")
         self.assertEqual(self.b.js("document.querySelectorAll('.pcs-pane :is(.dial, .bar, .pcs-l1 .led)').length"), 0)
-        self.assertEqual(self.b.js("document.querySelectorAll('.pcs-ln :is(button, a, input, [role=button])').length"), 0)
         self.click(".pcs-pane .hact")
         self.assertEqual(self.b.js("[window.__btn, document.querySelector('.pcs-pane [data-pcs-out]').getAttribute('aria-label')]"), ["atelier", "Détacher, Atelier"])
         # one column of tiles, over the whole width
@@ -318,6 +317,41 @@ class MachinesCard(unittest.TestCase):
         self.click(".pcs-pane [data-card-note]")
         self.assertEqual(self.b.js("window.__stop"), "atelier")
         self.shot("machines-volet")
+
+    OWN_ACTION = """[...document.querySelectorAll('.pcs-ln')].flatMap((ln) => [...ln.querySelectorAll('*')].filter((e) => e.closest('button, a, input, select, textarea, summary, label, [tabindex], [contenteditable], [role=button], [role=link], [role=tab]') !== ln
+      || e.hasAttribute('title') || e.tagName === 'title' || [...e.attributes].some((a) => a.name.startsWith('on') || (a.name.startsWith('data-') && a.name !== 'data-tm'))
+      || getComputedStyle(e).cursor !== getComputedStyle(ln).cursor).map((e) => e.outerHTML.slice(0, 120)))"""
+
+    def test_nothing_in_a_row_has_its_own_action(self):
+        """Every element of every kind of row (running, blocked, meeting, alert, off, detached, line of a module): no action, link, tooltip
+        nor cursor of its own, and a real click on each of them chooses the PC and does nothing else."""
+        self.load()
+        self.b.js("""Maestro.modules.define('demo', (desk) => {
+            desk.cardButton({ place: 'state', icon: 'screen', id: 'x', label: 'Demo', click: () => { window.__hit = 1; } });
+            desk.cardNote({ id: 'n', text: (m) => (m.name === 'cave' ? 'Extinction' : ''), click: () => { window.__hit = 1; } }); });
+          window.__state = () => {
+            const T = D.tasks.find((t) => t.state === 'running'); T.blocked = { action: 'Brancher la tablette', since: Date.now() / 1000 - 60 };
+            D.meetings = [{ id: 'rx', project: 'p-bureau', machine: 'bureau', subject: 'Logo', state: 'open', turn: '', created: '2026-01-01 10:00:00', age: 60, turns: 0, projects: ['p-bureau'] }];
+            const g = 2 ** 30, at = Date.now() / 1000;
+            for (const m of D.machines) { m.metrics = { at, cpu: 97, hist: [[0, 99, 50, 0], [0, 97, 50, 0], [0, 97, 50, 0], [0, 97, 50, 0]], ram: { used: 31.5 * g, total: 32 * g }, commit: { used: 10 * g, total: 90 * g }, gpus: [{ util: 9, mem_used: 23900, mem_total: 24000, temp: 90, name: 'GPU' }], disks: [{ id: 'C:', size: 100 * g, free: g }], ...(m.name === 'dortoir' ? { offline: true } : {}) }; m.quota = { at, five_hour: { used: .5, resets: at + 7600 }, seven_day: { used: .3, resets: at + 86400 } }; }
+          }; __state(); pcs.out.add('cave'); pcsRedraw(); 1""")
+        self.assertEqual(self.b.js("['bk', 'al', 'is-off', 'out', 'busy'].map((c) => !!document.querySelector('.pcs-ln.' + c + ', .pcs-ln .' + c))"), [True] * 5, "tous les cas sont là")
+        self.assertEqual(self.b.js(self.OWN_ACTION), [])
+        # real clicks: each element of the row of a PC, the other one being chosen before
+        self.b.js("pcs.out.clear(); pcsRedraw(); 1")
+        self.b.settle()
+        wins = "[objs.size, document.getElementById('msg').value, window.__hit ?? null, !!document.querySelector('.eng-in'), [V.x, V.y, V.z]]"
+        before = self.b.js(wins)
+        for name, other in (("atelier", "bureau"), ("bureau", "atelier"), ("cave", "atelier"), ("dortoir", "atelier")):
+            pts = self.b.js(f"""[...document.querySelectorAll('{self.row(name)} *')].map((e) => {{ const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, r.width * r.height]; }})
+              .filter((p) => p[2] > 0).map((p) => p.slice(0, 2).map(Math.round)).filter((p, i, a) => a.findIndex((q) => q[0] === p[0] && q[1] === p[1]) === i)""")
+            self.assertGreater(len(pts), 10)
+            for x, y in pts:
+                self.b.js(f"__state(); pcs.sel = '{other}'; pcs.prev = ''; pcsRedraw(); 1")
+                self.press(x, y)
+                self.release(x, y)
+                self.assertEqual(self.b.js("pcs.sel"), name, (x, y))
+        self.assertEqual(self.b.js(wins), before)
 
     def test_keyboard_then_a_new_machine_last(self):
         self.load()
