@@ -152,17 +152,15 @@ class TestFichesUtiles(unittest.TestCase):
         rest = [self.task() for _ in range(3)]
         self.all(f"(autoList('rep') || []).includes('{rest[-1]}')")
         self.say("assistant", "Les maquettes du alpha sont prêtes :\n\n" + "\n".join(f"FICHIER: {f}" for f in FILES))
-        # 2 Markdown documents + the gallery of the 2 images (FICHIER: images of one Producer message = one gallery, intended
-        # since 2026-12-14): 4 keys marked (each image of the gallery too)
-        self.all("(autoList('doc') || []).length === 4")
+        # the 2 Markdown documents only: images of FICHIER: lines never open by themselves
+        self.all("(autoList('doc') || []).length === 2")
         time.sleep(12)
         for b in (A, B):
-            # the 4 reports placed (threshold BOX_AT = 4, no burst rule), then the 2 Markdown documents + 1 gallery in the box
+            # the 4 reports placed (threshold BOX_AT = 4, no burst rule), then the 2 Markdown documents in the box
             self.assertEqual(b.js("[...objs.keys()].filter((k) => k.startsWith('r:')).sort()"), sorted([f"r:{t1}"] + [f"r:{t}" for t in rest]))
-            self.assertEqual(b.js("(wins.box?.items || []).length"), 3)
+            self.assertEqual(b.js("(wins.box?.items || []).length"), 2)
             self.assertEqual(b.js("(wins.box?.items || []).filter((it) => it.k === 'file').length"), 2)
-            self.assertEqual(b.js("(wins.box?.items || []).filter((it) => it.k === 'gal').map((it) => it.files.map((f) => f.name))"),
-                             [["alpha-jour.png", "alpha-nuit.png"]])
+            self.assertFalse(b.js("[...objs.keys()].some((k) => k.startsWith('g:'))"), "images citées : aucune galerie")
 
         # 2. Worker question during the Producer's turn, which reads it then takes it up in the registry: never a
         #    row for the worker's question, the registry item in the "To decide" window, opened after its turn

@@ -164,9 +164,9 @@ attente (n) » (`#c-todo`, hidden at 0), phone menu entry (list, then detail wit
 
 ## Gallery of images
 
-A Producer message citing at least two images (`OUVRIR:` and / or `FICHIER:` lines, `galOf` in `web/static/win-update.js`, in message order) opens ONE gallery
+A Producer message with at least two images to open (`OUVRIR:` lines, `galOf` in `web/static/win-update.js`, in message order) opens ONE gallery
 window (`g:<message id>`, layout type `gal`, kicker `IMAGES · n`, grid with names) instead of one window per image;
-a single image keeps its own rules (window only for `OUVRIR:`). Click = viewer with ‹ › over the gallery. For the automatic open and the boxes it is one card (`{k: 'gal', id, files}`,
+a single one opens in its own window. An image only cited (`FICHIER:`) never opens by itself, whatever their number: thumbnail in the message, viewer on a click. Click = viewer with ‹ › over the gallery. For the automatic open and the boxes it is one card (`{k: 'gal', id, files}`,
 `boxes.KEY_RE` `g:…`, `fiches.item_key`); all its image keys are marked in `auto` (never reopened one by one). Other
 files of the message keep their own rules.
 
@@ -202,13 +202,11 @@ picture). The full-screen viewer already had its bar at the top.
   `tests/test_chantiers_ui.py`, `tests/test_decisions.py` and the adapted ones (`test_boite`, `test_fiches_utiles`,
   `test_decision_taille`, `test_cadrer`, `test_classer`, `test_cf_expire`, `test_placement`, `test_repli`,
   `test_dictee_champs`, `test_sans_module`, `test_i18n_ui`). Also not seen: the image window bar at the top
-  (`test_chantiers_ui.test_fenetre_image_barre_en_haut`, shot `image-fenetre.png`) and the gallery from `FICHIER:`
-  lines only (`test_galerie_fichier_seul`). First host run of the browser suite (2026-12-14) failed in
+  (`test_chantiers_ui.test_fenetre_image_barre_en_haut`, shot `image-fenetre.png`). First host run of the browser suite (2026-12-14) failed in
   `test_chantiers_ui`, `test_decisions`, `test_repli`, `test_cadrer`, `test_classer`; fixed from the code without a
   browser (radio names per container, migration sent to the server, gallery in message order, selection following a
   takeover, tests adjusted). Second run: 11 / 13 modules pass; fixed blind again: phone list no longer rendered on PC
-  (`test_a_decider_chantier`: 6 picture cards), `test_fiches_utiles` updated for the gallery of its 2 `FICHIER:`
-  images (4 `doc` keys, gallery card in the box). Full suite with Chromium green in CI on 2026-12-14 (after the
+  (`test_a_decider_chantier`: 6 picture cards), `test_fiches_utiles` updated. Full suite with Chromium green in CI on 2026-12-14 (after the
   « En attente » change: button opens the window directly, counter refreshed after a chantier batch); host run to redo.
 - « Abandonner… » of a thing to do (2026-12-15): static wiring and message text tested (`test_chantiers.test_abandon_branche`);
   browser step in `test_chantiers_ui.test_a_faire` (drop with a why, count to 0) green in CI with Chromium. Not seen
