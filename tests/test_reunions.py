@@ -578,7 +578,7 @@ class Api(unittest.TestCase):
         chat = wait_for(lambda: w.call("/api/state")[1]["chat"])
         self.assertEqual(chat[0]["k"], "meeting")
         self.assertEqual(chat[0]["meeting"], "r1207-101010-abcd")
-        self.assertIsNone(w.call("/api/presence")[1].get("last_bruno"))
+        self.assertIsNone(w.call("/api/presence")[1].get("last_alice"))
 
 
 @unittest.skipUnless(tl.CHROMIUM and tl.VENV_PY.exists(), "Chromium ou venv de dispatch absent")

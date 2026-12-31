@@ -42,7 +42,7 @@ def peer(name, ip, os_="windows", cur=""):
             "OS": os_, "CurAddr": cur}
 
 
-TS = {"Self": {"HostName": "homelab", "Addrs": ["81.0.0.20:1444", "192.168.1.149:41641", "172.30.0.1:41641"]},
+TS = {"Self": {"HostName": "homelab", "Addrs": ["81.0.0.20:1444", "192.168.1.10:41641", "172.30.0.1:41641"]},
       "Peer": {"a": peer("pc-maison", "100.88.0.1", cur="192.168.1.50:41641"),
                "b": peer("pc-studio", "100.72.0.1", cur="82.0.0.99:1372"),
                "c": peer("gpu", "100.96.0.1", cur="82.0.0.99:41641"),

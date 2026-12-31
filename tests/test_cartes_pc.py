@@ -22,7 +22,7 @@ from test_historique_pc import mouse  # noqa: E402
 
 SHOTS = os.environ.get("MAESTRO_SHOTS")
 SLEEP = ["beta", "gamma", "delta", "epsilon"]  # beta: recent end on "active" (task 4)
-SLEEP_B = ["roleplay-b", "unifi-b", "mds-b", "dev-b"]
+SLEEP_B = ["zeta-b", "eta-b", "theta-b", "iota-b"]
 GiB = 2 ** 30
 
 
@@ -48,7 +48,7 @@ class TestCartesPc(unittest.TestCase):
         mach = lambda place: {"host": "local", "shell": "posix", "claude": "true", "transport": "local", "place": place}  # noqa: E731
         projs = {}
         for m, names in (("repos", ["alpha-r", "beta-r"]), ("actif", ["alpha-a", "gamma-a", "devrapport-a"] + SLEEP),
-                         ("attente", ["traduction", "alpha-b", "serveur"] + SLEEP_B), ("eteint", ["bevy", "beta-e"])):
+                         ("attente", ["traduction", "alpha-b", "serveur"] + SLEEP_B), ("eteint", ["kappa", "beta-e"])):
             for n in names:
                 projs[n] = {"machine": m, "path": str(home), "notes": ""}
         (home / "config.json").write_text(json.dumps({
