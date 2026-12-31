@@ -6,8 +6,8 @@ import tempfile
 import unittest
 import urllib.request
 
-import test_decisions as td
-import test_layout as tl
+from tests import test_decisions as td
+from tests import test_layout as tl
 
 ROOT = tl.ROOT
 
