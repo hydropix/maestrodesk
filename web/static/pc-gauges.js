@@ -45,13 +45,15 @@ const CRIT = 95;
 const critPhase = () => `;--pc:-${Math.round((document.timeline?.currentTime ?? performance.now()) % 3200)}ms`;
 const phase = () => `--ph:-${Math.round((document.timeline?.currentTime ?? performance.now()) % 1600)}ms`;
 // Pace marker: small dot placed on the ring at the angle of elapsed time; the share consumed beyond it
-// (--k = start of the lead) takes the --ahead tint.
+// (--k = start of the lead) takes the --ahead tint; before it, the share left up to the marker (--m = its end)
+// takes the pale color of the ring. Marker reached, passed or unknown: --m = --p, no margin.
 const paceDot = (w, ring) => (w && w.pace != null ? `<i class="pace ${ring}${w.ahead ? ' ahead' : ''}" style="--a:${w.pace / 100}turn"></i>` : '');
 const kOf = (w) => (w && w.ahead ? w.pace : w ? w.pc : 0);
+const mOf = (w) => (w ? Math.max(w.pc, w.pace ?? 0) : 0);
 // title null: no tooltip (row of pc-list.js), the label stays
 function dialHtml(Q, busy, title, cls = '') {
   return `<div class="dial ${cls}${busy ? ' busy' : ''}${Q.five ? '' : ' dim'}${Q.stale ? ' stale' : ''}${Q.crit ? ' crit' : ''}" data-tm role="img" aria-label="${esc([Q.aria, ...Q.tips].join('. '))}" ${title == null ? '' : `title="${esc([title, ...Q.tips].join('\n'))}"`}
-    style="--c5:${Q.c5};--c7:${Q.c7};--p5:${Q.p5}%;--p7:${Q.p7}%;--k5:${kOf(Q.five)}%;--k7:${kOf(Q.week)}%;${phase()}${critPhase()}">
+    style="--c5:${Q.c5};--c7:${Q.c7};--p5:${Q.p5}%;--p7:${Q.p7}%;--k5:${kOf(Q.five)}%;--k7:${kOf(Q.week)}%;--m5:${mOf(Q.five)}%;--m7:${mOf(Q.week)}%;${phase()}${critPhase()}">
     <div class="dial-gap"><div class="dial-wk"><div class="dial-core"><b>${Q.five ? Q.p5 : '—'}</b>${Q.five ? '<small>%</small>' : ''}</div></div></div>
     ${paceDot(Q.five, 'p5')}${paceDot(Q.week, 'p7')}
   </div>`;

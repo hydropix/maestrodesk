@@ -35,6 +35,20 @@ the [budget](quota-budget.md)):
 A usage lowered before its reset is therefore seen once the old readings are 45 min old (or the task that carries one ends). No tokens, no network. Not verified: how often
 real task streams carry an old reading.
 
+## Dial on the desk
+
+`dialHtml` (`web/static/pc-gauges.js`), `.dial` (`web/static/app.css`), large (84 px) and small (58 px); outer ring = 5 h,
+inner ring = 7 days. Tests: `tests/test_quota_dial.py`.
+
+| Part of a ring | Color |
+|---|---|
+| Used, up to the pace target | `--o` (5 h), `--v` (7 days); `--r` from 85 % used |
+| Used beyond the pace target | `--ahead` (amber) |
+| Margin: from the used share to the pace marker | Color of the ring mixed into `--track` (`--margin`: 40 % dark, 36 % light). Same pale color when the used part is red, never a pale red |
+| Rest | `--track` |
+
+No margin when the marker is reached or passed, or when there is none (window restarted since the reading, no reset time).
+
 ## Roles and thresholds
 
 `config.json` key `quota_accounts` maps an account name to `{"role": "priority"|"secondary", "5h": {...}, "7d": {...}}`
