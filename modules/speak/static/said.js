@@ -80,17 +80,19 @@ const MaestroSaid = (desk, allowed) => {
     }
     el.hidden = !rows.length;
     // Outline: same width on the screen at any zoom of the desk; items inside a window (scroll boxes cut) and buttons of the header
-    // (close to their neighbours and, on a phone, to the banner) are drawn inside their edge
-    const now = Date.now(), k = desk.isPhone() ? 1 : Math.min(4, 1 / Math.max(desk.zoom, 0.1)), win = { on: [], new: [] }, item = { on: [], new: [] };
+    // (close to their neighbours and, on a phone, to the banner) are drawn inside their edge. A message of the Producer: a still line in
+    // the margin of the conversation instead, which neither touches nor moves its text (margin: 28 px, 14 px on a phone)
+    const now = Date.now(), k = desk.isPhone() ? 1 : Math.min(4, 1 / Math.max(desk.zoom, 0.1)), win = { on: [], new: [] }, item = { on: [], new: [] }, msg = [];
     let next = 0;
     for (const r of rows) {
       const left = since.get(r.id) + PULSE - now;
       if (left > 0) next = next ? Math.min(next, left) : left;
-      for (const s of r.spots) s.marks.forEach((m) => (/^\[data-(ad-sel|af-sel|blk|ph)=|^#chat |^#(c-pend|c-todo|ph-q|ph-menu-btn)$/.test(m) ? item : win)[left > 0 ? 'new' : 'on'].push(m));
+      for (const s of r.spots) s.marks.forEach((m) => (m.startsWith('#chat ') ? msg : (/^\[data-(ad-sel|af-sel|blk|ph)=|^#(c-pend|c-todo|ph-q|ph-menu-btn)$/.test(m) ? item : win)[left > 0 ? 'new' : 'on']).push(m));
     }
     const rule = (sel, css) => (sel.length ? `${sel.join(',')}{${css}}` : '');
     const line = (off) => `outline-style:solid!important;outline-width:${(3 * k).toFixed(1)}px!important;outline-offset:${off}px!important;outline-color:var(--sig-t);`; // colour not important: the pulse animates it
-    const css = rule([...win.on, ...win.new], line(3)) + rule([...item.on, ...item.new], line((-3 * k).toFixed(1))) +
+    const bar = `content:"";position:absolute;top:3px;bottom:3px;right:calc(100% + ${desk.isPhone() ? 6 : 11}px);width:${(3 * k).toFixed(1)}px;border-radius:${(1.5 * k).toFixed(1)}px;background:var(--sig);pointer-events:none`;
+    const css = rule(msg, 'position:relative') + rule(msg.map((m) => m + '::before'), bar) + rule([...win.on, ...win.new], line(3)) + rule([...item.on, ...item.new], line((-3 * k).toFixed(1))) +
       `@media (prefers-reduced-motion:no-preference){${rule([...win.new, ...item.new], 'animation:said-pulse 1.6s ease-in-out infinite')}}`;
     if (sheet.textContent !== css) sheet.textContent = css;
     clearTimeout(timer); if (next) timer = setTimeout(draw, next + 30);

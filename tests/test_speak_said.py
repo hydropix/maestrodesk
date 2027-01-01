@@ -133,6 +133,21 @@ phone = true; poll(); out.push(off('#ph-q'), off('#ph-menu-btn'));
 console.log(JSON.stringify(out));""")
         self.assertEqual(got, ["-6.0px", "-6.0px", "3px", "-3.0px", "-3.0px"])
 
+    def test_message_has_a_line_in_the_margin(self):
+        """No outline nor pulse on a message: a line beside it, of the same width on the screen, gone once looked at."""
+        got = self.js("""
+const out = [], css = () => sheet.textContent, n = (re) => re.exec(css())?.[1];
+const line = () => [css().includes('outline'), css().includes('animation'), n(/::before\\{[^}]*width:([^;]*);/), n(/100% \\+ ([^)]*)\\)/)];
+D.chat = [{ id: 'n1' }]; D.speak_said = [{ id: 'a1', text: 'x', refs: [{ kind: 'message', id: 'n1' }] }];
+show('console'); poll(); out.push(line(), css().startsWith('#chat [data-item="n1"]{position:relative}#chat [data-item="n1"]::before{'));
+desk.zoom = 0.1; poll(); out.push(line());
+phone = true; poll(); out.push(line()); phone = false;
+over('pointermove', '#chat [data-item="n1"]'); out.push(posts.length); // the first 5 s still do not count
+go(5100); over('pointermove', '#chat [data-item="n1"]'); poll(); out.push(posts.length, css());
+console.log(JSON.stringify(out));""")
+        self.assertEqual(got, [[False, False, "6.0px", "11px"], True, [False, False, "12.0px", "11px"], [False, False, "3.0px", "6px"], 0, 1, "\n      @media"[:0] + got[-1]])
+        self.assertNotIn("#chat", got[-1])
+
     def test_click_on_the_button_keeps_the_outline_until_the_item_is_seen(self):
         got = self.js("""
 D.dec = [{ key: 'l:c', title: 'Couleur' }]; D.tasks = [{ id: 't1', title: 'Rendu', state: 'done' }];

@@ -599,6 +599,66 @@ class InTheBrowser(unittest.TestCase):
         self.click(".said .said-t")
         b.wait("['questions', 'decision'].includes(phStack.at(-1)) && document.querySelector('.said').hidden", 5)
 
+    # [gap to the text, width on the screen, room left of the line, height missing, outline, animation], in px of the screen
+    LINE = """((id) => { const e = document.querySelector(`#chat [data-item="${id}"]`), c = getComputedStyle(e, '::before'), r = e.getBoundingClientRect(), k = r.width / e.offsetWidth,
+            w = parseFloat(c.width), g = parseFloat(c.right) - e.offsetWidth; return [g * k, w * k, r.left - (g + w) * k - document.querySelector('#chat').getBoundingClientRect().left,
+            Math.round(r.height / k - parseFloat(c.height)), getComputedStyle(e).outlineStyle, c.animationName]; })"""
+    # offsets of every line of text inside the message, and its size
+    WHERE = """((id) => { const e = document.querySelector(`#chat [data-item="${id}"]`), o = e.getBoundingClientRect(), w = document.createTreeWalker(e, 4), out = [o.width, o.height], r = document.createRange();
+            while (w.nextNode()) { r.selectNodeContents(w.currentNode); for (const q of r.getClientRects()) out.push(q.x - o.x, q.y - o.y, q.width); } return out.map((x) => Math.round(x * 100) / 100); })"""
+    DRAWN = "getComputedStyle(document.querySelector('#chat [data-item=\"%s\"]'), '::before').position === 'absolute'"
+
+    def marked(self, mid, text):
+        """Message `mid` said: a line beside it, clear of its text, whole, still; the text does not move."""
+        b = self.voice_on(env=Fakes.ENV)
+        self.addCleanup(lambda: (b.js("localStorage.removeItem('maestro-theme')"), b.screen(1500, 950)))
+        self.d.add(mid, f"{text}\n\n<!-- say: Message {mid}. -->")
+        b.wait(self.DRAWN % f"{mid}-0", 20)
+        b.js("document.querySelector('#chat').scrollTop = 1e6")
+        for theme in ("light", "dark"):
+            b.js(f"document.documentElement.setAttribute('data-theme', '{theme}')")
+            self.shot(f"filet-{mid}-{theme}.png")
+        gap, width, room, short, outline, moves = b.js(f"{self.LINE}('{mid}-0')")
+        self.assertGreater(gap, 3)
+        self.assertAlmostEqual(width, 3, delta=0.2)
+        self.assertGreater(room, 3)
+        self.assertEqual((short, outline, moves), (6, "none", "none"))
+        with_line = b.js(f"{self.WHERE}('{mid}-0')")
+        b.js("[...document.querySelectorAll('style')].filter((s) => s.textContent.includes('::before')).forEach((s) => { s.disabled = true; })")
+        self.assertEqual(b.js(f"getComputedStyle(document.querySelector('#chat [data-item=\"{mid}-0\"]'), '::before').content"), "none")
+        self.assertEqual(b.js(f"{self.WHERE}('{mid}-0')"), with_line)
+        b.js("[...document.querySelectorAll('style')].forEach((s) => { s.disabled = false; })")
+        return b
+
+    def test_line_in_the_margin_of_a_short_message(self):
+        b = self.marked("n1", "C'est noté.")
+        self.assertEqual(b.js("__errs"), [])
+
+    def test_line_in_the_margin_of_a_long_message(self):
+        """Scrolled, at other zooms (same width on the screen) and on a phone (narrow margin), upright and on its side."""
+        b = self.marked("n2", "Le rapport du mois est prêt, il tient en trois pages et reprend les chiffres de la semaine dernière.\n\n" * 5)
+        b.js("document.querySelector('#chat').scrollTop -= 120")
+        self.shot("filet-defile.png")
+        for zoom in (0.5, 0.25):
+            b.js(f"(() => {{ const r = rectOf('console'); stopAnim(); goView(vp.clientWidth / 2 - (r.x + r.w / 2) * {zoom}, vp.clientHeight / 2 - (r.y + r.h / 2) * {zoom}, {zoom}, true); }})()")
+            b.wait(f"Math.abs({self.LINE}('n2-0')[1] - 3) < 0.2", 15)
+            b.settle()
+            got = b.js(f"{self.LINE}('n2-0')")
+            self.assertTrue(got[0] > 2 and got[2] > 0, got)
+            self.shot(f"filet-zoom-{int(zoom * 100)}.png")
+        self.assertEqual(b.js("__errs"), [])
+        for w, h in ((390, 844), (740, 360)):
+            b.screen(w, h, mobile=True)
+            b.goto(self.d.base + "/")
+            b.wait(f"innerWidth === {w} && isPhone() && Maestro.modules.ready && " + self.DRAWN % "n2-0", 20)
+            b.settle()
+            got = b.js(f"{self.LINE}('n2-0')")
+            self.assertTrue(got[0] >= 5 and got[2] >= 3, got)
+            self.assertEqual(b.js("document.querySelector('#chat').scrollWidth - document.querySelector('#chat').clientWidth"), 0)
+            for theme in ("light", "dark"):
+                b.js(f"document.documentElement.setAttribute('data-theme', '{theme}')")
+                self.shot(f"filet-telephone-{w}-{theme}.png")
+
     def test_muted_screen_stays_silent(self):
         b = self.open(env=Fakes.ENV)
         f = Fakes(self.d)
