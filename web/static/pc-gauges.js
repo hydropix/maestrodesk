@@ -59,7 +59,7 @@ function dialHtml(Q, busy, title, cls = '') {
   </div>`;
 }
 function chipsHtml(Q, none, short) { // short: console header, resume time in the tooltip only
-  const chip = (c, k, p, w) => `<span class="q-chip${w.ahead ? ' ahead' : ''}${p > CRIT ? ' crit' : ''}" data-tm title="${esc(w.tip)}"${p > CRIT ? ` style="${critPhase()}"` : ''}><i style="background:${c}"></i>${k} <b>${p} %</b>${w.ahead ? `<span class="q-ahead" aria-label="${i18n.t('ui.en_avance_de_points_sur_le', p - w.pace)}">+${p - w.pace}</span>` : ''}${short ? '' : `<span class="q-r">${w.fresh ? i18n.t('ui.repartie') : '↻ ' + resetAt(w.reset)}</span>`}</span>`;
+  const chip = (c, k, p, w) => `<span class="q-chip${w.ahead ? ' ahead' : ''}${p > CRIT ? ' crit' : ''}" data-tm title="${esc(w.tip)}"${p > CRIT ? ` style="${critPhase()}"` : ''}><i style="background:${c}"></i>${k} <b>${i18n.t('ui.pourcent', p)}</b>${w.ahead ? `<span class="q-ahead" aria-label="${i18n.t('ui.en_avance_de_points_sur_le', p - w.pace)}">+${p - w.pace}</span>` : ''}${short ? '' : `<span class="q-r">${w.fresh ? i18n.t('ui.repartie') : '↻ ' + resetAt(w.reset)}</span>`}</span>`;
   return Q.five ? chip(Q.c5, '5 h', Q.p5, Q.five) + (Q.week ? chip(Q.c7, i18n.t('ui.sem'), Q.p7, Q.week) : '') : `<span class="q-none">${none}</span>`;
 }
 // PC resources (metrics_probe.py, every minute): gauge color based on SEUILS (seuils.js)
@@ -92,10 +92,10 @@ function resParts(x) {
     disk: worst && { ...worst, lvl: dlvl(worst), others: disks.filter((d) => d !== worst) },
   };
   r.alerts = [];
-  if (r.cpu.lvl === 'alert') r.alerts.push(`CPU ${Math.round(cpuAvg)} %`);
+  if (r.cpu.lvl === 'alert') r.alerts.push('CPU ' + i18n.t('ui.pourcent', Math.round(cpuAvg)));
   if (x.commit_low) r.alerts.push(i18n.t('ui.memoire_reservable_court', go(libre)));
   else if (r.ram.lvl === 'alert') r.alerts.push(i18n.t('ui.memoire_3', Math.round(ramPc)));
-  if (r.gpu && r.gpu.lvl === 'alert') r.alerts.push(tlvl === 'alert' ? `GPU ${g.temp} °C` : `VRAM ${Math.round(vram)} %`);
+  if (r.gpu && r.gpu.lvl === 'alert') r.alerts.push(tlvl === 'alert' ? `GPU ${g.temp} °C` : 'VRAM ' + i18n.t('ui.pourcent', Math.round(vram)));
   if (r.disk && r.disk.lvl === 'alert') r.alerts.push(i18n.t('ui.0_1_libres', r.disk.id, go(r.disk.free)));
   return r;
 }
@@ -105,7 +105,7 @@ function meter(v, peak, lv) {
 }
 function resHtml(R) {
   if (!R) return ('<div class="m-res none">' + i18n.t('ui.ressources_premier_releve_dans_la_minute') + '</div>');
-  const pc = (v) => (v == null ? '—' : Math.round(v) + ' %');
+  const pc = (v) => (v == null ? '—' : i18n.t('ui.pourcent', Math.round(v)));
   const cell = (k, val, bar, sub, lv, title = '') => `<div class="res ${lv}" title="${esc(title)}"><div class="res-h"><span class="res-k">${k}</span><span class="res-v">${val}</span></div>${bar}<div class="res-s">${sub}</div></div>`;
   const cells = [
     cell('CPU', pc(R.cpu.v), meter(R.cpu.v, R.cpu.peak, R.cpu.lvl), i18n.t('ui.pic_0', pc(R.cpu.peak)), R.cpu.lvl, i18n.t('ui.charge_processeur_trait_pic_sur_30')),

@@ -15,9 +15,9 @@
    "project": "desk",
    "account": "Main",
    "level": "plafond",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "ceiling reached (Producer reserve)",
-   "text": "Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "unity free": {
@@ -27,7 +27,7 @@
    "level": "vert",
    "note": "",
    "why": "",
-   "text": "Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "unity held by a running task": {
@@ -73,7 +73,7 @@
    "level": "vert",
    "note": "",
    "why": "",
-   "text": "Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "unity, second of the queue": {
@@ -95,7 +95,7 @@
    "level": "vert",
    "note": "",
    "why": "",
-   "text": "Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "quota rule broken": {
@@ -123,9 +123,9 @@
    "project": "p",
    "account": "Main",
    "level": "prudence",
-   "note": "\n⚠ quota Main: prudence — 5h 32 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00. Caution: Sonnet by default, Opus only if necessary with effort ≤ medium, no long work; 2 tasks at most on this account. Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).\nBudget Main: 53 pts of 5 h until 12:00 (limiting factor: 5 h)",
+   "note": "\n⚠ quota Main: prudence — 5h 32% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00. Caution: Sonnet by default, Opus only if necessary with effort ≤ medium, no long work; 2 tasks at most on this account. Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).\nBudget Main: 53 pts of 5 h until 12:00 (limiting factor: 5 h)",
    "why": "",
-   "text": "Main: prudence — 5h 32 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: prudence — 5h 32% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "green": {
@@ -135,7 +135,7 @@
    "level": "vert",
    "note": "",
    "why": "",
-   "text": "Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "green, follow-up": {
@@ -145,7 +145,7 @@
    "level": "vert",
    "note": "",
    "why": "",
-   "text": "Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "green, three running": {
@@ -155,7 +155,7 @@
    "level": "vert",
    "note": "",
    "why": "",
-   "text": "Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "no reading": {
@@ -193,9 +193,9 @@
    "project": "p",
    "account": "Main",
    "level": "prudence",
-   "note": "\n⚠ quota Main: prudence — 5h 32 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00. Caution: Sonnet by default, Opus only if necessary with effort ≤ medium, no long work; 2 tasks at most on this account. Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).\nBudget Main: 53 pts of 5 h until 12:00 (limiting factor: 5 h)",
+   "note": "\n⚠ quota Main: prudence — 5h 32% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00. Caution: Sonnet by default, Opus only if necessary with effort ≤ medium, no long work; 2 tasks at most on this account. Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).\nBudget Main: 53 pts of 5 h until 12:00 (limiting factor: 5 h)",
    "why": "",
-   "text": "Main: prudence — 5h 32 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: prudence — 5h 32% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "caution, follow-up": {
@@ -203,9 +203,9 @@
    "project": "p",
    "account": "Main",
    "level": "prudence",
-   "note": "\n⚠ quota Main: prudence — 5h 32 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00. Caution: Sonnet by default, Opus only if necessary with effort ≤ medium, no long work; 2 tasks at most on this account. Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).\nBudget Main: 53 pts of 5 h until 12:00 (limiting factor: 5 h)",
+   "note": "\n⚠ quota Main: prudence — 5h 32% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00. Caution: Sonnet by default, Opus only if necessary with effort ≤ medium, no long work; 2 tasks at most on this account. Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).\nBudget Main: 53 pts of 5 h until 12:00 (limiting factor: 5 h)",
    "why": "",
-   "text": "Main: prudence — 5h 32 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: prudence — 5h 32% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "caution, one running": {
@@ -213,9 +213,9 @@
    "project": "p",
    "account": "Main",
    "level": "prudence",
-   "note": "\n⚠ quota Main: prudence — 5h 32 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00. Caution: Sonnet by default, Opus only if necessary with effort ≤ medium, no long work; 2 tasks at most on this account. Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).\nBudget Main: 49 pts of 5 h until 12:00 (limiting factor: 5 h)",
+   "note": "\n⚠ quota Main: prudence — 5h 32% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00. Caution: Sonnet by default, Opus only if necessary with effort ≤ medium, no long work; 2 tasks at most on this account. Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).\nBudget Main: 49 pts of 5 h until 12:00 (limiting factor: 5 h)",
    "why": "",
-   "text": "Main: prudence — 5h 32 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: prudence — 5h 32% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "caution, two running": {
@@ -223,9 +223,9 @@
    "project": "p",
    "account": "Main",
    "level": "prudence",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "caution and already 2 tasks running, 2 at most",
-   "text": "Main: prudence — 5h 32 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: prudence — 5h 32% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "caution, two running, follow-up": {
@@ -233,9 +233,9 @@
    "project": "p",
    "account": "Main",
    "level": "prudence",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "caution and already 2 tasks running, 2 at most",
-   "text": "Main: prudence — 5h 32 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: prudence — 5h 32% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "caution, two running elsewhere": {
@@ -243,9 +243,9 @@
    "project": "p",
    "account": "Main",
    "level": "prudence",
-   "note": "\n⚠ quota Main: prudence — 5h 32 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00. Caution: Sonnet by default, Opus only if necessary with effort ≤ medium, no long work; 2 tasks at most on this account. Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).\nBudget Main: 53 pts of 5 h until 12:00 (limiting factor: 5 h)",
+   "note": "\n⚠ quota Main: prudence — 5h 32% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00. Caution: Sonnet by default, Opus only if necessary with effort ≤ medium, no long work; 2 tasks at most on this account. Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).\nBudget Main: 53 pts of 5 h until 12:00 (limiting factor: 5 h)",
    "why": "",
-   "text": "Main: prudence — 5h 32 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: prudence — 5h 32% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "caution on 7 days": {
@@ -253,9 +253,9 @@
    "project": "p",
    "account": "Main",
    "level": "prudence",
-   "note": "\n⚠ quota Main: prudence — 5h 5 % (goal 20 %), reset 12:00; 7d 70 % (goal 57 %), reset 18/01 08:00. Caution: Sonnet by default, Opus only if necessary with effort ≤ medium, no long work; 2 tasks at most on this account. Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).\nBudget Main: 80 pts of 5 h until 12:00 (limiting factor: 5 h)",
+   "note": "\n⚠ quota Main: prudence — 5h 5% (goal 20%), reset 12:00; 7d 70% (goal 57%), reset 18/01 08:00. Caution: Sonnet by default, Opus only if necessary with effort ≤ medium, no long work; 2 tasks at most on this account. Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).\nBudget Main: 80 pts of 5 h until 12:00 (limiting factor: 5 h)",
    "why": "",
-   "text": "Main: prudence — 5h 5 % (goal 20 %), reset 12:00; 7d 70 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: prudence — 5h 5% (goal 20%), reset 12:00; 7d 70% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "tight": {
@@ -263,9 +263,9 @@
    "project": "p",
    "account": "Main",
    "level": "tendu",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "tight: no new task",
-   "text": "Main: tendu — 5h 45 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: tendu — 5h 45% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "tight, follow-up": {
@@ -273,9 +273,9 @@
    "project": "p",
    "account": "Main",
    "level": "tendu",
-   "note": "\n⚠ quota Main: tendu — 5h 45 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00. Follow-up accepted; the new tasks of this account go to the queue.\nBudget Main: 40 pts of 5 h until 12:00 (limiting factor: 5 h)",
+   "note": "\n⚠ quota Main: tendu — 5h 45% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00. Follow-up accepted; the new tasks of this account go to the queue.\nBudget Main: 40 pts of 5 h until 12:00 (limiting factor: 5 h)",
    "why": "",
-   "text": "Main: tendu — 5h 45 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: tendu — 5h 45% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "tight, two running": {
@@ -283,9 +283,9 @@
    "project": "p",
    "account": "Main",
    "level": "tendu",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "tight: no new task",
-   "text": "Main: tendu — 5h 45 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: tendu — 5h 45% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "tight, two running, follow-up": {
@@ -293,9 +293,9 @@
    "project": "p",
    "account": "Main",
    "level": "tendu",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "tight and already 2 tasks running",
-   "text": "Main: tendu — 5h 45 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: tendu — 5h 45% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "near the ceiling, follow-up": {
@@ -303,9 +303,9 @@
    "project": "p",
    "account": "Main",
    "level": "tendu",
-   "note": "\n⚠ quota Main: tendu — 5h 78 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00. Follow-up accepted; the new tasks of this account go to the queue.\nBudget Main: 7 pts of 5 h until 12:00 (limiting factor: 5 h)",
+   "note": "\n⚠ quota Main: tendu — 5h 78% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00. Follow-up accepted; the new tasks of this account go to the queue.\nBudget Main: 7 pts of 5 h until 12:00 (limiting factor: 5 h)",
    "why": "",
-   "text": "Main: tendu — 5h 78 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: tendu — 5h 78% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "ceiling": {
@@ -313,9 +313,9 @@
    "project": "p",
    "account": "Main",
    "level": "plafond",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "ceiling reached (Producer reserve)",
-   "text": "Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "ceiling, follow-up": {
@@ -323,9 +323,9 @@
    "project": "p",
    "account": "Main",
    "level": "plafond",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "ceiling reached (Producer reserve)",
-   "text": "Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "ceiling of a secondary account": {
@@ -333,9 +333,9 @@
    "project": "twin-b",
    "account": "Second",
    "level": "plafond",
-   "note": " Other accounts: Main: vert (5h 5 % (goal 20 %), reset 12:00); Third: plafond (5h 99 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Main: vert (5h 5% (goal 20%), reset 12:00); Third: plafond (5h 99% (goal 20%), reset 12:00).",
    "why": "ceiling reached",
-   "text": "Second: plafond — 5h 99 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Second: plafond — 5h 99% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "tight on 7 days, secondary account": {
@@ -343,9 +343,9 @@
    "project": "twin-b",
    "account": "Second",
    "level": "tendu",
-   "note": " Other accounts: Main: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Main: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "tight: no new task",
-   "text": "Second: tendu — 5h 5 % (goal 20 %), reset 12:00; 7d 80 % (goal 57 %), reset 18/01 08:00",
+   "text": "Second: tendu — 5h 5% (goal 20%), reset 12:00; 7d 80% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "blocked": {
@@ -353,9 +353,9 @@
    "project": "p",
    "account": "Main",
    "level": "plafond",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
-   "why": "hard limit 90 % reached (Producer survival mode: Main: 5h 92 % ≥ 90 %: no more starts (reset 12:00))",
-   "text": "Main: plafond — 5h 92 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
+   "why": "hard limit 90% reached (Producer survival mode: Main: 5h 92% ≥ 90%: no more starts (reset 12:00))",
+   "text": "Main: plafond — 5h 92% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "blocked, follow-up": {
@@ -363,9 +363,9 @@
    "project": "p",
    "account": "Main",
    "level": "plafond",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
-   "why": "hard limit 90 % reached (Producer survival mode: Main: 5h 92 % ≥ 90 %: no more starts (reset 12:00))",
-   "text": "Main: plafond — 5h 92 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
+   "why": "hard limit 90% reached (Producer survival mode: Main: 5h 92% ≥ 90%: no more starts (reset 12:00))",
+   "text": "Main: plafond — 5h 92% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "blocked, host": {
@@ -373,9 +373,9 @@
    "project": "desk",
    "account": "Main",
    "level": "plafond",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
-   "why": "hard limit 90 % reached (Producer survival mode: Main: 5h 92 % ≥ 90 %: no more starts (reset 12:00))",
-   "text": "Main: plafond — 5h 92 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
+   "why": "hard limit 90% reached (Producer survival mode: Main: 5h 92% ≥ 90%: no more starts (reset 12:00))",
+   "text": "Main: plafond — 5h 92% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "blocked on 7 days": {
@@ -383,9 +383,9 @@
    "project": "p",
    "account": "Main",
    "level": "plafond",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
-   "why": "hard limit 90 % reached (Producer survival mode: Main: 7d 93 % ≥ 90 %: no more starts (reset 18/01 08:00))",
-   "text": "Main: plafond — 5h 5 % (goal 20 %), reset 12:00; 7d 93 % (goal 57 %), reset 18/01 08:00",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
+   "why": "hard limit 90% reached (Producer survival mode: Main: 7d 93% ≥ 90%: no more starts (reset 18/01 08:00))",
+   "text": "Main: plafond — 5h 5% (goal 20%), reset 12:00; 7d 93% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "survival": {
@@ -393,9 +393,9 @@
    "project": "p",
    "account": "Main",
    "level": "plafond",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
-   "why": "hard limit 95 % reached (Producer survival mode: Main: 5h 96 % ≥ hard limit 95 % (reset 12:00))",
-   "text": "Main: plafond — 5h 96 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
+   "why": "hard limit 95% reached (Producer survival mode: Main: 5h 96% ≥ hard limit 95% (reset 12:00))",
+   "text": "Main: plafond — 5h 96% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "survival, pass-through": {
@@ -403,9 +403,9 @@
    "project": "p",
    "account": "Main",
    "level": "plafond",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
-   "why": "hard limit 95 % reached (Producer survival mode: Main: 5h 96 % ≥ hard limit 95 % (reset 12:00))",
-   "text": "Main: plafond — 5h 96 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
+   "why": "hard limit 95% reached (Producer survival mode: Main: 5h 96% ≥ hard limit 95% (reset 12:00))",
+   "text": "Main: plafond — 5h 96% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "survival, free twin": {
@@ -413,9 +413,9 @@
    "project": "twin-a",
    "account": "Main",
    "level": "plafond",
-   "note": "\n⚠ quota Main: plafond — 5h 96 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00\nThird: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00.",
-   "why": "hard limit 95 % reached (Producer survival mode: Main: 5h 96 % ≥ hard limit 95 % (reset 12:00))",
-   "text": "Main: plafond — 5h 96 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "note": "\n⚠ quota Main: plafond — 5h 96% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00\nThird: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00.",
+   "why": "hard limit 95% reached (Producer survival mode: Main: 5h 96% ≥ hard limit 95% (reset 12:00))",
+   "text": "Main: plafond — 5h 96% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "twin_account": "Third",
    "asked": [
     "reach twin-b",
@@ -431,7 +431,7 @@
    "level": "vert",
    "note": "",
    "why": "",
-   "text": "Second: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Second: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "blocked, level unknown": {
@@ -440,8 +440,8 @@
    "account": "Main",
    "level": "plafond",
    "note": " Other accounts: Second: vert (unknown); Third: vert (unknown).",
-   "why": "hard limit 90 % reached (Producer survival mode: Main: 5h 92 % ≥ 90 %: no more starts (reset 12:00))",
-   "text": "Main: 5h 92 % ≥ 90 %: no more starts (reset 12:00)",
+   "why": "hard limit 90% reached (Producer survival mode: Main: 5h 92% ≥ 90%: no more starts (reset 12:00))",
+   "text": "Main: 5h 92% ≥ 90%: no more starts (reset 12:00)",
    "asked": []
   },
   "pass-through, green": {
@@ -451,7 +451,7 @@
    "level": "vert",
    "note": "",
    "why": "",
-   "text": "Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "pass-through, caution": {
@@ -459,9 +459,9 @@
    "project": "p",
    "account": "Main",
    "level": "prudence",
-   "note": "\n⚠ quota Main: prudence — 5h 32 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00 — Director's override [leave] (ends: 18:00).",
+   "note": "\n⚠ quota Main: prudence — 5h 32% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00 — Director's override [leave] (ends: 18:00).",
    "why": "",
-   "text": "Main: prudence — 5h 32 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: prudence — 5h 32% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "pass-through, ceiling": {
@@ -469,9 +469,9 @@
    "project": "p",
    "account": "Main",
    "level": "plafond",
-   "note": "\n⚠ quota Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00 — Director's override [leave] (ends: 18:00).",
+   "note": "\n⚠ quota Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00 — Director's override [leave] (ends: 18:00).",
    "why": "",
-   "text": "Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "pass-through, ceiling, follow-up": {
@@ -479,9 +479,9 @@
    "project": "p",
    "account": "Main",
    "level": "plafond",
-   "note": "\n⚠ quota Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00 — Director's override [leave] (ends: 18:00).",
+   "note": "\n⚠ quota Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00 — Director's override [leave] (ends: 18:00).",
    "why": "",
-   "text": "Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "pass-through, tasks already queued": {
@@ -489,9 +489,9 @@
    "project": "p",
    "account": "Main",
    "level": "plafond",
-   "note": "\n⚠ quota Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00 — Director's override [leave] (ends: 18:00).",
+   "note": "\n⚠ quota Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00 — Director's override [leave] (ends: 18:00).",
    "why": "",
-   "text": "Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "pass-through over": {
@@ -499,9 +499,9 @@
    "project": "p",
    "account": "Main",
    "level": "plafond",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "ceiling reached (Producer reserve)",
-   "text": "Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "pass-through of a closed item": {
@@ -509,9 +509,9 @@
    "project": "p",
    "account": "Main",
    "level": "plafond",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "ceiling reached (Producer reserve)",
-   "text": "Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "pass-through of another account": {
@@ -519,9 +519,9 @@
    "project": "p",
    "account": "Main",
    "level": "plafond",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "ceiling reached (Producer reserve)",
-   "text": "Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "pass-through, stale reading": {
@@ -539,9 +539,9 @@
    "project": "p",
    "account": "Main",
    "level": "vert",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "1 task(s) already queued on this account, first come first served",
-   "text": "Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "two queued before, follow-up": {
@@ -549,9 +549,9 @@
    "project": "p",
    "account": "Main",
    "level": "vert",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "2 task(s) already queued on this account, first come first served",
-   "text": "Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "one queued before, no reading": {
@@ -571,7 +571,7 @@
    "level": "vert",
    "note": "",
    "why": "",
-   "text": "Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "one queued of a project gone": {
@@ -581,7 +581,7 @@
    "level": "vert",
    "note": "",
    "why": "",
-   "text": "Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "first of the queue": {
@@ -591,7 +591,7 @@
    "level": "vert",
    "note": "",
    "why": "",
-   "text": "Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "second of the queue": {
@@ -599,9 +599,9 @@
    "project": "p",
    "account": "Main",
    "level": "vert",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "1 task(s) already queued on this account, first come first served",
-   "text": "Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "second of the queue, free twin": {
@@ -609,9 +609,9 @@
    "project": "twin-a",
    "account": "Main",
    "level": "vert",
-   "note": "\n⚠ quota Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00\nThird: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00.",
+   "note": "\n⚠ quota Main: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00\nThird: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00.",
    "why": "1 task(s) already queued on this account, first come first served",
-   "text": "Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "twin_account": "Third",
    "asked": [
     "reach twin-b",
@@ -627,7 +627,7 @@
    "level": "vert",
    "note": "",
    "why": "",
-   "text": "Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "queued before, waits for its session": {
@@ -637,7 +637,7 @@
    "level": "vert",
    "note": "",
    "why": "",
-   "text": "Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "queued before, its session is free": {
@@ -645,9 +645,9 @@
    "project": "p",
    "account": "Main",
    "level": "vert",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "1 task(s) already queued on this account, first come first served",
-   "text": "Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "queued before, unity check broken": {
@@ -655,9 +655,9 @@
    "project": "p",
    "account": "Main",
    "level": "vert",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "1 task(s) already queued on this account, first come first served",
-   "text": "Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "two free twins": {
@@ -665,9 +665,9 @@
    "project": "twin-a",
    "account": "Main",
    "level": "plafond",
-   "note": "\n⚠ quota Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00\nThird: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00.",
+   "note": "\n⚠ quota Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00\nThird: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00.",
    "why": "ceiling reached (Producer reserve)",
-   "text": "Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "twin_account": "Third",
    "asked": [
     "reach twin-b",
@@ -681,9 +681,9 @@
    "project": "twin-a",
    "account": "Main",
    "level": "tendu",
-   "note": "\n⚠ quota Main: tendu — 5h 45 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00\nThird: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00.",
+   "note": "\n⚠ quota Main: tendu — 5h 45% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00\nThird: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00.",
    "why": "tight: no new task",
-   "text": "Main: tendu — 5h 45 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: tendu — 5h 45% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "twin_account": "Third",
    "asked": [
     "reach twin-b",
@@ -697,9 +697,9 @@
    "project": "twin-a",
    "account": "Main",
    "level": "prudence",
-   "note": "\n⚠ quota Main: prudence — 5h 32 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00\nThird: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00.",
+   "note": "\n⚠ quota Main: prudence — 5h 32% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00\nThird: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00.",
    "why": "caution and already 2 tasks running, 2 at most",
-   "text": "Main: prudence — 5h 32 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: prudence — 5h 32% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "twin_account": "Third",
    "asked": [
     "reach twin-b",
@@ -713,9 +713,9 @@
    "project": "p",
    "account": "Main",
    "level": "plafond",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "ceiling reached (Producer reserve)",
-   "text": "Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "free twins, queued before": {
@@ -723,9 +723,9 @@
    "project": "twin-a",
    "account": "Main",
    "level": "vert",
-   "note": "\n⚠ quota Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00\nThird: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00.",
+   "note": "\n⚠ quota Main: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00\nThird: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00.",
    "why": "1 task(s) already queued on this account, first come first served",
-   "text": "Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "twin_account": "Third",
    "asked": [
     "reach twin-b",
@@ -739,9 +739,9 @@
    "project": "twin-b",
    "account": "Main",
    "level": "plafond",
-   "note": "\n⚠ quota Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00\nSecond: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00.",
+   "note": "\n⚠ quota Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00\nSecond: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00.",
    "why": "ceiling reached (Producer reserve)",
-   "text": "Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "twin_account": "Second",
    "asked": [
     "reach twin-b",
@@ -755,9 +755,9 @@
    "project": "twin-a",
    "account": "Main",
    "level": "plafond",
-   "note": "\n⚠ quota Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00\nThird: quota unknown (no reading).",
+   "note": "\n⚠ quota Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00\nThird: quota unknown (no reading).",
    "why": "ceiling reached (Producer reserve)",
-   "text": "Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "twin_account": "Third",
    "asked": [
     "reach twin-b",
@@ -771,9 +771,9 @@
    "project": "twin-b",
    "account": "Main",
    "level": "plafond",
-   "note": "\n⚠ quota Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00\nSecond: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00.",
+   "note": "\n⚠ quota Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00\nSecond: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00.",
    "why": "ceiling reached (Producer reserve)",
-   "text": "Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "twin_account": "Second",
    "asked": [
     "reach twin-b",
@@ -785,9 +785,9 @@
    "project": "p",
    "account": "Main",
    "level": "plafond",
-   "note": " Other accounts: Second: plafond (5h 99 % (goal 20 %), reset 12:00); Third: plafond (5h 99 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: plafond (5h 99% (goal 20%), reset 12:00); Third: plafond (5h 99% (goal 20%), reset 12:00).",
    "why": "ceiling reached (Producer reserve)",
-   "text": "Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "full twin with a pass-through": {
@@ -795,9 +795,9 @@
    "project": "twin-a",
    "account": "Main",
    "level": "plafond",
-   "note": "\n⚠ quota Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00\nThird: plafond — 5h 99 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00.",
+   "note": "\n⚠ quota Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00\nThird: plafond — 5h 99% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00.",
    "why": "ceiling reached (Producer reserve)",
-   "text": "Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "twin_account": "Third",
    "asked": [
     "reach twin-a",
@@ -809,9 +809,9 @@
    "project": "p",
    "account": "Main",
    "level": "plafond",
-   "note": " Other accounts: Second: prudence (5h 5 % (goal 20 %), reset 12:00); Third: plafond (5h 99 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: prudence (5h 5% (goal 20%), reset 12:00); Third: plafond (5h 99% (goal 20%), reset 12:00).",
    "why": "ceiling reached (Producer reserve)",
-   "text": "Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "twin with its own queue": {
@@ -819,9 +819,9 @@
    "project": "twin-b",
    "account": "Main",
    "level": "plafond",
-   "note": "\n⚠ quota Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00\nSecond: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00.",
+   "note": "\n⚠ quota Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00\nSecond: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00.",
    "why": "ceiling reached (Producer reserve)",
-   "text": "Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "twin_account": "Second",
    "asked": [
     "reach twin-b",
@@ -833,9 +833,9 @@
    "project": "twin-a",
    "account": "Main",
    "level": "plafond",
-   "note": "\n⚠ quota Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00\nThird: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00.",
+   "note": "\n⚠ quota Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00\nThird: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00.",
    "why": "ceiling reached (Producer reserve)",
-   "text": "Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "twin_account": "Third",
    "asked": [
     "reach twin-b",
@@ -849,9 +849,9 @@
    "project": "twin-b",
    "account": "Main",
    "level": "plafond",
-   "note": "\n⚠ quota Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00\nSecond: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00.",
+   "note": "\n⚠ quota Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00\nSecond: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00.",
    "why": "ceiling reached (Producer reserve)",
-   "text": "Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "twin_account": "Second",
    "asked": [
     "reach twin-b",
@@ -864,9 +864,9 @@
    "project": "p",
    "account": "Main",
    "level": "plafond",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "ceiling reached (Producer reserve)",
-   "text": "Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": [
     "reach twin-b",
     "reach twin-a"
@@ -877,9 +877,9 @@
    "project": "twin-b",
    "account": "Main",
    "level": "plafond",
-   "note": "\n⚠ quota Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00\nSecond: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00.",
+   "note": "\n⚠ quota Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00\nSecond: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00.",
    "why": "ceiling reached (Producer reserve)",
-   "text": "Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "twin_account": "Second",
    "asked": [
     "reach twin-b",
@@ -893,9 +893,9 @@
    "project": "p",
    "account": "Main",
    "level": "plafond",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "ceiling reached (Producer reserve)",
-   "text": "Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": [
     "reach twin-b",
     "memory twin-b True",
@@ -908,9 +908,9 @@
    "project": "twin-a",
    "account": "Main",
    "level": "plafond",
-   "note": "\n⚠ quota Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00\nThird: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00.",
+   "note": "\n⚠ quota Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00\nThird: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00.",
    "why": "ceiling reached (Producer reserve)",
-   "text": "Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "twin_account": "Third",
    "asked": [
     "reach twin-b",
@@ -924,9 +924,9 @@
    "project": "p",
    "account": "Main",
    "level": "plafond",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "ceiling reached (Producer reserve)",
-   "text": "Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "twin without account": {
@@ -934,9 +934,9 @@
    "project": "p",
    "account": "Main",
    "level": "plafond",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "ceiling reached (Producer reserve)",
-   "text": "Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "obsolete twin, twin gone": {
@@ -944,9 +944,9 @@
    "project": "p",
    "account": "Main",
    "level": "plafond",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "ceiling reached (Producer reserve)",
-   "text": "Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "twin of a full secondary account": {
@@ -954,9 +954,9 @@
    "project": "p",
    "account": "Second",
    "level": "plafond",
-   "note": "\n⚠ quota Second: plafond — 5h 99 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00\nMain: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00.",
+   "note": "\n⚠ quota Second: plafond — 5h 99% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00\nMain: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00.",
    "why": "ceiling reached",
-   "text": "Second: plafond — 5h 99 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Second: plafond — 5h 99% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "twin_account": "Main",
    "asked": [
     "reach p",
@@ -968,9 +968,9 @@
    "project": "twin-b",
    "account": "Second",
    "level": "plafond",
-   "note": " Other accounts: Main: plafond (5h 92 % (goal 20 %), reset 12:00); Third: plafond (5h 99 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Main: plafond (5h 92% (goal 20%), reset 12:00); Third: plafond (5h 99% (goal 20%), reset 12:00).",
    "why": "ceiling reached",
-   "text": "Second: plafond — 5h 99 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Second: plafond — 5h 99% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "first of the queue, free twin": {
@@ -978,9 +978,9 @@
    "project": "twin-a",
    "account": "Main",
    "level": "plafond",
-   "note": "\n⚠ quota Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00\nThird: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00.",
+   "note": "\n⚠ quota Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00\nThird: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00.",
    "why": "ceiling reached (Producer reserve)",
-   "text": "Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "twin_account": "Third",
    "asked": [
     "reach twin-b",
@@ -996,7 +996,7 @@
    "level": "vert",
    "note": "\nBudget Main: 80 pts of 5 h until 12:00 (limiting factor: 5 h)",
    "why": "",
-   "text": "Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "budget, fits, tight level": {
@@ -1006,7 +1006,7 @@
    "level": "tendu",
    "note": "\nBudget Main: 40 pts of 5 h until 12:00 (limiting factor: 5 h)",
    "why": "",
-   "text": "Main: tendu — 5h 45 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: tendu — 5h 45% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "budget too small, sonnet fits": {
@@ -1014,9 +1014,9 @@
    "project": "p",
    "account": "Main",
    "level": "tendu",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).\nWith model=\"sonnet\" (≈ 3 pts) it would start now: cancel it (cancel_task) and relaunch it if Sonnet is enough.",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).\nWith model=\"sonnet\" (≈ 3 pts) it would start now: cancel it (cancel_task) and relaunch it if Sonnet is enough.",
    "why": "budget too small: Task opus/medium ≈ 8 pts of 5 h (P80, default value, not enough measured tasks), available 4 pts (limiting factor: 5 h)",
-   "text": "Main: tendu — 5h 81 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: tendu — 5h 81% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "sonnet": "With model=\"sonnet\" (≈ 3 pts) it would start now: cancel it (cancel_task) and relaunch it if Sonnet is enough.",
    "asked": []
   },
@@ -1025,9 +1025,9 @@
    "project": "p",
    "account": "Main",
    "level": "tendu",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "budget too small: Task opus/medium ≈ 8 pts of 5 h (P80, default value, not enough measured tasks), available 1 pts (limiting factor: 5 h)",
-   "text": "Main: tendu — 5h 84 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: tendu — 5h 84% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "budget too small, already sonnet": {
@@ -1035,9 +1035,9 @@
    "project": "p",
    "account": "Main",
    "level": "tendu",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "budget too small: Task sonnet/medium ≈ 3 pts of 5 h (P80, default value, not enough measured tasks), available 1 pts (limiting factor: 5 h)",
-   "text": "Main: tendu — 5h 84 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: tendu — 5h 84% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "budget too small, follow-up": {
@@ -1045,9 +1045,9 @@
    "project": "p",
    "account": "Main",
    "level": "tendu",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).\nWith model=\"sonnet\" (≈ 3 pts) it would start now: cancel it (cancel_task) and relaunch it if Sonnet is enough.",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).\nWith model=\"sonnet\" (≈ 3 pts) it would start now: cancel it (cancel_task) and relaunch it if Sonnet is enough.",
    "why": "budget too small: Task opus/medium ≈ 8 pts of 5 h (P80, default value, not enough measured tasks), available 4 pts (limiting factor: 5 h)",
-   "text": "Main: tendu — 5h 81 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: tendu — 5h 81% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "sonnet": "With model=\"sonnet\" (≈ 3 pts) it would start now: cancel it (cancel_task) and relaunch it if Sonnet is enough.",
    "asked": []
   },
@@ -1056,9 +1056,9 @@
    "project": "p",
    "account": "Main",
    "level": "tendu",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "budget too small: Task opus/medium ≈ 8 pts of 5 h (P80, default value, not enough measured tasks), available 1 pts (limiting factor: weekly)",
-   "text": "Main: tendu — 5h 5 % (goal 20 %), reset 12:00; 7d 90 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: tendu — 5h 5% (goal 20%), reset 12:00; 7d 90% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "budget too small, free twin": {
@@ -1066,9 +1066,9 @@
    "project": "twin-a",
    "account": "Main",
    "level": "tendu",
-   "note": "\n⚠ quota Main: tendu — 5h 81 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00\nThird: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00.",
+   "note": "\n⚠ quota Main: tendu — 5h 81% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00\nThird: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00.",
    "why": "budget too small: Task opus/medium ≈ 8 pts of 5 h (P80, default value, not enough measured tasks), available 4 pts (limiting factor: 5 h)",
-   "text": "Main: tendu — 5h 81 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: tendu — 5h 81% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "sonnet": "With model=\"sonnet\" (≈ 3 pts) it would start now: cancel it (cancel_task) and relaunch it if Sonnet is enough.",
    "twin_account": "Third",
    "asked": [
@@ -1083,9 +1083,9 @@
    "project": "p",
    "account": "Main",
    "level": "tendu",
-   "note": " Other accounts: Second: vert (5h 96 % (goal 20 %), reset 12:00); Third: vert (5h 95 % (goal 20 %), reset 12:00).\nWith model=\"sonnet\" (≈ 3 pts) it would start now: cancel it (cancel_task) and relaunch it if Sonnet is enough.",
+   "note": " Other accounts: Second: vert (5h 96% (goal 20%), reset 12:00); Third: vert (5h 95% (goal 20%), reset 12:00).\nWith model=\"sonnet\" (≈ 3 pts) it would start now: cancel it (cancel_task) and relaunch it if Sonnet is enough.",
    "why": "budget too small: Task opus/medium ≈ 8 pts of 5 h (P80, default value, not enough measured tasks), available 4 pts (limiting factor: 5 h)",
-   "text": "Main: tendu — 5h 81 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: tendu — 5h 81% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "sonnet": "With model=\"sonnet\" (≈ 3 pts) it would start now: cancel it (cancel_task) and relaunch it if Sonnet is enough.",
    "asked": []
   },
@@ -1094,9 +1094,9 @@
    "project": "p",
    "account": "Main",
    "level": "tendu",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).\nWith model=\"sonnet\" (≈ 3 pts) it would start now: cancel it (cancel_task) and relaunch it if Sonnet is enough.",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).\nWith model=\"sonnet\" (≈ 3 pts) it would start now: cancel it (cancel_task) and relaunch it if Sonnet is enough.",
    "why": "budget too small: Task opus/medium ≈ 8 pts of 5 h (P80, default value, not enough measured tasks), available 4 pts (limiting factor: 5 h)",
-   "text": "Main: tendu — 5h 81 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: tendu — 5h 81% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "sonnet": "With model=\"sonnet\" (≈ 3 pts) it would start now: cancel it (cancel_task) and relaunch it if Sonnet is enough.",
    "asked": []
   },
@@ -1107,7 +1107,7 @@
    "level": "tendu",
    "note": "\nBudget Main: 4 pts of 5 h until 12:00 (limiting factor: 5 h)",
    "why": "",
-   "text": "Main: tendu — 5h 81 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: tendu — 5h 81% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "budget, learnt cost": {
@@ -1115,9 +1115,9 @@
    "project": "p",
    "account": "Main",
    "level": "tendu",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).\nWith model=\"sonnet\" (≈ 3 pts) it would start now: cancel it (cancel_task) and relaunch it if Sonnet is enough.",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).\nWith model=\"sonnet\" (≈ 3 pts) it would start now: cancel it (cancel_task) and relaunch it if Sonnet is enough.",
    "why": "budget too small: Task opus/medium ≈ 30 pts of 5 h (P80, 5 past tasks), available 25 pts (limiting factor: 5 h)",
-   "text": "Main: tendu — 5h 60 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: tendu — 5h 60% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "sonnet": "With model=\"sonnet\" (≈ 3 pts) it would start now: cancel it (cancel_task) and relaunch it if Sonnet is enough.",
    "asked": []
   },
@@ -1126,9 +1126,9 @@
    "project": "p",
    "account": "Main",
    "level": "tendu",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).\nWith model=\"sonnet\" (≈ 3 pts) it would start now: cancel it (cancel_task) and relaunch it if Sonnet is enough.",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).\nWith model=\"sonnet\" (≈ 3 pts) it would start now: cancel it (cancel_task) and relaunch it if Sonnet is enough.",
    "why": "budget too small: Task opus/medium ≈ 8 pts of 5 h (P80, default value, not enough measured tasks), available 5 pts (limiting factor: 5 h)",
-   "text": "Main: tendu — 5h 72 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: tendu — 5h 72% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "sonnet": "With model=\"sonnet\" (≈ 3 pts) it would start now: cancel it (cancel_task) and relaunch it if Sonnet is enough.",
    "asked": []
   },
@@ -1147,9 +1147,9 @@
    "project": "p",
    "account": "Main",
    "level": "plafond",
-   "note": "\n⚠ quota Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00 — Director's override [leave] (ends: 18:00).",
+   "note": "\n⚠ quota Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00 — Director's override [leave] (ends: 18:00).",
    "why": "",
-   "text": "Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "budget, queued before": {
@@ -1157,9 +1157,9 @@
    "project": "p",
    "account": "Main",
    "level": "vert",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "1 task(s) already queued on this account, first come first served",
-   "text": "Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "budget, blocked": {
@@ -1167,9 +1167,9 @@
    "project": "p",
    "account": "Main",
    "level": "plafond",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
-   "why": "hard limit 90 % reached (Producer survival mode: Main: 5h 92 % ≥ 90 %: no more starts (reset 12:00))",
-   "text": "Main: plafond — 5h 92 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
+   "why": "hard limit 90% reached (Producer survival mode: Main: 5h 92% ≥ 90%: no more starts (reset 12:00))",
+   "text": "Main: plafond — 5h 92% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "budget broken, green": {
@@ -1179,7 +1179,7 @@
    "level": "vert",
    "note": "",
    "why": "",
-   "text": "Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "budget broken, ceiling": {
@@ -1187,9 +1187,9 @@
    "project": "p",
    "account": "Main",
    "level": "plafond",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "ceiling reached (Producer reserve)",
-   "text": "Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "adaptive, near the ceiling, fits": {
@@ -1197,9 +1197,9 @@
    "project": "p",
    "account": "Main",
    "level": "tendu",
-   "note": "\n⚠ quota Main: tendu — 5h 80 % (goal 90 %), reset 08:30; 7d 30 % (goal 57 %), reset 18/01 08:00. Producer's adaptive reserve: 4 pts kept until the reset 08:30; the task starts.\nBudget Main: 10 pts of 5 h until 08:30 (limiting factor: 5 h)",
+   "note": "\n⚠ quota Main: tendu — 5h 80% (goal 90%), reset 08:30; 7d 30% (goal 57%), reset 18/01 08:00. Producer's adaptive reserve: 4 pts kept until the reset 08:30; the task starts.\nBudget Main: 10 pts of 5 h until 08:30 (limiting factor: 5 h)",
    "why": "",
-   "text": "Main: tendu — 5h 80 % (goal 90 %), reset 08:30; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: tendu — 5h 80% (goal 90%), reset 08:30; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "adaptive, at the ceiling, fits": {
@@ -1207,9 +1207,9 @@
    "project": "p",
    "account": "Main",
    "level": "plafond",
-   "note": "\n⚠ quota Main: plafond — 5h 86 % (goal 90 %), reset 08:30; 7d 30 % (goal 57 %), reset 18/01 08:00. Producer's adaptive reserve: 4 pts kept until the reset 08:30; the task starts.\nBudget Main: 4 pts of 5 h until 08:30 (limiting factor: 5 h)",
+   "note": "\n⚠ quota Main: plafond — 5h 86% (goal 90%), reset 08:30; 7d 30% (goal 57%), reset 18/01 08:00. Producer's adaptive reserve: 4 pts kept until the reset 08:30; the task starts.\nBudget Main: 4 pts of 5 h until 08:30 (limiting factor: 5 h)",
    "why": "",
-   "text": "Main: plafond — 5h 86 % (goal 90 %), reset 08:30; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 86% (goal 90%), reset 08:30; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "adaptive, at the ceiling, does not fit": {
@@ -1217,9 +1217,9 @@
    "project": "p",
    "account": "Main",
    "level": "plafond",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "ceiling reached (Producer's adaptive reserve: 4 pts until the reset 08:30)",
-   "text": "Main: plafond — 5h 86 % (goal 90 %), reset 08:30; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 86% (goal 90%), reset 08:30; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "adaptive, near the ceiling, does not fit": {
@@ -1227,9 +1227,9 @@
    "project": "p",
    "account": "Main",
    "level": "tendu",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "tight: no new task (Producer's adaptive reserve: 4 pts until the reset 08:30)",
-   "text": "Main: tendu — 5h 84 % (goal 90 %), reset 08:30; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: tendu — 5h 84% (goal 90%), reset 08:30; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "adaptive, does not fit, follow-up": {
@@ -1237,9 +1237,9 @@
    "project": "p",
    "account": "Main",
    "level": "plafond",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "ceiling reached (Producer's adaptive reserve: 4 pts until the reset 08:30)",
-   "text": "Main: plafond — 5h 86 % (goal 90 %), reset 08:30; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 86% (goal 90%), reset 08:30; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "adaptive, fits, far above the goal": {
@@ -1247,9 +1247,9 @@
    "project": "p",
    "account": "Main",
    "level": "tendu",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "tight: no new task (Producer's adaptive reserve: 14 pts until the reset 12:00)",
-   "text": "Main: tendu — 5h 76 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: tendu — 5h 76% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "adaptive, fits, tight, follow-up": {
@@ -1257,9 +1257,9 @@
    "project": "p",
    "account": "Main",
    "level": "tendu",
-   "note": "\n⚠ quota Main: tendu — 5h 76 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00. Follow-up accepted; the new tasks of this account go to the queue.\nBudget Main: 10 pts of 5 h until 12:00 (limiting factor: 5 h)",
+   "note": "\n⚠ quota Main: tendu — 5h 76% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00. Follow-up accepted; the new tasks of this account go to the queue.\nBudget Main: 10 pts of 5 h until 12:00 (limiting factor: 5 h)",
    "why": "",
-   "text": "Main: tendu — 5h 76 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: tendu — 5h 76% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "adaptive, fits, caution on 7 days, two running": {
@@ -1267,9 +1267,9 @@
    "project": "p",
    "account": "Main",
    "level": "tendu",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "tight: no new task",
-   "text": "Main: tendu — 5h 76 % (goal 90 %), reset 08:30; 7d 70 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: tendu — 5h 76% (goal 90%), reset 08:30; 7d 70% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "adaptive, same, follow-up": {
@@ -1277,9 +1277,9 @@
    "project": "p",
    "account": "Main",
    "level": "tendu",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "tight and already 2 tasks running",
-   "text": "Main: tendu — 5h 76 % (goal 90 %), reset 08:30; 7d 70 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: tendu — 5h 76% (goal 90%), reset 08:30; 7d 70% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "adaptive, at the ceiling, caution on 7 days, two running": {
@@ -1287,9 +1287,9 @@
    "project": "p",
    "account": "Main",
    "level": "plafond",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "ceiling reached (Producer's adaptive reserve: 4 pts until the reset 08:30)",
-   "text": "Main: plafond — 5h 86 % (goal 90 %), reset 08:30; 7d 70 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 86% (goal 90%), reset 08:30; 7d 70% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "adaptive, fits before the reset but not in the week": {
@@ -1297,9 +1297,9 @@
    "project": "p",
    "account": "Main",
    "level": "plafond",
-   "note": "\n⚠ quota Main: plafond — 5h 86 % (goal 90 %), reset 08:30; 7d 90 % (goal 57 %), reset 18/01 08:00. Producer's adaptive reserve: 4 pts kept until the reset 08:30; the task starts.\nBudget Main: 2 pts of 5 h until 08:30 (limiting factor: weekly)",
+   "note": "\n⚠ quota Main: plafond — 5h 86% (goal 90%), reset 08:30; 7d 90% (goal 57%), reset 18/01 08:00. Producer's adaptive reserve: 4 pts kept until the reset 08:30; the task starts.\nBudget Main: 2 pts of 5 h until 08:30 (limiting factor: weekly)",
    "why": "",
-   "text": "Main: plafond — 5h 86 % (goal 90 %), reset 08:30; 7d 90 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 86% (goal 90%), reset 08:30; 7d 90% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "adaptive, ahead of the goal only": {
@@ -1307,9 +1307,9 @@
    "project": "p",
    "account": "Main",
    "level": "tendu",
-   "note": " Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "note": " Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "why": "tight: no new task",
-   "text": "Main: tendu — 5h 45 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: tendu — 5h 45% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   },
   "adaptive, free twin": {
@@ -1317,9 +1317,9 @@
    "project": "twin-a",
    "account": "Main",
    "level": "plafond",
-   "note": "\n⚠ quota Main: plafond — 5h 86 % (goal 90 %), reset 08:30; 7d 30 % (goal 57 %), reset 18/01 08:00\nThird: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00.",
+   "note": "\n⚠ quota Main: plafond — 5h 86% (goal 90%), reset 08:30; 7d 30% (goal 57%), reset 18/01 08:00\nThird: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00.",
    "why": "ceiling reached (Producer's adaptive reserve: 4 pts until the reset 08:30)",
-   "text": "Main: plafond — 5h 86 % (goal 90 %), reset 08:30; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: plafond — 5h 86% (goal 90%), reset 08:30; 7d 30% (goal 57%), reset 18/01 08:00",
    "twin_account": "Third",
    "asked": [
     "reach twin-b",
@@ -1333,9 +1333,9 @@
    "project": "p",
    "account": "Main",
    "level": "tendu",
-   "note": "\n⚠ quota Main: tendu — 5h 80 % (goal 90 %), reset 08:30; 7d 30 % (goal 57 %), reset 18/01 08:00 — Director's override [leave] (ends: 18:00).",
+   "note": "\n⚠ quota Main: tendu — 5h 80% (goal 90%), reset 08:30; 7d 30% (goal 57%), reset 18/01 08:00 — Director's override [leave] (ends: 18:00).",
    "why": "",
-   "text": "Main: tendu — 5h 80 % (goal 90 %), reset 08:30; 7d 30 % (goal 57 %), reset 18/01 08:00",
+   "text": "Main: tendu — 5h 80% (goal 90%), reset 08:30; 7d 30% (goal 57%), reset 18/01 08:00",
    "asked": []
   }
  },
@@ -1371,7 +1371,7 @@
    "queued": []
   },
   "caution": {
-   "said": "Task 0115-000001-abcd started on pc1 (p) [effort medium].\n⚠ quota Main: prudence — 5h 32 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00. Caution: Sonnet by default, Opus only if necessary with effort ≤ medium, no long work; 2 tasks at most on this account. Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).\nBudget Main: 53 pts of 5 h until 12:00 (limiting factor: 5 h)",
+   "said": "Task 0115-000001-abcd started on pc1 (p) [effort medium].\n⚠ quota Main: prudence — 5h 32% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00. Caution: Sonnet by default, Opus only if necessary with effort ≤ medium, no long work; 2 tasks at most on this account. Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).\nBudget Main: 53 pts of 5 h until 12:00 (limiting factor: 5 h)",
    "started": [
     {
      "project": "p",
@@ -1381,7 +1381,7 @@
    "queued": []
   },
   "ceiling": {
-   "said": "Task 0115-000001-abcd accepted, WAITING FOR QUOTA (account \"Main\": ceiling reached (Producer reserve); 1 in the queue). It will start by itself (maestro-events) when the level allows, after the reset at the latest, in order of arrival. Follow it like a running task (tasks, wait-any, \"when\": \"task 0115-000001-abcd ended\"); cancel_task removes it from the queue. Do not relaunch it elsewhere yourself. Quota: Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00. Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "said": "Task 0115-000001-abcd accepted, WAITING FOR QUOTA (account \"Main\": ceiling reached (Producer reserve); 1 in the queue). It will start by itself (maestro-events) when the level allows, after the reset at the latest, in order of arrival. Follow it like a running task (tasks, wait-any, \"when\": \"task 0115-000001-abcd ended\"); cancel_task removes it from the queue. Do not relaunch it elsewhere yourself. Quota: Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00. Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "started": [],
    "queued": [
     {
@@ -1394,7 +1394,7 @@
    ]
   },
   "tight, follow-up": {
-   "said": "Task 0115-000002-abcd started (continuation of 0115-060000-past, same session) [effort medium].\n⚠ quota Main: tendu — 5h 45 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00. Follow-up accepted; the new tasks of this account go to the queue.\nBudget Main: 40 pts of 5 h until 12:00 (limiting factor: 5 h)",
+   "said": "Task 0115-000002-abcd started (continuation of 0115-060000-past, same session) [effort medium].\n⚠ quota Main: tendu — 5h 45% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00. Follow-up accepted; the new tasks of this account go to the queue.\nBudget Main: 40 pts of 5 h until 12:00 (limiting factor: 5 h)",
    "started": [
     {
      "project": "p",
@@ -1405,7 +1405,7 @@
    "queued": []
   },
   "ceiling, follow-up": {
-   "said": "Task 0115-000002-abcd accepted, WAITING FOR QUOTA (account \"Main\": ceiling reached (Producer reserve); 1 in the queue). It will start by itself (maestro-events) when the level allows, after the reset at the latest, in order of arrival. Follow it like a running task (tasks, wait-any, \"when\": \"task 0115-000002-abcd ended\"); cancel_task removes it from the queue. Do not relaunch it elsewhere yourself. Quota: Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00. Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "said": "Task 0115-000002-abcd accepted, WAITING FOR QUOTA (account \"Main\": ceiling reached (Producer reserve); 1 in the queue). It will start by itself (maestro-events) when the level allows, after the reset at the latest, in order of arrival. Follow it like a running task (tasks, wait-any, \"when\": \"task 0115-000002-abcd ended\"); cancel_task removes it from the queue. Do not relaunch it elsewhere yourself. Quota: Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00. Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "started": [],
    "queued": [
     {
@@ -1418,7 +1418,7 @@
    ]
   },
   "survival": {
-   "said": "Task 0115-000001-abcd accepted, WAITING FOR QUOTA (account \"Main\": hard limit 95 % reached (Producer survival mode: Main: 5h 96 % ≥ hard limit 95 % (reset 12:00)); 1 in the queue). It will start by itself (maestro-events) when the level allows, after the reset at the latest, in order of arrival. Follow it like a running task (tasks, wait-any, \"when\": \"task 0115-000001-abcd ended\"); cancel_task removes it from the queue. Do not relaunch it elsewhere yourself. Quota: Main: plafond — 5h 96 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00. Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "said": "Task 0115-000001-abcd accepted, WAITING FOR QUOTA (account \"Main\": hard limit 95% reached (Producer survival mode: Main: 5h 96% ≥ hard limit 95% (reset 12:00)); 1 in the queue). It will start by itself (maestro-events) when the level allows, after the reset at the latest, in order of arrival. Follow it like a running task (tasks, wait-any, \"when\": \"task 0115-000001-abcd ended\"); cancel_task removes it from the queue. Do not relaunch it elsewhere yourself. Quota: Main: plafond — 5h 96% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00. Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "started": [],
    "queued": [
     {
@@ -1426,12 +1426,12 @@
      "kind": "run",
      "account": "Main",
      "level": "plafond",
-     "why": "hard limit 95 % reached (Producer survival mode: Main: 5h 96 % ≥ hard limit 95 % (reset 12:00))"
+     "why": "hard limit 95% reached (Producer survival mode: Main: 5h 96% ≥ hard limit 95% (reset 12:00))"
     }
    ]
   },
   "pass-through, ceiling": {
-   "said": "Task 0115-000001-abcd started on pc1 (p) [effort medium].\n⚠ quota Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00 — Director's override [leave] (ends: 18:00).",
+   "said": "Task 0115-000001-abcd started on pc1 (p) [effort medium].\n⚠ quota Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00 — Director's override [leave] (ends: 18:00).",
    "started": [
     {
      "project": "p",
@@ -1441,7 +1441,7 @@
    "queued": []
   },
   "two free twins": {
-   "said": "Task 0115-000001-abcd started on pc3 (twin-a, account Third) INSTEAD OF pc1 (p, account Main: ceiling reached (Producer reserve)) [effort medium] — twin project; the worker first checks that its copy is up to date.\n⚠ quota Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00\nThird: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00.",
+   "said": "Task 0115-000001-abcd started on pc3 (twin-a, account Third) INSTEAD OF pc1 (p, account Main: ceiling reached (Producer reserve)) [effort medium] — twin project; the worker first checks that its copy is up to date.\n⚠ quota Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00\nThird: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00.",
    "started": [
     {
      "project": "twin-a",
@@ -1455,7 +1455,7 @@
    "queued": []
   },
   "free twins, follow-up": {
-   "said": "Task 0115-000002-abcd accepted, WAITING FOR QUOTA (account \"Main\": ceiling reached (Producer reserve); 1 in the queue). It will start by itself (maestro-events) when the level allows, after the reset at the latest, in order of arrival. Follow it like a running task (tasks, wait-any, \"when\": \"task 0115-000002-abcd ended\"); cancel_task removes it from the queue. Do not relaunch it elsewhere yourself. Quota: Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00. Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "said": "Task 0115-000002-abcd accepted, WAITING FOR QUOTA (account \"Main\": ceiling reached (Producer reserve); 1 in the queue). It will start by itself (maestro-events) when the level allows, after the reset at the latest, in order of arrival. Follow it like a running task (tasks, wait-any, \"when\": \"task 0115-000002-abcd ended\"); cancel_task removes it from the queue. Do not relaunch it elsewhere yourself. Quota: Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00. Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "started": [],
    "queued": [
     {
@@ -1468,7 +1468,7 @@
    ]
   },
   "both twins unreachable": {
-   "said": "Task 0115-000001-abcd accepted, WAITING FOR QUOTA (account \"Main\": ceiling reached (Producer reserve); 1 in the queue). It will start by itself (maestro-events) when the level allows, after the reset at the latest, in order of arrival. Follow it like a running task (tasks, wait-any, \"when\": \"task 0115-000001-abcd ended\"); cancel_task removes it from the queue. Do not relaunch it elsewhere yourself. Quota: Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00. Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "said": "Task 0115-000001-abcd accepted, WAITING FOR QUOTA (account \"Main\": ceiling reached (Producer reserve); 1 in the queue). It will start by itself (maestro-events) when the level allows, after the reset at the latest, in order of arrival. Follow it like a running task (tasks, wait-any, \"when\": \"task 0115-000001-abcd ended\"); cancel_task removes it from the queue. Do not relaunch it elsewhere yourself. Quota: Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00. Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "started": [],
    "queued": [
     {
@@ -1481,7 +1481,7 @@
    ]
   },
   "one queued before": {
-   "said": "Task 0115-000003-abcd accepted, WAITING FOR QUOTA (account \"Main\": 1 task(s) already queued on this account, first come first served; 2 in the queue). It will start by itself (maestro-events) when the level allows, after the reset at the latest, in order of arrival. Follow it like a running task (tasks, wait-any, \"when\": \"task 0115-000003-abcd ended\"); cancel_task removes it from the queue. Do not relaunch it elsewhere yourself. Quota: Main: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00. Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "said": "Task 0115-000003-abcd accepted, WAITING FOR QUOTA (account \"Main\": 1 task(s) already queued on this account, first come first served; 2 in the queue). It will start by itself (maestro-events) when the level allows, after the reset at the latest, in order of arrival. Follow it like a running task (tasks, wait-any, \"when\": \"task 0115-000003-abcd ended\"); cancel_task removes it from the queue. Do not relaunch it elsewhere yourself. Quota: Main: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00. Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "started": [],
    "queued": [
     {
@@ -1509,7 +1509,7 @@
    ]
   },
   "budget too small, sonnet fits": {
-   "said": "Task 0115-000001-abcd accepted, WAITING FOR QUOTA (account \"Main\": budget too small: Task opus/medium ≈ 8 pts of 5 h (P80, default value, not enough measured tasks), available 4 pts (limiting factor: 5 h); 1 in the queue). It will start by itself (maestro-events) when the level allows, after the reset at the latest, in order of arrival. Follow it like a running task (tasks, wait-any, \"when\": \"task 0115-000001-abcd ended\"); cancel_task removes it from the queue. Do not relaunch it elsewhere yourself. Quota: Main: tendu — 5h 81 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00. Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).\nWith model=\"sonnet\" (≈ 3 pts) it would start now: cancel it (cancel_task) and relaunch it if Sonnet is enough.",
+   "said": "Task 0115-000001-abcd accepted, WAITING FOR QUOTA (account \"Main\": budget too small: Task opus/medium ≈ 8 pts of 5 h (P80, default value, not enough measured tasks), available 4 pts (limiting factor: 5 h); 1 in the queue). It will start by itself (maestro-events) when the level allows, after the reset at the latest, in order of arrival. Follow it like a running task (tasks, wait-any, \"when\": \"task 0115-000001-abcd ended\"); cancel_task removes it from the queue. Do not relaunch it elsewhere yourself. Quota: Main: tendu — 5h 81% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00. Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).\nWith model=\"sonnet\" (≈ 3 pts) it would start now: cancel it (cancel_task) and relaunch it if Sonnet is enough.",
    "started": [],
    "queued": [
     {
@@ -1562,7 +1562,7 @@
    "queued": []
   },
   "full, twin frozen": {
-   "said": "Task 0115-000001-abcd started on pc2 (twin-b, account Second) INSTEAD OF pc1 (p, account Main: ceiling reached (Producer reserve)) [effort medium] — twin project; the worker first checks that its copy is up to date.\n⚠ quota Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00\nSecond: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00.",
+   "said": "Task 0115-000001-abcd started on pc2 (twin-b, account Second) INSTEAD OF pc1 (p, account Main: ceiling reached (Producer reserve)) [effort medium] — twin project; the worker first checks that its copy is up to date.\n⚠ quota Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00\nSecond: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00.",
    "started": [
     {
      "project": "twin-b",
@@ -1576,7 +1576,7 @@
    "queued": []
   },
   "full, both twins frozen": {
-   "said": "Task 0115-000001-abcd accepted, WAITING FOR QUOTA (account \"Main\": ceiling reached (Producer reserve); 1 in the queue). It will start by itself (maestro-events) when the level allows, after the reset at the latest, in order of arrival. Follow it like a running task (tasks, wait-any, \"when\": \"task 0115-000001-abcd ended\"); cancel_task removes it from the queue. Do not relaunch it elsewhere yourself. Quota: Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00. Other accounts: Second: vert (5h 5 % (goal 20 %), reset 12:00); Third: vert (5h 5 % (goal 20 %), reset 12:00).",
+   "said": "Task 0115-000001-abcd accepted, WAITING FOR QUOTA (account \"Main\": ceiling reached (Producer reserve); 1 in the queue). It will start by itself (maestro-events) when the level allows, after the reset at the latest, in order of arrival. Follow it like a running task (tasks, wait-any, \"when\": \"task 0115-000001-abcd ended\"); cancel_task removes it from the queue. Do not relaunch it elsewhere yourself. Quota: Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00. Other accounts: Second: vert (5h 5% (goal 20%), reset 12:00); Third: vert (5h 5% (goal 20%), reset 12:00).",
    "started": [],
    "queued": [
     {
@@ -1589,7 +1589,7 @@
    ]
   },
   "full, frozen twin with a pass-through": {
-   "said": "Task 0115-000001-abcd started on pc2 (twin-b, account Second) INSTEAD OF pc1 (p, account Main: ceiling reached (Producer reserve)) [effort medium] — twin project; the worker first checks that its copy is up to date.\n⚠ quota Main: plafond — 5h 87 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00\nSecond: vert — 5h 5 % (goal 20 %), reset 12:00; 7d 30 % (goal 57 %), reset 18/01 08:00.",
+   "said": "Task 0115-000001-abcd started on pc2 (twin-b, account Second) INSTEAD OF pc1 (p, account Main: ceiling reached (Producer reserve)) [effort medium] — twin project; the worker first checks that its copy is up to date.\n⚠ quota Main: plafond — 5h 87% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00\nSecond: vert — 5h 5% (goal 20%), reset 12:00; 7d 30% (goal 57%), reset 18/01 08:00.",
    "started": [
     {
      "project": "twin-b",

@@ -70,12 +70,13 @@ function boxTitle(items) {
   const ts = items.map((it) => it.end || it.at).filter(Number.isFinite);
   if (!ts.length) return i18n.t('ui.boite_a_fiches');
   const a = new Date(Math.min(...ts)), b = new Date(Math.max(...ts)), d = (x) => x.getDate();
+  const day = (x) => (i18n.t('lang.box_day') === 'day' ? d(x) : dayMonth(x)); // "du 8" needs no month in French; elsewhere "8 Jan"
   if (a.toDateString() !== b.toDateString()) {
     const next = new Date(a); next.setDate(d(a) + 1);
-    return next.toDateString() === b.toDateString() && a.getHours() >= 17 ? i18n.t('ui.nuit_du_au', d(a), d(b)) : `Du ${d(a)} au ${d(b)}`;
+    return next.toDateString() === b.toDateString() && a.getHours() >= 17 ? i18n.t('ui.nuit_du_au', day(a), day(b)) : i18n.t('ui.boite_du_au', day(a), day(b));
   }
-  if (a.getHours() < 6) { const prev = new Date(a); prev.setDate(d(a) - 1); return i18n.t('ui.nuit_du_au', d(prev), d(a)); }
-  return `${a.getHours() < 12 ? i18n.t('ui.matinee') : a.getHours() < 18 ? i18n.t('ui.apres_midi') : i18n.t('ui.soiree')} du ${d(a)}`;
+  if (a.getHours() < 6) { const prev = new Date(a); prev.setDate(d(a) - 1); return i18n.t('ui.nuit_du_au', day(prev), day(a)); }
+  return i18n.t('ui.boite_moment_du', a.getHours() < 12 ? i18n.t('ui.matinee') : a.getHours() < 18 ? i18n.t('ui.apres_midi') : i18n.t('ui.soiree'), day(a));
 }
 const boxKo = (it) => it.st === 'failed' || it.st === 'interrupted';
 function boxTabOf(it) {

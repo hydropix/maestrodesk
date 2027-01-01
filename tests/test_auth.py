@@ -361,6 +361,49 @@ class Server(unittest.TestCase):
         code, h, _ = self.req("GET", "/logout")
         self.assertIn("Max-Age=0", h["Set-Cookie"])
 
+    def test_login_page_language(self):
+        """The sign-in page, its errors and its `lang` attribute follow the language of the desk."""
+        form = {"Content-Type": "application/x-www-form-urlencoded"}
+        wrong = urllib.parse.urlencode({"token": "wrong"})
+        for lang, title, heading, field, button, origin, invalid, bad, many in (
+                ("fr", "Connexion", "Bureau", "Mot de passe ou jeton", "Se connecter", "Demande refusée (origine).",
+                 "Demande invalide.", "Mot de passe ou jeton incorrect.", "Trop de tentatives, réessaie dans quelques minutes."),
+                ("en", "Sign in", "Desk", "Password or token", "Sign in", "Request refused (origin).",
+                 "Invalid request.", "Wrong password or token.", "Too many attempts, try again in a few minutes.")):
+            with self.subTest(lang):
+                self.start(MAESTRO_WEB_AUTH="token", MAESTRO_WEB_TOKEN="correct horse", MAESTRO_LANG=lang)
+                page = self.req("GET", "/login")[2].decode()
+                for part in (f'<html lang="{lang}">', f"<title>{title}</title>", f"<h1>{heading}</h1>",
+                             f'placeholder="{field}"', f'<button type="submit">{button}</button>'):
+                    self.assertIn(part, page)
+                self.assertNotIn('class="err"', page)
+                code, _, page = self.req("POST", "/login", wrong, {**form, "Origin": "https://evil.example"})
+                self.assertEqual((code, f'<p class="err">{origin}</p>' in page.decode()), (403, True))
+                code, _, page = self.req("POST", "/login", "token=" + "x" * 5000, form)
+                self.assertEqual((code, f'<p class="err">{invalid}</p>' in page.decode()), (400, True))
+                for _ in range(auth.FAIL_PER_CLIENT):
+                    code, _, page = self.req("POST", "/login", wrong, form)
+                    self.assertEqual((code, f'<p class="err">{bad}</p>' in page.decode()), (401, True))
+                code, _, page = self.req("POST", "/login", wrong, form)
+                self.assertEqual((code, f'<p class="err">{many}</p>' in page.decode()), (429, True))
+                self.stop()
+
+    def test_manifest_language(self):
+        """Readable before sign-in, in the language of the desk; what identifies an installed app never changes."""
+        for lang in ("fr", "en"):
+            with self.subTest(lang):
+                self.start(MAESTRO_WEB_AUTH="token", MAESTRO_WEB_TOKEN="correct horse", MAESTRO_LANG=lang)
+                code, h, body = self.req("GET", "/manifest.webmanifest")
+                self.assertEqual((code, h["Content-Type"], h["Cache-Control"]), (200, "application/manifest+json", "no-store"))
+                self.assertNotIn(b"{{", body)
+                man = json.loads(body)
+                self.assertEqual((man["lang"], man["name"], man["short_name"]), (lang, "Maestro", "Maestro"))
+                self.assertNotIn("id", man)  # = start_url for the browser: adding another one would install a second app
+                self.assertEqual((man["start_url"], man["scope"], man["display"]), ("/", "/", "standalone"))
+                self.assertEqual([(i["src"], i["sizes"]) for i in man["icons"]],
+                                 [("/icon-192.png", "192x192"), ("/icon-512.png", "512x512"), ("/icon.svg", "any")])
+                self.stop()
+
     def test_tailscale_mode(self):
         fake = Path(tempfile.mkdtemp(prefix="auth-ts-"))
         self.addCleanup(shutil.rmtree, fake, True)

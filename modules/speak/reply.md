@@ -69,8 +69,19 @@ send nothing, and a message says so. 6 answers heard at most for one question.
 ### What is understood
 
 Rules, no model (`understand.py`). An answer is clear when **all** its words belong to a short list: yes, no, politeness, the words
-of one label, its rank ("the second one", "option two"), "your recommendation". One other word, and it is read back. Accents, final
-`e` / `s` and digits do not matter. Word list: French (`WORDS`); with another [voice](README.md#language-of-the-voice), English included, the microphone stays closed.
+of one label, its rank ("the second one", "option two"), "your recommendation". One other word, and it is read back. Accents, digits
+and a final `s` do not matter (in French, a final `e` or `x` neither).
+
+Word lists: `answer_en.json` and `answer_fr.json`, the one of the [voice](README.md#language-of-the-voice); with a voice of a language
+without a list, or whose list is wrong (said in the log of the desk), the microphone stays closed ([format](#word-list-of-a-language)).
+
+| English | Read as |
+|---|---|
+| "Yes", "yeah, go ahead", "sounds good", "no", "nope", "no, thank you" | Yes, no |
+| "The second one", "option two", "the last", "your recommendation", "blue", "the blue one" | That option |
+| "Option B", "B" | That option, to be confirmed |
+| "Yes, but…", "no problem", "I don't know", "don't do it", "not the second", "that one", "the two", "both", "right", "why not" | Read back word for word, never recorded as it is |
+| "Yes, no", "no, go ahead", "yes?" | Asked again |
 
 ### Only a click
 
@@ -79,7 +90,25 @@ Deletion, publication, sending to others, payment: refused by the server, when t
 | Sign | Where |
 |---|---|
 | `"irreversible": true` | Item of the registry |
-| A word of `CLICK` (`understand.py`: delete, publish, send, deploy, push, buy… in both languages) | Sentence said, question, title, recommendation, labels and consequences of the options; the answer itself when it is in free words (nothing is sent, even for "delete nothing"). A word too many costs a click |
+| A word of `CLICK` (`understand.py`: delete, publish, send, deploy, push, buy… in both languages); with an English voice, also the `click` list of `answer_en.json` (post, upload, e-mail, pay, order it, submit, discard…) | Sentence said, question, title, recommendation, labels and consequences of the options; the answer itself when it is in free words (nothing is sent, even for "delete nothing"). A word too many costs a click |
+
+### Word list of a language
+
+`answer_<lang>.json`, read by `understand.py` when the desk starts. Written as heard: lower case, no accent, no punctuation nor
+apostrophe ("don't" → `don t`), numbers in letters, 4 words at most.
+
+| Key | Words |
+|---|---|
+| `yes`, `no`, `filler` | Yes, no, politeness and hesitation |
+| `go`, `cancel` | Yes and give up, only while an answer is confirmed |
+| `article`, `choose`, `not` | Ignored around an option; "I take…"; negations |
+| `rank` (8 lists), `number` (8), `last`, `recommended` | "The second one", "two", "the last", "your recommendation" |
+| `both` | Word that makes a number a quantity (« les » deux): never read as a rank |
+| `pointer`, `pointed` | "That", "one": "that one" points at nothing known, "the blue one" is the blue |
+| `endings` | Endings that do not count (regular expressions, removed in turn from a word of 4 letters or more): plural, feminine |
+| `click` | Only a click: regular expressions, each from the start of a word. Added to `CLICK`, which stays in the code for every voice. Required (delete, publish, send, pay) for a language other than English and French |
+
+Every key is required; an empty list is allowed except for `yes`, `no`, `cancel`, `not`, `rank`, `number`.
 
 ### What the Producer receives
 
@@ -142,6 +171,7 @@ The sound recorded while nobody speaks stays in the page and is dropped.
 `tests/test_speak_answer.py` checks the words, the dialogue and the server, `tests/test_speak_reply.py` uses synthetic sounds, `tests/test_speak_module.py` headless Chromium with a synthetic microphone. With a
 real microphone and loudspeakers:
 
-- echo of the end of the sentence or of the opening sound; short answers ("yes", "B") and how they are transcribed; the acknowledgement or the read back answer taken for an answer; levels with the automatic gain of the browser;
+- echo of the end of the sentence or of the opening sound; short answers ("yes", "B") and how they are transcribed, in English with
+  a foreign accent in particular (a letter heard as a word, "B" as "be" or "bee", is read back); the acknowledgement or the read back answer taken for an answer; levels with the automatic gain of the browser;
 - volume of the two sounds; Bluetooth headset (its switch to the microphone may cut the start of the opening sound), Firefox, Safari, installed app;
 - look of the sign on a real screen.

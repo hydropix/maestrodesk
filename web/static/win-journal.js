@@ -146,7 +146,7 @@ const jrDayName = (day) => new Date(day + 'T12:00').toLocaleDateString(i18n.loca
 function jrColumn(x, max, H, on, today) {
   const px = (v) => (v > 0 ? Math.max(2, v / max * H).toFixed(1) : 0);
   const none = x.share == null, share = none ? '—' : x.share;
-  const tip = i18n.t('ui.jr_pu_tip', jrDayName(x.day), x.p == null ? '—' : jrMoney(x.p), jrMoney(x.t), none ? '—' : x.share + ' %') +
+  const tip = i18n.t('ui.jr_pu_tip', jrDayName(x.day), x.p == null ? '—' : jrMoney(x.p), jrMoney(x.t), none ? '—' : i18n.t('ui.pourcent', x.share)) +
     (x.open ? '\n' + i18n.t('ui.jr_pu_open') : '');
   return `<button type="button" class="jr-pu-c${x.day === on ? ' on' : ''}" data-jr-day="${esc(x.day === today ? '' : x.day)}" title="${esc(tip)}" aria-label="${esc(tip)}"${x.day === on ? ' aria-current="date"' : ''}>` +
     `<span class="jr-pu-st">${x.t > 0 ? `<i class="jr-pu-t" style="height:${px(x.t)}px"></i>` : ''}${x.p > 0 ? `<i class="jr-pu-p" style="height:${px(x.p)}px"></i>` : ''}${!(x.t > 0) && !(x.p > 0) ? '<i class="jr-pu-0"></i>' : ''}</span>` +

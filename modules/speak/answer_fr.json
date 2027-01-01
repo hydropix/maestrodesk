@@ -1,0 +1,28 @@
+{
+ "yes": ["oui", "ouais", "ouaip", "oui oui", "ok", "okay", "yes", "d accord", "vas y", "allez y", "allons y", "on y va", "bien sur", "bien sur que oui", "tout a fait", "exact", "exactement", "absolument", "parfait", "c est bon", "c est ca", "c est oui", "ca marche", "ca me va", "volontiers", "fais le", "faites le"],
+ "no": ["non", "non non", "nan", "no", "pas du tout", "absolument pas", "surtout pas", "bien sur que non", "certainement pas", "pas d accord", "c est non", "non merci"],
+ "filler": ["euh", "heu", "hum", "hein", "ben", "bah", "bon", "alors", "donc", "eh", "eh bien", "ah", "oh", "merci", "s il te plait", "s il vous plait", "voila"],
+ "go": ["envoie", "envoie le", "envoie la", "transmets", "transmets le", "transmets la", "confirme", "je confirme", "valide", "je valide"],
+ "cancel": ["annule", "annule tout", "laisse tomber", "oublie", "stop", "arrete", "n envoie rien", "n envoie pas"],
+ "article": ["le", "la", "les", "l", "de", "du", "des", "d", "ce", "cette", "celle", "celui"],
+ "choose": ["je", "j", "prends", "je prends", "on prend", "prenons", "choisis", "prefere", "je prefere", "veux", "je veux", "voudrais", "je voudrais", "je dirais", "plutot", "option", "l option", "choix", "solution", "reponse", "on part sur", "je pars sur", "va pour", "c est", "ce sera", "mets", "moi"],
+ "not": ["ne", "n", "pas", "sans", "ni", "aucun", "aucune", "jamais", "rien", "non", "sauf", "plus"],
+ "rank": [
+  ["premier", "premiere", "option un", "numero un", "choix un"],
+  ["deuxieme", "second", "seconde", "option deux", "numero deux", "choix deux"],
+  ["troisieme", "option trois", "numero trois", "choix trois"],
+  ["quatrieme", "option quatre", "numero quatre", "choix quatre"],
+  ["cinquieme", "option cinq", "numero cinq", "choix cinq"],
+  ["sixieme", "option six", "numero six", "choix six"],
+  ["septieme", "option sept", "numero sept", "choix sept"],
+  ["huitieme", "option huit", "numero huit", "choix huit"]
+ ],
+ "last": ["dernier", "derniere"],
+ "number": ["un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit"],
+ "recommended": ["ta recommandation", "je suis ta recommandation", "comme tu recommandes", "comme tu conseilles", "celle que tu recommandes", "recommandee"],
+ "both": ["les"],
+ "pointer": [],
+ "endings": ["[sx]", "e"],
+ "pointed": [],
+ "click": []
+}

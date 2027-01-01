@@ -5,16 +5,10 @@
 // Option written on its own line (after splitOptions): "A : …", "A) …", "1) …", "- B : …",
 // short label before "—", detail after; "(recommended)" marks the suggested option.
 const OPT_LINE = /^\s*(?:[-*•]\s+)?\**([A-H]|[1-9])\**\s?[):]\**\s+(\S.*)$/;
-const REC_MARK = /\s*[([]\s*(?:option\s+)?(?:[Rr]ecommand[ée]e?|[Mm]a recommandation|[Mm]y recommendation|[Rr]ecommended|[Cc]onseill[ée]e?)\s*[)\]]|\s+[—–-]\s+(?:[Rr]ecommand[ée]e?|[Rr]ecommended|[Mm]a recommandation|[Mm]y recommendation)\s*$/;
-// In English "A" is also a word, and a number counts things ("Recommendation: A new layout", "I recommend 2 passes"): not an option
-const REC_NOT = String.raw`(?!\(?\**(?:A|[1-9])\s+(?!(?:because|since|as|for|if|unless|then|and|or|but|is|now|first|with)\b)[a-z])`;
-const REC_EN = String.raw`(?:[Rr]ecommendation\**\s*(?:is\b|:)|I(?:[’']d| would)? recommend\b:?|[Rr]ecommended(?: option)?\**\s*(?:is\b|:))\**\s*(?:option\s+)?` + REC_NOT;
-const REC_REF = new RegExp(String.raw`(?:(?:[Rr]ecommandation|[Rr]ecommand[ée]e?|[Mm]a recommandation|[Jj]e recommande|[Jj]e conseille)\s*(?:est\s*)?:?\s*(?:l[’']option\s*)?|${REC_EN})\(?\**([A-H1-9])\b`);
-const REC_TAIL = new RegExp(String.raw`[.;,]?\s+((?:(?:[Rr]ecommandation|[Rr]ecommand[ée]e?|[Mm]a recommandation|[Jj]e recommande|[Jj]e conseille)\s*:?\s*|(?:[Mm]y )?${REC_EN})\(?\**[A-H1-9]\b.*)$`);
-// Recommendation sentence in a question's text: line "Recommandation : …" or end of sentence
-// "… ? Recommandation : A, parce que …" → taken out of the text, shown on its own line (.l-reco).
-const REC_LINE = new RegExp(String.raw`^\s*[-*•>]?\s*\**(?:(?:[Mm]a )?[Rr]ecommandation\**\s*:\s*\**\s*|(?:[Mm]y )?[Rr]ecommendation\**\s*:\s*\**\s*${REC_NOT})(\S.*)$`);
-const REC_SENT = new RegExp(String.raw`([.!?])\s+(?:(?:[Mm]a )?[Rr]ecommandation\s*:\s*|(?:[Mm]y )?[Rr]ecommendation\s*:\s*${REC_NOT})(\S.*)$`);
+// Recommendation written in a text: words of the language files, same expressions as the server (i18n.rec, dispatch/decision_card.py).
+// REC_LINE, REC_SENT: line "Recommendation: …" or end of sentence "… ? Recommendation: A, because …", taken out of the text of
+// the question and shown on its own line (.l-reco)
+const REC_MARK = i18n.rec('MARK'), REC_REF = i18n.rec('REF'), REC_TAIL = i18n.rec('TAIL'), REC_LINE = i18n.rec('LINE'), REC_SENT = i18n.rec('SENT');
 const optSplit = (s) => s.match(/^(.+?)\s+[—–]\s+(.+)$/) || s.match(/^(.+?)\s+-\s+(.+)$/);
 // The button already shows the letter: "A — Red", "A · Red", "A : Red" under button A → "Red". Only the button's own letter,
 // followed by one of these signs and a space ("A new look", "A/B test", "C:\\dir", "B — …" under A: untouched)

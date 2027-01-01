@@ -159,12 +159,15 @@ in [changelog.d/README.md](changelog.d/README.md). Never edit `CHANGELOG.md` for
 
 ## Translations (i18n)
 
-The engine and the desk speak French and English. To add or change a text:
+The engine and the desk speak French and English; another language is [one file](docs/i18n.md#adding-a-language). To add or change a text:
 
 1. add the key to **both** `i18n/fr.json` and `i18n/en.json`, in the same position (the catalogues have the same
    keys in the same order);
 2. use it with `i18n.t("key", ...)` on the server side; desk strings use the `ui.*` and `html.*` keys;
-3. run `tests/run.sh rapide i18n_catalogues i18n_ui`.
+3. run `python3 tools/i18n_check.py` (any system), then `tests/run.sh rapide i18n i18n_catalogues i18n_language`.
+
+Another language may lag behind: the missing text is shown in English. Never a table of texts in the code of a module, nor a test
+of the language: what differs goes in the [language sheet](docs/i18n.md#language-sheet).
 
 Protocol markers that the code and the prompts read (`QUESTION:`, `FILE:`, `WAIT:`, ...) have one form per
 language in the `MARKERS` table of `dispatch/i18n.py`; readers accept every form, writers use the `lang` one

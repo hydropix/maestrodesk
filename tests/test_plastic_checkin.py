@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,51 +15,54 @@ SCRIPT = ROOT / "tools" / "plastic-checkin" / "plastic-checkin.ps1"
 PS = shutil.which("pwsh") or shutil.which("powershell")
 
 FAKE_CM = r'''
-$d = $env:FAKE_CM_DIR
-"$($args -join ' ')" | Add-Content -LiteralPath (Join-Path $d 'calls.log') -Encoding UTF8
-# stdout as raw UTF-8 bytes, like cm: the script must decode it as UTF-8 whatever the console code page
-function Emit([string[]]$lines) {
-  $b = (New-Object System.Text.UTF8Encoding($false)).GetBytes((($lines -join "`n") + "`n"))
-  $o = [Console]::OpenStandardOutput(); $o.Write($b, 0, $b.Length); $o.Flush()
-}
-switch ($args[0]) {
-  'status' {
-    if ($args -contains '--header') { Emit @('/main@repo@server:8087 (cs:42 - head:57)'); exit 0 }
-    if ($args -contains '--private') {
-      if ($env:FAKE_CM_PRIVATE_FAILS) { [Console]::Error.WriteLine('no'); exit 1 }
-      $f = Join-Path $d 'private.txt'
-      if (Test-Path -LiteralPath $f) { Emit @(Get-Content -LiteralPath $f -Encoding UTF8) }
-      exit 0
-    }
-    $done = Test-Path -LiteralPath (Join-Path $d 'done')
-    $raw = Join-Path $d $(if ($done) { 'raw-after.txt' } else { 'raw.txt' })   # exact output, for the unreadable cases
-    if (Test-Path -LiteralPath $raw) { Emit @(Get-Content -LiteralPath $raw -Encoding UTF8); exit 0 }
-    if ($env:FAKE_CM_STDERR) { [Console]::Error.WriteLine($env:FAKE_CM_STDERR); exit 0 }
-    $items = @(if (-not $done) { Get-Content -LiteralPath (Join-Path $d 'pending.txt') -Encoding UTF8 | ForEach-Object { ,($_ -split '\|') } })
-    if ($args -notcontains '--localdeleted') { $items = @($items | Where-Object { $_[0] -ne 'LD' }) }
-    if ($args -notcontains '--localmoved') { $items = @($items | Where-Object { $_[0] -ne 'LM' }) }
-    if ($items.Count -eq 0) { exit 0 }
-    if ($args -contains '--machinereadable') {
-      $sep = "$(@($args | Where-Object { $_ -like '--fieldseparator=*' })[0])" -replace '^--fieldseparator=', ''
-      if (-not $sep) { $sep = ' ' }
-      Emit @($items | ForEach-Object { $_ -join $sep })
-    } else {   # the table cm prints for people, `--short` included when search types are given (cm 10)
-      $rows = @($items | ForEach-Object { '    Changed       864 bytes    11 hours ago     ' + $_[1] + '    ' })
-      Emit (@('Changed', '    Status     Size            Last Modified    Path          ', '') + $rows + @(''))
-    }
-    exit 0
-  }
-  'cat' {
-    $name = ($args[1] -replace '#cs:\d+$', '')
-    $base = Join-Path (Join-Path $d 'base') ([IO.Path]::GetFileName($name))
-    if (-not (Test-Path -LiteralPath $base)) { [Console]::Error.WriteLine('not found'); exit 1 }
-    $out = ($args | Where-Object { $_ -like '--file=*' }) -replace '^--file=', ''
-    Copy-Item -LiteralPath $base -Destination $out -Force; exit 0
-  }
-  'undo' { exit 0 }
-  'checkin' { Emit @($(if ($env:FAKE_CM_CREATED) { $env:FAKE_CM_CREATED } else { "Created changeset cs:43@br:/main/task@repo@server:8087 (mount:'/')" })); Set-Content -LiteralPath (Join-Path $d 'done') -Value 'x'; exit 0 }
-}
-exit 1
+import os, re, shutil, sys
+from pathlib import Path
+d, args = Path(os.environ["FAKE_CM_DIR"]), sys.argv[1:]
+with open(d / "calls.log", "a", encoding="utf-8") as log:
+    log.write(" ".join(args) + "\n")
+
+def emit(*lines):  # raw UTF-8 bytes, like cm: the script must decode them as UTF-8 whatever the console code page
+    sys.stdout.buffer.write(("\n".join(lines) + "\n").encode("utf-8"))
+
+def read(name):
+    return (d / name).read_text(encoding="utf-8").splitlines()
+
+def option(name):
+    return next((a[len(name) + 1:] for a in args if a.startswith(name + "=")), "")
+
+def status():
+    if "--header" in args:
+        return emit("/main@repo@server:8087 (cs:42 - head:57)")
+    if "--private" in args:
+        if os.environ.get("FAKE_CM_PRIVATE_FAILS"):
+            sys.exit("no")
+        return emit(*read("private.txt")) if (d / "private.txt").exists() else None
+    done = (d / "done").exists()
+    raw = "raw-after.txt" if done else "raw.txt"  # exact output, for the unreadable cases
+    if (d / raw).exists():
+        return emit(*read(raw))
+    if os.environ.get("FAKE_CM_STDERR"):
+        return print(os.environ["FAKE_CM_STDERR"], file=sys.stderr)
+    items = [] if done else [x.split("|") for x in read("pending.txt")]
+    items = [x for x in items if (x[0] != "LD" or "--localdeleted" in args) and (x[0] != "LM" or "--localmoved" in args)]
+    if items and "--machinereadable" in args:
+        emit(*((option("--fieldseparator") or " ").join(x) for x in items))
+    elif items:  # the table cm prints for people, `--short` included when search types are given (cm 10)
+        emit("Changed", "    Status     Size            Last Modified    Path          ", "",
+             *(f"    Changed       864 bytes    11 hours ago     {x[1]}    " for x in items), "")
+
+if args[0] == "status":
+    status()
+elif args[0] == "cat":
+    base = d / "base" / Path(re.sub(r"#cs:\d+$", "", args[1])).name
+    if not base.exists():
+        sys.exit("not found")
+    shutil.copyfile(base, option("--file"))
+elif args[0] == "checkin":
+    emit(os.environ.get("FAKE_CM_CREATED") or "Created changeset cs:43@br:/main/task@repo@server:8087 (mount:'/')")
+    (d / "done").write_text("x")
+elif args[0] != "undo":
+    sys.exit(1)
 '''
 
 
@@ -70,15 +74,16 @@ class PlasticCheckin(unittest.TestCase):
         (self.d / "base").mkdir()
         self.ws = self.d / "ws"
         self.ws.mkdir()
-        (self.d / "cm.ps1").write_text(FAKE_CM, encoding="utf-8-sig")
-        # A real child process everywhere: run in the script's own process, its raw stdout would not be captured
+        # A real child process, in Python: with one PowerShell per call of cm, this module alone set the length of CI
+        fake = self.d / "fake_cm.py"
+        fake.write_text(FAKE_CM, encoding="utf-8")
         if os.name != "nt":
             self.cm = self.d / "cm"
-            self.cm.write_text(f'#!/bin/sh\nexec "{PS}" -NoProfile -File "{self.d / "cm.ps1"}" "$@"\n', encoding="utf-8")
+            self.cm.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{fake}" "$@"\n', encoding="utf-8")
             self.cm.chmod(0o755)
         else:
             self.cm = self.d / "cm.cmd"
-            self.cm.write_text(f'@"{PS}" -NoProfile -ExecutionPolicy Bypass -File "{self.d / "cm.ps1"}" %*\r\n@exit /b %ERRORLEVEL%\r\n')
+            self.cm.write_text(f'@"{sys.executable}" "{fake}" %*\r\n@exit /b %ERRORLEVEL%\r\n')
         self.same = self.ws / "same.asset"
         self.diff = self.ws / "diff.cs"
         self.new = self.ws / "new.txt"

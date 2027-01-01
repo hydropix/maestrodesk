@@ -6,9 +6,12 @@ A catalogue is a flat JSON object `{key: text}`; `{0}`, `{1}`... in a text are r
 (`format(arg)`, in one pass: nothing else is interpreted, other braces stay as they are).
 `{user}` / `{assistant}` = the persona settings `user_title` / `assistant_title` (`{USER}` / `{ASSISTANT}`: the same
 in capitals), filled in the same pass.
-The language is the `lang` setting (`en` | `fr`, see settings.py); a key missing from that language falls back to
-`fr`. An unknown key (absent from `fr` too) raises KeyError when MAESTRO_I18N_STRICT is on (tests/run.sh sets it),
+The language is the `lang` setting (see settings.py): any `<lang>.json` put there is a language. A key missing from it
+falls back to `en`, then to `fr`. An unknown key (absent from those too) raises KeyError when MAESTRO_I18N_STRICT is on (tests/run.sh sets it),
 otherwise the key itself is returned so that a typo never breaks a task.
+
+The `lang.*` keys of a catalogue are the sheet of the language: how it writes numbers, dates, quotes, recommendations
+(docs/i18n.md#language-sheet). No code asks which language it is.
 
 Catalogues: $MAESTRO_I18N, else `i18n/` next to this file (deployed: ~/dispatch/i18n/), else the repository's
 `i18n/`. They are re-read when their file changes.
@@ -19,6 +22,7 @@ language (`forms`, `alt`, `starts`). The desk gets the same table through web/st
 """
 from __future__ import annotations
 
+import functools
 import json
 import os
 import re
@@ -29,11 +33,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import settings  # noqa: E402
 
-FALLBACK = "fr"
+FALLBACK = ("en", "fr")  # languages asked in turn for a key that the chosen one does not have
 # Language of the texts pasted into the Producer's session that only it reads (session cleanup, [event] messages,
 # meeting conclusion): English whatever `lang`, like prompts/producer.md (fewer tokens). `tp(key)` writes them.
 PRODUCER_LANG = "en"
 _PARAM = re.compile(r"\{(\d+|user|assistant|USER|ASSISTANT)\}")
+_CODE = re.compile(r"[a-z]{2,3}(?:-[a-z0-9]{2,8})*")  # name of a catalogue: "de", "pt-br"
 _cache: dict = {}  # (folder, lang) -> (mtime, {key: text})
 
 # Protocol markers: the code writes them and reads them back (worker reports, messages to the Producer, task prompts).
@@ -72,16 +77,39 @@ _ANY_CASE = {("file", "fr"), *((n, lg) for n in ("board", "before", "after") for
 
 
 def catalogue_dir() -> Path:
-    env = os.environ.get("MAESTRO_I18N")
+    return _folder(os.environ.get("MAESTRO_I18N"))
+
+
+@functools.lru_cache(maxsize=8)
+def _folder(env: str | None) -> Path:
     if env:
         return Path(env).expanduser()
     here = Path(__file__).resolve().parent
     return here / "i18n" if (here / "i18n").is_dir() else here.parent / "i18n"
 
 
+def has(lg: str) -> bool:
+    """Whether language `lg` has a catalogue."""
+    return bool(_CODE.fullmatch(lg)) and (catalogue_dir() / f"{lg}.json").is_file()
+
+
+def known(lg) -> str | None:
+    """`lg` as its catalogue is named, or its main language ("fr-CA" -> "fr"); None without a catalogue."""
+    want = str(lg or "").strip().lower().replace("_", "-")
+    return next((x for x in (want, want.split("-")[0]) if has(x)), None)
+
+
 def lang() -> str:
-    """Language of the engine's own texts (setting `lang`; an unknown language reads as the fallback)."""
-    return str(settings.get("lang") or FALLBACK).strip().lower()
+    """Language of the engine's own texts: setting `lang`; one without a catalogue is English, for the texts
+    and for what the page announces."""
+    return known(settings.get("lang")) or FALLBACK[0]
+
+
+def locale(lg: str | None = None) -> str:
+    """Intl locale of `lg` (default: the current language) for the dates and numbers of the desk: its `lang.locale`, else its code."""
+    lg = lg or lang()
+    own = str(catalogue(lg).get("lang.locale") or lg)
+    return own if re.fullmatch(r"[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*", own) else "en-GB"
 
 
 def persona() -> dict:
@@ -134,7 +162,7 @@ def with_persona(text: str, pers: dict | None = None) -> str:
 
 
 def t(key: str, *args) -> str:
-    """Text of `key` in the current language (fallback `fr`), `{n}` replaced by args[n], persona filled in."""
+    """Text of `key` in the current language (fallback: FALLBACK), `{n}` replaced by args[n], persona filled in."""
     return t_in(lang(), key, *args)
 
 
@@ -145,15 +173,28 @@ def tp(key: str, *args) -> str:
 
 
 def t_in(lg: str, key: str, *args) -> str:
-    """Text of `key` in language `lg` (fallback `fr`), `{n}` replaced by args[n], persona filled in."""
-    text = catalogue(lg).get(key)
-    if text is None:
-        text = catalogue(FALLBACK).get(key)
+    """Text of `key` in language `lg` (fallback: FALLBACK), `{n}` replaced by args[n], persona filled in."""
+    text = next((c[key] for c in map(catalogue, (lg, *FALLBACK)) if key in c), None)
     if text is None:
         if strict():
             raise KeyError(f"i18n: unknown key {key!r}")
         return key
     return fill(text, args, key)
+
+
+def number(x: float, digits: int, sign: bool = False) -> str:
+    """`x` with `digits` decimals, written as in the current language; sign: "+" in front of a positive number."""
+    return f"{x:{'+' if sign else ''}.{digits}f}".replace(".", t("lang.decimal"))
+
+
+def percent(x) -> str:
+    """"46 %" / "46%"."""
+    return t("ui.pourcent", x)
+
+
+def usd(x: float) -> str:
+    """"1,20 $" / "$1.20"."""
+    return t("ui.cout_usd", number(x, 2))
 
 
 def variants(key: str) -> list[str]:

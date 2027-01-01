@@ -80,7 +80,7 @@ SETTINGS: tuple[Setting, ...] = (
             "Claude Code permission mode of a project registered without one (auto, acceptEdits, default, plan...). "
             "'auto' lets unattended `claude -p` workers run tools; stricter modes may stop a task on a prompt."),
     Setting("lang", str, "en", ("MAESTRO_LANG",),
-            "Language of the texts the engine writes (en | fr): engine and desk texts (dispatch/i18n.py, "
+            "Language of the texts the engine writes (en | fr, or any i18n/<lang>.json): engine and desk texts (dispatch/i18n.py, "
             "i18n/<lang>.json), protocol markers it writes (FILE: / FICHIER:...), worker and meeting prompts "
             "(prompts/worker/<lang>.md)."),
     Setting("worker_lang", str, "", ("MAESTRO_WORKER_LANG",),

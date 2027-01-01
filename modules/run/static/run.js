@@ -3,31 +3,7 @@
 // (.b-mae[data-item] .cb[data-run], marked by md() in desk-md.js), confirmation, then output and exit code.
 // The page sends which block it is and what it showed; the server reads the command from the transcript itself.
 Maestro.modules.define('run', (desk) => {
-  const TEXTS = {
-    fr: {
-      run_on: 'Exécuter sur {0}', title: 'Exécuter sur {0} ?',
-      warn: 'Cette commande va tourner sur {0} avec les droits du compte SSH (administrateur), sans aucun contrôle de Claude. Lisez-la en entier : elle vient du Producer, qui a pu être trompé par un rapport ou une page web.',
-      ops: 'En surligné : les caractères qui enchaînent ou redirigent des commandes.',
-      limits: '{0} s au plus · aucune saisie possible · un programme à fenêtre ne s’affiche pas à l’écran (sauf une tâche planifiée lancée par schtasks /run).',
-      cancel: 'Annuler', go: 'Exécuter sur {0}', wait: 'Lisez la commande…',
-      running: 'En cours sur {0}…', code: 'Code de retour {0}', ok: 'Code de retour 0 (réussi)',
-      timeout: 'Arrêtée après {0} s', stop_left: 'processus encore actifs : {0}', stop_err: 'arrêt non vérifié : {0}',
-      error: 'Échec du lancement', interrupted: 'Interrompue (bureau redémarré)', ssh: 'code 255 : souvent une erreur SSH (PC injoignable ?)',
-      truncated: '(sortie coupée à 64 Ko)', empty: '(aucune sortie)', by: 'par {0}, {1}', again: 'Relancer sur {0}',
-    },
-    en: {
-      run_on: 'Run on {0}', title: 'Run on {0}?',
-      warn: 'This command will run on {0} with the rights of the SSH account (administrator), with no check by Claude. Read all of it: it comes from the Producer, who may have been misled by a report or a web page.',
-      ops: 'Highlighted: the characters that chain or redirect commands.',
-      limits: '{0} s at most · no input possible · a program with a window does not appear on the screen (except a scheduled task started by schtasks /run).',
-      cancel: 'Cancel', go: 'Run on {0}', wait: 'Read the command…',
-      running: 'Running on {0}…', code: 'Exit code {0}', ok: 'Exit code 0 (success)',
-      timeout: 'Stopped after {0} s', stop_left: 'processes still running: {0}', stop_err: 'stop not verified: {0}',
-      error: 'Could not start', interrupted: 'Interrupted (desk restarted)', ssh: 'code 255: often an SSH error (PC unreachable?)',
-      truncated: '(output cut at 64 kB)', empty: '(no output)', by: 'by {0}, {1}', again: 'Run again on {0}',
-    },
-  };
-  const t = (k, ...a) => ((TEXTS[desk.lang] || TEXTS.en)[k] || TEXTS.en[k]).replace(/\{(\d)\}/g, (_, i) => String(a[+i] ?? ''));
+  const t = (k, ...a) => desk.t('ui.run_' + k, ...a); // i18n/<lang>.json
   const esc = desk.esc;
   const runs = new Map();      // "<item>#<n>" -> last run of that block (from /list, /start, /status)
   const polling = new Set();   // run ids being polled

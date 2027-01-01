@@ -385,7 +385,7 @@ def heavy_context_warning(d: Path, prev: dict, model: str | None, now: float | N
 
 
 def _usd(x: float) -> str:
-    return f"{x:.2f}".replace(".", ",") + " $"
+    return i18n.usd(x)
 
 
 def cache_switch_warning(d: Path, prev: dict, model: str | None, now: float | None = None) -> str:

@@ -25,7 +25,12 @@ def const(name):
     return re.search(rf"^const {name} = .*$", JS, re.M).group(0)
 
 
-PARSE = "\n".join([const(n) for n in ("OPT_LINE", "REC_MARK", "REC_NOT", "REC_EN", "REC_REF", "REC_TAIL", "REC_LINE", "REC_SENT", "optSplit", "recKey", "ansOf")]
+# The forms of a recommendation come from the server with the page (i18n.rec)
+sys.path.insert(0, str(ROOT / "dispatch"))
+import decision_card  # noqa: E402
+REC = f"const REC = {json.dumps(decision_card.rec_sources())};"
+PARSE = "\n".join([REC, const("REC_MARK").replace("i18n.rec(", "((n) => new RegExp(REC[n]))(")]
+                  + [const(n) for n in ("OPT_LINE", "optSplit", "recKey", "ansOf")]
                   + [fn(n) for n in ("optRun", "splitOptions", "noKey", "optOf", "parseQuestion", "loopOptions")])
 
 

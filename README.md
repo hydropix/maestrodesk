@@ -126,7 +126,7 @@ Off until you switch them on, except the aside.
 | Module | What it adds | To know |
 |---|---|---|
 | [Dictation](modules/voice/README.md) | Speak instead of typing, with a list of corrections that learns your words | Runs on the host, about 700 MB; English, French and 23 other European languages |
-| [Listen](modules/speak/README.md) | Reads replies and short announcements aloud, and takes a spoken answer | English or French voice, about 250 MB; spoken answers in French only for now, and they need dictation |
+| [Listen](modules/speak/README.md) | Reads replies and short announcements aloud, and takes a spoken answer | English or French voice and spoken answers, about 250 MB; a spoken answer also needs dictation |
 | [Screen](modules/screen/README.md) | The screen of a PC in a window of the desk | You bring the remote-screen tool |
 | [Shut down](modules/power/README.md) | Shuts down a Windows PC, with a delay to cancel | Never the host |
 | [Run on a PC](docs/run.md) | Runs a command prepared by the Producer, after you confirm | Remote execution from a web page: read the risks first. Cloudflare Access only |

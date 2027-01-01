@@ -230,7 +230,7 @@ class World:
 
 
 def _pct(x):
-    return f"{round(x)} %"
+    return i18n.percent(round(x))
 
 
 ACC = r"(?:'([^']+)'|(\S+))"
@@ -1431,8 +1431,8 @@ def survival_pass(state, now, push=None):
     if c["meetings"]:
         what.append(i18n.t("evt.tour_de_reunion_arrete", c['meetings'], 's' if c['meetings'] > 1 else '', 's' if c['meetings'] > 1 else ''))
     msg = {"title": i18n.t("evt.producer_limite_dure_quota", surv.get('account')), "tag": f"survie-{surv.get('account')}",
-           "url": "/", "body": f"{surv.get('win', '5h')} {round(surv['used'])} % ≥ {round(surv['threshold'])} % : "
-           + (", ".join(what) + " ; " if what else "") + i18n.t("evt.plus_rien_ne_part_avant_le", quota_guard.hm(surv['resets']))}
+           "url": "/", "body": i18n.t("evt.survie_corps", surv.get("win", "5h"), _pct(surv["used"]), _pct(surv["threshold"]),
+           ", ".join(what) + i18n.t("lang.list_separator") if what else "", i18n.t("evt.plus_rien_ne_part_avant_le", quota_guard.hm(surv['resets'])))}
     if push is None:
         import webpush
         push = webpush.send_all

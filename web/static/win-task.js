@@ -79,7 +79,7 @@ function modelLabel(d) {
 const TU_KINDS = ['read', 'write', 'out']; // input tokens are negligible: in the totals, not drawn
 const tuLbl = (k) => k === 'read' ? i18n.t('ui.tu_cache_lu') : k === 'write' ? i18n.t('ui.tu_cache_ecrit') : i18n.t('ui.tu_sortie');
 const tuNum = (n) => n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, '').replace('.', DECSEP) + ' M' : n >= 1e3 ? Math.round(n / 1e3) + ' k' : String(Math.round(n || 0));
-const tuUsd = (c) => (c >= 100 ? String(Math.round(c)) : c.toFixed(2).replace('.', DECSEP)) + ' $';
+const tuUsd = (c) => i18n.t('ui.cout_usd', c >= 100 ? Math.round(c) : c.toFixed(2).replace('.', DECSEP));
 const tuTot = (t) => t ? (t.in || 0) + (t.out || 0) + (t.read || 0) + (t.write || 0) : 0;
 function tuBar(t, w) { // bar of one row, width w % of its lane: segments by kind, or one neutral segment (total only)
   const segs = t ? TU_KINDS.map((k) => t[k] ? `<i class="tu-s tu-${k}" style="flex-grow:${t[k]}" title="${esc(tuLbl(k) + ' ' + tuNum(t[k]))}"></i>` : '').join('')
@@ -185,7 +185,7 @@ const slipCardState = (st) => !st ? i18n.t('ui.slip_card_injected') : st.state =
 function slipsHtml(list) {
   if (!list || !list.length) return '';
   return ('<span class="lbl">' + i18n.t('ui.messages_glisses') + '</span><div class="twin-slips">') + list.map((s) =>
-    `<div class="twin-slip ${esc(s.state)}"><div class="twin-slip-h">${esc((s.by || '').replace(/^le /, ''))} · ${hhmm(new Date(s.at * 1000).toISOString())} · <b>${slipState(s)}</b></div>` +
+    `<div class="twin-slip ${esc(s.state)}"><div class="twin-slip-h">${esc((s.by || '').replace(/^(le|the) /, ''))} · ${hhmm(new Date(s.at * 1000).toISOString())} · <b>${slipState(s)}</b></div>` +
     `<div class="twin-slip-t">${esc(s.text)}</div></div>`).join('') + '</div>';
 }
 const FOLLOW_PH = i18n.t('ui.message_au_lead_reprend_sa_session');

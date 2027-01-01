@@ -3,6 +3,7 @@
 Pure: texts and dictionaries in, dictionary out; no disk, no network. The desk (web/cards.py) brings the lines, the state
 and the size of the files. The kind of card is deduced, never declared: "choice" (no picture), "views" (pictures per
 option), "board" (one picture for all), "result" (before and after)."""
+import functools
 import re
 import struct
 
@@ -34,19 +35,47 @@ TEXTS = {
 # ---------- options written in a question: same rules as parseQuestion / optOf of decision-parse.js, splitOptions of desk-md.js
 # (tests/test_decision_card.py plays the same questions through both) ----------
 OPT_LINE = re.compile(r"^\s*(?:[-*•]\s+)?\**([A-H]|[1-9])\**\s?[):]\**\s+(\S.*)$")
-_RECO = r"[Rr]ecommand[ée]e?"
-REC_MARK = re.compile(rf"\s*[(\[]\s*(?:option\s+)?(?:{_RECO}|[Mm]a recommandation|[Mm]y recommendation|[Rr]ecommended|[Cc]onseill[ée]e?)\s*[)\]]"
-                      rf"|\s+[—–-]\s+(?:{_RECO}|[Rr]ecommended|[Mm]a recommandation|[Mm]y recommendation)\s*$")
-_REC_FR = rf"(?:[Rr]ecommandation|{_RECO}|[Mm]a recommandation|[Jj]e recommande|[Jj]e conseille)"
-# In English "A" is also a word, and a number counts things ("Recommendation: A new layout", "I recommend 2 passes"): not an option
-_REC_NOT = r"(?!\(?\**(?:A|[1-9])\s+(?!(?:because|since|as|for|if|unless|then|and|or|but|is|now|first|with)\b)[a-z])"
-_REC_EN = (r"(?:[Rr]ecommendation\**\s*(?:is\b|:)|I(?:[’']d| would)? recommend\b:?|[Rr]ecommended(?: option)?\**\s*(?:is\b|:))\**\s*"
-           r"(?:option\s+)?" + _REC_NOT)
-REC_REF = re.compile(rf"(?:{_REC_FR}\s*(?:est\s*)?:?\s*(?:l[’']option\s*)?|{_REC_EN})\(?\**([A-H1-9])\b")
-REC_TAIL = re.compile(rf"[.;,]?\s+((?:{_REC_FR}\s*:?\s*|(?:[Mm]y )?{_REC_EN})\(?\**[A-H1-9]\b.*)$")
-REC_LINE = re.compile(r"^\s*[-*•>]?\s*\**(?:(?:[Mm]a )?[Rr]ecommandation\**\s*:\s*\**\s*"
-                      rf"|(?:[Mm]y )?[Rr]ecommendation\**\s*:\s*\**\s*{_REC_NOT})(\S.*)$")
-REC_SENT = re.compile(rf"([.!?])\s+(?:(?:[Mm]a )?[Rr]ecommandation\s*:\s*|(?:[Mm]y )?[Rr]ecommendation\s*:\s*{_REC_NOT})(\S.*)$")
+# Recommendation written in a text. The words and their grammar come from the sheet of the languages (`lang.rec_*` of i18n/<lang>.json,
+# regular expressions without a group); what surrounds them is here. The desk reads with the same ones (rec_sources, web/page.py).
+REC_FORMS = {
+    "MARK": r"\s*[(\[]\s*(?:option\s+)?(?:{rec_mark})\s*[)\]]|\s+[—–-]\s+(?:{rec_end})\s*$",   # "(recommended)", "… — recommended"
+    "REF": r"(?:{rec_ref})\(?\**([A-H1-9])\b",                                                 # "I recommend B"
+    "TAIL": r"[.;,]?\s+((?:{rec_tail})\(?\**[A-H1-9]\b.*)$",                                   # the same, at the end of an option
+    "LINE": r"^\s*[-*•>]?\s*\**(?:{rec_line})(\S.*)$",                                         # "Recommendation: …", on its line
+    "SENT": r"([.!?])\s+(?:{rec_sentence})(\S.*)$",                                            # "… ? Recommendation: …"
+}
+REC_WORD = re.compile(r"\{(\w+)\}")
+REC_WORDS = sorted({k for form in REC_FORMS.values() for k in REC_WORD.findall(form)})
+
+
+@functools.lru_cache(maxsize=64)
+def rec_fragment(text):
+    """`text` when it can be put in REC_FORMS, in Python and on the page; "" otherwise."""
+    try:
+        return text if text and not re.search(r"\(\?(?:P|[a-zA-Z]+[:)])", text) and not re.compile(text).groups else ""
+    except re.error:
+        return ""
+
+
+@functools.lru_cache(maxsize=8)
+def _rec_build(words):
+    def every(m):
+        return "|".join(w[m[1]] for w in map(dict, words) if w[m[1]]) or "(?!)"  # nothing at all: never found
+    src = {name: REC_WORD.sub(every, form) for name, form in REC_FORMS.items()}
+    return src, {name: re.compile(x) for name, x in src.items()}
+
+
+def _rec():
+    """French and English are always read, as the protocol markers are, and the language of the desk and of the workers. Asked at
+    each reading: the catalogues may change under a running process."""
+    langs = dict.fromkeys(("fr", "en", i18n.lang(), i18n.known(i18n.settings.get("worker_lang")) or "en"))
+    return _rec_build(tuple(tuple((k, rec_fragment(texts.get("lang." + k, ""))) for k in REC_WORDS) for texts in map(i18n.catalogue, langs)))
+
+
+def rec_sources():
+    return _rec()[0]
+
+
 REC_KEY = re.compile(r"^\s*\**\(?([A-H])\b(?![’'])")
 SPLIT = (re.compile(r"^(.+?)\s+[—–]\s+(.+)$", re.S), re.compile(r"^(.+?)\s+-\s+(.+)$", re.S))
 # Letter written at the start of a label: "A — Red", "A · Red", "A : Red" (noKey of app.js)
@@ -66,19 +95,19 @@ def _split_options(line):
 
 
 def rec_key(text):
-    m = REC_KEY.search(str(text or "")) or REC_REF.search(str(text or ""))
+    m = REC_KEY.search(str(text or "")) or _rec()[1]["REF"].search(str(text or ""))
     return m.group(1) if m else None
 
 
 def _run(lines, i):
     """Letters of the option lines that follow one another from line i (blank and recommendation lines skipped), in the order
     written ("B : ..." then "A : ..."), when they are exactly A, B, C... or 1, 2, 3...; otherwise None (optRun of app.js)."""
-    keys = []
+    keys, rec_line = [], _rec()[1]["LINE"]
     for line in lines[i:]:
         m = OPT_LINE.match(line)
         if m:
             keys.append(m[1])
-        elif line.strip() and not REC_LINE.match(line):
+        elif line.strip() and not rec_line.match(line):
             break
     base = "1" if keys[0].isdigit() else "A"
     return keys if len(keys) > 1 and sorted(keys) == [chr(ord(base) + j) for j in range(len(keys))] else None
@@ -93,24 +122,25 @@ def parse_question(src):
 def _parse(src):
     """parse_question, then the lines read and the number of the first option line (None: no option)."""
     opts, first, rest, closed, reco, run = [], None, [], False, "", None
+    rec = _rec()[1]
     lines = "\n".join(map(_split_options, str(src or "").strip().split("\n"))).split("\n")
     for i, line in enumerate(lines):
         m = None if closed else OPT_LINE.match(line)
         if m and not opts:
             run = _run(lines, i)
         if m and (run[len(opts):len(opts) + 1] == [m[1]] if run else m[1] == chr(ord(opts[0][0]) + len(opts)) if opts else m[1] in "A1"):
-            tail = REC_TAIL.search(m[2])
+            tail = rec["TAIL"].search(m[2])
             first = i if first is None else first
             opts.append((m[1], m[2][:tail.start()] if tail else m[2]))
             if tail:
-                r = REC_LINE.match(tail[1])
+                r = rec["LINE"].match(tail[1])
                 if r:
                     reco = r[1]
                 else:
                     rest.append(tail[1])
             continue
-        r = REC_LINE.match(line)
-        sent = None if r else REC_SENT.search(line)
+        r = rec["LINE"].match(line)
+        sent = None if r else rec["SENT"].search(line)
         if r:
             reco = r[1]
             continue
@@ -123,7 +153,7 @@ def _parse(src):
         rest.append(line)
     if len(opts) < 2 or (opts[0][0].isdigit() and all(s.rstrip().endswith("?") for _, s in opts)):
         return [], None, lines, None
-    ref = REC_REF.search("\n".join(rest).strip())
+    ref = rec["REF"].search("\n".join(rest).strip())
     return opts, ref[1] if ref else rec_key(reco), lines, first
 
 
@@ -148,7 +178,7 @@ def _read(key, label, description=None):
     o = {"key": key, "raw": label, "rec": False, "mark": None}
     texts = [label, description or ""]
     for n, t in enumerate(texts):
-        got, t = _take(REC_MARK, t)
+        got, t = _take(_rec()[1]["MARK"], t)
         o["rec"] = o["rec"] or got
         for name, rx in MARKS.items():
             got, t = _take(rx, t)

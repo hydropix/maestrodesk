@@ -6,6 +6,7 @@ import converse
 import decision_card
 import i18n
 import understand
+import voice_lang
 
 SEVERAL = re.compile(r"(?:^|\s)\(?[1-9]\s?[):]\s")  # "1) … ? 2) … ?": several questions in one
 HOW = {"direct": "m_speak.note_direct", "confirmed": "m_speak.note_confirmed"}
@@ -61,7 +62,7 @@ class Cards:
         question = str(row.get("question") or "")
         texts = [question, row.get("label"), row.get("title"), row.get("recommendation"), *(f"{o['label']} {o['description']}" for o in built["options"])]
         return converse.Card(key, sig, [(o["key"], o["label"]) for o in built["options"]], best,
-                             click=self._marked(key) or understand.needs_click(*texts),
+                             click=self._marked(key) or understand.needs_click(*texts, lang=voice_lang.language()),
                              whole=len(built["options"]) != 1 and (bool(built["options"]) or len(SEVERAL.findall(question)) < 2))
 
     def _sig(self, key, row):

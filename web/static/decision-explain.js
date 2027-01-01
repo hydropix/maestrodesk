@@ -10,15 +10,15 @@ const DX = (() => {
 
   // ---------- what the card shows ----------
   const head = (label, at) => `<div class="lbl dx-h">${label}${at ? ` · ${esc(time(at))}` : ''}</div>`;
-  const exchange = (e) => `${e.question ? `<div class="dx-q">« ${esc(e.question)} »</div>` : ''}<div class="q-text b-mae">${qMd(e.answer)}</div>`;
+  const exchange = (e) => `${e.question ? `<div class="dx-q">${i18n.t('ui.dx_citation', esc(e.question))}</div>` : ''}<div class="q-text b-mae">${qMd(e.answer)}</div>`;
   function notes(c) {
     const r = decRow(c.key); if (!r) return '';
     const all = r.explanations || [], last = all.at(-1), old = all.slice(0, -1), free = decFree(c.key);
     const seen = r.explained ? ` data-dx-key="${esc(c.key)}" data-dx-new="${esc(r.explained)}"` : '';
     return (last ? `<div class="dx${r.explained ? ' new' : ''}"${seen}>${head(r.explained ? i18n.t('ui.dx_recue') : i18n.t('ui.dx_explication'), last.at)}${exchange(last)}` +
         (old.length ? `<details class="q-hist" data-keep><summary>${i18n.t('ui.dx_avant', old.length)}</summary>${old.map((e) => `<div class="dx-old">${head(i18n.t('ui.dx_explication'), e.at)}${exchange(e)}</div>`).join('')}</details>` : '') + '</div>' : '') +
-      (r.asks || []).map((a) => `<div class="dx" role="status">${head(i18n.t('ui.dx_demandee'), a.at)}<div class="dx-q">« ${esc(a.q)} »</div></div>`).join('') +
-      (free != null ? `<div class="dx" role="status">${head(i18n.t('ui.dx_envoyee'), r.answered_at)}<div class="dx-q">« ${esc(free)} »</div></div>` : '');
+      (r.asks || []).map((a) => `<div class="dx" role="status">${head(i18n.t('ui.dx_demandee'), a.at)}<div class="dx-q">${i18n.t('ui.dx_citation', esc(a.q))}</div></div>`).join('') +
+      (free != null ? `<div class="dx" role="status">${head(i18n.t('ui.dx_envoyee'), r.answered_at)}<div class="dx-q">${i18n.t('ui.dx_citation', esc(free))}</div></div>` : '');
   }
   // Mention on the row of the list: the one that matters most among the decisions of the row
   function tag(cards) {

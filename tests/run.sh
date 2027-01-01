@@ -35,7 +35,7 @@ done
 # measures (module alone with a browser, 2026-12-08: reunions 121 s; tests/run.sh rapide -j 6, 2026-12-30: the modules
 # without a browser, install 92 s down to video 6 s). To reorder from the final table.
 # A module missing from this list starts first (unknown duration: do not discover it last). Those skipped here for
-# lack of PowerShell are not measured: test_plastic_checkin is the longest module in CI.
+# lack of PowerShell are not measured: they start first too.
 KNOWN=(reunions install deploy_copy deploy_guards deploy_services fiches_utiles glisser speak_module marqueurs
   speak_watch repli boite decisions boites cf_expire dictee_champs zoom_trajectoire placement cadrer classer layout
   openproject dispatch_bg screen_module arret_propre quota_route_table power_module update run_module saisie_aide
