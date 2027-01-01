@@ -510,7 +510,7 @@ class TestBoitesNavigateur(unittest.TestCase):
         self.assertEqual(b.js(ORDER), wins, "chaque fenêtre rangée à la place du trait (en bas)")
         self.end_srv(lambda bs: [x["key"] for x in sorted(bs[0]["items"], key=lambda x: x["o"])] == wins)
         self.assertEqual(b.js(f"document.querySelectorAll(\"{box} .fcard\").length"), 4)
-        self.assertRegex(b.js(f"document.querySelector(\"{box} .fcard .fcard-h\").textContent"), r"^\d{1,2} déc\.$", "date, pas l'heure")
+        self.assertRegex(b.js(f"document.querySelector(\"{box} .fcard .fcard-h\").textContent"), r"^\d{1,2} (janv\.|févr\.|mars|avr\.|mai|juin|juil\.|août|sept\.|oct\.|nov\.|déc\.)$", "date, pas l'heure")
         # 3. Reorder by dragging: the 4th (document) first
         self.frame(b, box, 1.3)
         c = rect(b, f"{box} .fcard[data-box='{wins[3]}'] .fcard-t")
