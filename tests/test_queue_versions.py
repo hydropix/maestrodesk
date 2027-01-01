@@ -55,6 +55,7 @@ class Versions(unittest.TestCase):
                 (uuid, "uuid4", self.uuid), (core, "new_task_id", self.new_id),
                 # texts by their key: rewording a catalogue does not touch the files frozen here
                 (sys.modules["i18n"], "t", lambda key, *a: f"<{key}>" + "".join(f" {x}" for x in a)),
+                (sys.modules["i18n"], "percent", lambda x: f"{x} %"),
                 (core, "SURVIVAL_RESUME", "<survival_resume>"), (core, "SLIP_LATE", "<late>\n\n"),
                 (core, "SLIP_WRAP", "[{by}, {at}] {text}"), (core, "SLIP_WRAP_USER", "[user, {by}, {at}] {text}"),
                 (core, "reach_check", lambda *a: None), (core, "check_dir", lambda *a, **k: ("ok", "")),

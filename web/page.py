@@ -5,25 +5,26 @@ import re
 from pathlib import Path
 
 import server as dispatch
+import decision_card
 import i18n
 
 STATIC = Path(__file__).parent / "static"
 
 # Texts of the page (docs/i18n.md#desk): index.html carries {{key}} placeholders rendered here in the
-# `lang` language; /i18n.js = web/static/i18n.js with the ui.* / html.* texts (fr overlaid with `lang`) put in place.
+# `lang` language; /i18n.js = web/static/i18n.js with the texts of the page (PAGE_KEYS) put in place.
 _PAGE_CACHE: dict = {}
 _PLACEHOLDER = re.compile(r"\{\{([\w.]+)\}\}")
 RENDERED = ("index.html", "i18n.js", "manifest.webmanifest")  # files of static/ that render_page fills
 _I18N_SLOT = "/*I18N_DATA*/null"
-_LOCALES = {"fr": "fr-FR", "en": "en-GB"}
+PAGE_KEYS = ("ui.", "html.", "lang.")  # lang.*: sheet of the language
 
 
 def page_texts(lang: str) -> dict:
-    """ui.* and html.* texts in `lang`, a key missing there taken from fr (same fallback as i18n.t); persona
+    """Texts of the page in `lang`, a key missing there taken from the fallback languages (as i18n.t does); persona
     ({user}, {assistant}, {USER}, {ASSISTANT}: settings user_title / assistant_title) filled in, `{n}` left."""
-    out = {k: v for k, v in i18n.catalogue(i18n.FALLBACK).items() if k.startswith(("ui.", "html."))}
-    if lang != i18n.FALLBACK:
-        out.update({k: v for k, v in i18n.catalogue(lang).items() if k in out})
+    out = {}
+    for lg in (*reversed(i18n.FALLBACK), lang):
+        out.update({k: v for k, v in i18n.catalogue(lg).items() if k.startswith(PAGE_KEYS)})
     pers = i18n.persona()
     return {k: i18n.with_persona(v, pers) if "{" in v else v for k, v in out.items()}
 
@@ -44,8 +45,8 @@ def render_page(name: str) -> bytes:
     texts = page_texts(lang)
     text = src.read_text(encoding="utf-8")
     if name == "i18n.js":
-        data = {"lang": lang, "locale": _LOCALES.get(lang, lang), "strict": i18n.strict(), "texts": texts,
-                "markers": i18n.page_markers()}
+        data = {"lang": lang, "locale": i18n.locale(lang), "strict": i18n.strict(), "texts": texts,
+                "markers": i18n.page_markers(), "rec": decision_card.rec_sources()}
         text = text.replace(_I18N_SLOT, json.dumps(data, ensure_ascii=False), 1)
     else:
         escape = _page_escape if name.endswith(".html") else lambda s: json.dumps(s, ensure_ascii=False)[1:-1]

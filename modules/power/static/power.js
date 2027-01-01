@@ -2,55 +2,7 @@
 // Module power (README.md): "Shut down" on the first line of the card of the Windows PCs, confirmation, countdown with
 // cancel, then the state followed by the server. The page sends a machine name, never a command.
 Maestro.modules.define('power', (desk) => {
-  const TEXTS = {
-    fr: {
-      label: 'Éteindre', tip: 'Éteindre {0}', tip_off: '{0} : déjà éteint ou injoignable', tip_on: 'Extinction de {0} : voir où elle en est',
-      title: 'Éteindre {0} ?', head: 'Extinction de {0}',
-      full: 'Arrêt complet de Windows. Les applications ne sont pas forcées : un travail non enregistré peut bloquer l’arrêt.',
-      onsite: 'Pour le rallumer, il faudra peut-être quelqu’un sur place.',
-      busy: 'En cours sur ce PC, et qui sera interrompu :', idle: 'Aucune tâche en cours ni réunion ouverte sur ce PC.',
-      task: 'Tâche', meeting: 'Réunion', changed: 'La liste vient de changer : relisez avant de confirmer.',
-      cancel: 'Annuler', close: 'Fermer', go: 'Éteindre', go_busy: 'Éteindre quand même', again: 'Réessayer', stop: 'Annuler l’extinction',
-      countdown: 'Extinction dans {0} s', count_note: 'Extinction imminente : annuler ?', hide: 'Fermer cette fenêtre n’annule pas l’extinction.',
-      sending: 'Extinction en cours…', stopping: 'Extinction en cours…', stopping_more: 'La commande est partie. Le bureau attend que le PC ne réponde plus.',
-      off: 'Éteint', off_more: 'Le PC ne répond plus depuis {0}.', off_note: 'Éteint à {0} depuis le bureau',
-      still_on: 'Toujours allumé', still_more: 'Le PC répond encore. Une application retient sans doute l’arrêt, avec un travail à enregistrer : rien n’a été forcé. À l’écran du PC, enregistrez et fermez ; l’arrêt peut encore se terminer.',
-      apps: 'Ont demandé à Windows d’attendre : {0}.', still_note: 'Toujours allumé : arrêt retenu',
-      cancelled: 'Extinction annulée', cancelled_more: 'Rien n’a été envoyé au PC.',
-      new_work: 'Extinction annulée', new_work_more: 'Un travail a commencé sur ce PC pendant le délai. Rien n’a été envoyé.',
-      refused: 'Toujours allumé', refused_more: 'Windows a refusé l’arrêt (code {0}).',
-      why_session: 'Session verrouillée ou autre utilisateur connecté : Windows demande alors de forcer, ce que le bureau ne fait pas.',
-      why_scheduled: 'Un autre arrêt est déjà programmé sur ce PC.', why_rights: 'Le compte utilisé n’a pas le droit d’éteindre ce PC.',
-      failed: 'Commande non envoyée', failed_more: 'Le PC n’a pas été éteint.',
-      interrupted: 'Extinction annulée', interrupted_more: 'Le bureau a redémarré pendant le délai. Rien n’a été envoyé.',
-      lost: 'Résultat inconnu', lost_more: 'Le bureau a redémarré après l’envoi de la commande : fiez-vous à l’état du PC sur sa fiche.',
-      gone: 'Cette extinction n’est plus suivie.', net: 'Bureau injoignable : l’extinction continue sur le serveur.',
-    },
-    en: {
-      label: 'Shut down', tip: 'Shut down {0}', tip_off: '{0}: already off or unreachable', tip_on: 'Shutdown of {0}: see how it goes',
-      title: 'Shut down {0}?', head: 'Shutdown of {0}',
-      full: 'Full shutdown of Windows. Applications are not forced: unsaved work can hold it back.',
-      onsite: 'Someone may have to be there to turn it on again.',
-      busy: 'Under way on this PC, and will be interrupted:', idle: 'No running task nor open meeting on this PC.',
-      task: 'Task', meeting: 'Meeting', changed: 'The list has just changed: read again before confirming.',
-      cancel: 'Cancel', close: 'Close', go: 'Shut down', go_busy: 'Shut down anyway', again: 'Try again', stop: 'Cancel the shutdown',
-      countdown: 'Shutdown in {0} s', count_note: 'About to shut down: cancel?', hide: 'Closing this window does not cancel the shutdown.',
-      sending: 'Shutting down…', stopping: 'Shutting down…', stopping_more: 'The command has been sent. The desk waits until the PC no longer answers.',
-      off: 'Off', off_more: 'The PC has not answered since {0}.', off_note: 'Shut down at {0} from the desk',
-      still_on: 'Still on', still_more: 'The PC still answers. An application probably holds the shutdown back, with work to save: nothing was forced. On the screen of the PC, save and close; the shutdown may still complete.',
-      apps: 'Asked Windows to wait: {0}.', still_note: 'Still on: shutdown held back',
-      cancelled: 'Shutdown cancelled', cancelled_more: 'Nothing was sent to the PC.',
-      new_work: 'Shutdown cancelled', new_work_more: 'Work started on this PC during the delay. Nothing was sent.',
-      refused: 'Still on', refused_more: 'Windows refused the shutdown (code {0}).',
-      why_session: 'Session locked or another user signed in: Windows then asks to force, which the desk never does.',
-      why_scheduled: 'Another shutdown is already scheduled on this PC.', why_rights: 'The account used is not allowed to shut this PC down.',
-      failed: 'Command not sent', failed_more: 'The PC has not been shut down.',
-      interrupted: 'Shutdown cancelled', interrupted_more: 'The desk restarted during the delay. Nothing was sent.',
-      lost: 'Result unknown', lost_more: 'The desk restarted after sending the command: rely on the state of the PC on its card.',
-      gone: 'This shutdown is no longer followed.', net: 'Desk unreachable: the shutdown goes on, on the server.',
-    },
-  };
-  const t = (k, ...a) => ((TEXTS[desk.lang] || TEXTS.en)[k] || TEXTS.en[k] || k).replace(/ ([:;?!])/g, '\u00a0$1').replace(/\{(\d)\}/g, (_, i) => String(a[+i] ?? '')); // French: no line break before : ; ? !
+  const t = (k, ...a) => desk.t('ui.power_' + k, ...a); // i18n/<lang>.json
   const esc = desk.esc;
   const LIVE = ['countdown', 'sending', 'stopping'], ENDED = ['cancelled', 'new_work', 'refused', 'failed', 'interrupted', 'lost', 'given_up'];
   const ARM_MS = 1500; // the button is not active at once: no tap-through on a phone
@@ -140,7 +92,7 @@ Maestro.modules.define('power', (desk) => {
         const apps = o.apps?.length ? p(t('apps', o.apps.join(', '))) : '';
         const more = s === 'countdown' ? p(t('hide')) : s === 'sending' || s === 'stopping' ? p(t('stopping_more'))
           : s === 'off' ? p(t('off_more', at(o.since))) + p(t('onsite')) : s === 'still_on' || s === 'given_up' ? p(t('still_more')) + apps
-            : s === 'refused' ? p(t('refused_more', o.code)) + (o.why ? p(t('why_' + o.why)) : '') : p(t(s + '_more')) + (s === 'failed' && o.detail ? p(o.detail) : '');
+            : s === 'refused' ? p(t('refused_more', o.code ?? '')) + (o.why ? p(t('why_' + o.why)) : '') : p(t(s + '_more')) + (s === 'failed' && o.detail ? p(o.detail) : '');
         const retry = ENDED.includes(s) || s === 'still_on';
         fill(w, t('head', nameOf(machine)), `<p class="pw-big" role="status">${esc(t(s === 'given_up' ? 'still_on' : s, left()))}</p>${more}`,
           key('data-pw-close', t('close')) + (s === 'countdown' ? key('data-pw-stop', t('stop'), 'hot') : retry ? key('data-pw-again', t('again')) : ''),

@@ -44,44 +44,6 @@ LOCK = threading.Lock()
 RUNS = {}                  # id -> record (insertion order)
 RECENT = deque()           # start times, for the rate limit
 
-TEXTS = {
-    "fr": {
-        "page": "Exécution refusée : seule la page du bureau ouverte par son adresse Cloudflare Access (https), par une personne connectée, peut lancer une commande.",
-        "item": "Message du Producer introuvable (trop ancien pour le fil, ou pas un message du Producer).",
-        "old": "Bloc trop ancien (plus de 24 h) : demandez au Producer de le réécrire.",
-        "block": "Bloc de commande introuvable dans ce message.",
-        "changed": "La commande ou la machine ne correspond plus au message du Producer : rien n'a été lancé.",
-        "empty": "Commande vide.",
-        "lines": "Une seule ligne par commande.",
-        "long": "Commande trop longue ({0} caractères au plus).",
-        "machine": "Machine inconnue du registre : {0}.",
-        "local": "Exécution refusée sur l'hôte lui-même ({0}).",
-        "rate": "Trop d'exécutions : {0} par {1} min au plus.",
-        "busy": "Une commande tourne déjà sur {0}.",
-        "unknown": "Exécution inconnue.",
-    },
-    "en": {
-        "page": "Run refused: only the desk page opened at its Cloudflare Access address (https), by a signed-in person, can start a command.",
-        "item": "Producer message not found (too old for the thread, or not a Producer message).",
-        "old": "Block too old (more than 24 h): ask the Producer to write it again.",
-        "block": "Command block not found in this message.",
-        "changed": "The command or the machine no longer matches the Producer's message: nothing was started.",
-        "empty": "Empty command.",
-        "lines": "One line per command.",
-        "long": "Command too long ({0} characters at most).",
-        "machine": "Machine unknown to the registry: {0}.",
-        "local": "Run refused on the host itself ({0}).",
-        "rate": "Too many runs: {0} per {1} min at most.",
-        "busy": "A command is already running on {0}.",
-        "unknown": "Unknown run.",
-    },
-}
-
-
-def tr(key, *args):
-    table = TEXTS.get(i18n.lang()) or TEXTS["en"]
-    return (table.get(key) or TEXTS["en"][key]).format(*args)
-
 
 class RunError(Exception):
     def __init__(self, code, text):
@@ -104,11 +66,11 @@ def blocks(text):
 
 def check_command(command):
     if not command:
-        raise RunError(400, tr("empty"))
+        raise RunError(400, i18n.t("m_run.empty"))
     if "\n" in command or "\r" in command:
-        raise RunError(400, tr("lines"))
+        raise RunError(400, i18n.t("m_run.lines"))
     if len(command) > CMD_MAX:
-        raise RunError(400, tr("long", CMD_MAX))
+        raise RunError(400, i18n.t("m_run.long", CMD_MAX))
 
 
 def remote_line(machine, rid, command):
@@ -127,7 +89,7 @@ def caller(handler):
     """Identity of the person who clicked, or RunError 403 (rule: web/person.py)."""
     who = person.caller(app, handler, ALLOW_LOCAL)
     if who is None:
-        raise RunError(403, tr("page"))
+        raise RunError(403, i18n.t("m_run.page"))
     return who
 
 
@@ -137,15 +99,15 @@ def producer_item(item_id):
             if it.get("k") == "maestro":
                 return it
             break
-    raise RunError(404, tr("item"))
+    raise RunError(404, i18n.t("m_run.item"))
 
 
 def machine_of(name):
     m = (app.dispatch.load_config().get("machines") or {}).get(name)
     if not isinstance(m, dict) or not m.get("host"):
-        raise RunError(404, tr("machine", name))
+        raise RunError(404, i18n.t("m_run.machine", name))
     if m.get("transport") == "local" or m.get("shell") == "local":
-        raise RunError(403, tr("local", name))
+        raise RunError(403, i18n.t("m_run.local", name))
     return m
 
 
@@ -267,27 +229,27 @@ def start(data, handler):
     item_id = str(data.get("item") or "")
     n = data.get("n")
     if not isinstance(n, int) or isinstance(n, bool) or n < 0:
-        raise RunError(400, tr("block"))
+        raise RunError(400, i18n.t("m_run.block"))
     it = producer_item(item_id)
     age = app.iso_age(it.get("ts"))
     if age is None or age > MAX_AGE:
-        raise RunError(410, tr("old"))
+        raise RunError(410, i18n.t("m_run.old"))
     found = blocks(it.get("text"))
     if n >= len(found):
-        raise RunError(404, tr("block"))
+        raise RunError(404, i18n.t("m_run.block"))
     name, command = found[n]
     check_command(command)
     if str(data.get("command") or "").strip() != command or str(data.get("machine") or "") != name:
-        raise RunError(409, tr("changed"))
+        raise RunError(409, i18n.t("m_run.changed"))
     machine = machine_of(name)
     with LOCK:
         now = time.time()
         while RECENT and now - RECENT[0] > RATE_WINDOW:
             RECENT.popleft()
         if len(RECENT) >= RATE_N:
-            raise app.Busy(tr("rate", RATE_N, RATE_WINDOW // 60))
+            raise app.Busy(i18n.t("m_run.rate", RATE_N, RATE_WINDOW // 60))
         if any(r["state"] == "running" and r["machine"] == name for r in RUNS.values()):
-            raise app.Busy(tr("busy", name))
+            raise app.Busy(i18n.t("m_run.busy", name))
         rid = time.strftime("%y%m%d-%H%M%S-") + secrets.token_hex(3)
         rec = {"id": rid, "item": item_id, "n": n, "machine": name, "command": command, "who": who,
                "start": time.strftime("%Y-%m-%d %H:%M:%S"), "state": "running", "code": None, "dur": None,
@@ -308,7 +270,7 @@ def status(data, handler):
     with LOCK:
         rec = RUNS.get(str(data.get("id") or ""))
         if rec is None:
-            raise RunError(404, tr("unknown"))
+            raise RunError(404, i18n.t("m_run.unknown"))
         return public(rec)
 
 

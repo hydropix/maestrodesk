@@ -72,8 +72,8 @@ Rules, no model (`understand.py`). An answer is clear when **all** its words bel
 of one label, its rank ("the second one", "option two"), "your recommendation". One other word, and it is read back. Accents, digits
 and a final `s` do not matter (in French, a final `e` or `x` neither).
 
-Word lists: English and French (`WORDS`), the one of the [voice](README.md#language-of-the-voice); with a voice of another language
-the microphone stays closed.
+Word lists: `answer_en.json` and `answer_fr.json`, the one of the [voice](README.md#language-of-the-voice); with a voice of a language
+without a list, or whose list is wrong (said in the log of the desk), the microphone stays closed ([format](#word-list-of-a-language)).
 
 | English | Read as |
 |---|---|
@@ -90,7 +90,25 @@ Deletion, publication, sending to others, payment: refused by the server, when t
 | Sign | Where |
 |---|---|
 | `"irreversible": true` | Item of the registry |
-| A word of `CLICK` (`understand.py`: delete, publish, send, deploy, push, buy… in both languages); with an English voice, also the `click` list of `EN` (post, upload, e-mail, pay, order it, submit, discard…) | Sentence said, question, title, recommendation, labels and consequences of the options; the answer itself when it is in free words (nothing is sent, even for "delete nothing"). A word too many costs a click |
+| A word of `CLICK` (`understand.py`: delete, publish, send, deploy, push, buy… in both languages); with an English voice, also the `click` list of `answer_en.json` (post, upload, e-mail, pay, order it, submit, discard…) | Sentence said, question, title, recommendation, labels and consequences of the options; the answer itself when it is in free words (nothing is sent, even for "delete nothing"). A word too many costs a click |
+
+### Word list of a language
+
+`answer_<lang>.json`, read by `understand.py` when the desk starts. Written as heard: lower case, no accent, no punctuation nor
+apostrophe ("don't" → `don t`), numbers in letters, 4 words at most.
+
+| Key | Words |
+|---|---|
+| `yes`, `no`, `filler` | Yes, no, politeness and hesitation |
+| `go`, `cancel` | Yes and give up, only while an answer is confirmed |
+| `article`, `choose`, `not` | Ignored around an option; "I take…"; negations |
+| `rank` (8 lists), `number` (8), `last`, `recommended` | "The second one", "two", "the last", "your recommendation" |
+| `both` | Word that makes a number a quantity (« les » deux): never read as a rank |
+| `pointer`, `pointed` | "That", "one": "that one" points at nothing known, "the blue one" is the blue |
+| `endings` | Endings that do not count (regular expressions, removed in turn from a word of 4 letters or more): plural, feminine |
+| `click` | Only a click: regular expressions, each from the start of a word. Added to `CLICK`, which stays in the code for every voice. Required (delete, publish, send, pay) for a language other than English and French |
+
+Every key is required; an empty list is allowed except for `yes`, `no`, `cancel`, `not`, `rank`, `number`.
 
 ### What the Producer receives
 

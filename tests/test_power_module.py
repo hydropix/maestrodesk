@@ -87,11 +87,13 @@ class Pure(unittest.TestCase):
         self.assertEqual(power.windows_code(42, "(7)"), 42)
 
     def test_texts_and_manifest(self):
-        self.assertEqual(set(power.TEXTS["fr"]), set(power.TEXTS["en"]))
+        fr = json.loads((ROOT / "i18n/fr.json").read_text(encoding="utf-8"))  # en.json has the same keys: test_i18n_catalogues
         js = (ROOT / "modules/power/static/power.js").read_text(encoding="utf-8")
-        fr, en = re.search(r"    fr: \{(.*?)\n    \},\n    en: \{(.*?)\n    \},", js, re.S).groups()
-        keys = lambda t: set(re.findall(r"(?:^|[{,] ?|\s)(\w+): '", t))  # noqa: E731
-        self.assertEqual(keys(fr), keys(en))
+        ended = re.findall(r"'(\w+)'", re.search(r"ENDED = \[(.*?)\]", js)[1])
+        said = {*power.LIVE, "off", "still_on", *ended} - {"given_up"}  # keys built from the state of the shutdown
+        more = {s + "_more" for s in {*ended, "off"} - {"given_up"}}
+        self.assertEqual([k for k in sorted(said | more | {"why_" + w for w in power.REFUSED.values()}) if "ui.power_" + k not in fr], [])
+        self.assertEqual(fr["ui.power_title"], "Éteindre {0}\u00a0?")  # no line break before the sign
         self.assertFalse(json.loads((ROOT / "modules/power/module.json").read_text(encoding="utf-8"))["default_enabled"])
 
     def test_no_tool_for_the_agents(self):

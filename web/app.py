@@ -63,7 +63,7 @@ _DISPATCH = _os.environ.get("DISPATCH_CODE") or _os.path.join(_os.path.dirname(_
 if _DISPATCH not in _sys.path:
     _sys.path.insert(0, _DISPATCH)
 import i18n  # noqa: E402
-from page import (STATIC, _I18N_SLOT, _LOCALES, _PAGE_CACHE, _PLACEHOLDER, _page_escape, page_texts,  # noqa: E402,F401
+from page import (STATIC, _I18N_SLOT, _PAGE_CACHE, _PLACEHOLDER, _page_escape, page_texts,  # noqa: E402,F401
                   RENDERED, render_page)
 from task_titles import (DIRECT_SUFFIX, OLD_DIRECT_SUFFIXES, PREAMBLE, QUOTE, TASK_SPLIT, TITLE_MAX, TITLES,  # noqa: E402,F401
                          USER_ALIASES, USER_LABEL, USER_QUOTE, USER_TITLE, _NAMES_ALT, _TITLE_ALT, _clean, _persona_alt,

@@ -1,4 +1,4 @@
-"""dispatch/i18n.py (batch 10a-py): t(key, *args), language of the `lang` setting, fallback to fr, unknown key,
+"""dispatch/i18n.py (batch 10a-py): t(key, *args), language of the `lang` setting, fallback to en then fr, unknown key,
 catalogs; Python wiring: every `i18n.t("key", ...)` of the engine names a key of the catalog and gives it its
 parameters.
 Pure part (no fcntl); the rendering of a core.py message in English runs in a subprocess (Linux).
@@ -105,17 +105,25 @@ class Langues(unittest.TestCase):
         with Env(MAESTRO_LANG="fr", MAESTRO_I18N_STRICT=None):
             self.assertEqual(I18N.t("core.compte", "a"), "a (compte {1})")
 
-    def test_repli_sur_fr_et_catalogue_a_cote(self):
+    def test_repli_et_catalogue_a_cote(self):
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
             (d / "fr.json").write_text(json.dumps({"x.a": "A fr {0}", "x.b": "B fr"}), encoding="utf-8")
             (d / "en.json").write_text(json.dumps({"x.a": "A en {0}"}), encoding="utf-8")
             with Env(MAESTRO_I18N=str(d), MAESTRO_LANG="en"):
                 self.assertEqual(I18N.t("x.a", 1), "A en 1")
-                self.assertEqual(I18N.t("x.b"), "B fr")  # key absent from en: fallback to fr
+                self.assertEqual(I18N.t("x.b"), "B fr")  # key absent from en: fr, the last one asked
                 self.assertEqual(sorted(I18N.variants("x.a")), ["A en {0}", "A fr {0}"])
-            with Env(MAESTRO_I18N=str(d), MAESTRO_LANG="de"):  # language without catalog: everything in fr
-                self.assertEqual(I18N.t("x.a", 2), "A fr 2")
+            for unknown in ("de", "xx-YY", "../fr", " "):  # language without catalog: English, and said to be English
+                with Env(MAESTRO_I18N=str(d), MAESTRO_LANG=unknown):
+                    self.assertEqual((I18N.t("x.a", 2), I18N.lang(), I18N.locale()), ("A en 2", "en", "en"), unknown)
+            for near in ("fr-FR", "fr_CA", "FR"):  # the main language when its region has no file
+                with Env(MAESTRO_I18N=str(d), MAESTRO_LANG=near):
+                    self.assertEqual((I18N.t("x.a", 2), I18N.lang()), ("A fr 2", "fr"), near)
+            (d / "de.json").write_text(json.dumps({"x.b": "B de", "lang.locale": "de-AT"}), encoding="utf-8")
+            with Env(MAESTRO_I18N=str(d), MAESTRO_LANG="de"):  # a file is enough; what it lacks is read in English first
+                self.assertEqual([I18N.t("x.a", 2), I18N.t("x.b"), I18N.lang(), I18N.locale()], ["A en 2", "B de", "de", "de-AT"])
+            (d / "de.json").unlink()
             (d / "en.json").write_text(json.dumps({"x.a": "A en bis {0}"}), encoding="utf-8")
             os.utime(d / "en.json", (1, 1))  # read again when the file changes
             with Env(MAESTRO_I18N=str(d), MAESTRO_LANG="en"):
@@ -186,6 +194,10 @@ class Cablage(unittest.TestCase):
         # keys kept whole in a table of a module (modules/speak/watch.py TEXTS)
         used |= {k for f in (ROOT / "modules").glob("*/*.py") for k in re.findall(r'"(m_\w+\.\w+)"', f.read_text(encoding="utf-8"))}
         used |= set(re.findall(r'"(card\.\w+)"', (ROOT / "dispatch" / "decision_card.py").read_text(encoding="utf-8")))  # its table TEXTS
+        # sheet of the language: dispatch/i18n.py, and decision_card.py for the forms of a recommendation
+        used |= set(re.findall(r'"(lang\.\w+)"', (ROOT / "dispatch" / "i18n.py").read_text(encoding="utf-8")))
+        used |= {"lang." + k for k in re.findall(r"\{(rec_\w+)\}", (ROOT / "dispatch" / "decision_card.py").read_text(encoding="utf-8"))}
+        used |= set(re.findall(r"i18n\.t\('(lang\.\w+)'\)", (ROOT / "web" / "static" / "win-boxes.js").read_text(encoding="utf-8")))
         # ui.* and html.*: browser texts (batch 10b); the other namespaces are read by Python only
         dead = [k for k in FR if k.split(".")[0] not in ("ui", "html") and k not in used]
         self.assertEqual(dead, [])

@@ -53,29 +53,6 @@ REFUSED = {1190: "scheduled", 1191: "session", 1271: "session", 5: "rights"}
 LOCK = threading.Condition()
 OPS = {}                             # machine -> last operation
 
-TEXTS = {
-    "fr": {
-        "page": "Extinction refusée : ouvrez le bureau par son adresse Cloudflare Access (https), en étant connecté.",
-        "machine": "{0} ne peut pas être éteint depuis le bureau.",
-        "offline": "{0} ne répond pas : déjà éteint ou injoignable.",
-        "busy": "Une extinction de {0} est déjà en cours.",
-        "changed": "Le travail en cours sur {0} a changé : relisez avant de confirmer.",
-        "late": "Trop tard : la commande d'extinction est déjà partie.",
-    },
-    "en": {
-        "page": "Shutdown refused: open the desk at its Cloudflare Access address (https), signed in.",
-        "machine": "{0} cannot be shut down from the desk.",
-        "offline": "{0} does not answer: already off or unreachable.",
-        "busy": "A shutdown of {0} is already under way.",
-        "changed": "The work under way on {0} has changed: read again before confirming.",
-        "late": "Too late: the shutdown command has already been sent.",
-    },
-}
-
-
-def tr(key, *args):
-    return (TEXTS.get(i18n.lang()) or TEXTS["en"])[key].format(*args)
-
 
 class PowerError(Exception):
     def __init__(self, code, text, **extra):
@@ -111,14 +88,14 @@ def own_address(name):
 def machine_of(name):
     m = (app.dispatch.load_config().get("machines") or {}).get(name)
     if not eligible(m):
-        raise PowerError(403, tr("machine", name))
+        raise PowerError(403, i18n.t("m_power.machine", name))
     return m
 
 
 def not_the_host(name, m):
     own = not ALLOW_LOCAL and own_address(app.dispatch.ssh_target(m["host"])[0])
     if own is not False:
-        raise PowerError(403, tr("machine", name)) if own else PowerError(409, tr("offline", name))
+        raise PowerError(403, i18n.t("m_power.machine", name)) if own else PowerError(409, i18n.t("m_power.offline", name))
 
 
 def busy_on(name):
@@ -325,7 +302,7 @@ def state():
 def allowed(handler):
     who = person.caller(app, handler, ALLOW_LOCAL)
     if who is None:
-        raise PowerError(403, tr("page"))
+        raise PowerError(403, i18n.t("m_power.page"))
     return who
 
 
@@ -350,12 +327,12 @@ def start(data, handler):
     seen = {str(x) for x in data.get("seen") or []} if isinstance(data.get("seen"), list) else set()
     busy = busy_on(name)
     if any(b["id"] not in seen for b in busy):
-        raise PowerError(409, tr("changed", name), busy=busy)
+        raise PowerError(409, i18n.t("m_power.changed", name), busy=busy)
     if not app.dispatch.tcp_reachable(m["host"]):
-        raise PowerError(409, tr("offline", name))
+        raise PowerError(409, i18n.t("m_power.offline", name))
     with LOCK:
         if name in OPS and OPS[name]["state"] in LIVE:
-            raise PowerError(409, tr("busy", name))
+            raise PowerError(409, i18n.t("m_power.busy", name))
         op = {"id": time.strftime("%y%m%d-%H%M%S-") + secrets.token_hex(3), "machine": name, "who": who, "seen": seen,
               "state": "countdown", "since": time.time(), "fire": time.monotonic() + DELAY}
         journal("start", op, who=who, ip=handler.client_address[0], delay=DELAY, busy=[b["id"] for b in busy])
@@ -371,7 +348,7 @@ def cancel(data, handler):
     with LOCK:
         op = next((o for o in OPS.values() if o["id"] == data.get("id")), None)
         if op is None or op["state"] != "countdown":
-            raise PowerError(409, tr("late"))
+            raise PowerError(409, i18n.t("m_power.late"))
         op.update(state="cancelled", since=time.time())
         LOCK.notify_all()
         res = public(op)

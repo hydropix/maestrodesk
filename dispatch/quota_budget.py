@@ -582,8 +582,7 @@ def pts(x: float) -> str:
 
 
 def _num_txt(x: float, nd: int = 2) -> str:
-    t = f"{x:.{nd}f}"
-    return t.replace(".", ",") if i18n.lang() == "fr" else t
+    return i18n.number(x, nd)
 
 
 def limit_txt(w: str) -> str:

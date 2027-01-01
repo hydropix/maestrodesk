@@ -73,10 +73,10 @@ def note(text, fixes):
         if not words or not re.search(r"(?<!\w)" + r"\s+".join(map(re.escape, words)) + r"(?!\w)", text, re.IGNORECASE):
             continue
         seen.add((de.casefold(), vers.casefold()))
-        parts.append(f"« {de} » → « {vers} »" if i18n.lang() == "fr" else f'"{de}" → "{vers}"')
+        parts.append(f"{i18n.t('lang.quote', de)} → {i18n.t('lang.quote', vers)}")
         if len(parts) >= FIX_MAX:
             break
-    return i18n.marker("corrections", (" ; " if i18n.lang() == "fr" else "; ").join(parts)) if parts else ""
+    return i18n.marker("corrections", i18n.t("lang.list_separator").join(parts)) if parts else ""
 
 
 def _now():

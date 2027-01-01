@@ -9,90 +9,54 @@ read(heard, labels, lang, confirming) -> (kind, index):
   "cancel"       only while confirming: give up
   "unclear"      nothing usable: ask again
 """
+import json
 import re
+import sys
 import unicodedata
+from pathlib import Path
 
 import speak_text
 
 
-def _set(text):
-    return frozenset(x.strip() for x in text.split(","))
+CLICK_LANGS = ("en", "fr")  # languages of CLICK, below: their file only adds to it
+LISTS = ("yes", "no", "filler", "go", "cancel", "article", "choose", "not", "last", "recommended", "both", "pointer", "pointed")
 
 
-def _stem_fr(w):
-    """bleue = bleu, vertes = vert."""
-    return re.sub(r"(?<=\w{3})e$", "", re.sub(r"(?<=\w{3})[sx]$", "", w))
+def _lexicon(path):
+    """Words of a language, answer_<lang>.json (reply.md#word-list-of-a-language). ValueError, KeyError or TypeError when something
+    is missing or wrong."""
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    for words in (*(raw[k] for k in LISTS), *raw["rank"], raw["number"], raw["endings"], raw["click"]):
+        if not isinstance(words, list) or not all(isinstance(x, str) and x for x in words):
+            raise TypeError("list of words expected")
+    if not (raw["yes"] and raw["no"] and raw["cancel"] and raw["not"] and len(raw["rank"]) == len(raw["number"]) == 8):
+        raise ValueError("yes, no, cancel, not, eight ranks and eight numbers expected")
+    if not raw["click"] and path.stem[len("answer_"):] not in CLICK_LANGS:
+        raise ValueError("click expected: words that delete, publish, send or pay")
+    return {**{k: frozenset(raw[k]) for k in LISTS}, "rank": [frozenset(x) for x in raw["rank"]], "number": raw["number"],
+            "endings": [re.compile(rf"(?<=\w{{3}})(?:{x})$") for x in raw["endings"]],
+            "click": re.compile(rf"\b(?:{'|'.join(raw['click'])})") if raw["click"] else None}
 
 
-def _stem_en(w):
-    """columns = column. A final e is kept: "note" is not "not"."""
-    return re.sub(r"(?<=\w{3})s$", "", w)
+def _lexicons():
+    """{language: words}. A language that cannot be read aloud, or whose file is wrong, is left out: the microphone stays closed."""
+    out = {}
+    for p in sorted(HERE.glob("answer_*.json")):
+        lang = p.stem[len("answer_"):]
+        if not (HERE / f"speak_{lang}.py").is_file():
+            continue
+        try:
+            out[lang] = _lexicon(p)
+        except (OSError, ValueError, KeyError, TypeError, re.error) as e:
+            print(f"module speak: {p.name} left out: {e!r}", file=sys.stderr, flush=True)
+    return out
 
 
-# Everything without accents nor punctuation ("d'accord" -> "d accord"), 4 words at most. A phrase wins over its words.
-FR = {
-    "yes": _set("oui, ouais, ouaip, oui oui, ok, okay, yes, d accord, vas y, allez y, allons y, on y va, bien sur, bien sur que oui, tout a fait, "
-                "exact, exactement, absolument, parfait, c est bon, c est ca, c est oui, ca marche, ca me va, volontiers, fais le, faites le"),
-    "no": _set("non, non non, nan, no, pas du tout, absolument pas, surtout pas, bien sur que non, certainement pas, pas d accord, "
-               "c est non, non merci"),
-    "filler": _set("euh, heu, hum, hein, ben, bah, bon, alors, donc, eh, eh bien, ah, oh, merci, s il te plait, s il vous plait, voila"),
-    "go": _set("envoie, envoie le, envoie la, transmets, transmets le, transmets la, confirme, je confirme, valide, je valide"),  # yes, while confirming
-    "cancel": _set("annule, annule tout, laisse tomber, oublie, stop, arrete, n envoie rien, n envoie pas"),
-    "article": _set("le, la, les, l, de, du, des, d, ce, cette, celle, celui"),
-    "choose": _set("je, j, prends, je prends, on prend, prenons, choisis, prefere, je prefere, veux, je veux, voudrais, je voudrais, je dirais, "
-                   "plutot, option, l option, choix, solution, reponse, on part sur, je pars sur, va pour, c est, ce sera, mets, moi"),
-    "not": _set("ne, n, pas, sans, ni, aucun, aucune, jamais, rien, non, sauf, plus"),
-    "rank": [_set("premier, premiere, option un, numero un, choix un"), _set("deuxieme, second, seconde, option deux, numero deux, choix deux"),
-             _set("troisieme, option trois, numero trois, choix trois"), _set("quatrieme, option quatre, numero quatre, choix quatre"),
-             _set("cinquieme, option cinq, numero cinq, choix cinq"), _set("sixieme, option six, numero six, choix six"),
-             _set("septieme, option sept, numero sept, choix sept"), _set("huitieme, option huit, numero huit, choix huit")],
-    "last": _set("dernier, derniere"),
-    "number": ["un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit"],
-    "recommended": _set("ta recommandation, je suis ta recommandation, comme tu recommandes, comme tu conseilles, celle que tu recommandes, recommandee"),
-    "both": _set("les"),  # "les deux": both, not the second
-    "pointer": frozenset(),
-    "stem": _stem_fr,
-}
-# Same form. Apostrophes are gone: "don't" -> "don t", "let's" -> "let s".
-EN = {
-    "yes": _set("yes, yes yes, yeah, yep, yup, ok, okay, o k, oui, sure, sure thing, of course, absolutely, definitely, certainly, exactly, correct, "
-                "perfect, all right, alright, that s right, that s correct, that s it, that s a yes, sounds good, that works, works for me, "
-                "go ahead, yes do, please do, do it, let s do it, lets do it, let s go, lets go"),
-    "no": _set("no, no no, nope, nah, non, not at all, absolutely not, definitely not, certainly not, of course not, no way, that s a no, "
-               "no thanks, no thank you"),
-    "filler": _set("uh, um, uhm, er, erm, hmm, mm, ah, oh, eh, well, so, then, please, thanks, thank you, thank you very much"),
-    "go": _set("send, send it, send that, confirm, confirmed, i confirm"),
-    "cancel": _set("cancel, cancel it, cancel that, cancel everything, forget it, forget that, never mind, nevermind, stop, drop it, "
-                   "send nothing, don t send, don t send it, don t send anything, do not send, do not send it"),
-    "article": _set("the, of, this, that"),
-    "choose": _set("i, i d, i ll, i take, i ll take, i will take, i pick, i ll pick, i choose, i want, i d like, i would like, i prefer, i d prefer, "
-                   "i would say, i d say, i ll go with, i d go with, i would go with, we ll go with, let s go with, lets go with, go with, "
-                   "let s take, lets take, let s pick, take, pick, choose, option, choice, answer, solution, it s, it is, it will be"),
-    "not": _set("not, no, never, nothing, none, neither, nor, without, except, cannot, t"),  # "t": every "n't"
-    "rank": [_set("first, first one, first option, first choice, option one, number one, choice one"),
-             _set("second, second one, second option, second choice, option two, number two, choice two"),
-             _set("third, third one, third option, third choice, option three, number three, choice three"),
-             _set("fourth, fourth one, fourth option, fourth choice, option four, number four, choice four"),
-             _set("fifth, fifth one, fifth option, fifth choice, option five, number five, choice five"),
-             _set("sixth, sixth one, sixth option, sixth choice, option six, number six, choice six"),
-             _set("seventh, seventh one, seventh option, seventh choice, option seven, number seven, choice seven"),
-             _set("eighth, eighth one, eighth option, eighth choice, option eight, number eight, choice eight")],
-    "last": _set("last, last one, last option, last choice"),
-    "number": ["one", "two", "three", "four", "five", "six", "seven", "eight"],
-    "recommended": _set("your recommendation, follow your recommendation, your suggestion, your pick, recommended, recommended one, recommended option, "
-                        "what you recommend, what you suggest, as you recommend, as you suggest, one you recommend, one you suggest"),
-    "both": frozenset(),
-    "pointer": _set("the, this, that"),  # "that one", "the two": points at nothing we know; "the blue one": the blue
-    "stem": _stem_en,
-    # Only a click, on top of CLICK, for a voice in this language (a French one keeps its list)
-    "click": re.compile(r"\b(?:post(?:s|ed|ing)?\b|upload|submi[ts]|e ?mail|mail(?:s|ed|ing)?\b|sent\b|forward(?:s|ed|ing)? (?:it|them|this|that|the)\b|"
-                        r"go(?:es|ing)? live\b|put(?:s|ting)? (?:\w+ )?(?:live\b|online\b)|pay(?:s|ing)?\b|paid\b|"
-                        r"order(?:s|ed|ing)? (?:it|them|this|that|the|a|an|one|some|more)\b|trash|discard|destroy|throw(?:s|ing)? (?:\w+ )?(?:away|out)\b|"
-                        r"uninstall)"),
-}
-WORDS = {"fr": FR, "en": EN}
+HERE = Path(__file__).resolve().parent
+WORDS = _lexicons()
 # Decision that only a click may answer, whatever its author forgot to say: deletion, publication, sending to others, payment.
-# Too many hits cost a click; a miss costs an action that cannot be undone.
+# Too many hits cost a click; a miss costs an action that cannot be undone: these words are read whatever the voice, and stay here
+# so that no missing file can take them away. Those of a language file ("click") are added for a voice in that language.
 CLICK = re.compile(r"\b(?:supprim|effac|detrui|ecras|purge|vid(?:er|ez|ons)\b|jet(?:er|te|on)|reinitialis|publi(?!c\b|cs\b|que)|diffus|envo[iy]|expedi|transmet|"
                    r"poste[rz]?\b|partag|deplo[iy]|mise? en (?:ligne|production|prod)|mett\w+ en (?:ligne|production|prod)|livr(?:er|e|ons)\b|"
                    r"push|pousse|merge|fusionn|achet|achat|pa(?:yer|ye|ie|iement|yment)\b|command(?:er|ons)\b|"
@@ -133,7 +97,10 @@ def _cut(tokens, *lists):
 
 def _labelled(rest, labels, w):
     """(kind, index) from the words of the labels, None: none has them all."""
-    stem = w["stem"]
+    def stem(x):
+        for ending in w["endings"]:  # bleue = bleu, columns = column
+            x = ending.sub("", x)
+        return x
     said, sets = {stem(x) for x in rest}, [{stem(x) for x in t if x not in w["article"]} for t in labels]
     exact = [i for i, s in enumerate(sets) if s == said]
     hits = exact if len(exact) == 1 else [i for i, s in enumerate(sets) if said <= s]
@@ -174,7 +141,7 @@ def _option(tokens, labels, recommended, w):
     article = lambda ts: [x for x in ts if x not in w["article"]]  # noqa: E731
     ways = [article(tokens), article(_cut(tokens, w["filler"], w["choose"])[0]), article(_cut(tokens, w["yes"], w["filler"], w["choose"])[0])]
     if w["pointer"] & set(tokens):  # "the blue one"
-        ways += [x[:-1] for x in ways if len(x) > 1 and x[-1] == "one" and x[-2] not in w["not"] and not any(x[-2] in r for r in w["rank"] + [w["last"]])]
+        ways += [x[:-1] for x in ways if len(x) > 1 and x[-1] in w["pointed"] and x[-2] not in w["not"] and not any(x[-2] in r for r in w["rank"] + [w["last"]])]
     named = next((r for r in (_labelled(x, labels, w) for x in ways if x) if r), None)
     ranked = _ranked(tokens, len(labels), recommended, w) or _ranked(_cut(tokens, w["yes"])[0], len(labels), recommended, w)
     if named and ranked and named[1] != ranked[1]:

@@ -70,7 +70,7 @@ function boxTitle(items) {
   const ts = items.map((it) => it.end || it.at).filter(Number.isFinite);
   if (!ts.length) return i18n.t('ui.boite_a_fiches');
   const a = new Date(Math.min(...ts)), b = new Date(Math.max(...ts)), d = (x) => x.getDate();
-  const day = (x) => (i18n.lang === 'fr' ? d(x) : dayMonth(x)); // "du 8" needs no month in French; elsewhere "8 Jan"
+  const day = (x) => (i18n.t('lang.box_day') === 'day' ? d(x) : dayMonth(x)); // "du 8" needs no month in French; elsewhere "8 Jan"
   if (a.toDateString() !== b.toDateString()) {
     const next = new Date(a); next.setDate(d(a) + 1);
     return next.toDateString() === b.toDateString() && a.getHours() >= 17 ? i18n.t('ui.nuit_du_au', day(a), day(b)) : i18n.t('ui.boite_du_au', day(a), day(b));

@@ -224,9 +224,13 @@ RAYON_NUM_THREADS=1 ./pocket-tts serve --host 127.0.0.1 --port 8742 --config eng
 
 ## Other languages
 
-Needed: `speak_<lang>.py` with `normalise(text)`, a `<model>.yaml` with local paths, a [voice sheet](#voice-sheets), the texts
-`m_speak.*` of `i18n/`. For the spoken answers, a word list in `understand.py` (`WORDS`, English and French; without one the
-microphone stays closed).
+| File | Content |
+|---|---|
+| `voice_<lang>.txt` | [Voice sheet](#voice-sheets): model, pinned revision, checksums, voices |
+| `<model>.yaml` | Configuration of the model, with local paths |
+| `speak_<lang>.py` | The one file of code: `normalise(text)`, numbers, times, dates and units in words |
+| `i18n/<lang>.json` | Texts `m_speak.*` ([adding a language](../../docs/i18n.md#adding-a-language)) |
+| `answer_<lang>.json` | For the spoken answers: [word list](reply.md#word-list-of-a-language). Without it the microphone stays closed |
 
 ## Attribution
 

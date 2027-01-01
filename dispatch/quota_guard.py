@@ -342,12 +342,11 @@ def hm(t: float) -> str:
 
 
 def _pct(x: float) -> str:
-    return f"{round(x)} %"
+    return i18n.percent(round(x))
 
 
 def _rate(r: float) -> str:
-    t = f"{r:+.1f} %/min"
-    return t.replace(".", ",") if i18n.lang() == "fr" else t
+    return i18n.percent(i18n.number(r, 1, sign=True)) + "/min"
 
 
 def window_text(s: dict) -> str:
