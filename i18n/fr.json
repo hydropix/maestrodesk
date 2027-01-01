@@ -565,6 +565,7 @@
  "ui.quota_pas_encore_releve": "quota pas encore relevé",
  "ui.producer_hors_ligne": "{assistant} hors ligne",
  "ui.producer_arrete": "arrêté, voir sur l’hôte",
+ "ui.producer_arrete_court": "arrêté",
  "ui.producer_arrete_aide": "Sur l’hôte : « maestro status » dit ce que le {assistant} attend, « maestro doctor » vérifie tout.",
  "ui.le_producer_reflechit": "Le {assistant} réfléchit",
  "ui.le_producer_est_a_lecoute": "Le {assistant} est à l’écoute",

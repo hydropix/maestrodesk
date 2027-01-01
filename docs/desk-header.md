@@ -39,6 +39,7 @@ A tool (`.tool`) = icon and name (`.tool-l`); the tooltip says more. A module gi
 
 `.con-head` is the container `con-head`: under 800 px the counters are stacked, the tools are closer, the bars are shorter.
 Same height. The console is 1060 px wide, so this only serves another width given to it.
-Phone (`html.phone`): logo 48 px, title, status, "n to decide", menu; the toolbar is in the [menu](phone.md#menu).
+Phone (`html.phone`): logo 48 px, title, status (`#ph-status`, `phRender`: state · running tasks; stopped: "stopped, see on the host", or "stopped" alone beside
+"n to decide", which leaves no room for more), "n to decide", menu; the toolbar is in the [menu](phone.md#menu).
 
 `.con-head` has `z-index: 3`: the menus of the toolbar open over the thread.

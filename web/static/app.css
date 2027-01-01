@@ -2206,7 +2206,7 @@ html.phone .pi-body.win-md{max-height:none}
 .pis-gone .key{flex:none;height:32px;padding:0 12px;font-size:13px}
 /* Mind maps (docs/mindmap-desk.md, web/static/mindmap-ui.js). Prefix .mmap- (.mm-* belongs to the mini-map). Folded:
    a small card of the desk (root text, « n idées », proposals badge). Unfolded: .mmap-scene in #world above every
-   window (z-index over restack's), a veil sized to the screen at each applyView, a desk window drawn in screen px
+   window (z-index over restack's), a veil sized to the screen at each applyView, a desk window at the interface scale
    (.mmap-frame: chassis --dev-bg, inset screen --scr-bg; title bar .mmap-wbar in #vp), the nodes at the card's centre.
    Look = the desk's own materials (direction A « Fenêtre », 2026-12-20): ideas are cards (--card-bg), the root a key
    (--key-bg), a main branch shows its tone as a LED; the palette tokens c0..c7 are desk colours, no hue of their own.
@@ -2216,7 +2216,7 @@ html.phone .pi-body.win-md{max-height:none}
   --mmap-c0:var(--sig);--mmap-c1:var(--tu-out);--mmap-c2:var(--ok-t);--mmap-c3:var(--ico);--mmap-c4:var(--sig-t);--mmap-c5:var(--tu-cm);--mmap-c6:var(--txt2);--mmap-c7:var(--grip-dot);
   --mmap-sh:var(--card-sh);--mmap-ctl-sh:var(--key-sh);--mmap-no:var(--r)}
 [data-theme="light"]{--mmap-veil:rgba(70,52,28,.42);--mmap-node:#fffdf9;--mmap-on:#fff;--mmap-no:var(--r3)}
-/* Unfolded window: frame scaled by 1 / zoom (view()), so its sizes are screen px; WIN_M / WIN_PAD / WIN_BAR of mindmap-ui.js */
+/* Unfolded window: frame scaled by --ui-k / zoom (view()), so its sizes are those of the title bar in #vp; WIN_M / WIN_PAD / WIN_BAR of mindmap-ui.js */
 .mmap-frame{position:absolute;transform-origin:0 0;pointer-events:none}
 .mmap-win{position:absolute;inset:0;border-radius:22px;background:var(--dev-bg);box-shadow:var(--dev-sh)}
 .mmap-scr{position:absolute;left:12px;right:12px;top:46px;bottom:12px;border-radius:14px;background:var(--scr-bg);box-shadow:var(--scr-sh)}

@@ -11,6 +11,7 @@
   Step 4 (test_drag_fold_copy, reduced motion): drag and drop to another parent, drop under itself refused (red frame,
   nothing moves), « + » on hover, chevron folds (hidden count) and unfolds, menu « Couleur », pasted list given back
   by « Copier en texte ».
+  test_bar_in_frame: the title bar stays in the band of its frame when the interface is scaled (--ui-k < 1).
   Step 6 (test_proposals, reduced motion): proposals injected through the API (as the Producer's tool does): badge on
   the card, preview (dashed adds, struck delete, old text of a rename, ghost link of a move), × of an add takes its
   child with it, « Rétablir », « Tout accepter » (server map, toast), Ctrl+Z undoes the acceptance in one step (saved,
@@ -312,12 +313,13 @@ class TestMindmapUi(unittest.TestCase):
         self.click(c[0], c[1], clicks=2)
         b.wait("!!MMUI.st.open", 5)
         self.assertEqual(self.nodes(), 21)
-        # desk window: title bar (root text, « Mind map · 21 idées ») and inset screen in screen px whatever the zoom
+        # desk window: title bar (root text, « Mind map · 21 idées ») and inset screen at the interface scale whatever the zoom
         self.assertEqual(b.js("document.querySelector('.mmap-wbar .mmap-wname').textContent"), "Projet")
         self.assertIn("21", b.js("document.querySelector('.mmap-wbar .mmap-wsub').textContent"))
         fr = b.js("(() => { const r = document.querySelector('.mmap-scr').getBoundingClientRect(), v = vp.getBoundingClientRect(); return [r.left - v.left, r.top - v.top, v.right - r.right, v.bottom - r.bottom]; })()")
+        k = b.js("uiK()")
         for a, e in zip(fr, [32, 66, 32, 32]):
-            self.assertAlmostEqual(a, e, delta=2)
+            self.assertAlmostEqual(a, e * k, delta=2)
         p = self.veil_free()
         self.click(p[0], p[1])
         time.sleep(0.6)
@@ -374,6 +376,30 @@ class TestMindmapUi(unittest.TestCase):
         self.assertEqual(b.js(f"JSON.stringify(pos['{wid}'])"), at, "fiche à sa place")
         self.assertFalse(b.js(f"objs.get('{wid}').classList.contains('mmap-open')"), "fiche de nouveau visible")
         self.assertEqual(self.server(mid)["nodes"][self.server(mid)["rootId"]]["text"], "Version serveur")
+        self.assertEqual(b.js("window.__errs"), [])
+
+    def test_bar_in_frame(self):
+        """Title bar centred in the band above the inset screen, aligned with its sides, whatever the interface scale."""
+        b = self.b
+        mid = http(self.s.base, "/api/mindmaps", [{"op": "new", "title": "Plan", "text": "- A\n  - A1\n- B", "by": "director"}])["ids"][0]
+        self.load(1300, 900, calm=True)
+        b.js(f"MMUI.openCard('{mid}')")
+        b.wait(f"objs.has('m:{mid}')", 5)
+        gaps = """(() => { const R = (q) => document.querySelector(q).getBoundingClientRect(), w = R('.mmap-win'), s = R('.mmap-scr'), t = R('.mmap-wbar'), k = uiK();
+          return [t.top - w.top, s.top - t.bottom, t.left - s.left, s.right - t.right].map((v) => Math.round(v / k * 10) / 10); })()"""
+        # Opened at 1300 px, then resized while unfolded
+        for w, h, dpr, scaled in ((1300, 900, 1, True), (1300, 900, 1.25, True), (1600, 1000, 1, True), (1900, 1000, 1, False)):
+            b.page("Emulation.setDeviceMetricsOverride", width=w, height=h, deviceScaleFactor=dpr, mobile=False)
+            b.wait(f"innerWidth === {w} && (uiK() < 1) === {json.dumps(scaled)}", 5)
+            if not b.js("!!MMUI.st.open"):
+                b.js(f"MMUI.unfold('m:{mid}')")
+                b.wait("!!MMUI.st.open && !!MMUI.st.open.lay", 5)
+            b.wait("!T", 20)
+            b.js("(async () => { await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); })()")
+            self.shot(f"mindmap-bar-{w}-{dpr}.png")
+            with self.subTest(width=w, dpr=dpr):
+                for got, want in zip(b.js(gaps), (6, 6, 0, 0)):
+                    self.assertAlmostEqual(got, want, delta=1.5)
         self.assertEqual(b.js("window.__errs"), [])
 
     def test_drag_fold_copy(self):

@@ -7,10 +7,11 @@
 const MMUI = (() => {
   const PFX = 'm:', SAVE_MS = 500, CARD_W = 240, CARD_H = 140, ZOOM_MIN = 0.5, ZOOM_MAX = 1;
   const TWEEN_MS = 180, OUT_MS = 200, DRAG_PX = 4, EDGE_PX = 28; // layout tween, fade out, drag threshold, auto-pan band
-  // Unfolded window (screen px): margin to the viewport, chassis padding, title bar height (.mmap-frame / .mmap-wbar in app.css)
+  // Unfolded window: margin to the viewport, chassis padding, title bar height (.mmap-frame / .mmap-wbar in app.css), in px of
+  // the interface: × uiK() on the screen, like the title bar, the hint and the proposals, which are in #vp (--ui-k)
   const WIN_M = 20, WIN_PAD = 12, WIN_BAR = 46;
   // Inset screen of the unfolded window, in viewport px: the map is framed, revealed and clipped to it
-  const scr = () => ({ x0: WIN_M + WIN_PAD, y0: WIN_M + WIN_BAR, x1: vp.clientWidth - WIN_M - WIN_PAD, y1: vp.clientHeight - WIN_M - WIN_PAD });
+  const scr = () => { const k = uiK(), e = (WIN_M + WIN_PAD) * k; return { x0: e, y0: (WIN_M + WIN_BAR) * k, x1: vp.clientWidth - e, y1: vp.clientHeight - e }; };
   const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const MM = () => MindMap;
   const st = {
@@ -236,16 +237,16 @@ const MMUI = (() => {
     setText(s.bar.querySelector('.mmap-wname'), map.nodes[map.rootId]?.text || untitled());
     setText(s.bar.querySelector('.mmap-wsub'), `${i18n.t('ui.mm_kicker')} · ${ideas(Object.keys(map.nodes).length)}`);
   }
-  // Veil: covers exactly the screen whatever the zoom; window frame: fixed screen px (scaled by 1 / zoom); the map
+  // Veil: covers exactly the screen whatever the zoom; window frame: size of the interface (scaled by uiK / zoom); the map
   // layer clipped to the inset screen (called by applyView)
   function view() {
     const s = st.open; if (!s) return;
     const z = V.z, st2 = s.veil.style, W = vp.clientWidth, H = vp.clientHeight;
     st2.left = (-V.x / z - 2) + 'px'; st2.top = (-V.y / z - 2) + 'px';
     st2.width = (W / z + 4) + 'px'; st2.height = (H / z + 4) + 'px';
-    const f = s.frame.style;
-    f.left = ((WIN_M - V.x) / z) + 'px'; f.top = ((WIN_M - V.y) / z) + 'px';
-    f.width = (W - 2 * WIN_M) + 'px'; f.height = (H - 2 * WIN_M) + 'px'; f.transform = `scale(${1 / z})`;
+    const f = s.frame.style, k = uiK(), m = WIN_M * k;
+    f.left = ((m - V.x) / z) + 'px'; f.top = ((m - V.y) / z) + 'px';
+    f.width = (W / k - 2 * WIN_M) + 'px'; f.height = (H / k - 2 * WIN_M) + 'px'; f.transform = `scale(${k / z})`;
     const r = scr(), lx = (x) => ((x - V.x) / z - s.origin[0]).toFixed(1) + 'px', ly = (y) => ((y - V.y) / z - s.origin[1]).toFixed(1) + 'px';
     s.layer.style.clipPath = `polygon(${lx(r.x0)} ${ly(r.y0)}, ${lx(r.x1)} ${ly(r.y0)}, ${lx(r.x1)} ${ly(r.y1)}, ${lx(r.x0)} ${ly(r.y1)})`;
   }
@@ -1043,6 +1044,7 @@ const MMUI = (() => {
 
   // ---------- wiring (called once by app.js) ----------
   function init() {
+    addEventListener('resize', view); // after applyUiScale (layout.js)
     addEventListener('keydown', onKey, true);
     addEventListener('copy', onCopy, true);
     addEventListener('paste', onPaste, true);

@@ -87,7 +87,8 @@ function phRender(move) {
   const P = pendCounts();
   const st = $('#ph-status');
   st.firstElementChild.className = 'led ' + (!online ? 'led-r' : busy ? 'on' : 'led-t');
-  st.lastElementChild.textContent = (!online ? i18n.t('ui.producer_arrete') : busy ? i18n.t('ui.reflechit_2') : i18n.t('ui.a_lecoute')) + (run ? (` ` + i18n.t('ui.en_cours_2', run)) : '');
+  // Beside "n to decide" there is no room for "see on the host"
+  st.lastElementChild.textContent = (!online ? (P.n ? i18n.t('ui.producer_arrete_court') : i18n.t('ui.producer_arrete')) : busy ? i18n.t('ui.reflechit_2') : i18n.t('ui.a_lecoute')) + (run ? (` ` + i18n.t('ui.en_cours_2', run)) : '');
   phQ.hidden = !P.n;
   phQ.querySelector('b').textContent = P.n;
   phQ.setAttribute('aria-label', i18n.t('ui.a_decider_3', P.n));
