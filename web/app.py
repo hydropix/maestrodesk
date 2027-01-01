@@ -68,7 +68,7 @@ from page import (STATIC, _I18N_SLOT, _PAGE_CACHE, _PLACEHOLDER, _page_escape, p
 from task_titles import (DIRECT_SUFFIX, OLD_DIRECT_SUFFIXES, PREAMBLE, QUOTE, TASK_SPLIT, TITLE_MAX, TITLES,  # noqa: E402,F401
                          USER_ALIASES, USER_LABEL, USER_QUOTE, USER_TITLE, _NAMES_ALT, _TITLE_ALT, _clean, _persona_alt,
                          _sentences, _shorten, guess_title, task_title)
-from machines_view import (CONFIG_LOCK, PLACE_RE, QUOTAS, QuotaScan, machines, quotas, read_json,  # noqa: E402,F401
+from machines_view import (CONFIG_LOCK, PLACE_RE, QUOTAS, QuotaScan, machines, maestro_expiry, quotas, read_json,  # noqa: E402,F401
                            rename_machine)
 import task_view  # noqa: E402  (tasks as the desk shows them)
 from task_view import (ACTIVITY_TAIL, MACHINE_HIST, TOOL_ARG, _DIR_INFO, _OLD_ROWS, _answers, _dir_info, _old_row,  # noqa: E402,F401
@@ -83,7 +83,7 @@ from task_talk import (ASKED, ASKING, ASK_ARGS, ASK_CONTEXT, ASK_COOLDOWN, ASK_D
 import registry_view  # noqa: E402  (registry, memory, journal and deadlines)
 from registry_view import (INSTRUCTIONS, JOURNAL_SRC, LOOPS_TEXT_MAX, LOOP_FIELDS, MEMORY_FILES_MAX, MEMORY_ORDER,  # noqa: E402,F401
                            MEMORY_TEXT_MAX, _CURVE, _HIST, _JOURNAL, _JOURNAL_LOCK, agenda_now, armed_loops,
-                           decision_answered, journal_director, journal_obj, loop_histories, loop_image, maestro_expiry,
+                           decision_answered, journal_director, journal_obj, loop_histories, loop_image,
                            maestro_memory, memory_curve, memory_rank, open_ids, open_loop, pending_decisions, read_doc, todo_step,
                            explain_card, explanation_seen)
 import transcript  # noqa: E402  (reading of the Producer's conversation)

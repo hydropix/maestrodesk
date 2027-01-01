@@ -35,13 +35,6 @@ ANSWERED = EXPLAIN = TODO = FILE_CACHE = MODULES = None  # set by app.py: answer
 TRANSCRIPTS = MEMORY_DIR = upload_local = None  # set by app.py: folders of the Producer, reading of an attachment
 
 
-def maestro_expiry():
-    """Expiry date of Maestro's login (nothing else is read from the file)."""
-    oauth = read_json(HOME / ".claude/.credentials.json").get("claudeAiOauth", {})
-    ms = oauth.get("refreshTokenExpiresAt")
-    return dt.datetime.fromtimestamp(ms / 1000, dt.timezone.utc).isoformat() if ms else None
-
-
 _HIST = {"key": None, "by": {}}
 
 

@@ -136,7 +136,7 @@ are relative to the service user's home.
 | `.dispatch/tasks/locks/launch.lock` | Lock of the launches ([tasks](tasks.md#simultaneous-launches-and-cancellations)); empty, recreated if missing | dispatch, desk, `maestro-events` |
 | `.dispatch/tasks/chats/<cMMDD-HHMMSS-xxxx>/` | Free chats: `chat.json`, turns, `work/`, `cfg/`; purged after 30 days without a message unless archived | desk (`web/chats.py`) |
 | `.dispatch/chat-token` | Long-lived token for free chats (mode 600, read by systemd only through `EnvironmentFile`) | the Director |
-| `.dispatch/health.json` | Daily account and connection state (not live reachability; that is `metrics.json`) | `health_check.py` |
+| `.dispatch/health.json` | Daily account and connection state (not live reachability; that is `metrics.json`). Card of the host (`transport: "local"`): the expiry date of its login is read at each refresh, and a login renewed since the check (later date, not passed) ends its error; without a readable date, the check stands. Known limit: the other PCs show a new login only after the next check (08:00, or `health_check.py` run by hand) | `health_check.py` |
 | `.dispatch/quota.json` | Latest usage per account and window (`five_hour`, `seven_day`) | `quota_probe.py` |
 | `.dispatch/quota-history.jsonl` | One line per account and probe; lines older than 30 days are purged | `quota_probe.py` |
 | `.dispatch/quota-learn.json` | Learnt values of the quota budget (ratio weekly / 5 h, $ → points, task costs), recomputed every 15 min ([quota-budget](quota-budget.md)) | `quota_budget.py` |

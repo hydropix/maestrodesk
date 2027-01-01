@@ -1,5 +1,6 @@
 """Cards of the PCs: machines with their projects, health and metrics, latest quota of each account, name shown for a machine.
 web/app.py imports every name of this file again."""
+import datetime as dt
 import json
 import re
 import threading
@@ -15,6 +16,32 @@ def read_json(path):
         return json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return {}
+
+
+def maestro_expiry():
+    """Expiry date of Maestro's login (nothing else is read from the file). None = absent or unreadable."""
+    try:
+        ms = read_json(Path.home() / ".claude/.credentials.json")["claudeAiOauth"]["refreshTokenExpiresAt"]
+        return dt.datetime.fromtimestamp(ms / 1000, dt.timezone.utc).isoformat() if ms else None
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return None
+
+
+def host_health(entry, seen, live):
+    """health.json entry of the host, brought up to date with the expiry date its login has now (`live`). `seen`: the
+    login as the daily check found it. A login renewed since (later date, not passed) ends the error of the check."""
+    if not live:
+        return entry
+    now = dt.datetime.now(dt.timezone.utc)
+    end = dt.datetime.fromisoformat(live)
+    try:
+        renewed = end > dt.datetime.fromisoformat(seen["expires"])
+    except (KeyError, TypeError, ValueError):
+        renewed = seen.get("state") == "error"  # the check could not read the login at all
+    res = {**entry, "expires": live}
+    if renewed and end > now and res.get("state") == "error":
+        del res["state"]
+    return res
 
 
 class QuotaScan:
@@ -84,8 +111,12 @@ def machines(tasks):
     latest = {}
     for t in tasks:  # from most recent to oldest
         latest.setdefault(t["project"], t)
+    live = maestro_expiry()
     res = []
     for name, m in cfg["machines"].items():
+        state = health.get("machines", {}).get(name, {})
+        if m.get("transport") == "local":  # the host uses Maestro's login: read now, not at 8 am
+            state = host_health(state, health.get("maestro", {}), live)
         projects = []
         for pname, p in cfg["projects"].items():
             if p["machine"] != name:
@@ -106,7 +137,7 @@ def machines(tasks):
         mine = [t for t in tasks if t["machine"] == name]
         last = mine[0] if mine else None
         res.append({"name": name, "place": m.get("place", ""), "account": m.get("account", ""),
-                    "health": health.get("machines", {}).get(name, {}), "projects": projects,
+                    "health": state, "projects": projects,
                     "running": sum(t["state"] == "running" for t in mine),
                     "last": last and {"project": last["project"], "title": last["title"], "state": last["state"], "age": last["age"],
                                       "ended_ago": last["ended_ago"]},
