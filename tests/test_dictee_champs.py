@@ -190,6 +190,27 @@ class Champs(Base):
         self.assertTrue(sent[1].startswith("[voice] À propos de ce passage :"), sent[1])
         self.assertTrue(b.js("window.__errs.length === 0"), b.js("window.__errs"))
 
+    def test_micro_et_barre_de_defilement(self):
+        """Every multi-line field with a mic, text longer than the field: the mic touches neither the scrollbar nor the text."""
+        b = self.b
+        fields = [("af-drop", "reply", ""), ("af-ask", "reply", ""), ("as-form", "aside", "as-in"), ("meet-new", "ctx", "mn-in"), ("twin-f", "follow", "twin-fin")]
+        for mobile, w, h in ((False, 1500, 950), (True, 390, 844)):
+            self.load(w, h, mobile)
+            for theme in ("dark", "light"):
+                got = b.js(f"""(() => {{ document.documentElement.dataset.theme = '{theme}'; document.getElementById('mic-t')?.remove();
+                  const d = document.createElement('div'); d.id = 'mic-t'; d.style.cssText = 'position:fixed;left:10px;top:10px;width:370px;z-index:999;background:var(--bg);display:grid;gap:10px';
+                  d.innerHTML = {json.dumps(fields)}.map(([f, k, c]) => `<div class="afwin"><form class="${{f}}">${{dictField(k, `<textarea class="${{c}}" rows="2"></textarea>`)}}</form></div>`).join(''); document.body.append(d);
+                  return [...d.querySelectorAll('.dict-s')].map((e) => {{ const t = e.querySelector('textarea'), m = e.querySelector('.mic'); m.hidden = false; t.style.height = '64px'; t.value = 'mot '.repeat(200); t.scrollTop = 30;
+                    const T = t.getBoundingClientRect(), M = m.getBoundingClientRect(), c = getComputedStyle(t), k = T.width / t.offsetWidth; // the page may be scaled
+                    return [e.closest('form').className, t.scrollHeight > t.clientHeight, Math.round((T.right - M.right) / k), parseFloat(c.paddingRight), Math.round(M.width / k), M.top >= T.top && M.bottom <= T.bottom]; }}); }})()""")
+                self.shot(f"micro-defilement-{'phone' if mobile else 'desk'}-{theme}.png")
+                with self.subTest(mobile=mobile, theme=theme):
+                    self.assertEqual(len(got), len(fields))
+                    for name, scrolls, gap, pad, size, inside in got:
+                        self.assertTrue(scrolls and inside, name)
+                        self.assertEqual((gap, pad, size), (10, 56, 36) if mobile else (10, 52, 34), name)
+                        self.assertGreaterEqual(pad, gap + size, "text under the mic: " + name)
+
     def test_formulaire_reunion(self):
         b = self.b
         self.load()

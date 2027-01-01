@@ -288,12 +288,15 @@ html.phone .msg-act{min-height:40px;padding:0 10px;font-size:13px}
 .dict-s .mic:active{transform:translateY(calc(1px - 50%))}
 .dict-s .mic svg{width:18px;height:18px}
 .dict-s .mic-cancel{left:5px;top:50%;bottom:auto;transform:translateY(-50%);height:26px;padding:0 10px;font-size:12px}
-.dict-s.dict-ml .mic{top:auto;bottom:6px;transform:none}
+/* Several lines: mic and text clear of the scrollbar (8 px) */
+.field.dict-s.dict-ml:has(.mic:not([hidden]))>textarea{padding-right:52px}
+.dict-s.dict-ml .mic{right:10px;top:auto;bottom:6px;transform:none}
 .dict-s.dict-ml .mic:active{transform:translateY(1px)}
 .dict-s.dict-ml .mic-cancel{top:auto;bottom:10px;transform:none}
 .dict-s .mic-viz{border-radius:12px}
 html.phone .dict-s .mic{width:36px;height:36px;right:5px}
-html.phone .dict-s.dict-ml .mic{bottom:6px}
+html.phone .dict-s.dict-ml .mic{right:10px;bottom:6px}
+html.phone .field.dict-s.dict-ml:has(.mic:not([hidden]))>textarea{padding-right:56px}
 html.phone .dict-s .mic-cancel{height:30px}
 /* Without the voice module (html.no-voice, app.js modSetList): the phone composer stays on the keyboard */
 html.phone.no-voice #composer>.kb-btn{display:none}
