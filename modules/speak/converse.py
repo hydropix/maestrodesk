@@ -136,7 +136,7 @@ class Talks:
                 return self._tell(t, "ask", say("m_speak.rep_redis"))
             if kind == "unclear":
                 return self._again(t, labels)
-            if kind in ("free", "maybe") and understand.needs_click(heard):  # an order to delete or publish, whatever the card asks
+            if kind in ("free", "maybe") and understand.needs_click(heard, lang=self.lang()):  # an order to delete or publish, whatever the card asks
                 return self._tell(t, "end", say(GONE["click"]))
             t.pending = (kind, i, heard, list(fixes or ()))
             if kind in ("yes", "no", "option"):

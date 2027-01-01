@@ -69,8 +69,19 @@ send nothing, and a message says so. 6 answers heard at most for one question.
 ### What is understood
 
 Rules, no model (`understand.py`). An answer is clear when **all** its words belong to a short list: yes, no, politeness, the words
-of one label, its rank ("the second one", "option two"), "your recommendation". One other word, and it is read back. Accents, final
-`e` / `s` and digits do not matter. Word list: French (`WORDS`); with another [voice](README.md#language-of-the-voice), English included, the microphone stays closed.
+of one label, its rank ("the second one", "option two"), "your recommendation". One other word, and it is read back. Accents, digits
+and a final `s` do not matter (in French, a final `e` or `x` neither).
+
+Word lists: English and French (`WORDS`), the one of the [voice](README.md#language-of-the-voice); with a voice of another language
+the microphone stays closed.
+
+| English | Read as |
+|---|---|
+| "Yes", "yeah, go ahead", "sounds good", "no", "nope", "no, thank you" | Yes, no |
+| "The second one", "option two", "the last", "your recommendation", "blue", "the blue one" | That option |
+| "Option B", "B" | That option, to be confirmed |
+| "Yes, but…", "no problem", "I don't know", "don't do it", "not the second", "that one", "the two", "both", "right", "why not" | Read back word for word, never recorded as it is |
+| "Yes, no", "no, go ahead", "yes?" | Asked again |
 
 ### Only a click
 
@@ -79,7 +90,7 @@ Deletion, publication, sending to others, payment: refused by the server, when t
 | Sign | Where |
 |---|---|
 | `"irreversible": true` | Item of the registry |
-| A word of `CLICK` (`understand.py`: delete, publish, send, deploy, push, buy… in both languages) | Sentence said, question, title, recommendation, labels and consequences of the options; the answer itself when it is in free words (nothing is sent, even for "delete nothing"). A word too many costs a click |
+| A word of `CLICK` (`understand.py`: delete, publish, send, deploy, push, buy… in both languages); with an English voice, also the `click` list of `EN` (post, upload, e-mail, pay, order it, submit, discard…) | Sentence said, question, title, recommendation, labels and consequences of the options; the answer itself when it is in free words (nothing is sent, even for "delete nothing"). A word too many costs a click |
 
 ### What the Producer receives
 
@@ -142,6 +153,7 @@ The sound recorded while nobody speaks stays in the page and is dropped.
 `tests/test_speak_answer.py` checks the words, the dialogue and the server, `tests/test_speak_reply.py` uses synthetic sounds, `tests/test_speak_module.py` headless Chromium with a synthetic microphone. With a
 real microphone and loudspeakers:
 
-- echo of the end of the sentence or of the opening sound; short answers ("yes", "B") and how they are transcribed; the acknowledgement or the read back answer taken for an answer; levels with the automatic gain of the browser;
+- echo of the end of the sentence or of the opening sound; short answers ("yes", "B") and how they are transcribed, in English with
+  a foreign accent in particular (a letter heard as a word, "B" as "be" or "bee", is read back); the acknowledgement or the read back answer taken for an answer; levels with the automatic gain of the browser;
 - volume of the two sounds; Bluetooth headset (its switch to the microphone may cut the start of the opening sound), Firefox, Safari, installed app;
 - look of the sign on a real screen.

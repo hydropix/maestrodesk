@@ -3,8 +3,8 @@
 Parent: [modules](../../docs/modules.md).
 
 "Listen" on each reply of the Producer: a voice that runs on the host reads it aloud in the browser. No language model is
-called and the text never leaves the machine. English or French ([language](#language-of-the-voice)); [spoken answers](reply.md)
-in French only for now.
+called and the text never leaves the machine. English or French, for the voice and the [spoken answers](reply.md)
+([language](#language-of-the-voice)).
 
 | On the button | Effect |
 |---|---|
@@ -225,7 +225,8 @@ RAYON_NUM_THREADS=1 ./pocket-tts serve --host 127.0.0.1 --port 8742 --config eng
 ## Other languages
 
 Needed: `speak_<lang>.py` with `normalise(text)`, a `<model>.yaml` with local paths, a [voice sheet](#voice-sheets), the texts
-`m_speak.*` of `i18n/`. For the spoken answers, a word list in `understand.py` (French only today).
+`m_speak.*` of `i18n/`. For the spoken answers, a word list in `understand.py` (`WORDS`, English and French; without one the
+microphone stays closed).
 
 ## Attribution
 

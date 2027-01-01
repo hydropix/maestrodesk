@@ -456,7 +456,7 @@ def question_of(due):
         return text, ()
     whole = text == " ".join(prepare(due["text"])["sentences"])
     card = CARDS.card(key)
-    may = whole and card and not CARDS.answered(key, card.sig) and not understand.needs_click(due["text"])
+    may = whole and card and not CARDS.answered(key, card.sig) and not understand.needs_click(due["text"], lang=voice_lang.language())
     talk = TALKS.open(card, text) if may else None
     if not talk:
         end = text_of("m_speak.rep_ecran")
