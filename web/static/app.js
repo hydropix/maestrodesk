@@ -1641,18 +1641,17 @@ function renderHead() {
   const run = D.tasks.filter((t) => t.state === 'running').length;
   const qs = openQs().filter(taskAsks).length;
   const exp = D.maestro_expires ? Math.floor((Date.parse(D.maestro_expires) - Date.now()) / 864e5) : null;
-  setText($('#con-sub'), !online ? i18n.t('ui.producer_arrete') : [i18n.t('html.hote'), prettyModel(D.model), exp != null && exp < 7 ? i18n.t('ui.connexion_ze', exp) : ''].filter(Boolean).join(' · '));
+  setText($('#con-sub'), !online ? i18n.t('ui.producer_arrete') : [busy ? i18n.t('ui.reflechit') : i18n.t('ui.a_lecoute'), i18n.t('html.hote'), prettyModel(D.model), exp != null && exp < 7 ? i18n.t('ui.connexion_ze', exp) : ''].filter(Boolean).join(' · '));
   setProp($('#con-sub'), 'title', online ? '' : i18n.t('ui.producer_arrete_aide'));
   window.MaestroLogo?.set(!online ? 'erreur' : qs ? 'attend' : busy ? 'travaille' : run ? 'taches' : 'repos');
   const Q = quotaParts(D.maestro_quota, i18n.t('ui.du_producer'));
-  if (changed('mq', [D.maestro_quota, busy, Math.floor(Date.now() / 6e4)])) {
-    $('#c-quota').innerHTML = dialHtml(Q, busy, Q.aria + Q.seen, 'sm') + `<div class="m-q">${chipsHtml(Q, i18n.t('ui.quota_pas_encore_releve'), true)}</div>`;
+  if (changed('mq', [D.maestro_quota, Math.floor(Date.now() / 6e4)])) {
+    $('#c-quota').innerHTML = barsHtml(Q, i18n.t('ui.quota_pas_encore_releve'));
   }
   const b = $('#c-busy');
   setProp(b.firstElementChild, 'className', 'led ' + (!online ? 'led-r' : busy ? 'on' : 'led-t'));
   setProp(b, 'title', !online ? i18n.t('ui.producer_hors_ligne') : busy ? i18n.t('ui.le_producer_reflechit') : i18n.t('ui.le_producer_est_a_lecoute')); // indicator light only: detail in a tooltip
-  setText(b.lastElementChild, b.title);
-  setText($('#c-run span:last-child'), i18n.t('ui.en_cours_4', run));
+  setText($('#c-run b'), run);
   setProp($('#c-run .led'), 'className', 'led' + (run ? ' on' : ''));
   renderPend();
   setProp($('#stop'), 'hidden', !busy);
@@ -2237,11 +2236,11 @@ function modWindow(mid, type, spec) {
 }
 function modButton(mid, b) {
   if (!b.id || $('#' + CSS.escape(b.id))) throw new Error(i18n.t('ui.bouton_deja_pris', b.id));
-  const el = Object.assign(document.createElement('button'), { type: 'button', className: 'key mem-btn', id: b.id, hidden: true, title: b.title || '' });
+  const el = Object.assign(document.createElement('button'), { type: 'button', className: 'tool', id: b.id, hidden: true, title: b.title || '' });
   el.setAttribute('aria-label', b.label || b.title || b.id);
-  el.innerHTML = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${WIN_ICO[b.icon] || ''}</svg>`;
+  el.innerHTML = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${WIN_ICO[b.icon] || ''}</svg><span class="tool-l">${esc(b.short || b.label || b.title || b.id)}</span>`;
   el.addEventListener('click', () => b.click());
-  $('.con-tools').insertBefore(el, $('#jr-btn')); // after History and Memory, before the core's Journal and Discussions
+  $('.con-tools').insertBefore(el, b.end ? null : $('#dl-btn')); // before the core's Discussions, or at the end of the bar
   MOD.buttons.push({ ...b, el, module: mid });
   if (D) el.hidden = !modShown(b, D);
 }

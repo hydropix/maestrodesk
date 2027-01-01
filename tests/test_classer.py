@@ -189,7 +189,7 @@ class Navigateur(unittest.TestCase):
         b = self.b
         self.load()
         b.wait("document.querySelectorAll('.ad-list .ad-row').length === 2")
-        self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), "En attente (2)")
+        self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), "2 en attente")
         # q1 selected by its row: openDecWin would move the view (refocus / centerOn, animated) and the real click below
         # would land where the button was before the move
         self.select(f"t:{self.q1}")
@@ -206,7 +206,7 @@ class Navigateur(unittest.TestCase):
         b.wait(f"!document.querySelector(\"{btn}\") && !document.querySelector(\"[data-ad-sel='t:{self.q1}']\")", timeout=8)
         self.assertIn("dismissed", self.meta(self.q1))
         self.assertNotIn("dismissed", self.meta(self.q2))
-        b.wait("document.getElementById('c-pend').textContent.trim() === 'En attente (1)'")
+        b.wait("document.getElementById('c-pend').textContent.trim() === '1 en attente'")
         self.assertEqual(b.js("window.__sent"), [])
         # Kept at the next reading (server: answered) and not reopened
         time.sleep(4)

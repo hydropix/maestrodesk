@@ -296,7 +296,7 @@ function renderPend() {
   const { items, n } = pendCounts();
   setProp(pendBtn, 'hidden', !items.length);
   setProp(pendBtn.firstElementChild, 'className', 'led ' + (n ? 'led-s' : ''));
-  setText(pendBtn.lastElementChild, i18n.t('ui.en_attente_5', n) + (DX.fresh() ? ' •' : ''));
+  setText(pendBtn.querySelector('b'), n); setText(pendBtn.querySelector('i'), DX.fresh() ? ' •' : '');
   setProp(pendBtn, 'title', DX.fresh() ? i18n.t('ui.dx_recue') : i18n.t('html.a_decider_questions_des_pc_et'));
   pendBtn.classList.toggle('none', !n);
   renderTodoBtn();

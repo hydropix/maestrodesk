@@ -47,7 +47,7 @@ files the branch adds, pending entries included.
 | Element | Behaviour |
 |---|---|
 | Poll | `/api/update` at load, then every hour while the page is visible, and when the page comes back after more than an hour; never in the `/api/state` loop |
-| `#c-upd` (console header, next to « À faire (n) ») | Shown only when `available` and `latest` is not the sha hidden on this browser |
+| `#c-upd` (right of the [toolbar of the console](desk-header.md)) | Shown only when `available` and `latest` is not the sha hidden on this browser |
 | Phone | Menu entry « Mise à jour » with the count, same condition |
 | Window `upd` (wins type `update`) | Opened only by a click, never by itself: installed version, number of new commits, list, link to `compare_url` on GitHub (else to the CHANGELOG), `maestro update` with a copy button, "Check now", "Hide until the next version" |
 | Hide | Stores `latest` in `localStorage` `maestro.updHide` (this browser only); the indicator comes back when a newer commit is published |

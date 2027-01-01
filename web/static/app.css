@@ -137,14 +137,62 @@ textarea:focus,input:focus,button:focus-visible{outline:2px solid var(--focus);o
 .con-rs:hover i,#o-console.sizing .con-rs i{background:var(--link)}
 #o-console.sizing{transition:none}
 @media (pointer:coarse){.con-rs{bottom:-18px;width:240px;height:44px;border-radius:22px}} /* finger: larger area, overflowing under the console */
-.con-head{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:10px 14px}
-.logo{position:relative;width:120px;height:120px;flex:none;margin:-8px}
+/* Header of the console: a line (who, counters, quota), then the toolbar with its names (docs/desk-header.md) */
+.con-head{position:relative;z-index:3;container:con-head/inline-size} /* above the thread: the menus of the toolbar open over it */
+.con-row{display:flex;align-items:center;gap:14px;min-height:60px}
+.logo{position:relative;width:92px;height:92px;flex:none;margin:-16px -12px -16px -14px}
 .logo canvas,.logo img{position:absolute;inset:0;width:100%;height:100%}
 .logo [hidden]{display:none}
-.con-head h1{font:700 26px/1 'Space Grotesk',sans-serif;letter-spacing:.2em}
-.con-head .lbl{margin-top:8px}
-.counters{display:flex;gap:12px;padding:11px 12px;font:600 13px 'JetBrains Mono',monospace}
-.counters>span{display:flex;align-items:center;gap:7px}
+.con-id{flex:0 1 auto;min-width:0}
+.con-head h1{font:700 22px/1 'Space Grotesk',sans-serif;letter-spacing:.18em;white-space:nowrap}
+.con-st{display:flex;align-items:center;gap:7px;margin-top:8px;font:500 12.5px/1.2 Inter,sans-serif;color:var(--txt2)}
+.con-st .led{display:block;width:8px;height:8px}
+#con-sub{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.counters{display:flex;flex:none;gap:4px;margin-left:auto}
+.cnt{display:flex;align-items:center;gap:7px;padding:6px 8px;border:0;border-radius:9px;background:none;font:500 13.5px/1 Inter,sans-serif;color:var(--txt2);white-space:nowrap}
+.cnt[hidden]{display:none}
+.cnt b{font:700 15px/1 'JetBrains Mono',monospace;color:var(--txt-h);font-variant-numeric:tabular-nums}
+.cnt i{font-style:normal}
+.cnt .led{width:8px;height:8px}
+button.cnt{color:var(--sig-t);cursor:pointer}
+button.cnt:hover{background:var(--key-bg-h)}
+/* Quota: margin up to the pace, lead on it, share used, one over the other; marker = ideal pace */
+.con-quota{flex:none;padding-left:16px;border-left:1px solid var(--scroll);font:500 12px/1 'JetBrains Mono',monospace;color:var(--txt2)}
+.qbs{display:grid;grid-template-columns:auto 92px auto;gap:9px 8px;align-items:center}
+.qb{display:grid;grid-column:1/-1;grid-template-columns:subgrid;align-items:center;border-radius:6px}
+.qb-t{position:relative;height:6px;border-radius:3px;background:var(--track)}
+.qb-t i{position:absolute;left:0;top:0;bottom:0;border-radius:3px}
+.qb-m{background:color-mix(in srgb,var(--m) var(--margin),var(--track))}.qb-a{background:var(--ahead)}.qb-u{background:var(--c)}
+.qb-t u{position:absolute;top:-2px;width:2px;height:10px;margin-left:-1px;border-radius:1px;background:var(--pace)}
+.qb-v{text-align:right;white-space:nowrap}
+.qb-v b{font-weight:700;color:var(--txt-h);font-variant-numeric:tabular-nums}
+.qb-v .q-ahead{margin-left:-3px}
+.qbs.stale .qb-t{opacity:.6}
+.qb.crit b{color:var(--r3)}
+/* Toolbar: a tool = icon and name. One name too many: `.icons`, all of them as icons (toolbar.js), never a name cut */
+.con-tools{position:relative;display:flex;align-items:center;gap:2px;margin-top:8px;padding-top:7px;border-top:1px solid var(--scroll)}
+.tool{display:flex;align-items:center;gap:7px;flex:none;height:32px;padding:0 9px;border:0;border-radius:9px;background:none;font:500 13px/1.3 Inter,sans-serif;color:var(--txt2);cursor:pointer}
+.tool[hidden]{display:none}
+.tool:first-child{margin-left:-9px}
+.tool:hover,.tool[aria-expanded=true]{background:var(--grip-h);color:var(--txt-h)}
+.tool svg{flex:none}
+.tool-l{flex:none;white-space:nowrap}
+.con-tools.icons .tool-l{position:absolute;right:0;clip-path:inset(50%)} /* still read by a screen reader and measured */
+.tool-sep{flex:none;width:1px;height:18px;margin:0 8px;background:var(--scroll)}
+.tool-n{flex:none;min-width:18px;padding:3px 5px;border-radius:9px;background:var(--sig-tint);color:var(--sig-t);font:700 11px/1 'JetBrains Mono',monospace;text-align:center}
+.c-upd.none{opacity:.55}
+@container con-head (max-width:800px){
+  .con-row{gap:12px}
+  .counters{display:grid;gap:0}
+  .cnt{padding:3px 6px;font-size:12.5px}
+  .cnt b{display:inline-block;min-width:17px;font-size:13px;text-align:right}
+  .con-quota{padding-left:12px}
+  .qbs{grid-template-columns:auto 60px auto}
+  .con-tools{gap:0}
+  .tool{gap:5px;padding:0 6px;font-size:12.5px}
+  .tool:first-child{margin-left:-6px}
+  .tool-sep{margin:0 3px}
+}
 .chat{flex:1;margin-top:22px;padding:28px;display:flex;flex-direction:column;gap:20px;overflow-y:auto;overscroll-behavior:contain;cursor:auto}
 .chat .empty{margin:auto;color:var(--txt3);font-size:16px}
 .b-user{align-self:flex-end;max-width:72%;padding:16px 18px;border-radius:18px 18px 4px 18px;background:var(--bubble-bg);box-shadow:var(--bubble-sh);font-size:17px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -386,8 +434,6 @@ html:not(.phone) .win.min:not(.dwin) .win-bar.mt-bar{margin-bottom:-12px;padding
 .dwin-ok small{color:var(--txt3);font-size:13px}
 .dwin.done{transition:opacity .4s}
 /* "Pending (n)" counter of the header and its list */
-.c-pend{display:flex;align-items:center;gap:7px;margin:-6px -8px;padding:6px 8px;border:0;border-radius:10px;background:none;font:inherit;color:var(--sig-t);cursor:pointer;white-space:nowrap}
-.c-pend:hover{background:var(--key-bg-h)}
 .c-pend.none{opacity:.55}
 .c-pend[hidden]{display:none}
 #q-title{display:flex;align-items:center;gap:12px}
@@ -470,12 +516,6 @@ html:not(.phone) .win.min:not(.dwin) .win-bar.mt-bar{margin-bottom:-12px;padding
 .dial.busy::before{content:"";position:absolute;inset:-7px;border-radius:50%;background:conic-gradient(from 0deg,transparent 0 62%,var(--o) 100%);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2.5px),#000 calc(100% - 2px));mask:radial-gradient(farthest-side,transparent calc(100% - 2.5px),#000 calc(100% - 2px));animation:orbit 1.6s linear infinite;animation-delay:var(--ph,0s)}
 @keyframes orbit{to{transform:rotate(1turn)}}
 @media (prefers-reduced-motion:reduce){.dial.busy::before{animation:none;background:var(--o);opacity:.55}}
-.con-quota{display:flex;align-items:center;gap:12px;flex:none}
-.con-head>div:nth-child(2){flex:none;max-width:100%} /* the title never shrinks: gauge and counters wrap to the next line */
-#con-sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.counters>span{white-space:nowrap}
-.counters>span[hidden]{display:none}
-.con-quota .m-q{flex-direction:column;align-items:flex-start}
 /* Button of the menu left open (menuHtml) */
 .ctx-btn{height:26px;padding:0 11px;border:1px solid color-mix(in srgb,var(--o) 45%,transparent);border-radius:8px;background:var(--key-bg);box-shadow:var(--key-sh);color:var(--txt-h);font:600 12px Inter,sans-serif;white-space:nowrap;cursor:pointer}
 .ctx-btn:hover:not(:disabled){background:var(--key-bg-h);border-color:var(--o);color:var(--txt-h)}
@@ -861,9 +901,6 @@ button.m-note:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .rpile-t small{display:block;margin-top:2px;font:500 11px 'JetBrains Mono',monospace;color:var(--lbl);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* "History" window: recent tasks, finished ones included; one row → task window */
-.con-tools{display:flex;gap:6px;margin-top:9px} /* History, Memory: under the subtitle, the header stays on one line */
-.hist-btn{display:grid;place-items:center;width:32px;height:32px;padding:0;flex:none;border-radius:9px;color:var(--lbl);opacity:.75}
-.hist-btn:hover{opacity:1;color:var(--key-txt)}
 .hist-body{display:flex;flex-direction:column;gap:8px;padding:14px 16px}
 .hist-h{padding:2px 2px 0}
 .hist-arch{margin:10px 0 0}
@@ -878,9 +915,6 @@ button.m-note:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .m-hist-foot{display:flex;gap:8px;justify-content:flex-end;padding-top:2px}
 
 /* "Maestro memory" window: registry, memory notes, instructions (read-only) */
-.mem-btn{display:grid;place-items:center;width:32px;height:32px;padding:0;flex:none;border-radius:9px;color:var(--lbl);opacity:.75}
-.mem-btn:hover{opacity:1;color:var(--key-txt)}
-.mem-btn[hidden]{display:none}
 .mem-tabs{display:flex;gap:6px;padding:0 4px 10px}
 .mem-tab{border:0;background:none;padding:6px 12px;border-radius:10px;font:600 12px 'JetBrains Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--lbl);cursor:pointer}
 .mem-tab:hover{color:var(--txt-h)}
@@ -1052,12 +1086,12 @@ html.phone .obj,html.phone .obj.lift{transform:none;filter:none;cursor:auto}
 /* Conversation: full screen, follows the visible part (keyboard open) */
 html.phone #o-console{position:fixed;left:0!important;top:var(--vvt,0px)!important;width:100%!important;height:var(--vvh,100dvh)!important;z-index:1!important;
   padding:calc(var(--sat) + 6px) calc(var(--sar) + 12px) 0 calc(var(--sal) + 12px);border-radius:0;box-shadow:none;background:var(--bg)}
-html.phone .con-head{flex-wrap:nowrap;justify-content:flex-start;gap:10px;min-height:56px;margin-top:2px} /* "clean line" header (variant A, 2026-12-13) */
-html.phone .con-head>div:nth-child(2){flex:1;min-width:0}
-html.phone .con-head>.grow{display:none} /* otherwise it takes half the space and the status is cut off */
-html.phone .logo{width:36px;height:36px;margin:0}
+html.phone .con-head{container-type:normal;margin-top:2px}
+html.phone .con-row{gap:10px;min-height:56px}
+html.phone .con-id{flex:1} /* "clean line" header (variant A, 2026-12-13) */
+html.phone .logo{width:48px;height:48px;margin:0 -4px 0 -6px}
 html.phone .con-head h1{font-size:15px;letter-spacing:.16em}
-html.phone #con-sub,html.phone #c-quota,html.phone .counters,html.phone .con-tools{display:none}
+html.phone .con-st,html.phone #c-quota,html.phone .counters,html.phone .con-tools{display:none}
 .ph-status{align-items:center;gap:6px;margin-top:5px;font:500 12.5px Inter,sans-serif;color:var(--txt2);white-space:nowrap;overflow:hidden;min-width:0}
 .ph-status>span:last-child{overflow:hidden;text-overflow:ellipsis}
 .ph-status .led{width:7px;height:7px}
@@ -1222,8 +1256,8 @@ html.phone .tip{z-index:45}
 .ph-note b{flex:none;font-weight:600;text-decoration:underline}
 /* Phone in landscape: header lower */
 @media (max-height:520px){
-  html.phone .logo{width:36px;height:36px}
-  html.phone .con-head{min-height:40px}
+  html.phone .logo{width:36px;height:36px;margin:0}
+  html.phone .con-row{min-height:40px}
   html.phone .ph-status{margin-top:2px}
   html.phone .chat{margin-top:6px;padding-top:10px;padding-bottom:10px}
   html.phone .composer{padding-top:6px}
@@ -2048,9 +2082,7 @@ html.phone .ad-foot{margin:14px -22px -18px}
 .gal-cap{font:500 12px 'JetBrains Mono',monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gal-kind{color:var(--txt2);letter-spacing:.16em}
 .gal-sub{margin-top:10px;text-transform:none}
-.c-todo .led-s{background:var(--sig)}
 /* Update indicator ("Update (n)") and its window (docs/update-check.md) */
-.c-upd .led-t{box-shadow:none}
 .upd-body{display:flex;flex-direction:column;gap:12px;padding:14px 16px}
 .upd-top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .upd-ver{font:600 15px 'JetBrains Mono',monospace;color:var(--txt)}

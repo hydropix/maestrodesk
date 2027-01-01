@@ -338,7 +338,7 @@ class TestBoite(unittest.TestCase):
         b.wait("objs.has('ad')", 15)
         b.js("closeWin('ad'); boxAdd(boxItem('dec', 'l:sauvegarde'), false); for (const id of Object.keys(wins)) if (id.startsWith('r:')) closeWin(id)")
         self.assertEqual(b.js(BOX_COUNT), 5)
-        self.assertEqual(b.js("document.getElementById('c-pend').lastElementChild.textContent"), "En attente (1)")
+        self.assertEqual(b.js("document.getElementById('c-pend').lastElementChild.textContent"), "1 en attente")
         self.assertTrue(b.js("boxHas(decId(decItems()[0].key))"))
         # Sections: decisions, then the project with a failure (beta, the most recent), failures first; then alpha
         secs = b.js("[...document.querySelectorAll('.fbox .fsec')].map((e) => [e.dataset.sec, e.querySelector('.fsec-n').textContent])")
@@ -366,7 +366,7 @@ class TestBoite(unittest.TestCase):
         b.wait("objs.has('ad') && wins.ad.sel === 'l:sauvegarde'", 5)
         self.assertFalse(b.js("objs.has('d:l:sauvegarde')"), "plus de fenêtre par décision")
         self.assertEqual(b.js(BOX_COUNT), 4)
-        self.assertEqual(b.js("document.getElementById('c-pend').lastElementChild.textContent"), "En attente (1)")
+        self.assertEqual(b.js("document.getElementById('c-pend').lastElementChild.textContent"), "1 en attente")
         # Back in the box, then decision closed by the Producer -> the card leaves the box
         b.js("closeWin('ad'); boxAdd(boxItem('dec', 'l:sauvegarde'), false)")
         self.assertEqual(b.js("wins.box.items[0].id"), "l:sauvegarde")

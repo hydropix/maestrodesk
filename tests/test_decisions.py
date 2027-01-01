@@ -179,7 +179,7 @@ class TestFenetresDecisions(unittest.TestCase):
         self.assertEqual(b.js("document.querySelectorAll('section.adwin').length"), 1)
         self.assertEqual(sorted(self.rows()), sorted(["l:base-site", f"t:{self.q2}", f"t:{self.q3}", "l:sauvegarde", "l:nom-domaine"]))
         self.assertFalse(b.js("!!document.getElementById('o-questions').offsetWidth"), "ancien panneau caché sur PC")
-        self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), "En attente (5)")
+        self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), "5 en attente")
         self.assertEqual(b.js("document.querySelector(\"[data-obj='ad'] .ad-kind\").textContent"), "À décider · 5")
         self.assertEqual(b.js("document.querySelector(\"[data-obj='ad'] .wtile\").dataset.ico"), "dec")
         self.assertEqual(b.js("[...document.querySelectorAll(\"[data-obj='ad'] .ad-sec\")].map((e) => e.textContent)"), ["Seules"], "aucun chantier")
@@ -224,7 +224,7 @@ class TestFenetresDecisions(unittest.TestCase):
         # Closing is not answering: counter unchanged; « En attente » reopens the window directly (no list) at the first row
         b.js("document.querySelector(\"[data-obj='ad'] .win-x\").click()")
         self.assertFalse(b.js("objs.has('ad')"))
-        self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), "En attente (5)")
+        self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), "5 en attente")
         b.js("document.getElementById('c-pend').click()")
         b.wait("objs.has('ad') && !!wins.ad.sel && document.querySelector(\"[data-obj='ad'] .ad-row\").classList.contains('on')")
         self.assertFalse(b.js("!!document.querySelector('.pend-pop')"))
@@ -234,7 +234,7 @@ class TestFenetresDecisions(unittest.TestCase):
         # Fold: bar alone, still waiting
         b.js("document.querySelector(\"[data-obj='ad'] .win-min\").click()")
         self.assertTrue(b.js("wins.ad.min"))
-        self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), "En attente (5)")
+        self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), "5 en attente")
         self.server_layout(lambda l: (l["wins"].get("ad") or {}).get("min") is True)
 
         # Reload: folded window and selection kept; nothing reopens by itself
@@ -255,7 +255,7 @@ class TestFenetresDecisions(unittest.TestCase):
         self.assertTrue(b.js(f"!!document.querySelector(\"{pane} .bv\") && !document.querySelector(\"{pane} .dwin-ok\")"))
         self.shot("decisions-pc-reponse.png", fit=True)
         self.assertEqual(b.js("window.__sent"), ["Décision en attente base-site (site-web) : A — SQLite"])
-        self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), "En attente (4)")
+        self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), "4 en attente")
         # Lone task question: recommended option -> "Réponse à la question de la tâche …"
         self.pick(f"t:{self.q3}")
         b.js(f"document.querySelector(\"{pane} [data-send-pick]\").click()")
@@ -299,7 +299,7 @@ class TestFenetresDecisions(unittest.TestCase):
         self.assertEqual(b.js("wins.ad.sel"), "l:port", "sélection reprise")
         self.assertTrue(b.js("objs.get('ad') === window.__node && window.__node.isConnected"), "même fenêtre")
         self.assertEqual(b.js("[...pos.ad]"), b.js("window.__pos"))
-        self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), "En attente (5)")
+        self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), "5 en attente")
         b.wait("!!document.querySelector('.ad-pane .q-btns .key.hot')")
         self.assertEqual(b.js("[...document.querySelectorAll('.ad-pane .q-btns .key')].map((e) => e.textContent.trim())"),
                          ["Suivre la recommandation", "Répondre…", "Expliquer"])

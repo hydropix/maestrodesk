@@ -49,6 +49,12 @@ inner ring = 7 days. Tests: `tests/test_quota_dial.py`.
 
 No margin when the marker is reached or passed, or when there is none (window restarted since the reading, no reset time).
 
+## Bars in the header
+
+`barsHtml` (`web/static/pc-gauges.js`), `.qb` (`web/static/app.css`): [header of the Producer's window](desk-header.md), one bar
+per window, same colors and marker as the dial; "+n" = points ahead of the pace; above 95 % the figure is red. Ideal pace, reset and
+age of the reading: tooltip. Test: `tests/test_producer_header.py`.
+
 ## Roles and thresholds
 
 `config.json` key `quota_accounts` maps an account name to `{"role": "priority"|"secondary", "5h": {...}, "7d": {...}}`

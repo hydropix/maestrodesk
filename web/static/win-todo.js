@@ -97,7 +97,7 @@ function renderTodoBtn() {
   if (!D || !todoBtn) return;
   const n = todoItems().length;
   setProp(todoBtn, 'hidden', !n && !objs.has(AF_ID));
-  setText(todoBtn.lastElementChild, i18n.t('ui.af_a_faire_n', n));
+  setText(todoBtn.querySelector('b'), n);
   todoBtn.classList.toggle('none', !n);
 }
 async function todoStep(l, i, on) {

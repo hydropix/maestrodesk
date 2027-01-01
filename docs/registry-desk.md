@@ -112,7 +112,7 @@ per decision. Opens by itself with the same rules as before (`decReady`: stable 
 | Batch answer | ONE message: `Chantier <key>, n décisions :` then one line per included decision `· Décision en attente <id> (<projet>) : A — <label>` (or the free text); each included decision gets its answered mark (`decAnswered` → `decMark`, its `dsig`); unchecked ones stay pending |
 | Answered | at once, before `/api/send` answers (`decLeave`: keys in `decSending`, `decSent` true, focused field blurred so the typing guard of `renderAd` does not hold the pane): the row leaves, the pane shows the next row (below, else above), or « ✓ Plus rien à décider » (`.ad-all`; + « Réponses envoyées au Producer » while answers wait for it, + « À faire : n › » opening "To do" when there are things to do); send OK = `dec.sent` + server mark take over (no flicker); failed = `decBack`: back, selected, typed « Autre… » text in its field, toast « Réponse non envoyée… »; empty window closed after `DEC_GONE` reads and at least `DEC_EMPTY_MS` (8 s, time to read the message) |
 
-Entry points: the « En attente (n) » button opens the window directly (`pendGo`, 2026-12-14: no intermediate list;
+Entry points: the « n en attente » button opens the window directly (`pendGo`, 2026-12-14: no intermediate list;
 selection kept if already open, unfolded and brought forward; closed = first chantier / decision; the decisions it
 shows leave the boxes; nothing left to answer = toast « Rien en attente. », no window; an answer already sent can no
 longer be reopened), a decision card taken out of a box (window at that key),
@@ -177,8 +177,8 @@ scrolls sideways, never wraps), so the Director chooses without looking elsewher
 
 ## "To do" window (`af`)
 
-Singleton (`openTodoWin`, layout type `todo`), **never opened by itself**: button « À faire (n) » next to « En
-attente (n) » (`#c-todo`, hidden at 0), phone menu entry (list, then detail with Back). Can be folded.
+Singleton (`openTodoWin`, layout type `todo`), **never opened by itself**: button « n à faire » next to « n en
+attente » (`#c-todo`, hidden at 0), phone menu entry (list, then detail with Back). Can be folded.
 
 | Part | Content |
 |---|---|

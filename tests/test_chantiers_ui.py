@@ -104,7 +104,7 @@ class TestChantiers(unittest.TestCase):
         b.wait("!!document.querySelector(\"[data-obj='ad']\")", 20)  # opened by itself, once
         self.assertEqual(b.js("document.querySelectorAll('.adwin:not(.afwin)').length"), 1, "une seule fenêtre")
         self.assertEqual(b.js("document.querySelector(\"[data-obj='ad'] .ad-kind\").textContent"), "À décider · 4")
-        self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), "En attente (4)", "les choses à faire n'y sont pas")
+        self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), "4 en attente", "les choses à faire n'y sont pas")
         # left: CHANTIERS (Pont v2, 3) then SEULES (seule)
         self.assertEqual(b.js("[...document.querySelectorAll('.ad-list .ad-sec')].map((e) => e.textContent)"), ["Chantiers", "Seules"])
         self.assertEqual(b.js("[...document.querySelectorAll('.ad-list .ad-row')].map((e) => e.dataset.adSel)"), ["c:pont-v2", "l:seule"])
@@ -138,7 +138,7 @@ class TestChantiers(unittest.TestCase):
             time.sleep(0.2)
         self.assertTrue(st["couleur"]["answered_at"] and st["portee"]["answered_at"])
         self.assertIsNone(st["nom"]["answered_at"])
-        self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), "En attente (2)")
+        self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), "2 en attente")
         # "Other…" free answer for "nom", sent with Enter
         b.js("document.querySelector(\"[data-blk='l:nom'] [data-adpick='@other@']\").click()")
         b.js("(() => { const i = document.querySelector(\"[data-blk='l:nom'] [data-adother]\"); i.focus(); i.value = 'Pont des Brumes'; i.dispatchEvent(new Event('input', {bubbles: true})); })()")
@@ -148,7 +148,7 @@ class TestChantiers(unittest.TestCase):
         # words of one's own: the block stays, with them, out of the next batch; it leaves once the Producer closes the item
         b.wait("document.querySelector(\"[data-blk='l:nom'] .dx\")?.textContent.includes('Pont des Brumes')", 5)
         self.assertTrue(b.js("document.querySelector(\"[data-blk='l:nom']\").classList.contains('off') && document.querySelector('[data-ad-send]').disabled"))
-        self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), "En attente (2)")
+        self.assertEqual(b.js("document.getElementById('c-pend').textContent.trim()"), "2 en attente")
         self.s.set_loops([dict(i, status="done") if i["id"] == "nom" else i for i in json.loads(self.s.loops.read_text())["items"]])
         # the single decision: existing card (buttons, Other…, Répondre…)
         b.wait("document.querySelector(\"[data-ad-sel='l:seule']\")?.classList.contains('on')", 10)
@@ -230,7 +230,7 @@ class TestChantiers(unittest.TestCase):
         b = self.b
         self.load()
         b.wait("!document.getElementById('c-todo').hidden", 20)
-        self.assertEqual(b.js("document.getElementById('c-todo').textContent.trim()"), "À faire (2)")
+        self.assertEqual(b.js("document.getElementById('c-todo').textContent.trim()"), "2 à faire")
         time.sleep(2.5)
         self.assertFalse(b.js("!!document.querySelector(\"[data-obj='af']\")"), "jamais ouverte toute seule")
         b.js("document.getElementById('c-todo').click()")
@@ -260,7 +260,7 @@ class TestChantiers(unittest.TestCase):
         b.js("document.querySelector('.afwin [data-af-done]').click()")
         b.wait("window.__sent.length === 2", 5)
         self.assertEqual(b.js("window.__sent[1]"), "Fait : test-pont (jeu) — Tester le pont")
-        b.wait("document.getElementById('c-todo').textContent.trim() === 'À faire (1)'", 5)
+        b.wait("document.getElementById('c-todo').textContent.trim() === '1 à faire'", 5)
         self.answered("test-pont")
         # drop the other one: "Drop…" reveals the why, nothing sent before "Confirm the drop"
         b.wait("!!document.querySelector('.afwin [data-af-drop]')", 5)
@@ -272,7 +272,7 @@ class TestChantiers(unittest.TestCase):
         b.wait("window.__sent.length === 3", 5)
         self.assertEqual(b.js("window.__sent[2]"), "Abandon : sauvegarde (maison) — Brancher le disque de sauvegarde · Pourquoi : Plus de disque")
         self.answered("sauvegarde")
-        b.wait("document.getElementById('c-todo').textContent.trim() === 'À faire (0)'", 5)
+        b.wait("document.getElementById('c-todo').textContent.trim() === '0 à faire'", 5)
         # fold: stays open, bar only
         b.js("document.querySelector(\"[data-obj='af'] .win-min\").click()")
         b.wait("wins.af.min === true")

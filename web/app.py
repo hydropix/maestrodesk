@@ -231,6 +231,7 @@ STATIC_FILES = {
     "/i18n.js": ("i18n.js", "text/javascript; charset=utf-8"),  # texts of the page, rendered (render_page)
     "/seuils.js": ("seuils.js", "text/javascript; charset=utf-8"),
     "/lod.js": ("lod.js", "text/javascript; charset=utf-8"),
+    "/toolbar.js": ("toolbar.js", "text/javascript; charset=utf-8"),
     "/mindmap.js": ("mindmap.js", "text/javascript; charset=utf-8"),
     "/mindmap-ui.js": ("mindmap-ui.js", "text/javascript; charset=utf-8"),
     "/decision-view.js": ("decision-view.js", "text/javascript; charset=utf-8"),
