@@ -9,6 +9,32 @@
 // and "Drop…" (optional why, then "Confirm the drop"): message to the Producer + the answered mark of the item, it
 // leaves every desk until the Producer closes it (`done` / `dropped`: the desk never writes the registry).
 const AF_W = 980, AF_H = 640;
+// "Why" and "A question…": same multi-line field with microphone as elsewhere (dictField + textarea). What is typed is a
+// draft kept per field id across renders and reloads, like the "Other…" field of a decision card.
+const AF_FIELDS = '.af-ask textarea, .af-drop textarea', AF_LS = 'maestro.todo-drafts', AF_KEEP = 7 * 86400e3;
+const afDrafts = new Map(); // field id → {v, at}
+function todoKeep(id, v) {
+  if ((afDrafts.get(id)?.v || '') === v) return;
+  if (v) afDrafts.set(id, { v, at: Date.now() }); else afDrafts.delete(id);
+  try { if (afDrafts.size) localStorage.setItem(AF_LS, JSON.stringify(Object.fromEntries(afDrafts))); else localStorage.removeItem(AF_LS); } catch (e) { /* full or private: this page only */ }
+}
+function todoLoadDrafts() {
+  try { for (const [id, d] of Object.entries(JSON.parse(localStorage.getItem(AF_LS) || '{}'))) if (Date.now() - d.at < AF_KEEP) afDrafts.set(id, d); } catch (e) { /* unreadable: none */ }
+}
+// The fields on screen are the truth (dictation writes there without an event): read before a render, written after it
+const todoPull = (root) => { for (const t of root.querySelectorAll(AF_FIELDS)) todoKeep(t.id, t.value); };
+function todoFill(root) {
+  for (const t of root.querySelectorAll(AF_FIELDS)) {
+    t.value = afDrafts.get(t.id)?.v || '';
+    if (t.value && t.offsetParent) autosize(t); // a hidden field has no height to measure
+  }
+}
+// Sent: no draft left, and the field emptied before the next render reads it
+function todoSent(inp) {
+  const now = document.getElementById(inp.id);
+  dictClear(inp); inp.value = ''; if (now) now.value = '';
+  todoKeep(inp.id, ''); inp.blur(); // a focused field freezes the pane (renderTodo)
+}
 const todoItems = () => (D?.open_loops || []).filter((l) => l.kind && !decSent('l:' + l.id));
 const todoTitle = (l) => l.label || String(l.question || '').split('\n')[0].trim() || l.id;
 const todoDone = (l) => (l.steps_done || []).length;
@@ -69,8 +95,8 @@ function todoPaneHtml(l) {
       `<li><div class="af-step${done.has(i) ? ' on' : ''}"><input type="checkbox" data-step="${i}" aria-labelledby="af-s-${esc(l.id)}-${i}" ${done.has(i) ? 'checked' : ''}><div class="af-st" id="af-s-${esc(l.id)}-${i}">${md(s)}</div></div></li>`).join('')}</ol>` : ''}
     ${decs.length ? `<button type="button" class="af-link" data-ad-ch="${esc(l.chantier)}"><span class="lbl">${i18n.t('ui.af_chantier', esc(chT))}</span><span>${esc(nDec(decs.length))} ${i18n.t('ui.af_en_attente')}</span><b>${i18n.t('ui.af_ouvrir')} ›</b></button>` : ''}
     ${l.task_id ? `<div class="af-task">${taskLink(l.task_id)}</div>` : ''}
-    <form class="af-drop"${af.drop ? '' : ' hidden'}><label class="sr" for="af-w-${esc(l.id)}">${i18n.t('ui.af_pourquoi')}</label>${dictField('reply', `<input id="af-w-${esc(l.id)}" autocomplete="off" placeholder="${i18n.t('ui.af_pourquoi')}">`)}<button type="button" class="key" data-af-drop-no>${i18n.t('ui.annuler')}</button><button class="key hot">${i18n.t('ui.af_confirmer_abandon')}</button></form>
-    <form class="af-ask"${af.ask ? '' : ' hidden'}><label class="sr" for="af-q-${esc(l.id)}">${i18n.t('ui.af_une_question')}</label>${dictField('reply', `<input id="af-q-${esc(l.id)}" autocomplete="off" placeholder="${i18n.t('ui.af_ta_question')}">`)}<button class="key hot">${i18n.t('ui.envoyer_ze')}</button></form>
+    <form class="af-drop"${af.drop ? '' : ' hidden'}><label class="sr" for="af-w-${esc(l.id)}">${i18n.t('ui.af_pourquoi')}</label>${dictField('reply', `<textarea id="af-w-${esc(l.id)}" rows="2" maxlength="20000" placeholder="${i18n.t('ui.af_pourquoi')}"></textarea>`)}<button type="button" class="key" data-af-drop-no>${i18n.t('ui.annuler')}</button><button class="key hot">${i18n.t('ui.af_confirmer_abandon')}</button></form>
+    <form class="af-ask"${af.ask ? '' : ' hidden'}><label class="sr" for="af-q-${esc(l.id)}">${i18n.t('ui.af_une_question')}</label>${dictField('reply', `<textarea id="af-q-${esc(l.id)}" rows="2" maxlength="20000" placeholder="${i18n.t('ui.af_ta_question')}"></textarea>`)}<button class="key hot">${i18n.t('ui.envoyer_ze')}</button></form>
     <div class="ad-foot"><button type="button" class="key" data-af-ask>${i18n.t('ui.af_une_question')}</button><button type="button" class="key" data-af-drop>${i18n.t('ui.af_abandonner')}</button><button type="button" class="key hot" data-af-done>${i18n.t('ui.af_marquer_fait')}</button></div></div>`;
 }
 function renderTodo() {
@@ -89,7 +115,8 @@ function renderTodo() {
   if (ph === af.sig) return;
   const top = pane.dataset.sel === sel ? pane.scrollTop : 0;
   af.sig = ph; pane.dataset.sel = sel || '';
-  pane.innerHTML = ph; pane.scrollTop = top;
+  todoPull(pane);
+  pane.innerHTML = ph; todoFill(pane); pane.scrollTop = top;
 }
 // "To do (n)" next to "Pending (n)" in the console header (PC); phone: menu entry
 const todoBtn = $('#c-todo');
@@ -121,12 +148,12 @@ async function todoMarkDone(l, b) {
 // "Drop…" then "Confirm the drop": `Abandon : <id> (<projet>) — <titre>[ · Pourquoi : <why>]`, same answered mark as
 // "Mark done". The Producer sets `dropped` and draws the consequences (a `loop … closed` promise is not run: events.md).
 async function todoDrop(l, form) {
-  const inp = form.querySelector('input'), v = inp.value.trim(), dp = dictPrefixOf(inp), b = form.querySelector('button.hot');
+  const inp = form.querySelector('textarea'), v = inp.value.trim(), dp = dictPrefixOf(inp), b = form.querySelector('button.hot');
   const proj = l.project ? ' (' + l.project + ')' : '';
   b.disabled = true;
   const msg = i18n.t('ui.af_abandon_msg', l.id, proj, todoTitle(l)) + (v ? i18n.t('ui.af_abandon_pourquoi', v) : '');
   if (!await send(dp.prefix + msg, inp, dp.prefix ? dp.fixes : [], [todoTitle(l)], true)) { b.disabled = false; return; }
-  dictClear(inp); inp.blur(); // a focused field freezes the pane (renderTodo): the next item must show
+  todoSent(inp); // the next item must show
   const key = 'l:' + l.id;
   dec.sent[key] = Date.now(); save();
   decMark(key, l.dsig);
@@ -141,22 +168,31 @@ function onTodoClick(e) {
   const one = e.target.closest('[data-af]'); if (!one) return;
   const l = todoItems().find((x) => x.id === one.dataset.af); if (!l) return;
   const st = e.target.closest('[data-step]'); if (st) return todoStep(l, +st.dataset.step, st.checked);
-  if (e.target.closest('[data-af-ask]')) { af.ask = !af.ask; af.drop = false; af.sig = ''; renderTodo(); if (af.ask) af.el?.querySelector('.af-ask input')?.focus({ preventScroll: true }); return; }
-  if (e.target.closest('[data-af-drop]')) { af.drop = !af.drop; af.ask = false; af.sig = ''; renderTodo(); if (af.drop) af.el?.querySelector('.af-drop input')?.focus({ preventScroll: true }); return; }
+  if (e.target.closest('[data-af-ask]')) { af.ask = !af.ask; af.drop = false; af.sig = ''; renderTodo(); if (af.ask) af.el?.querySelector('.af-ask textarea')?.focus({ preventScroll: true }); return; }
+  if (e.target.closest('[data-af-drop]')) { af.drop = !af.drop; af.ask = false; af.sig = ''; renderTodo(); if (af.drop) af.el?.querySelector('.af-drop textarea')?.focus({ preventScroll: true }); return; }
   if (e.target.closest('[data-af-drop-no]')) { af.drop = false; af.sig = ''; renderTodo(); return; }
   const d = e.target.closest('[data-af-done]'); if (d) return todoMarkDone(l, d);
 }
 async function onTodoSubmit(e) {
   e.preventDefault();
-  const inp = e.target.querySelector('input'), v = inp.value.trim(), dp = dictPrefixOf(inp);
+  const inp = e.target.querySelector('textarea'), v = inp.value.trim(), dp = dictPrefixOf(inp);
   const l = todoItems().find((x) => x.id === e.target.closest('[data-af]')?.dataset.af);
   if (l && e.target.matches('.af-drop')) return todoDrop(l, e.target); // the why is optional
   if (!(v || fpList(inp.id).length) || !l) return;
-  if (await send(dp.prefix + i18n.t('ui.af_question_msg', l.id, l.project ? ' (' + l.project + ')' : '', v), inp, dp.prefix ? dp.fixes : [], null, true)) { dictClear(inp); inp.blur(); af.ask = false; af.sig = ''; renderTodo(); }
+  if (await send(dp.prefix + i18n.t('ui.af_question_msg', l.id, l.project ? ' (' + l.project + ')' : '', v), inp, dp.prefix ? dp.fixes : [], null, true)) { todoSent(inp); af.ask = false; af.sig = ''; renderTodo(); }
 }
 
 function todoInit() {
   todoBtn?.addEventListener('click', () => openTodoWin());
   world.addEventListener('click', (e) => { if (e.target.closest('.afwin')) onTodoClick(e); });
   world.addEventListener('submit', (e) => { if (e.target.closest('.afwin')) onTodoSubmit(e); });
+  // Keys of the multi-line fields, as in the input box: Enter sends, Shift+Enter new line (phone keyboard: new line)
+  world.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing || (isPhone() && touchKb.matches) || !e.target.closest('.afwin') || !e.target.matches(AF_FIELDS)) return;
+    e.preventDefault();
+    const f = e.target.form; if (!f.querySelector('button.hot').disabled) f.requestSubmit();
+  });
+  world.addEventListener('input', (e) => { if (e.target.closest('.afwin') && e.target.matches(AF_FIELDS)) { autosize(e.target); todoKeep(e.target.id, e.target.value); } });
+  addEventListener('pagehide', () => { if (af.el) todoPull(af.el); });
+  todoLoadDrafts();
 }

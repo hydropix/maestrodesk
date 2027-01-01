@@ -186,6 +186,7 @@ attente » (`#c-todo`, hidden at 0), phone menu entry (list, then detail with Ba
 | Left list | by chantier (--sig mono header), then « SANS CHANTIER »; row = title (`label`, else question), project · age, ticked `k/n` |
 | Right pane | meta (project, age, `due`), the question text, « CONSIGNES » checklist (only the box ticks; the text is selectable, inline `code` copied by a click, ``` blocks with the copy button; ticks shared by every browser: `POST /api/todo/step`, optimistic), --sig box « n décisions du chantier » with « Ouvrir › » (opens "To decide" at that chantier) |
 | Actions | « Une question… » → `Question sur <id> (<projet>) : …`; « ✓ Marquer fait » → `Fait : <id> (<projet>) — <titre>`; « Abandonner… » opens an optional « Pourquoi » field with « Annuler » / « Confirmer l'abandon » (nothing sent before) → `Abandon : <id> (<projet>) — <titre>` + ` · Pourquoi : <why>` if given (en: `Abandoned: …`, ` · Why: …`). Both put the answered mark (the item leaves the list everywhere until the Producer closes it). The desk never writes the registry: the Producer sets `done` / `dropped` (an abandon wakes it again through `maestro-events` if a promise waited on the action: [events](events.md#waking-the-producer)) |
+| « Une question » and « Pourquoi » fields | multi-line field with microphone (`dictField` + `textarea`), styles of « Autre… »: 2 lines, grows to 220 px then scrolls; Enter sends, Shift+Enter new line (phone keyboard: new line); draft kept per action across renders and reloads (`localStorage` `maestro.todo-drafts`, 7 days, gone once sent) |
 
 ## Gallery of images
 
@@ -237,6 +238,8 @@ picture). The full-screen viewer already had its bar at the top.
   browser step in `test_chantiers_ui.test_a_faire` (drop with a why, count to 0) green in CI with Chromium. Not seen
   on a real desk: the phone layout of the three buttons and the form (since 2026-12-16 the « Pourquoi » field takes a
   full line on a phone, the two buttons below: CSS only, not seen on a phone), dictation into the « Pourquoi » field.
+- Multi-line « Une question » / « Pourquoi » fields (2027-01-01): static test (`test_chantiers.test_champs_a_faire`) and browser
+  steps (`test_chantiers_ui.test_a_faire`, CI); not seen: light and dark themes, phone, narrow window, real dictation.
 - Not handled: `registry_upkeep.py` may put an open thing to do to sleep (`dormant`) after 10 days like a decision;
   the Journal counts things to do as decisions; a gallery filed in a user box is not copied by `Keep` (images
   removed with the files cache); `thumb=1` of `/api/loop/image` serves the full picture.

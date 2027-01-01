@@ -53,7 +53,7 @@ const dictField = (kind, input) => `<div class="field dict-s${input.startsWith('
 // field's send handler when the text goes to Maestro, a worker or a session (dictPrefixOf).
 const DICT_KINDS = {
   meet: { name: i18n.t('ui.le_lead'), to: i18n.t('ui.au_lead'), grow: true, pieces: true }, // pieces: fpUp, copied to the PC by the desk
-  reply: { name: i18n.t('html.producer'), to: i18n.t('ui.au_producer'), pieces: true }, // to the Producer: send(text, input)
+  reply: { name: i18n.t('html.producer'), to: i18n.t('ui.au_producer'), grow: true, pieces: true }, // to the Producer: send(text, input)
   follow: { name: i18n.t('ui.le_lead'), to: i18n.t('ui.au_lead'), pieces: true },
   ask: { micTitle: i18n.t('ui.dicter_la_question_haiku_lit_la'), okTitle: i18n.t('ui.poser_la_question_entree') },
   aside: { micTitle: i18n.t('ui.dicter_la_question_de_laparte'), okTitle: i18n.t('ui.demander_entree') },

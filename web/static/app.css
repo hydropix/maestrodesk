@@ -257,7 +257,7 @@ html.phone .msg-act{min-height:40px;padding:0 10px;font-size:13px}
 .field{position:relative}
 .composer textarea{display:block;width:100%;resize:none;padding:16px 18px;border:0;border-radius:16px;font:400 17px/1.45 Inter,sans-serif;color:var(--txt);background:var(--in-bg);box-shadow:var(--in-sh);max-height:220px}
 .field:has(.mic:not([hidden])) textarea{padding-right:70px}
-.composer textarea::placeholder,:is(.q-reply,.q-explain) input::placeholder{color:var(--txt3)}
+.composer textarea::placeholder,:is(.q-reply,.q-explain) input::placeholder,:is(.af-ask,.af-drop) textarea::placeholder{color:var(--txt3)}
 /* Placeholder text of input areas (Producer, meeting; suggestion ghost): a single line; "…" set by setPh */
 .composer textarea::placeholder{white-space:nowrap;overflow:hidden}
 /* Mic inside the field, bottom right */
@@ -456,7 +456,7 @@ html:not(.phone) .win.min:not(.dwin) .win-bar.mt-bar{margin-bottom:-12px;padding
 .q-btns .key{flex:1;height:52px}
 .q-reply,.q-explain{display:flex;gap:10px;margin-top:12px}
 .q-reply[hidden],.q-explain[hidden]{display:none}
-:is(.q-reply,.q-explain) input{flex:1;padding:14px 16px;border:0;border-radius:14px;font:16px Inter,sans-serif;color:var(--txt);background:var(--in-bg);box-shadow:var(--in-sh)}
+:is(.q-reply,.q-explain) input,:is(.af-ask,.af-drop) textarea{flex:1;padding:14px 16px;border:0;border-radius:14px;font:16px Inter,sans-serif;color:var(--txt);background:var(--in-bg);box-shadow:var(--in-sh)}
 :is(.q-reply,.q-explain) .key{padding:0 20px}
 /* Above the choices of a decision (decision-explain.js): explanation, request that waits, free answer sent */
 .dx{margin-top:12px;max-width:78ch;padding:10px 14px;border-radius:10px;background:var(--grip-h);box-shadow:inset 0 0 0 1px var(--divider)}
@@ -2055,9 +2055,11 @@ html.phone .adwin.ad-tray>.ad-rim{display:none}
 .af-st p{margin:0 0 .5em;white-space:pre-wrap}.af-st>:last-child{margin-bottom:0}
 .af-step.on .af-st{color:var(--txt3);text-decoration:line-through}
 .af-task{margin:4px 0}
-.af-ask,.af-drop{display:flex;gap:8px;margin-top:12px}
+.af-ask,.af-drop{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:flex-end;gap:8px;margin-top:12px}
 .af-ask[hidden],.af-drop[hidden]{display:none}
-.af-ask .dict-s,.af-drop .dict-s{flex:1}
+.af-ask .dict-s,.af-drop .dict-s{flex:1 1 240px} /* narrow window: the buttons go under the field */
+:is(.af-ask,.af-drop) textarea{display:block;line-height:1.4;resize:none}
+:is(.af-ask,.af-drop)>.key{height:40px;padding:0 16px}
 .af-back{display:none}
 html.phone .adwin .ad-body{display:block;overflow:auto}
 html.phone .afwin .af-pane{display:none}

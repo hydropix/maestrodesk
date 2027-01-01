@@ -253,7 +253,8 @@ class TestChantiers(unittest.TestCase):
         b.wait("wins.ad?.sel === 'c:pont-v2'", 5)
         # a question, then done
         b.js("document.querySelector('.afwin [data-af-ask]').click()")
-        b.js("document.querySelector('.afwin .af-ask input').value = 'En voiture aussi ?'")
+        self.champ_question()
+        b.js("document.querySelector('.afwin .af-ask textarea').value = 'En voiture aussi ?'")
         b.js("document.querySelector('.afwin .af-ask').requestSubmit()")
         b.wait("window.__sent.length === 1", 5)
         self.assertEqual(b.js("window.__sent[0]"), "Question sur test-pont (jeu) : En voiture aussi ?")
@@ -267,7 +268,7 @@ class TestChantiers(unittest.TestCase):
         b.js("document.querySelector('.afwin [data-af-drop]').click()")
         b.wait("!document.querySelector('.afwin .af-drop').hidden", 5)
         self.assertEqual(b.js("window.__sent.length"), 2)
-        b.js("document.querySelector('.afwin .af-drop input').value = 'Plus de disque'")
+        b.js("document.querySelector('.afwin .af-drop textarea').value = 'Plus de disque'")
         b.js("document.querySelector('.afwin .af-drop').requestSubmit()")
         b.wait("window.__sent.length === 3", 5)
         self.assertEqual(b.js("window.__sent[2]"), "Abandon : sauvegarde (maison) — Brancher le disque de sauvegarde · Pourquoi : Plus de disque")
@@ -277,6 +278,37 @@ class TestChantiers(unittest.TestCase):
         b.js("document.querySelector(\"[data-obj='af'] .win-min\").click()")
         b.wait("wins.af.min === true")
         self.assertEqual(b.js("window.__errs"), [])
+
+    def champ_question(self):
+        """Multi-line field with microphone: grows then scrolls, mic inside, normal button, Shift+Enter, draft kept."""
+        b = self.b
+        ta = "document.querySelector('.afwin .af-ask textarea')"
+        inside = ("(() => { const f = document.querySelector('.afwin .af-ask textarea').getBoundingClientRect(), "
+                  "m = document.querySelector('.afwin .af-ask .mic'); if (m.hidden) return true; const r = m.getBoundingClientRect(); "
+                  "const t = document.querySelector('.afwin .af-ask textarea'), k = f.width / t.offsetWidth; " # the world is zoomed
+                  "return r.top >= f.top && r.bottom <= f.bottom && r.right <= f.right && "
+                  "r.left >= f.right - parseFloat(getComputedStyle(t).paddingRight) * k - 1; })()")
+        height = f"{ta}.offsetHeight"
+        typed = lambda v: b.js(f"(() => {{ const t = {ta}; t.value = {json.dumps(v)}; t.dispatchEvent(new Event('input', {{bubbles: true}})); }})()")
+        one = b.js(height)
+        self.assertTrue(b.js(inside), "microphone dans le champ, à côté du texte")
+        self.assertEqual(b.js("getComputedStyle(document.querySelector('.afwin .af-ask>.key')).height"), "40px")
+        typed("ligne\n" * 5)
+        self.assertGreater(b.js(height), one)
+        typed("ligne\n" * 40)
+        self.assertLessEqual(b.js(height), 220)
+        self.assertTrue(b.js(f"{ta}.scrollHeight > {ta}.clientHeight"), "au-delà : défilement")
+        self.assertTrue(b.js(inside))
+        key = lambda shift: b.js(f"{ta}.dispatchEvent(new KeyboardEvent('keydown', {{key: 'Enter', shiftKey: {shift}, bubbles: true, cancelable: true}}))")
+        self.assertTrue(key("true"), "Maj+Entrée : à la ligne, rien d'envoyé")
+        typed("Brouillon\ngardé")
+        b.js(f"{ta}.blur()") # a focused field freezes the pane
+        b.js("document.querySelector('.afwin [data-af-ask]').click()")
+        b.js("document.querySelector('.afwin [data-af-ask]').click()")
+        self.assertEqual(b.js(f"{ta}.value"), "Brouillon\ngardé")
+        typed("")
+        self.assertFalse(key("false"), "Entrée prise par le champ")
+        self.assertEqual(b.js("window.__sent.length"), 0, "champ vide : rien")
 
     def mouse(self, x0, y0, x1, y1, steps=8):
         """Real mouse (CDP): press at (x0, y0), move to (x1, y1), release (a click when both are equal)."""

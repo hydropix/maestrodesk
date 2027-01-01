@@ -323,6 +323,15 @@ class DeskWiringTest(unittest.TestCase):
             for k in ("ui.af_abandonner", "ui.af_pourquoi", "ui.af_confirmer_abandon", "ui.af_abandon_msg", "ui.af_abandon_pourquoi", "ui.af_marque_abandon"):
                 self.assertIn(k, keys, (lg, k))
 
+    def test_champs_a_faire(self):
+        """"A question…" and "Why": the multi-line field with microphone, its styles and keys (no bare input)."""
+        static = HERE.parent / "web" / "static"
+        js, css = (static / "win-todo.js").read_text(encoding="utf-8"), (static / "app.css").read_text(encoding="utf-8")
+        for fid in ("af-q-", "af-w-"):
+            self.assertIn(f"dictField('reply', `<textarea id=\"{fid}", js)
+        self.assertIn("(isPhone() && touchKb.matches)", js, "Entrée envoie, Maj+Entrée à la ligne, comme la zone de saisie")
+        self.assertIn(":is(.q-reply,.q-explain) input,:is(.af-ask,.af-drop) textarea{", css, "mêmes styles que « Autre… »")
+
     def test_galerie_fichier_seul(self):
         """Gallery = 2 images or more of OUVRIR: lines; an image of a FICHIER: line never opens by itself."""
         i = self.APP.index("function galOf(")
