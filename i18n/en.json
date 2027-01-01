@@ -2361,7 +2361,6 @@
  "ui.speak_rien": "Nothing to read in this message",
  "ui.speak_suite": "Read on",
  "ui.speak_voix": "Spoken announcements",
- "ui.speak_voix_court": "Voice",
  "ui.speak_voix_activer": "Spoken announcements: muted on this screen. Click to choose",
  "ui.speak_voix_bloquee": "Click to turn the voice back on",
  "ui.speak_voix_couper": "Spoken announcements: {0} on this screen. Click to choose or mute",

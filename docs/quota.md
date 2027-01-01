@@ -37,7 +37,8 @@ real task streams carry an old reading.
 
 ## Dial on the desk
 
-`dialHtml` (`web/static/pc-gauges.js`), `.dial` (`web/static/app.css`), large (84 px) and small (58 px); outer ring = 5 h,
+`dialHtml` (`web/static/pc-gauges.js`), `.dial` (`web/static/app.css`), large (84 px) and small (58 px), on the PC cards and in the
+[header of the Producer's window](desk-header.md); outer ring = 5 h,
 inner ring = 7 days. Tests: `tests/test_quota_dial.py`.
 
 | Part of a ring | Color |
@@ -48,12 +49,6 @@ inner ring = 7 days. Tests: `tests/test_quota_dial.py`.
 | Rest | `--track` |
 
 No margin when the marker is reached or passed, or when there is none (window restarted since the reading, no reset time).
-
-## Bars in the header
-
-`barsHtml` (`web/static/pc-gauges.js`), `.qb` (`web/static/app.css`): [header of the Producer's window](desk-header.md), one bar
-per window, same colors and marker as the dial; "+n" = points ahead of the pace; above 95 % the figure is red. Ideal pace, reset and
-age of the reading: tooltip. Test: `tests/test_producer_header.py`.
 
 ## Roles and thresholds
 

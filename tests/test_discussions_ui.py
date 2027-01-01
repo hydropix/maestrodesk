@@ -158,7 +158,7 @@ class Navigateur(unittest.TestCase):
         self.load(w)
         # Button under "homelab", next to the Journal, same style
         b.wait("!document.getElementById('dl-btn').hidden && document.getElementById('dl-btn').offsetWidth > 0")
-        self.assertTrue(b.js("document.getElementById('dl-btn').matches('.con-tools>.tool-sep~.tool')"))
+        self.assertTrue(b.js("document.getElementById('dl-btn').matches('.con-tools>#mem-btn~.tool')"))
         b.js("document.getElementById('dl-btn').click()")
         b.wait("!!document.querySelector('.dlist') && document.querySelector('.dlist .dl-list').innerText.includes('Aucune discussion')")
         self.assertEqual(b.js("Object.keys(wins).filter((k) => k.startsWith('dl:')).length"), 0)  # nothing opens by itself

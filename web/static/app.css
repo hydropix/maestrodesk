@@ -137,61 +137,60 @@ textarea:focus,input:focus,button:focus-visible{outline:2px solid var(--focus);o
 .con-rs:hover i,#o-console.sizing .con-rs i{background:var(--link)}
 #o-console.sizing{transition:none}
 @media (pointer:coarse){.con-rs{bottom:-18px;width:240px;height:44px;border-radius:22px}} /* finger: larger area, overflowing under the console */
-/* Header of the console: a line (who, counters, quota), then the toolbar with its names (docs/desk-header.md) */
-.con-head{position:relative;z-index:3;container:con-head/inline-size} /* above the thread: the menus of the toolbar open over it */
-.con-row{display:flex;align-items:center;gap:14px;min-height:60px}
-.logo{position:relative;width:92px;height:92px;flex:none;margin:-16px -12px -16px -14px}
+/* Header of the console: logo, name and state above the tools, counters, quota dial (docs/desk-header.md) */
+.con-head{position:relative;z-index:3;container:con-head/inline-size} /* above the thread: the menus of the tools open over it */
+.con-row{display:flex;align-items:center;gap:18px;min-height:88px}
+.logo{position:relative;width:116px;height:116px;flex:none;margin:-16px -14px -16px -16px}
 .logo canvas,.logo img{position:absolute;inset:0;width:100%;height:100%}
 .logo [hidden]{display:none}
 .con-id{flex:0 1 auto;min-width:0}
+.con-t1{display:flex;align-items:baseline;gap:14px}
 .con-head h1{font:700 22px/1 'Space Grotesk',sans-serif;letter-spacing:.18em;white-space:nowrap}
-.con-st{display:flex;align-items:center;gap:7px;margin-top:8px;font:500 12.5px/1.2 Inter,sans-serif;color:var(--txt2)}
+.con-st{display:flex;align-items:center;gap:7px;min-width:0;font:500 12.5px/1.2 Inter,sans-serif;color:var(--txt2)}
 .con-st .led{display:block;width:8px;height:8px}
 #con-sub{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.counters{display:flex;flex:none;gap:4px;margin-left:auto}
-.cnt{display:flex;align-items:center;gap:7px;padding:6px 8px;border:0;border-radius:9px;background:none;font:500 13.5px/1 Inter,sans-serif;color:var(--txt2);white-space:nowrap}
+.counters{display:grid;flex:none;gap:2px;margin-left:auto}
+.cnt{display:flex;align-items:center;gap:7px;padding:4px 6px;border:0;border-radius:9px;background:none;font:500 13.5px/1 Inter,sans-serif;color:var(--txt2);white-space:nowrap}
 .cnt[hidden]{display:none}
-.cnt b{font:700 15px/1 'JetBrains Mono',monospace;color:var(--txt-h);font-variant-numeric:tabular-nums}
+.cnt b{display:inline-block;min-width:18px;text-align:right;font:700 15px/1 'JetBrains Mono',monospace;color:var(--txt-h);font-variant-numeric:tabular-nums}
 .cnt i{font-style:normal}
 .cnt .led{width:8px;height:8px}
 button.cnt{color:var(--sig-t);cursor:pointer}
 button.cnt:hover{background:var(--key-bg-h)}
-/* Quota: margin up to the pace, lead on it, share used, one over the other; marker = ideal pace */
-.con-quota{flex:none;padding-left:16px;border-left:1px solid var(--scroll);font:500 12px/1 'JetBrains Mono',monospace;color:var(--txt2)}
-.qbs{display:grid;grid-template-columns:auto 92px auto;gap:9px 8px;align-items:center}
-.qb{display:grid;grid-column:1/-1;grid-template-columns:subgrid;align-items:center;border-radius:6px}
-.qb-t{position:relative;height:6px;border-radius:3px;background:var(--track)}
-.qb-t i{position:absolute;left:0;top:0;bottom:0;border-radius:3px}
-.qb-m{background:color-mix(in srgb,var(--m) var(--margin),var(--track))}.qb-a{background:var(--ahead)}.qb-u{background:var(--c)}
-.qb-t u{position:absolute;top:-2px;width:2px;height:10px;margin-left:-1px;border-radius:1px;background:var(--pace)}
-.qb-v{text-align:right;white-space:nowrap}
-.qb-v b{font-weight:700;color:var(--txt-h);font-variant-numeric:tabular-nums}
-.qb-v .q-ahead{margin-left:-3px}
-.qbs.stale .qb-t{opacity:.6}
-.qb.crit b{color:var(--r3)}
-/* Toolbar: a tool = icon and name. One name too many: `.icons`, all of them as icons (toolbar.js), never a name cut */
-.con-tools{position:relative;display:flex;align-items:center;gap:2px;margin-top:8px;padding-top:7px;border-top:1px solid var(--scroll)}
-.tool{display:flex;align-items:center;gap:7px;flex:none;height:32px;padding:0 9px;border:0;border-radius:9px;background:none;font:500 13px/1.3 Inter,sans-serif;color:var(--txt2);cursor:pointer}
+/* Quota: dial (.dial), then the figures of its two windows */
+.con-quota{display:flex;align-items:center;gap:12px;flex:none;font:500 12px/1 'JetBrains Mono',monospace;color:var(--txt2)}
+.q-figs{display:grid;gap:8px;white-space:nowrap}
+.q-fig{display:flex;align-items:center;gap:6px}
+.q-fig i{width:7px;height:7px;border-radius:50%}
+.q-fig b{margin-left:auto;color:var(--txt-h);font-weight:700;font-variant-numeric:tabular-nums}
+.q-fig.crit b{color:var(--r3)}
+/* Tools: one raised key each, icon alone at every width; the name is in the tooltip and the accessible name. Too many for the line: they wrap */
+.con-tools{position:relative;display:flex;flex-wrap:wrap;gap:7px;width:fit-content;margin-top:13px}
+.tool{display:flex;align-items:center;justify-content:center;gap:5px;flex:none;box-sizing:border-box;min-width:40px;height:38px;padding:0;border-radius:11px;color:var(--txt-h)}
 .tool[hidden]{display:none}
-.tool:first-child{margin-left:-9px}
-.tool:hover,.tool[aria-expanded=true]{background:var(--grip-h);color:var(--txt-h)}
+.tool[aria-expanded=true]{box-shadow:var(--key-sh-a)}
 .tool svg{flex:none}
-.tool-l{flex:none;white-space:nowrap}
-.con-tools.icons .tool-l{position:absolute;right:0;clip-path:inset(50%)} /* still read by a screen reader and measured */
-.tool-sep{flex:none;width:1px;height:18px;margin:0 8px;background:var(--scroll)}
-.tool-n{flex:none;min-width:18px;padding:3px 5px;border-radius:9px;background:var(--sig-tint);color:var(--sig-t);font:700 11px/1 'JetBrains Mono',monospace;text-align:center}
-.c-upd.none{opacity:.55}
+.tool-n{flex:none;padding:3px 6px;border-radius:9px;background:var(--sig-tint);color:var(--sig-t);font:700 11px/1 'JetBrains Mono',monospace;text-align:center}
+.c-upd{padding:0 8px 0 7px;color:var(--sig-t)}
 @container con-head (max-width:800px){
   .con-row{gap:12px}
-  .counters{display:grid;gap:0}
-  .cnt{padding:3px 6px;font-size:12.5px}
-  .cnt b{display:inline-block;min-width:17px;font-size:13px;text-align:right}
-  .con-quota{padding-left:12px}
-  .qbs{grid-template-columns:auto 60px auto}
-  .con-tools{gap:0}
-  .tool{gap:5px;padding:0 6px;font-size:12.5px}
-  .tool:first-child{margin-left:-6px}
-  .tool-sep{margin:0 3px}
+  .logo{width:84px;height:84px;margin:-8px -8px -8px -14px}
+  .con-t1{display:block}
+  .con-st{margin-top:7px}
+  .con-tools{gap:6px;max-width:214px;margin-top:10px} /* five per line */
+  .tool{min-width:38px;height:34px}
+  .c-upd{gap:2px;padding:0}
+  .c-upd .tool-n{padding:3px 4px}
+  .cnt{font-size:12.5px}
+  .q-figs{display:none} /* the dial says them, and its tooltip */
+  /* Small dial (.dial.sm), by the width of the header */
+  .con-quota .dial{width:58px;height:58px}
+  .con-quota .dial-gap{width:48px;height:48px}
+  .con-quota .dial-wk{width:44px;height:44px}
+  .con-quota .dial-core{width:36px;height:36px;padding-top:11px;font-size:14px}
+  .con-quota .dial-core small{font-size:9px}
+  .con-quota .dial.busy::before{inset:-5px}
+  .con-quota .pace::after{width:5px;height:5px;box-shadow:0 0 0 1px var(--ring-in)}
 }
 .chat{flex:1;margin-top:22px;padding:28px;display:flex;flex-direction:column;gap:20px;overflow-y:auto;overscroll-behavior:contain;cursor:auto}
 .chat .empty{margin:auto;color:var(--txt3);font-size:16px}
@@ -373,7 +372,7 @@ html.phone .dp-big,html.phone .dp-grip{display:none}
 #o-console.drop{outline:3px dashed var(--o);outline-offset:-10px}
 
 /* Tasks */
-.none{padding:14px;color:var(--txt3);font-size:15px}
+.none:where(:not(.cnt,.tool)){padding:14px;color:var(--txt3);font-size:15px}
 
 /* Questions and decisions: phone list (#o-questions, "Pending" panel); on PC, one window each */
 #o-questions{width:1060px;padding:24px}
@@ -434,7 +433,7 @@ html:not(.phone) .win.min:not(.dwin) .win-bar.mt-bar{margin-bottom:-12px;padding
 .dwin-ok small{color:var(--txt3);font-size:13px}
 .dwin.done{transition:opacity .4s}
 /* "Pending (n)" counter of the header and its list */
-.c-pend.none{opacity:.55}
+:is(.c-pend,.c-upd).none{opacity:.55}
 .c-pend[hidden]{display:none}
 #q-title{display:flex;align-items:center;gap:12px}
 .q-more{flex:none;border:0;background:none;padding:4px 2px;font:500 15px Inter,sans-serif;color:var(--link);text-decoration:underline;cursor:pointer}
@@ -1088,6 +1087,7 @@ html.phone #o-console{position:fixed;left:0!important;top:var(--vvt,0px)!importa
   padding:calc(var(--sat) + 6px) calc(var(--sar) + 12px) 0 calc(var(--sal) + 12px);border-radius:0;box-shadow:none;background:var(--bg)}
 html.phone .con-head{container-type:normal;margin-top:2px}
 html.phone .con-row{gap:10px;min-height:56px}
+html.phone .con-t1{display:block}
 html.phone .con-id{flex:1} /* "clean line" header (variant A, 2026-12-13) */
 html.phone .logo{width:48px;height:48px;margin:0 -4px 0 -6px}
 html.phone .con-head h1{font-size:15px;letter-spacing:.16em}

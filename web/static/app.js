@@ -1645,8 +1645,8 @@ function renderHead() {
   setProp($('#con-sub'), 'title', online ? '' : i18n.t('ui.producer_arrete_aide'));
   window.MaestroLogo?.set(!online ? 'erreur' : qs ? 'attend' : busy ? 'travaille' : run ? 'taches' : 'repos');
   const Q = quotaParts(D.maestro_quota, i18n.t('ui.du_producer'));
-  if (changed('mq', [D.maestro_quota, Math.floor(Date.now() / 6e4)])) {
-    $('#c-quota').innerHTML = barsHtml(Q, i18n.t('ui.quota_pas_encore_releve'));
+  if (changed('mq', [D.maestro_quota, busy, Math.floor(Date.now() / 6e4)])) {
+    $('#c-quota').innerHTML = dialHtml(Q, busy, Q.aria + Q.seen) + figuresHtml(Q, i18n.t('ui.quota_pas_encore_releve'));
   }
   const b = $('#c-busy');
   setProp(b.firstElementChild, 'className', 'led ' + (!online ? 'led-r' : busy ? 'on' : 'led-t'));
@@ -2236,11 +2236,13 @@ function modWindow(mid, type, spec) {
 }
 function modButton(mid, b) {
   if (!b.id || $('#' + CSS.escape(b.id))) throw new Error(i18n.t('ui.bouton_deja_pris', b.id));
-  const el = Object.assign(document.createElement('button'), { type: 'button', className: 'tool', id: b.id, hidden: true, title: b.title || '' });
-  el.setAttribute('aria-label', b.label || b.title || b.id);
-  el.innerHTML = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${WIN_ICO[b.icon] || ''}</svg><span class="tool-l">${esc(b.short || b.label || b.title || b.id)}</span>`;
+  const el = Object.assign(document.createElement('button'), { type: 'button', className: 'key tool', id: b.id, hidden: true });
+  const name = b.label || b.title || b.id, tip = b.title || name; // icon alone: the tooltip always says the name
+  el.title = tip.toLowerCase().includes(name.toLowerCase()) ? tip : name + ' · ' + tip;
+  el.setAttribute('aria-label', name);
+  el.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${WIN_ICO[b.icon] || ''}</svg>`;
   el.addEventListener('click', () => b.click());
-  $('.con-tools').insertBefore(el, b.end ? null : $('#dl-btn')); // before the core's Discussions, or at the end of the bar
+  $('.con-tools').insertBefore(el, b.end ? null : $('#dl-btn')); // before the core's Discussions, or last
   MOD.buttons.push({ ...b, el, module: mid });
   if (D) el.hidden = !modShown(b, D);
 }

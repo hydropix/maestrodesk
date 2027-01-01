@@ -26,7 +26,19 @@
       <header class="con-head">
         <div class="con-row">
           <div class="logo" aria-hidden="true"><canvas></canvas><img src="/logo.svg" alt="" hidden></div>
-          <div class="con-id"><h1>{{html.producer_titre}}</h1><div class="con-st"><span id="c-busy"><span class="led"></span></span><span id="con-sub">{{html.hote}}</span></div><div class="ph-only ph-status" id="ph-status"><span class="led"></span><span>…</span></div></div>
+          <div class="con-id">
+            <div class="con-t1"><h1>{{html.producer_titre}}</h1><div class="con-st"><span id="c-busy"><span class="led"></span></span><span id="con-sub">{{html.hote}}</span></div></div>
+            <div class="ph-only ph-status" id="ph-status"><span class="led"></span><span>…</span></div>
+            <!-- Tools, icons alone (name: tooltip and aria-label). A module's button goes before Discussions, or last (`end`) -->
+            <div class="con-tools">
+              <button type="button" class="key tool" id="hist-btn" title="{{html.historique_des_taches_terminees_comprise}}" aria-label="{{html.historique_des_taches}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg></button>
+              <button type="button" class="key tool" id="jr-btn" hidden title="{{html.journal_qui_a_fait_quoi_quand}}" aria-label="{{html.journal}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="15" height="18" rx="2"/><path d="M9 3v18M12.5 8H17M12.5 12H17M12.5 16h3"/></svg></button>
+              <button type="button" class="key tool" id="mem-btn" title="{{html.memoire_du_producer_lecture_seule}}" aria-label="{{html.memoire_du_producer}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5.5a3 3 0 0 0-5.4-1.8A3 3 0 0 0 3.8 7.6a3.4 3.4 0 0 0 .4 6A3.4 3.4 0 0 0 7.6 19a2.8 2.8 0 0 0 4.4.9z"/><path d="M12 5.5a3 3 0 0 1 5.4-1.8 3 3 0 0 1 2.8 3.9 3.4 3.4 0 0 1-.4 6 3.4 3.4 0 0 1-3.4 5.4 2.8 2.8 0 0 1-4.4.9"/><path d="M12 5.5v14.4M7.2 8.4c1.3.1 2.2 1 2.3 2.3M6.3 13.6c1.2.2 2.3-.3 2.9-1.3M16.8 8.4c-1.3.1-2.2 1-2.3 2.3M17.7 13.6c-1.2.2-2.3-.3-2.9-1.3"/></svg></button>
+              <button type="button" class="key tool" id="dl-btn" hidden title="{{html.discussions_libres_conversations_a_part_}}" aria-label="{{html.discussions_libres}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4 19.5l1.4-4.4A7.5 7.5 0 1 1 20 11.5z"/><path d="M8.6 11.5h.01M12.5 11.5h.01M16.4 11.5h.01"/></svg></button>
+              <button type="button" class="key tool" id="pi-btn" hidden title="{{html.pi_btn_aide}}" aria-label="{{html.pi_btn}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14v10l-6 6H5z"/><path d="M13 20v-6h6"/></svg></button>
+              <button type="button" id="c-upd" class="key tool c-upd" hidden title="{{ui.maj_titre}} · {{html.maj_titre}}" aria-label="{{ui.maj_titre}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V6M6.5 11.5L12 6l5.5 5.5"/></svg><b class="tool-n">0</b></button>
+            </div>
+          </div>
           <div class="counters">
             <span id="c-run" class="cnt"><span class="led on"></span><span><b>0</b> {{ui.en_cours_3}}</span></span>
             <button type="button" id="c-pend" class="cnt c-pend" hidden title="{{html.a_decider_questions_des_pc_et}}"><span class="led"></span><span><b>0</b> {{ui.en_attente}}<i></i></span></button>
@@ -37,17 +49,6 @@
             <button type="button" class="ph-q" id="ph-q" hidden aria-label="{{html.a_decider}}"><b>0</b> {{html.n_a_decider}}</button>
             <button type="button" class="key ph-menu-btn" id="ph-menu-btn" aria-label="{{html.menu_en_attente_pc_historique_memoire}}" aria-haspopup="dialog" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><i class="ph-dot" hidden></i></button>
           </div>
-        </div>
-        <!-- Toolbar: what was done, then the other windows (a module's button goes before Discussions), then at the end the update and the voice (`end`) -->
-        <div class="con-tools">
-          <button type="button" class="tool" id="hist-btn" title="{{html.historique_des_taches_terminees_comprise}}" aria-label="{{html.historique_des_taches}}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg><span class="tool-l">{{ui.historique}}</span></button>
-          <button type="button" class="tool" id="jr-btn" hidden title="{{html.journal_qui_a_fait_quoi_quand}}" aria-label="{{html.journal}}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="15" height="18" rx="2"/><path d="M9 3v18M12.5 8H17M12.5 12H17M12.5 16h3"/></svg><span class="tool-l">{{html.journal}}</span></button>
-          <button type="button" class="tool" id="mem-btn" title="{{html.memoire_du_producer_lecture_seule}}" aria-label="{{html.memoire_du_producer}}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5.5a3 3 0 0 0-5.4-1.8A3 3 0 0 0 3.8 7.6a3.4 3.4 0 0 0 .4 6A3.4 3.4 0 0 0 7.6 19a2.8 2.8 0 0 0 4.4.9z"/><path d="M12 5.5a3 3 0 0 1 5.4-1.8 3 3 0 0 1 2.8 3.9 3.4 3.4 0 0 1-.4 6 3.4 3.4 0 0 1-3.4 5.4 2.8 2.8 0 0 1-4.4.9"/><path d="M12 5.5v14.4M7.2 8.4c1.3.1 2.2 1 2.3 2.3M6.3 13.6c1.2.2 2.3-.3 2.9-1.3M16.8 8.4c-1.3.1-2.2 1-2.3 2.3M17.7 13.6c-1.2.2-2.3-.3-2.9-1.3"/></svg><span class="tool-l">{{ui.memoire_2}}</span></button>
-          <span class="tool-sep" aria-hidden="true"></span>
-          <button type="button" class="tool" id="dl-btn" hidden title="{{html.discussions_libres_conversations_a_part_}}" aria-label="{{html.discussions_libres}}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4 19.5l1.4-4.4A7.5 7.5 0 1 1 20 11.5z"/><path d="M8.6 11.5h.01M12.5 11.5h.01M16.4 11.5h.01"/></svg><span class="tool-l">{{ui.discussions}}</span></button>
-          <button type="button" class="tool" id="pi-btn" hidden title="{{html.pi_btn_aide}}" aria-label="{{html.pi_btn}}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14v10l-6 6H5z"/><path d="M13 20v-6h6"/></svg><span class="tool-l">{{html.pi_btn}}</span></button>
-          <span class="grow"></span>
-          <button type="button" id="c-upd" class="tool c-upd" hidden title="{{html.maj_titre}}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V6M6.5 11.5L12 6l5.5 5.5"/></svg><span class="tool-l">{{ui.maj_titre}}</span> <b class="tool-n">0</b></button>
         </div>
       </header>
       <div class="scr chat" id="chat" data-scroll aria-live="polite"></div>
@@ -155,7 +156,6 @@
 <script src="/logo.js"></script>
 <script src="/seuils.js"></script>
 <script src="/lod.js"></script>
-<script src="/toolbar.js"></script>
 <script src="/mindmap.js"></script>
 <script src="/mindmap-ui.js"></script>
 <script src="/decision-view.js"></script>

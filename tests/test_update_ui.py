@@ -67,7 +67,7 @@ class TestUpdateUi(unittest.TestCase):
         self.load()
         b = self.b
         b.wait(f"!{BTN}.hidden", 20)
-        self.assertEqual(b.js(f"{BTN}.textContent.trim()"), "Mise à jour 3")
+        self.assertEqual(b.js(f"[{BTN}.textContent.trim(), {BTN}.getAttribute('aria-label')]"), ["3", "Mise à jour · 3 nouveaux commits"])
         time.sleep(2.5)
         self.assertFalse(b.js("!!document.querySelector(\"[data-obj='upd']\")"), "jamais ouverte toute seule")
         b.js(f"{BTN}.click()")
@@ -100,7 +100,7 @@ class TestUpdateUi(unittest.TestCase):
         write_engine(self.s.home / "engine.json", commit=C2)
         self.load()
         b.wait(f"!{BTN}.hidden", 20)
-        self.assertEqual(b.js(f"{BTN}.textContent.trim()"), "Mise à jour 4")
+        self.assertEqual(b.js(f"[{BTN}.textContent.trim(), {BTN}.getAttribute('aria-label')]"), ["4", "Mise à jour · 4 nouveaux commits"])
         self.assertEqual(b.js("window.__errs"), [])
         self.assertEqual(b.js("window.__pollErrs"), [])
 

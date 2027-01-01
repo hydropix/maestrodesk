@@ -2361,7 +2361,6 @@
  "ui.speak_rien": "Rien à lire dans ce message",
  "ui.speak_suite": "Lire la suite",
  "ui.speak_voix": "Annonces vocales",
- "ui.speak_voix_court": "Voix",
  "ui.speak_voix_activer": "Annonces vocales : muet sur cet écran. Cliquer pour choisir",
  "ui.speak_voix_bloquee": "Clique pour réactiver la voix",
  "ui.speak_voix_couper": "Annonces vocales : {0} sur cet écran. Cliquer pour choisir ou couper",

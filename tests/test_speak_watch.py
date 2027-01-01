@@ -551,7 +551,7 @@ class InTheBrowser(unittest.TestCase):
         b.wait("objs.has('ad') && !isVisible('ad') && !document.querySelector('.said').hidden && getComputedStyle(document.querySelector('#c-pend')).outlineStyle === 'solid'", 25)
         self.assertNotEqual(b.js("getComputedStyle(document.querySelector('.adwin .ad-rim')).outlineStyle"), "solid")
         self.shot("annonce-hors-vue.png")
-        self.assertGreater(b.js(self.RIM + "('#c-pend')[0]"), b.js("document.querySelector('#c-run').getBoundingClientRect().right"))
+        self.assertGreater(b.js(self.RIM + "('#c-pend')[1]"), b.js("document.querySelector('#c-run b').getBoundingClientRect().bottom"))
         self.assertEqual((b.js("JSON.stringify(V)"), b.js("document.activeElement.id")), (view, focus))
         self.assertEqual(b.js("__errs"), [])
 

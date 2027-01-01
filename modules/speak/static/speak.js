@@ -99,7 +99,7 @@ Maestro.modules.define('speak', (desk) => {
   const reply = MaestroReply(desk); // microphone after a question
   const talk = MaestroTalk(desk, reply, async (path, body) => (await voice(path, body)).whole, () => { if (cur && cur.item === null) stop(); }); // what becomes of the answer
   desk.icon(VOICE, '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="sv-on" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11"/><path class="sv-off" d="M16 9.5l5 5M21 9.5l-5 5"/>');
-  desk.button({ id: VOICE, icon: VOICE, label: desk.t('ui.speak_voix'), short: desk.t('ui.speak_voix_court'), end: true, visible: can, click: () => menu(box.hidden) });
+  desk.button({ id: VOICE, icon: VOICE, label: desk.t('ui.speak_voix'), end: true, visible: can, click: () => menu(box.hidden) });
   const btn = document.getElementById(VOICE);
   const hint = Object.assign(document.createElement('button'), { type: 'button', className: 'speak-hint', hidden: true, textContent: desk.t('ui.speak_voix_bloquee') });
   hint.addEventListener('click', wake);

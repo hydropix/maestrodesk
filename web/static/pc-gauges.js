@@ -62,11 +62,10 @@ function chipsHtml(Q, none) {
   const chip = (c, k, p, w) => `<span class="q-chip${w.ahead ? ' ahead' : ''}${p > CRIT ? ' crit' : ''}" data-tm title="${esc(w.tip)}"${p > CRIT ? ` style="${critPhase()}"` : ''}><i style="background:${c}"></i>${k} <b>${i18n.t('ui.pourcent', p)}</b>${w.ahead ? `<span class="q-ahead" aria-label="${i18n.t('ui.en_avance_de_points_sur_le', p - w.pace)}">+${p - w.pace}</span>` : ''}<span class="q-r">${w.fresh ? i18n.t('ui.repartie') : '↻ ' + resetAt(w.reset)}</span></span>`;
   return Q.five ? chip(Q.c5, '5 h', Q.p5, Q.five) + (Q.week ? chip(Q.c7, i18n.t('ui.sem'), Q.p7, Q.week) : '') : `<span class="q-none">${none}</span>`;
 }
-// Header of the console: one bar per window, same colors, pace marker and lead as the dial
-function barsHtml(Q, none) {
-  const bar = (k, c, v, w) => `<div class="qb${w.ahead ? ' ahead' : ''}${w.pc > CRIT ? ' crit' : ''}" data-tm title="${esc(w.tip + Q.seen)}" style="--c:${c};--m:var(${v})${w.pc > CRIT ? critPhase() : ''}"><span>${k}</span><span class="qb-t"><i class="qb-m" style="width:${mOf(w)}%"></i><i class="qb-a" style="width:${w.pc}%"></i><i class="qb-u" style="width:${kOf(w)}%"></i>${w.pace != null ? `<u style="left:${w.pace}%"></u>` : ''}</span>` +
-    `<span class="qb-v"><b>${i18n.t('ui.pourcent', w.pc)}</b>${w.ahead ? ` <span class="q-ahead" aria-label="${i18n.t('ui.en_avance_de_points_sur_le', w.pc - w.pace)}">+${w.pc - w.pace}</span>` : ''}</span></div>`;
-  return Q.five ? `<div class="qbs${Q.stale ? ' stale' : ''}" role="group" aria-label="${esc(Q.aria)}">${bar('5 h', Q.c5, '--o', Q.five)}${Q.week ? bar(i18n.t('ui.sem'), Q.c7, '--v', Q.week) : ''}</div>` : `<span class="q-none">${none}</span>`;
+// Header of the console: the figures of both windows, beside the dial
+function figuresHtml(Q, none) {
+  const fig = (k, c, w) => `<span class="q-fig${w.pc > CRIT ? ' crit' : ''}" data-tm title="${esc(w.tip + Q.seen)}"><i style="background:${c}"></i>${k} <b>${i18n.t('ui.pourcent', w.pc)}</b>${w.ahead ? `<span class="q-ahead" aria-label="${i18n.t('ui.en_avance_de_points_sur_le', w.pc - w.pace)}">+${w.pc - w.pace}</span>` : ''}</span>`;
+  return `<div class="q-figs">${Q.five ? fig('5 h', Q.c5, Q.five) + (Q.week ? fig(i18n.t('ui.sem'), Q.c7, Q.week) : '') : `<span class="q-none">${none}</span>`}</div>`;
 }
 // PC resources (metrics_probe.py, every minute): gauge color based on SEUILS (seuils.js)
 const GiB = 2 ** 30;

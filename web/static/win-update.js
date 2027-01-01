@@ -40,7 +40,7 @@ function updHtml(d) {
 function renderUpd() {
   const on = updShown(), n = upd.data?.behind || 0;
   setProp(updBtn, 'hidden', !on && !objs.has(UPD_ID));
-  if (updBtn) { setText(updBtn.querySelector('b'), n); updBtn.classList.toggle('none', !on); }
+  if (updBtn) { setText(updBtn.querySelector('b'), n); updBtn.classList.toggle('none', !on); updBtn.setAttribute('aria-label', i18n.t('ui.maj_titre') + (on ? ' · ' + updCount(n) : '')); }
   if (!upd.el) return;
   const h = updHtml(upd.data);
   if (h === upd.sig) return;
