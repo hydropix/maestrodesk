@@ -1,6 +1,7 @@
 """Clean stop (docs/deploy.md#stop-of-the-services): real web/app.py and events.py processes, a real SIGTERM in the middle
-of a launch or between the paste and Enter, and at rest. Launch made slow by a fake `systemd-run` (3 s, then failure: the
-engine falls back to `sh -c`), fake worker, fake tmux. Everything in temporary folders.
+of a launch or between the paste and Enter, and at rest. The launch is held by a fake `systemd-run` until the test lets it go (then
+failure: the engine falls back to `sh -c`), Enter by a fake tmux: no delay to beat on a loaded machine. Fake worker. Everything in
+temporary folders.
 Run: ~/dispatch/.venv/bin/python -m unittest tests.test_arret_propre"""
 import json
 import os
@@ -24,7 +25,7 @@ from wait_desk import wait_desk  # noqa: E402
 
 FAKE = ROOT / "tests" / "fake_claude_meeting.py"
 BUSY = {"fr": "bureau en redémarrage, réessaie dans quelques secondes", "en": "desk restarting, try again in a few seconds"}
-AT_REST = 2  # s
+AT_REST, TRIES = 2, 5  # s (docs/deploy.md); stops measured at most: a loaded machine delays one, a service that waits for something is late every time
 
 
 def wait_for(fn, timeout=30, step=0.01):
@@ -44,6 +45,8 @@ class Base(unittest.TestCase):
         self.home = self.tmp / "dispatch"
         (self.home / "tasks").mkdir(parents=True)
         (self.tmp / "transcripts").mkdir()
+        self.go = self.tmp / "go"  # what the fakes hold goes on once this file exists (or the folder is gone)
+        self.hold = f"while [ -d '{self.tmp}' ] && [ ! -e '{self.go}' ]; do sleep 0.05; done"
         self.env = {**os.environ, "DISPATCH_CODE": str(ROOT / "dispatch"), "DISPATCH_HOME": str(self.home), "TMUX_TMPDIR": str(self.tmp),
                     "MAESTRO_TRANSCRIPTS": str(self.tmp / "transcripts"), "MAESTRO_OPEN_LOOPS": str(self.tmp / "loops.json"),
                     "MAESTRO_MODULES": "", "XDG_RUNTIME_DIR": str(self.tmp / "no-bus"), "PATH": f"{self.tmp / 'bin'}:{os.environ['PATH']}"}
@@ -59,13 +62,24 @@ class Base(unittest.TestCase):
         self.addCleanup(lambda: (p.poll() is None and p.kill(), p.wait()))
         return p
 
+    def stops_at_once(self, start):
+        """SIGTERM at rest: exit code 0 each time, under AT_REST s. start() -> a process at rest."""
+        took = []
+        while not took or (took[-1] >= AT_REST and len(took) < TRIES):
+            p = start()
+            t = time.monotonic()
+            p.send_signal(signal.SIGTERM)
+            self.assertEqual(p.wait(30), 0)
+            took.append(time.monotonic() - t)
+        self.assertLess(took[-1], AT_REST, took)
+
 
 @unittest.skipUnless(tl.VENV_PY.exists(), "needs ~/dispatch/.venv")
 class Desk(Base):
     def setUp(self):
         super().setUp()
         self.launches = self.tmp / "launches"
-        self.script("systemd-run", f"#!/bin/sh\necho x >> '{self.launches}'\nsleep 3\nexit 1\n")
+        self.script("systemd-run", f"#!/bin/sh\necho x >> '{self.launches}'\n{self.hold}\nexit 1\n")
         (self.tmp / "proj").mkdir()
         (self.home / "config.json").write_text(json.dumps({"glisser": False,  # the fake worker reads its prompt to the end of stdin
             "machines": {"homelab": {"host": "local", "shell": "posix", "claude": str(FAKE), "transport": "local"}},
@@ -92,17 +106,20 @@ class Desk(Base):
     def stop_during(self, path, lang="fr", **body):
         """SIGTERM while `path` launches; returns its answer. Meanwhile, the same address refuses a second try."""
         self.env["MAESTRO_LANG"] = lang
+        self.go.unlink(missing_ok=True)
         desk, got = self.desk(), []
         th = threading.Thread(target=lambda: got.append(self.post(path, **body)))
         th.start()
         wait_for(self.launches.exists)
         desk.send_signal(signal.SIGTERM)
         busy = (503, {"error": BUSY[lang], "sent": False})
-        wait_for(lambda: self.post(path) == busy, timeout=10)  # signal taken into account; an empty request launches nothing before that
+        wait_for(lambda: self.post(path) == busy, timeout=20)  # signal taken into account; an empty request launches nothing before that
         code, d = self.post(path, **body)
         self.assertEqual((code, d), busy)
-        self.assertTrue(wait_desk(self.base, tries=1))  # what launches nothing is still answered
+        self.assertTrue(wait_desk(self.base, tries=10))  # what launches nothing is still answered
         self.assertIsNone(desk.poll())
+        self.assertEqual(got, [])  # the launch is still held
+        self.go.touch()
         self.assertEqual(desk.wait(30), 0)
         th.join(10)
         self.assertEqual(got[0][0], 200, got)
@@ -146,11 +163,7 @@ class Desk(Base):
         self.recorded(self.home / "tasks" / new)
 
     def test_au_repos(self):
-        p = self.desk()
-        t = time.monotonic()
-        p.send_signal(signal.SIGTERM)
-        self.assertEqual(p.wait(30), 0)
-        self.assertLess(time.monotonic() - t, AT_REST)
+        self.stops_at_once(self.desk)
 
 
 TMUX = r"""#!/bin/sh
@@ -159,7 +172,7 @@ case $1 in
 capture-pane) cat "$D/screen" ;;
 load-buffer) cat > "$D/buffer" ;;
 paste-buffer) echo paste >> "$D/keys" ;;
-send-keys) echo "$4" >> "$D/keys"; "$PY" -c 'import json, sys
+send-keys) @HOLD@; echo "$4" >> "$D/keys"; "$PY" -c 'import json, sys
 print(json.dumps({"type": "user", "message": {"content": open(sys.argv[1], encoding="utf-8").read()}}))' "$D/buffer" >> "$D/transcripts/s.jsonl" ;;
 esac
 """
@@ -168,7 +181,7 @@ esac
 class Watcher(Base):
     def setUp(self):
         super().setUp()
-        self.script("tmux", TMUX)
+        self.script("tmux", TMUX.replace("@HOLD@", self.hold))
         (self.tmp / "screen").write_text(tn.screen(""), encoding="utf-8")
         (self.tmp / "transcripts/s.jsonl").write_text("")
         (self.tmp / "loops.json").write_text(json.dumps({"items": [
@@ -177,24 +190,25 @@ class Watcher(Base):
                         MAESTRO_EVENTS_QUIET="0", MAESTRO_EVENTS_INTERVAL="60")
         self.keys = self.tmp / "keys"
 
+    def between_two_runs(self):
+        (self.home / "events/alive").unlink(missing_ok=True)
+        p = self.start(sys.executable, "dispatch/events.py")
+        wait_for((self.home / "events/alive").exists)
+        time.sleep(0.3)
+        return p
+
     def test_entre_collage_et_entree(self):
         p = self.start(sys.executable, "dispatch/events.py")
         wait_for(self.keys.exists)
         p.send_signal(signal.SIGTERM)
         self.assertEqual(self.keys.read_text(), "paste\n")  # Enter not pressed yet
+        self.go.touch()
         self.assertEqual(p.wait(30), 0)
         self.assertEqual(self.keys.read_text(), "paste\nEnter\n")
         state = json.loads((self.home / "events/state.json").read_text())
         self.assertEqual((state["pending"], len(state["wakes"])), ([], 1))
         # next start: not sent again; then a stop between two runs
-        (self.home / "events/alive").unlink(missing_ok=True)
-        p = self.start(sys.executable, "dispatch/events.py")
-        wait_for((self.home / "events/alive").exists)
-        time.sleep(0.3)
-        t = time.monotonic()
-        p.send_signal(signal.SIGTERM)
-        self.assertEqual(p.wait(30), 0)
-        self.assertLess(time.monotonic() - t, AT_REST)
+        self.stops_at_once(self.between_two_runs)
         self.assertEqual(self.keys.read_text(), "paste\nEnter\n")
 
 

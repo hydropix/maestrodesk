@@ -198,6 +198,15 @@ class MachinesCard(unittest.TestCase):
         self.b.js(f"stopAnim(); V.z = {z}; V.x = 60 - pos.pcs[0] * {z}; V.y = 60 - pos.pcs[1] * {z}; applyView(); 1")
         self.b.settle()
 
+    def hold_readings(self):
+        """No reading of /api/state from here (every 2 s, it replaces D): what the test writes in D stays. One under way ends first."""
+        self.b.js("window.__poll = poll; poll = async () => {}; 1")
+        self.b.wait("pollT !== 0")  # 0: a reading is running; the timer it sets calls the empty one
+        self.b.js("clearTimeout(pollT); 1")
+
+    def resume_readings(self):
+        self.b.js("poll = window.__poll; poll(); 1")
+
     def saved(self):
         """Waits for the layout to be on the server -> it."""
         self.b.wait("!saveTimer && !MaestroLayout.sync.pending && !MaestroLayout.sync.busy", 15)
@@ -266,6 +275,7 @@ class MachinesCard(unittest.TestCase):
     def test_drag_of_a_row(self):
         """At another zoom than 1, with readings in the middle; the card does not move; the click that ends it chooses nothing."""
         self.load(z=0.7)
+        self.hold_readings()  # the one in the middle is made by the test
         place = self.b.js("[...pos.pcs]")
         x, y = self.center(self.row("dortoir", ".pcs-cn"))
         _, top = self.center(self.row("bureau", ".pcs-cn"))
@@ -285,6 +295,7 @@ class MachinesCard(unittest.TestCase):
         self.assertEqual(self.b.js("[pcs.sel, pcs.drag, document.querySelector('.pcs-ln.lift')]"), ["atelier", None, None])
         self.assertEqual(self.b.js("[...pos.pcs]"), place, "la fiche n'a pas bougé")
         self.assertEqual(self.b.js("[...document.querySelectorAll('.pcs-ln')].some((e) => e.style.transform)"), False)
+        self.resume_readings()
         self.b.wait("document.querySelectorAll('.pcs-ln').length === 4", 10)  # the real reading: the invented PC is gone
         self.assertEqual([n for n in self.saved()["pcs"]["order"] if n != "etage"], want)
         # Escape: nothing changes
@@ -569,6 +580,7 @@ class MachinesCard(unittest.TestCase):
         """Every element of every kind of row (running, blocked, meeting, alert, off, detached, line of a module): no action, link
         nor cursor of its own, tooltips on the gauges and the notice only, and a real click on each of them chooses the PC and does nothing else."""
         self.load()
+        self.hold_readings()
         self.b.js("""Maestro.modules.define('demo', (desk) => {
             desk.cardButton({ place: 'state', icon: 'screen', id: 'x', label: 'Demo', click: () => { window.__hit = 1; } });
             desk.cardNote({ id: 'n', text: (m) => (m.name === 'cave' ? 'Extinction' : ''), click: () => { window.__hit = 1; } }); });

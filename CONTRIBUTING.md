@@ -211,16 +211,17 @@ git merge origin/main                                             # "Already up 
 git log --format='%ae %ce' origin/main..HEAD                      # only noreply addresses
 git push origin HEAD                                              # the hook runs the quick suite first
 gh run list --workflow tests.yml --commit <full sha of HEAD>      # id of the run; repeat if still empty
-gh run watch <id> --exit-status                                   # quick must be green
+gh run watch <id> -i 30 --exit-status                             # quick must be green
 git push origin HEAD:main
 ```
 
+- `-i 30`: without it `gh run watch` asks GitHub every 3 s, and several sessions use up the 5,000 requests per hour of the account.
 - `main` moved in the meantime (`non-fast-forward` or `fetch first`): start again at `git fetch`. The merge makes a new
   commit, which needs its own green `quick`. Never force.
 - `Required status check "quick" is expected`: `quick` is not finished, or not green, on this exact commit. A commit
   added after the green one has to be pushed and tested too. Only a commit with exactly the same files as a tested one
   passes without its own run (seen on 2026-12-29).
-- Afterwards, wait for the full suite on `main` (`gh run list --branch main --limit 1`, `gh run watch <id> --exit-status`),
+- Afterwards, wait for the full suite on `main` (`gh run list --branch main --limit 1`, `gh run watch <id> -i 30 --exit-status`),
   then delete the branch (`git push origin --delete <branch>`).
 
 ### Pull requests from a fork (maintainer)

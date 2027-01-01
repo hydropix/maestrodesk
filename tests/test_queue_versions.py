@@ -32,7 +32,7 @@ core = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(core)
 follow_parts(core)
 AT = 1_800_000_000.5  # the clock does not move; a pass of the queue is given its own time
-STRFTIME = time.strftime
+STRFTIME, LOCALTIME = time.strftime, time.localtime
 CFG = {"maestro_account": "Main",
        "machines": {"pc": {"host": "pc", "shell": "posix", "account": "Main"},
                     "pc2": {"host": "pc2", "shell": "posix", "account": "Second"}},
@@ -52,6 +52,7 @@ class Versions(unittest.TestCase):
         UPLOAD.write_text("a", encoding="utf-8")
         for obj, name, fake in (
                 (time, "time", lambda: AT), (time, "strftime", lambda fmt, t=None: STRFTIME(fmt, t or time.gmtime(AT))),
+                (time, "localtime", lambda t=None: LOCALTIME(AT if t is None else t)),  # "today", in the texts that leave it out
                 (uuid, "uuid4", self.uuid), (core, "new_task_id", self.new_id),
                 # texts by their key: rewording a catalogue does not touch the files frozen here
                 (sys.modules["i18n"], "t", lambda key, *a: f"<{key}>" + "".join(f" {x}" for x in a)),
