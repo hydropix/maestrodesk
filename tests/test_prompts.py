@@ -86,6 +86,10 @@ class Slots(Base):
             for w in want:
                 self.assertIn(w, prompts.render("worker_brief", lg=lg))
 
+    def test_ci_watch_every_30_s(self):
+        for lg in ("en", "fr"):
+            self.assertIn("`gh run watch <id> -i 30 --exit-status`", prompts.render("foreground_rule", lg=lg))
+
     def test_worker_lang_overrides_lang(self):
         self.config({"lang": "fr", "worker_lang": "en"})
         self.assertEqual(prompts.lang(), "en")
