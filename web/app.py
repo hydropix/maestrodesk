@@ -64,7 +64,7 @@ if _DISPATCH not in _sys.path:
     _sys.path.insert(0, _DISPATCH)
 import i18n  # noqa: E402
 from page import (STATIC, _I18N_SLOT, _LOCALES, _PAGE_CACHE, _PLACEHOLDER, _page_escape, page_texts,  # noqa: E402,F401
-                  render_page)
+                  RENDERED, render_page)
 from task_titles import (DIRECT_SUFFIX, OLD_DIRECT_SUFFIXES, PREAMBLE, QUOTE, TASK_SPLIT, TITLE_MAX, TITLES,  # noqa: E402,F401
                          USER_ALIASES, USER_LABEL, USER_QUOTE, USER_TITLE, _NAMES_ALT, _TITLE_ALT, _clean, _persona_alt,
                          _sentences, _shorten, guess_title, task_title)
@@ -271,7 +271,7 @@ STATIC_FILES = {
     "/icon-192.png": ("icon-192.png", "image/png"),
     "/icon-512.png": ("icon-512.png", "image/png"),
     "/sw.js": ("sw.js", "text/javascript; charset=utf-8"),
-    "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
+    "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),  # rendered too; public (auth.PUBLIC_PATHS)
     # Embedded OFL fonts (latin subset, variable weight): no request to a third party
     "/fonts.css": ("fonts.css", "text/css; charset=utf-8"),
     "/inter.woff2": ("inter.woff2", "font/woff2"),
@@ -896,7 +896,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(503, {"error": i18n.t("srv.notifications_indisponibles", e) if path == "/api/push/key" else str(e)})
         if path in STATIC_FILES:
             name, ctype = STATIC_FILES[path]
-            body = render_page(name) if name in ("index.html", "i18n.js") else (STATIC / name).read_bytes()
+            body = render_page(name) if name in RENDERED else (STATIC / name).read_bytes()
             self._headers(200, ctype, len(body), MODULES.csp(CSP) if name == "index.html" else CSP)
             return self.wfile.write(body)
         self._json(404, {"error": i18n.t("srv.introuvable")})

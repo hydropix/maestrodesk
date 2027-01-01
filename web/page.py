@@ -1,4 +1,4 @@
-"""Page of the desk served with its texts: index.html and i18n.js rendered in the `lang` language
+"""Page of the desk served with its texts: index.html, i18n.js and manifest.webmanifest rendered in the `lang` language
 (docs/i18n.md#desk). web/app.py imports every name of this file again."""
 import json
 import re
@@ -13,6 +13,7 @@ STATIC = Path(__file__).parent / "static"
 # `lang` language; /i18n.js = web/static/i18n.js with the ui.* / html.* texts (fr overlaid with `lang`) put in place.
 _PAGE_CACHE: dict = {}
 _PLACEHOLDER = re.compile(r"\{\{([\w.]+)\}\}")
+RENDERED = ("index.html", "i18n.js", "manifest.webmanifest")  # files of static/ that render_page fills
 _I18N_SLOT = "/*I18N_DATA*/null"
 _LOCALES = {"fr": "fr-FR", "en": "en-GB"}
 
@@ -32,7 +33,7 @@ def _page_escape(s: str) -> str:
 
 
 def render_page(name: str) -> bytes:
-    """index.html with its placeholders filled, or i18n.js with its data; cached per language and file dates."""
+    """index.html or the manifest with their placeholders filled, or i18n.js with its data; cached per language and file dates."""
     lang = i18n.lang()
     src = STATIC / name
     stamp = (lang, i18n.strict(), tuple(i18n.persona().values()), dispatch.settings.get("worker_lang"), src.stat().st_mtime,
@@ -47,13 +48,15 @@ def render_page(name: str) -> bytes:
                 "markers": i18n.page_markers()}
         text = text.replace(_I18N_SLOT, json.dumps(data, ensure_ascii=False), 1)
     else:
+        escape = _page_escape if name.endswith(".html") else lambda s: json.dumps(s, ensure_ascii=False)[1:-1]
+
         def fill(m):
             k = m.group(1)
             if k == "lang":
-                return _page_escape(lang)
+                return escape(lang)
             if k not in texts and i18n.strict():
                 raise KeyError(f"i18n: unknown key {k!r} in {name}")
-            return _page_escape(texts.get(k, k))
+            return escape(texts.get(k, k))
         text = _PLACEHOLDER.sub(fill, text)
     body = text.encode("utf-8")
     _PAGE_CACHE[name] = (stamp, body)

@@ -357,7 +357,7 @@ function applyView() {
   viewAt = performance.now(); // rereadings of the windows back in sight wait for the view to stop (wakeRun)
   world.style.transform = `translate(${V.x}px,${V.y}px) scale(${V.z})${RASTER_Z}`;
   rasterStep();
-  setText($('#nav-pct'), Math.round(V.z * 100) + ' %');
+  setText($('#nav-pct'), i18n.t('ui.pourcent', Math.round(V.z * 100)));
   lodApply();
   MMUI.view(); // unfolded mind map: veil kept on the screen
   miniSoon();
@@ -457,7 +457,7 @@ function fit(r, maxZ = 1, instant) {
 const zBadge = $('#z-badge');
 let badgeTimer = 0;
 function showLevel(z, ax, ay) {
-  zBadge.textContent = Math.round(z * 100) + ' %';
+  zBadge.textContent = i18n.t('ui.pourcent', Math.round(z * 100));
   const k = uiK();
   zBadge.style.left = clamp(ax + 18, 8, vp.clientWidth - 70 * k) / k + 'px';
   zBadge.style.top = clamp(ay + 20, 8, vp.clientHeight - 36 * k) / k + 'px';

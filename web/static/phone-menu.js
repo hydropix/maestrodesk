@@ -144,7 +144,7 @@ function phTiles(rows, tile) {
 function phMenuHtml() {
   const run = phTasks().filter(phRunning).length, busy = (D?.machines || []).filter((m) => m.running).length;
   const docs = phDocs().length, Q = D ? quotaParts(D.maestro_quota, i18n.t('ui.du_producer')) : {};
-  const pct = (label, p) => `${label} <b${p > CRIT ? ' class="crit"' : ''}>${p} %</b>`;
+  const pct = (label, p) => `${label} <b${p > CRIT ? ' class="crit"' : ''}>${i18n.t('ui.pourcent', p)}</b>`;
   const quota = Q.five ? pct('5 h', Q.p5) + (Q.week ? ' · ' + pct(i18n.t('ui.ph_7j'), Q.p7) : '') : i18n.t('ui.pas_encore_releve');
   const count = (act, n, label, cls = '') => `<button type="button" class="ph-count${n ? cls : ' zero'}" data-ph="${act}"><b>${n}</b><span>${esc(label)}</span></button>`;
   const tile = (act, icon, label, sub = '', n = 0, tip = '') => `<button type="button" class="ph-tile" data-ph="${esc(act)}"${tip ? ` title="${esc(tip)}"` : ''}>${phSvg(icon, 24)}<b>${esc(label).replace(/\S+-\S+/g, '<span>$&</span>')}</b>` +

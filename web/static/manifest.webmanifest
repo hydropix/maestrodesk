@@ -1,7 +1,7 @@
 {
-  "name": "Maestro",
-  "short_name": "Maestro",
-  "lang": "fr",
+  "name": "{{html.maestro}}",
+  "short_name": "{{html.maestro}}",
+  "lang": "{{lang}}",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

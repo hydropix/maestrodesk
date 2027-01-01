@@ -102,7 +102,7 @@ function openAside(sel) {
   if (isPhone()) phOpen(id); else wave(id);
   el.querySelector('.as-in').focus({ preventScroll: true });
 }
-const kTok = (n) => n >= 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + 'M' : Math.round(n / 1000) + 'k';
+const kTok = (n) => n >= 1e6 ? (n / 1e6).toFixed(1).replace('.', DECSEP) + 'M' : Math.round(n / 1000) + 'k';
 // Estimate of a question with full context: current context × Maestro model's input price ($/M, API)
 const DECSEP = (0.5).toLocaleString(i18n.locale).charAt(1); // decimal separator of the locale (toFixed gives '.')
 function asideFullCost() {

@@ -29,7 +29,8 @@ HTML_SLOT = re.compile(r"\{\{([\w.]+)\}\}")
 def used_by_desk():
     """Keys named by the desk: i18n.t('…') / desk.t('…') in its JS files, {{key}} in index.html."""
     keys = {k for f in DESK_JS for k in JS_CALL.findall((STATIC / f).read_text(encoding="utf-8"))}
-    return keys | {k for k in HTML_SLOT.findall((STATIC / "index.html").read_text(encoding="utf-8")) if k != "lang"}
+    return keys | {k for f in ("index.html", "manifest.webmanifest")
+                   for k in HTML_SLOT.findall((STATIC / f).read_text(encoding="utf-8")) if k != "lang"}
 
 
 def load(name):
@@ -63,6 +64,15 @@ class Catalogues(unittest.TestCase):
         fr, en = load("fr"), load("en")
         same = [k for k in fr if fr[k] == en[k] and re.search("[àâçéèêëîïôûùü]", fr[k])]
         self.assertEqual(same, [])
+
+    def test_typographie_anglaise(self):
+        # desk texts in English: "46%", “ ” quotes, no space before : ; ! ?
+        en = {k: v for k, v in load("en").items() if k.startswith(("ui.", "html."))}
+        self.assertEqual({k: v for k, v in en.items() if re.search(r"[\d}] %|[«»]|\w [:;!?](\s|$)", v)}, {})
+        # and no percentage, amount or French quote is written straight into the scripts of the desk
+        for f in DESK_JS:
+            src = re.sub(r"(^|\s)//.*|/\*.*?\*/", "", (STATIC / f).read_text(encoding="utf-8"), flags=re.M)
+            self.assertEqual(re.findall(r"' %'|\} %[<`'\"]|' \$'|« \$\{|`Du \$\{|\} du \$\{", src), [], f)
 
     def test_vocabulaire_anglais(self):
         # vocabulary: ranger = file (not stow), glisser = inject (not slip), ABANDONNÉ = ABANDONED

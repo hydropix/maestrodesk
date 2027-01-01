@@ -472,7 +472,7 @@ class Auth:
         origin, host = handler.headers.get("Origin"), handler.headers.get("Host")
         if (origin and origin not in (f"http://{host}", f"https://{host}")) or \
                 handler.headers.get("Sec-Fetch-Site") not in (None, "same-origin", "none"):
-            return self._login_page(handler, 403, "Request refused (origin).")
+            return self._login_page(handler, 403, i18n.t("srv.login_origin"))
         try:
             length = int(handler.headers.get("Content-Length", "0"))
         except ValueError:
@@ -487,15 +487,18 @@ class Auth:
         self._login_page(handler, code, msg)
 
     def _login_page(self, handler, code, message=""):
+        # Page shown before sign-in: texts and `lang` of the desk's language, nothing else about the installation
+        title, heading, field, button = (html.escape(s) for s in (
+            i18n.t("srv.login_title"), i18n.t("srv.login_heading"), i18n.t("srv.login_field"), i18n.t("srv.login_button")))
         note = f'<p class="err">{html.escape(message)}</p>' if message else ""
-        page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in</title><link rel="icon" href="/icon.svg">
+        page = f"""<!doctype html><html lang="{html.escape(i18n.lang())}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title><link rel="icon" href="/icon.svg">
 <style>body{{font:16px system-ui,sans-serif;background:#1c1d20;color:#e8e6e1;display:grid;place-items:center;min-height:100vh;margin:0}}
 form{{display:grid;gap:12px;width:min(320px,90vw)}}input,button{{font:inherit;padding:10px;border-radius:6px;border:1px solid #555;background:#2a2b2f;color:inherit}}
 button{{cursor:pointer}}.err{{color:#f28b82;margin:0}}</style></head>
-<body><form method="post" action="/login"><h1>Desk</h1>{note}
-<input type="password" name="token" autocomplete="current-password" placeholder="Password or token" autofocus required>
-<button type="submit">Sign in</button></form></body></html>""".encode()
+<body><form method="post" action="/login"><h1>{heading}</h1>{note}
+<input type="password" name="token" autocomplete="current-password" placeholder="{field}" autofocus required>
+<button type="submit">{button}</button></form></body></html>""".encode()
         self._send(handler, code, page, "text/html; charset=utf-8", csp=LOGIN_CSP)
 
     @staticmethod

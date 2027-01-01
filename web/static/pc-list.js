@@ -48,7 +48,7 @@ async function pcsCommon() {
 }
 
 // ---------- drawing ----------
-const pcsPc = (v) => (v == null ? '—' : Math.round(v) + ' %');
+const pcsPc = (v) => (v == null ? '—' : i18n.t('ui.pourcent', Math.round(v)));
 const pcsGo = (id) => { winFull(null); toFront(id); if (!isVisible(id)) centerOn(id); wave(id); };
 const pcsN = (n, many, one) => (n ? (i18n.many(n) ? many : one) : '');
 // « Detach » and « Put back »: a card, and an arrow that leaves it or comes back to it
@@ -132,7 +132,7 @@ function paneHtml(m) {
   const tasks = machineTasks(m.name), live = tasks.filter((t) => !archived(t)).length;
   const meets = (D?.meetings || []).filter((x) => x.machine === m.name && !meetLive(x)).length;
   const btn = (k, label, n, extra = '') => `<button type="button" class="pcs-tab" role="tab" data-pcs-tab="${k}" data-m="${nm}" aria-selected="${tab === k}">${label} <b>${n}</b>${extra}</button>`;
-  const quota = (w) => `<b>${w.pc} %</b> ${w.fresh ? i18n.t('ui.repartie') : '↻ ' + resetAt(w.reset)}`;
+  const quota = (w) => `<b>${i18n.t('ui.pourcent', w.pc)}</b> ${w.fresh ? i18n.t('ui.repartie') : '↻ ' + resetAt(w.reset)}`;
   const first = P.act.find((a) => a.k === 'blk'); // its « Done » is on the line of the notices
   const list = tab === 'tasks' ? mhistHtml(m, false, new Set([...P.act, ...P.recent].map((p) => p.id))) : tab === 'meets' ? meetsHtml(m, false)
     : tab === 'idle' ? `<div class="drawer-list m-tabp" role="tabpanel">${P.idle.map((n) => `<button type="button" class="dchip" data-project="${esc(n)}" title="${i18n.t('ui.ecrire_au_producer_au_sujet_de', esc(n))}"><span class="led"></span><span>${esc(projShort(n))}</span></button>`).join('')}</div>` : '';
