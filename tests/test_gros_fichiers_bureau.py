@@ -95,9 +95,9 @@ class ServerTest(unittest.TestCase):
         st, h, body = get(self.pc.url())  # what a click on "Download" asks
         self.assertEqual((st, json.loads(body)["copying"]), (503, True))
         self.assertNotIn("Content-Disposition", h)
-        t = time.time()
+        t = time.monotonic()  # the clock of WSL steps back
         self.assertEqual(get(self.pc.url() + "&check=1&poll=1")[0], 202)
-        self.assertGreater(time.time() - t, 1.5)  # its own short wait, not COPY_WAIT
+        self.assertGreater(time.monotonic() - t, 1.5)  # its own short wait, not COPY_WAIT
         (self.pc.root / "go").touch()
         end = time.time() + 15
         while time.time() < end and get(self.pc.url() + "&check=1&poll=1")[0] == 202:
