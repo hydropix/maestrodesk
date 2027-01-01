@@ -1,6 +1,6 @@
 # scope: system
-# Daily check of the Claude logins (Producer + every worker PC): fails, and so triggers OnFailure=,
-# when a login has expired, is broken or expires within 5 days. A PC that is off is only noted.
+# Daily check of the Claude logins (Producer + every worker PC): fails, and so triggers OnFailure=, when a login has expired
+# or is broken. One that expires soon is a notification of the desk; it fails only if no device got it. A PC that is off is only noted.
 [Unit]
 Description=MaestroDesk check of the Claude logins (Producer and worker PCs)
 @system@After=network-online.target

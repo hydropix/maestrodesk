@@ -115,7 +115,7 @@ of screen it is.
 | `maestro-speak.service` | user | Local voice that reads the Producer's replies, `127.0.0.1:8742` (only with `SPEAK=on`, [module `speak`](../modules/speak/README.md)) |
 | `maestro-quota.timer` | timer | Quota probe every 15 min |
 | `maestro-metrics.timer` | timer | Machine metrics every minute (CPU, RAM, GPU, disks, reachability) |
-| `maestro-health.timer` | timer | Daily account and connection check at 08:00 |
+| `maestro-health.timer` | timer | Daily account and connection check at 08:00; fails on a broken or expired login, [notifies](worker-token.md#reminder-before-the-end) of one that expires soon |
 | `maestro-loops.timer` | timer | Reminder of open decisions at 09:00 and 18:00 |
 | `maestro-hygiene.timer` | timer | Weekly disk hygiene, Sunday 10:00 |
 | `maestro-dictee.timer` | timer | Nightly dictation learning from the Producer's sessions, 04:30 (module `voice`, [details](../modules/voice/README.md#learnt-corrections)) |
@@ -137,6 +137,7 @@ are relative to the service user's home.
 | `.dispatch/tasks/chats/<cMMDD-HHMMSS-xxxx>/` | Free chats: `chat.json`, turns, `work/`, `cfg/`; purged after 30 days without a message unless archived | desk (`web/chats.py`) |
 | `.dispatch/chat-token` | Long-lived token for free chats (mode 600, read by systemd only through `EnvironmentFile`) | the Director |
 | `.dispatch/health.json` | Daily account and connection state (not live reachability; that is `metrics.json`). Card of the host (`transport: "local"`): the expiry date of its login is read at each refresh, and a login renewed since the check (later date, not passed) ends its error; without a readable date, the check stands. Known limit: the other PCs show a new login only after the next check (08:00, or `health_check.py` run by hand) | `health_check.py` |
+| `.dispatch/health-reminder.json` | Day of the last notification of each login that expires soon ([reminder](worker-token.md#reminder-before-the-end)) | `health_check.py` |
 | `.dispatch/quota.json` | Latest usage per account and window (`five_hour`, `seven_day`) | `quota_probe.py` |
 | `.dispatch/quota-history.jsonl` | One line per account and probe; lines older than 30 days are purged | `quota_probe.py` |
 | `.dispatch/quota-learn.json` | Learnt values of the quota budget (ratio weekly / 5 h, $ → points, task costs), recomputed every 15 min ([quota-budget](quota-budget.md)) | `quota_budget.py` |

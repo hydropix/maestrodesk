@@ -18,12 +18,25 @@ classic login (Remote Control refuses this token).
 | Situation | Daily check | Badge of the PC |
 |---|---|---|
 | Declared end 14 days away or more | valid until, days left | none (the date is in the description of the dial) |
-| Less than 14 days, or passed (`TOKEN_WARN_DAYS`) | alert every day, non-zero exit | days left, or "end date passed" |
+| Less than 14 days (`TOKEN_WARN_DAYS`) | [reminder on the phone](#reminder-before-the-end) | days left |
+| Passed | alert every day, non-zero exit | "end date passed" |
 | No `token_until`, or not a date | said on the line of the PC, no alert | "token: end date to declare" |
 | Claude answers with an error | alert with the message; if the token is refused, renew it (`claude auth login` would not help) | "token to check" |
 | `token_until` declared, variable absent | classic login followed, the date is ignored | as for a classic login |
 
 Only Windows PCs (`shell` `cmd` or `powershell`) are read, as for the classic login.
+
+## Reminder before the end
+
+Same rule for the one-year token, the classic login of a PC and the login of the host (both less than 5 days, `WARN_DAYS`).
+
+| Subject | Detail |
+|---|---|
+| What is sent | Notification of the desk (Web Push) on the subscribed devices: days left, account, machine, what to do. Exit 0: no [failure alert](install.md#failure-alerts) |
+| How often | At most one per day and per login, even if the check is run again (`~/.dispatch/health-reminder.json`) |
+| No device got it (none subscribed, `push_subject` empty, sending refused) | The check fails: the reminder goes out through the failure alert, with the reason. Tried again at the next check |
+| `MAESTRO_QUIET_HOURS` | Not applied: a check missed at 08:00 runs, and may notify, when the host starts |
+| What stays a failure | Login expired, error of Claude, login of the host unreadable. In the same run, a reminder of another PC is still sent |
 
 ## Installing
 

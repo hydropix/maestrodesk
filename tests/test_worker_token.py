@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 import test_layout as tl  # noqa: E402  (VENV_PY)
@@ -20,6 +21,20 @@ ROOT = Path(__file__).resolve().parent.parent
 CHECK = ROOT / "dispatch" / "health_check.py"
 FR = json.loads((ROOT / "i18n" / "fr.json").read_text(encoding="utf-8"))
 NODE = shutil.which("node")
+
+# Runs the check with the sending to one device replaced: nothing leaves, whatever the test. $PUSH_CODE = HTTP answer.
+RUN = """
+import json, os, runpy, sys
+check, log = sys.argv[1], os.environ["HOME"] + "/pushed.jsonl"
+sys.path.insert(0, os.path.dirname(check))
+import webpush
+def send(sub, message, **kw):
+    with open(log, "a") as f:
+        f.write(json.dumps({**message, "device": sub["endpoint"], "kw": kw}) + "\\n")
+    return int(os.environ.get("PUSH_CODE", "201"))
+webpush.send = send
+runpy.run_path(check, run_name="__main__")
+"""
 
 # Answers of each PC in ssh.json: login = output of the login probe, out = result of the mini claude -p. Logs the probe.
 FAKE_SSH = f"""#!{sys.executable}
@@ -50,26 +65,40 @@ def ms(days):
 
 @unittest.skipUnless(tl.VENV_PY.exists(), "dispatch venv missing")
 class DailyCheck(unittest.TestCase):
-    def check(self, machine=None, **pc):
-        """(exit code, text, entry of the PC in health.json) for one PC `pc`."""
+    def check(self, machine=None, host_days=25, devices=1, subject="https://desk.example.com", **pc):
+        """(exit code, text, entry of the PC in health.json) for one PC `pc`. Notifications: self.pushed()."""
         tmp = tempfile.TemporaryDirectory(prefix="worker-token-")
         self.addCleanup(tmp.cleanup)
         home = self.home = Path(tmp.name)
         for d in ("bin", ".claude", "dispatch-home/tasks"):
             (home / d).mkdir(parents=True)
-        (home / ".claude/.credentials.json").write_text(json.dumps({"claudeAiOauth": {"refreshTokenExpiresAt": ms(25)}}))
+        (home / ".claude/.credentials.json").write_text(json.dumps({"claudeAiOauth": {"refreshTokenExpiresAt": ms(host_days)}}))
         (home / "dispatch-home/config.json").write_text(json.dumps({"projects": {}, "machines": {
             "pc": {"host": "pc-alias", "shell": "cmd", "claude": "claude", **(machine or {})}}}))
         (home / "ssh.json").write_text(json.dumps({"pc-alias": pc}))
         ssh = home / "bin/ssh"
         ssh.write_text(FAKE_SSH)
         ssh.chmod(0o755)
-        r = subprocess.run([str(tl.VENV_PY), str(CHECK)], capture_output=True, text=True, timeout=60, env={
+        (home / "dispatch-home/push").mkdir()
+        (home / "dispatch-home/push/subscriptions.json").write_text(json.dumps(
+            [{"endpoint": f"https://push.example.com/{n}", "label": f"phone {n}"} for n in range(devices)]))
+        self.env = {"MAESTRO_PUSH_SUBJECT": subject}
+        return self.again()
+
+    def again(self, **env):
+        """The same check once more, in the same HOME."""
+        home = self.home
+        r = subprocess.run([str(tl.VENV_PY), "-c", RUN, str(CHECK)], capture_output=True, text=True, timeout=60, env={
             **os.environ, "HOME": str(home), "DISPATCH_HOME": str(home / "dispatch-home"),
-            "PATH": f"{home}/bin:{os.environ['PATH']}"})
+            "PATH": f"{home}/bin:{os.environ['PATH']}", **self.env, **env})
         self.assertNotIn("Traceback", r.stderr)
         health = json.loads((home / "dispatch-home/health.json").read_text())
         return r.returncode, r.stdout, health["machines"]["pc"]
+
+    def pushed(self):
+        """Notifications handed to the devices since the start of the test."""
+        log = self.home / "pushed.jsonl"
+        return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
 
     def healthy_text(self, text):
         """The journal of the desk marks a run as bad on these words."""
@@ -81,6 +110,8 @@ class DailyCheck(unittest.TestCase):
         code, text, pc = self.check(login=str(ms(20)))
         self.assertEqual((code, pc["state"], sorted(pc)), (0, "ok", ["expires", "state"]))
         self.assertIn("pc : OK, connexion valable jusqu'au", text)
+        self.assertIn("Tout est en ordre", text)
+        self.assertEqual(self.pushed(), [])
 
     def test_classic_login_expired_and_error_unchanged(self):
         code, text, pc = self.check(login=str(ms(-1)))
@@ -89,6 +120,59 @@ class DailyCheck(unittest.TestCase):
         code, text, pc = self.check(login="", error=True, result="OAuth session expired")
         self.assertEqual((code, pc), (1, {"state": "error"}))
         self.assertIn("ERREUR « OAuth session expired » — lancer « claude auth login » sur ce PC", text)
+        self.assertEqual(self.pushed(), [])
+
+    def test_login_expiring_soon_is_a_notification(self):
+        code, text, pc = self.check({"account": "compte-a"}, login=str(ms(3)))
+        self.assertEqual((code, pc["state"]), (0, "ok"))
+        (msg,) = self.pushed()
+        self.assertEqual(msg["title"], "Connexion Claude : expire dans 3 jours")
+        self.assertEqual(msg["body"], "Compte compte-a, sur pc\nÀ faire sur ce PC : claude auth login")
+        self.assertEqual(msg["tag"], "login-pc-pc")
+        self.assertIn("RAPPEL :\n- pc : connexion expire le", text)
+        self.assertIn("[notification envoyée]", text)
+        for words in ("A FAIRE", "Tout est en ordre"):
+            self.assertNotIn(words, text)
+
+    def test_one_notification_per_day_and_per_login(self):
+        self.check({"account": "compte-a"}, login=str(ms(3)), host_days=2)
+        self.assertEqual(sorted(m["tag"] for m in self.pushed()), ["login-maestro", "login-pc-pc"])
+        code, text, _ = self.again()
+        self.assertEqual((code, len(self.pushed())), (0, 2))
+        self.assertEqual(text.count("[déjà notifié aujourd’hui]"), 2)
+        state = self.home / "dispatch-home/health-reminder.json"
+        state.write_text(json.dumps({**json.loads(state.read_text()), "pc-pc": day(-2)}))  # the PC: last told two days ago
+        self.assertEqual(self.again()[0], 0)
+        self.assertEqual([m["tag"] for m in self.pushed()[2:]], ["login-pc-pc"])
+
+    def test_host_login(self):
+        code, text, _ = self.check(login=str(ms(20)), host_days=3)
+        self.assertEqual(code, 0)
+        (msg,) = self.pushed()
+        self.assertIn("sur l’hôte\nÀ faire sur l’hôte : claude auth login, puis redémarrer le service maestro", msg["body"])
+        code, text, _ = self.check(login=str(ms(20)), host_days=-1)
+        self.assertEqual((code, self.pushed()), (1, []))
+        self.assertIn("A FAIRE :\n- Maestro (hôte) : reconnecter", text)
+
+    def test_reminder_that_reaches_nobody_fails_the_check(self):
+        for args, env, why in (({"devices": 0}, {}, "aucun appareil inscrit"), ({"subject": ""}, {}, "push_subject is empty"),
+                               ({}, {"PUSH_CODE": "403"}, "phone 0 : échec HTTP 403"), ({}, {"PUSH_CODE": "x"}, "ValueError")):
+            with self.subTest(why), unittest.mock.patch.dict(os.environ, env):
+                code, text, pc = self.check(login=str(ms(3)), **args)
+                self.assertEqual((code, pc["state"]), (1, "ok"))
+                self.assertRegex(text, r"A FAIRE :\n- pc : connexion expire le .*\[notification non reçue : .*" + re.escape(why))
+        code, text, _ = self.again(PUSH_CODE="201")  # not counted as told: the next check sends it
+        self.assertEqual(code, 0)
+        self.assertIn("[notification envoyée]", text)
+
+    def test_one_device_out_of_two_is_enough(self):
+        self.assertEqual(self.check(login=str(ms(3)), devices=2)[0], 0)
+        self.assertEqual(len(self.pushed()), 2)
+
+    def test_reminder_and_failure_in_the_same_run(self):
+        code, text, _ = self.check(login="", error=True, result="OAuth session expired", host_days=3)
+        self.assertEqual((code, [m["tag"] for m in self.pushed()]), (1, ["login-maestro"]))
+        self.assertRegex(text, r"(?s)RAPPEL :\n- Maestro .*A FAIRE :\n- pc : ERREUR")
 
     def test_declared_date_without_token_is_ignored(self):
         code, text, pc = self.check({"token_until": day(-3)}, login=str(ms(20)))
@@ -101,9 +185,11 @@ class DailyCheck(unittest.TestCase):
         self.healthy_text(text)
 
     def test_token_near_its_end(self):
-        for n in (10, -2):
+        for n, want in ((10, 0), (-2, 1)):
             code, text, pc = self.check({"token_until": day(n)}, login="one-year-token")
-            self.assertEqual((code, pc["state"]), (1, "ok"), n)
+            self.assertEqual((code, pc["state"]), (want, "ok"), n)
+            self.assertEqual([m["body"] for m in self.pushed()], [] if want else [
+                "pc\nÀ faire sur ce PC : claude setup-token, puis déclarer la nouvelle date de fin"], n)
             self.assertIn("pc : jeton d’un an à renouveler avant le " + day(n), text)
             self.assertNotIn("claude auth login", text)
 

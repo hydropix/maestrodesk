@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Daily check of the Claude logins of Maestro and of the worker PCs.
 
-Non-zero exit (=> mail alert via OnFailure) if:
-  - Maestro's login expires in less than WARN_DAYS days or has expired;
-  - a reachable PC answers with an authentication error, or its login expires soon;
-  - a PC signed in with a one-year token (docs/worker-token.md) is within TOKEN_WARN_DAYS days of its declared end.
+Non-zero exit (=> failure alert via OnFailure) if:
+  - Maestro's login has expired or cannot be read;
+  - a reachable PC answers with an error, or its login has expired;
+  - a PC signed in with a one-year token (docs/worker-token.md) is past its declared end;
+  - a reminder (below) reached no device.
+Reminder = a login that expires in less than WARN_DAYS days (one-year token: TOKEN_WARN_DAYS): Web Push notification,
+at most one per day and per login (~/.dispatch/health-reminder.json), exit 0.
 A token without a declared end is only noted.
 A PC that is off or unreachable is only noted (no alert: it may legitimately be off).
 """
@@ -29,6 +32,8 @@ WARN_DAYS = 5
 TOKEN_WARN_DAYS = 14  # one-year token: also the threshold of the badge of the desk (`warn_days` of health.json)
 now = dt.datetime.now(dt.timezone.utc)
 problems, lines = [], []
+reminders = []  # logins that expire soon: {key, text (line of the journal), message (notification)}
+REMINDED = server.HOME / "health-reminder.json"  # {key of the login: day of its last notification}
 # Read by the web interface. DAILY reading (8 am) of the logins: never the "reachable" state of the moment
 # (incident of 2026-12-09: home PC believed offline at 11 am from the 8 am reading) → metrics.json.
 status = {"checked": now.isoformat(timespec="seconds"),
@@ -82,6 +87,54 @@ def token_status(machine: dict) -> dict:
     return {"login": "token", "warn_days": TOKEN_WARN_DAYS, **({"expires": end.isoformat()} if end else {})}
 
 
+def expiring(key: str, where: str, account: str | None, exp: dt.datetime, text: str, todo: str) -> None:
+    """A login close to its end is a reminder; past its end, it is a failure like any other."""
+    if exp <= now:
+        problems.append(text)
+        return
+    n = (exp.astimezone().date() - now.astimezone().date()).days
+    when = i18n.t("health.push_aujourdhui") if n < 1 else i18n.t("health.push_demain") if n == 1 else i18n.t("health.push_dans_jours", n)
+    who = i18n.t("health.push_compte_machine", account, where) if account else where
+    reminders.append({"key": key, "text": text, "message": {
+        "title": i18n.t("health.push_titre", when), "body": f"{who}\n{todo}", "tag": f"login-{key}", "url": "/"}})
+
+
+def notify(message: dict) -> str:
+    """Send one reminder to the subscribed devices. Returns why nobody got it, "" if at least one device did."""
+    try:
+        import webpush
+        ok, errors = webpush.send_all(message, ttl=24 * 3600, topic=message["tag"])  # until the next check
+    except Exception as e:  # whatever the cause, the reminder must come out another way
+        return f"{type(e).__name__}: {e}"
+    return "" if ok else " ; ".join(errors) or i18n.t("health.aucun_appareil")
+
+
+def remind() -> list[str]:
+    """Notify each login of `reminders` not notified today. What reached nobody goes to `problems`: the check fails, so
+    the failure alert carries it. Returns the lines of the others, for the journal."""
+    today = now.astimezone().date().isoformat()
+    try:
+        saved = json.loads(REMINDED.read_text(encoding="utf-8"))
+        sent = {k: d for k, d in saved.items() if d == today}
+    except (OSError, ValueError, AttributeError):
+        sent = {}
+    told = []
+    for r in reminders:
+        why = "" if r["key"] in sent else notify(r["message"])
+        if why:
+            problems.append(i18n.t("health.rappel_non_recu", r["text"], why))
+            continue
+        told.append(i18n.t("health.deja_notifie", r["text"]) if r["key"] in sent else i18n.t("health.notifie", r["text"]))
+        sent[r["key"]] = today
+    if reminders:
+        tmp = REMINDED.with_name(REMINDED.name + ".tmp")
+        tmp.write_text(json.dumps(sent, indent=2), encoding="utf-8")
+        tmp.replace(REMINDED)
+    return told
+
+
+config = server.load_config()
+
 # 1. Maestro's login (host)
 try:
     oauth = json.loads((Path.home() / ".claude/.credentials.json").read_text())["claudeAiOauth"]
@@ -90,14 +143,16 @@ try:
     status["maestro"] = {"state": "ok", "expires": exp.isoformat()}
     lines.append(i18n.t("health.maestro_homelab_connexion_valable_jusqu_", format(exp, '%Y-%m-%d'), format(left, '.0f')))
     if left < WARN_DAYS:
-        problems.append(i18n.t("health.maestro_homelab_reconnecter_ssh_t_homela", format(exp, '%Y-%m-%d')))
+        expiring("maestro", i18n.t("health.push_hote"), server.producer_account(config), exp,
+                 i18n.t("health.maestro_homelab_reconnecter_ssh_t_homela", format(exp, '%Y-%m-%d')),
+                 i18n.t("health.push_faire_hote"))
 except Exception as e:  # file missing or unknown format
     status["maestro"] = {"state": "error"}
     problems.append(i18n.t("health.maestro_homelab_connexion_illisible", e))
 
 # 2. Each PC: mini claude -p
 args = ["-p", "--output-format", "stream-json", "--verbose", "--model", "haiku", "--no-session-persistence"]
-for name, machine in server.load_config()["machines"].items():
+for name, machine in config["machines"].items():
     local = machine.get("transport") == "local"  # the host: claude and Maestro's login
     cmd = [machine.get("claude", "claude"), *args] if local else \
         ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", machine["host"],
@@ -150,7 +205,8 @@ for name, machine in server.load_config()["machines"].items():
             left = days_left(exp)
             msg += i18n.t("health.jeton_valable", format(exp, '%Y-%m-%d'), format(left, '.0f'))
             if left < TOKEN_WARN_DAYS:
-                problems.append(i18n.t("health.jeton_a_renouveler", name, format(exp, '%Y-%m-%d')))
+                expiring(f"pc-{name}", name, machine.get("account"), exp,
+                         i18n.t("health.jeton_a_renouveler", name, format(exp, '%Y-%m-%d')), i18n.t("health.push_faire_jeton"))
         elif machine.get("token_until"):
             msg += i18n.t("health.jeton_date_illisible", machine["token_until"])
         else:
@@ -160,12 +216,18 @@ for name, machine in server.load_config()["machines"].items():
         status["machines"][name]["expires"] = exp.isoformat()
         msg += i18n.t("health.connexion_valable_jusqu_au_j", format(exp, '%Y-%m-%d'), format(left, '.0f'))
         if left < WARN_DAYS:
-            problems.append(i18n.t("health.connexion_expire_le_lancer_claude_auth", name, format(exp, '%Y-%m-%d')))
+            expiring(f"pc-{name}", name, machine.get("account"), exp,
+                     i18n.t("health.connexion_expire_le_lancer_claude_auth", name, format(exp, '%Y-%m-%d')),
+                     i18n.t("health.push_faire_pc"))
     lines.append(msg)
 
 (server.HOME / "health.json").write_text(json.dumps(status, indent=2), encoding="utf-8")
+told = remind()
 print("\n".join(lines))
+if told:
+    print("\n" + i18n.t("health.rappel") + "\n- " + "\n- ".join(told))
 if problems:
     print("\n" + i18n.t("health.a_faire") + "\n- " + "\n- ".join(problems))
     sys.exit(1)
-print(("\n" + i18n.t("health.tout_est_en_ordre")))
+if not told:
+    print(("\n" + i18n.t("health.tout_est_en_ordre")))
