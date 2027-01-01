@@ -271,11 +271,17 @@ running, unread = [], []
 if source in ("startup", "resume"):
     try:
         recent = time.time() - 3 * 86400
-        for td in sorted((DHOME / "tasks").iterdir(), reverse=True):
+        rows = []  # by start date: the name (MMDD-HHMMSS-xxxx) has no year
+        for td in (DHOME / "tasks").iterdir():
             if not TASK_ID.match(td.name) or not (td / "meta.json").is_file() or td.stat().st_mtime < recent:
                 continue
             meta = load(td / "meta.json", {}) or {}
-            label = f"{td.name} ({meta.get('project', '?')})"
+            at = str(meta.get("started"))
+            if not re.match(r"\d{4}-\d\d-\d\d \d\d:", at):
+                at = f"{dt.datetime.fromtimestamp((td / 'meta.json').stat().st_mtime):%Y-%m-%d %H:%M:%S}"
+            rows.append((at, td.name, td, meta))
+        for _, name, td, meta in sorted(rows, key=lambda r: r[:2], reverse=True):
+            label = f"{name} ({meta.get('project', '?')})"
             if not (td / "exit").exists():
                 running.append(label)
             elif not (td / "notified").exists() and not meta.get("seen"):

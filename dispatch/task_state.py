@@ -13,7 +13,7 @@ import i18n
 from reports import question_of
 from runner import BG_WAIT, GRACE, _on_host, _proc_stat, stop_worker, user_bus_env
 from stream_out import read_output
-from task_store import TASKS, read_meta, write_meta
+from task_store import TASKS, read_meta, start_key, write_meta
 
 
 BG_DONE = {"completed", "stopped", "failed", "killed", "cancelled", "error"}
@@ -290,18 +290,17 @@ def _in_queue(d: Path, meta: dict) -> bool:
 
 def session_task(session: str | None, but: str | None = None) -> str | None:
     """Running task (other than `but`) that uses the session, the most recent first; None = free."""
-    if not session:
-        return None
-    for d in sorted(TASKS.iterdir(), reverse=True):
+    runs = []
+    for d in TASKS.iterdir() if session else ():
         if d.name == but or not (d / "meta.json").exists() or (d / "exit").exists():
             continue
         try:
             meta = read_meta(d)
             if meta.get("session_id") == session and not meta.get("cancelled") and state_of(d) == "running":
-                return d.name
+                runs.append(start_key(d, meta.get("started")))
         except (OSError, ValueError):  # one unreadable task never stops the queue
             continue
-    return None
+    return max(runs)[1] if runs else None
 
 
 def session_last(session: str | None) -> str | None:
@@ -313,5 +312,5 @@ def session_last(session: str | None) -> str | None:
         except (OSError, ValueError):
             continue
         if meta.get("session_id") == session and not meta.get("queued"):
-            runs.append((meta.get("started") or "", d.name))
+            runs.append(start_key(d, meta.get("started")))
     return max(runs)[1] if runs else None

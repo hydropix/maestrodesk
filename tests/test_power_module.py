@@ -264,6 +264,24 @@ class Server(unittest.TestCase):
         self.assertEqual([x["id"] for x in d.until("new_work")["busy"]], [b])
         self.assertEqual(d.log(), "", "rien d'envoyé")
 
+    def test_work_of_january_after_300_tasks_of_december(self):
+        """Ids have no year: by name, the running task of January would come after TASKS_READ tasks of December."""
+        d = self.desk(DELAY=0)
+
+        def put(tid, started, done):
+            p = d.home / "tasks" / tid
+            p.mkdir(parents=True)
+            (p / "meta.json").write_text(json.dumps({"task_id": tid, "project": "alpha", "machine": "pc-a", "started": started, "title": "Rendu", "prompt_preview": "Rendu"}))
+            if done:
+                (p / "out.json").write_text(json.dumps({"type": "result", "result": "Fait.", "is_error": False}))
+                (p / "exit").write_text("0")
+        for i in range(power.TASKS_READ + 20):
+            put(f"1231-{i // 60:02d}{i % 60:02d}00-{i:04x}", f"2026-12-31 {i // 60:02d}:{i % 60:02d}:00", True)
+        put("0101-001000-00bb", "2027-01-01 00:10:00", False)
+        self.assertEqual([b["id"] for b in d.post("check", {"machine": "pc-a"})[1]["busy"]], ["0101-001000-00bb"])
+        self.assertEqual(d.post("start", {"machine": "pc-a", "seen": []})[0], 409)
+        self.assertEqual(d.log(), "", "rien d'envoyé")
+
     def test_taken_out_during_the_delay(self):
         d = self.desk(DELAY=0.8)
         d.post("start", {"machine": "pc-a", "seen": []})

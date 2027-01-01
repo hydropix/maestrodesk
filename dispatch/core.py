@@ -163,7 +163,7 @@ _part("remote_cmd")
 from remote_cmd import (JOB_CS, MARK_OK, STOP_PS, STOP_SH, STOP_TIMEOUT, TASK_MARK, job_launcher,  # noqa: E402,F401
                         parse_stop, remote_command, stop_command, stop_marks, win_arg)
 _part("task_store")
-from task_store import (HOME, CONFIG, TASKS, OUTPUTS, load_config, save_config, task_dir, read_meta, write_meta)  # noqa: E402,F401
+from task_store import (HOME, CONFIG, TASKS, OUTPUTS, load_config, save_config, task_dir, read_meta, start_key, write_meta)  # noqa: E402,F401
 _part("stream_out")
 from stream_out import (_OUT_CACHE, OUT_CACHE_MAX, OUT_CHUNK, _lines_back, _result_obj, read_output, run_model)  # noqa: E402,F401
 _part("denials")
@@ -809,8 +809,8 @@ def _tasks_meta():
 
 def card_latest(task_id: str) -> str | None:
     """Most recent send-back of the question of task_id that stands in for it, otherwise None."""
-    ids = [o.name for o, m in _tasks_meta() if m.get("card_return") == task_id and card_holds(o, m, state_of(o))]
-    return max(ids, default=None)
+    ids = [start_key(o, m.get("started")) for o, m in _tasks_meta() if m.get("card_return") == task_id and card_holds(o, m, state_of(o))]
+    return max(ids)[1] if ids else None
 
 
 def card_answered(task_id: str, desk: bool = True) -> str:
@@ -1414,10 +1414,7 @@ def launcher_lost_text(meta: dict) -> str:
 def tasks(only_active: bool = True, project: str | None = None) -> str:
     """State of the tasks. only_active=True: running, plus the finished ones not yet read."""
     rows = []
-    for d in sorted(TASKS.iterdir(), reverse=True):
-        if not (d / "meta.json").exists():
-            continue
-        meta = read_meta(d)
+    for d, meta in sorted(_tasks_meta(), key=lambda x: start_key(x[0], x[1].get("started")), reverse=True):
         if project and meta["project"] != project:
             continue
         st = state_of(d)
@@ -1463,7 +1460,7 @@ def tasks(only_active: bool = True, project: str | None = None) -> str:
             flag += subagent_flag(d) + denials_flag(d)
         flag += _settings(meta)
         rows.append(f"- {meta['task_id']} | {meta['project']} @ {meta['machine']} | {st}{flag} | "
-                    f"{i18n.t('core.depuis_depart', meta['started'])} | {meta['prompt_preview'][:80]!r}")
+                    f"{i18n.t('core.depuis_depart', meta.get('started') or '?')} | {meta['prompt_preview'][:80]!r}")
     # Current time: the Producer only has the date (Claude Code) and writes dated `when` (audit of 2026-12-10)
     now = time.strftime(i18n.t("core.maintenant_y_m_d_h_m"))
     return now + "\n" + ("\n".join(rows) or i18n.t("core.aucune_tache"))

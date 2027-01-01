@@ -8,7 +8,7 @@ from pathlib import Path
 
 import i18n
 from runner import _on_host, stop_remote
-from task_store import TASKS, load_config, read_meta, write_meta
+from task_store import TASKS, load_config, read_meta, start_key, write_meta
 
 LOST_WATCH = 7 * 86400  # s after the end of a task during which its worker is still looked for
 
@@ -69,7 +69,7 @@ def lost_workers(projects: list[str], session: str | None = None) -> list[Path]:
         sid = meta.get("session_id")
         if not sid or meta.get("queued") or (session and sid != session):
             continue
-        last[sid] = max(last.get(sid, ("", "")), (meta.get("started") or "", d.name))
+        last[sid] = max(last.get(sid, ("", "")), start_key(d, meta.get("started")))
         if not session and meta.get("project") not in projects and _folder(cfg, meta.get("project")) not in folders:
             continue
         try:
@@ -77,7 +77,7 @@ def lost_workers(projects: list[str], session: str | None = None) -> list[Path]:
                 found.append((sid, d))
         except OSError:  # no `exit`: still running
             continue
-    return sorted(d for sid, d in found if last[sid][1] == d.name)
+    return [d for _, d in sorted((last[sid], d) for sid, d in found if last[sid][1] == d.name)]
 
 
 def release_before(projects: list[str], session: str | None = None) -> list[dict]:

@@ -290,7 +290,8 @@ class Reader:
         gone = gone if isinstance(gone, dict) else {}
         row = {"id": meta["task_id"], "state": st, "title": app.task_title(d, meta), "project": meta["project"], "machine": meta["machine"],
                "ended": ended, "started": began, "duration": (ended or time.time()) - began, "parent": meta.get("parent"),
-               "session": meta.get("session_id"), "order": d.name, "dismissed": bool(meta.get("dismissed")), "resumed": gone.get("resumed"),
+               "session": meta.get("session_id"), "order": f"{meta['started']} {d.name}",  # never the name alone: no year
+               "dismissed": bool(meta.get("dismissed")), "resumed": gone.get("resumed"),
                "lost": st in ("failed", "interrupted") and bool(gone) and not gone.get("back") and not gone.get("resumed"),
                "blocked": ((core.blocked_of(d, st) or {}).get("since") if st == "running" else None),
                "queue": {"wait": q.get("wait"), "waited": q.get("waited_s")} if isinstance(q, dict) else None,

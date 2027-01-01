@@ -17,7 +17,7 @@ from lost_workers import release
 from runner import TASK_DENIED, launch_local, launch_remote, stop_remote, stop_worker
 from stream_out import read_output
 from task_state import interruption_of, state_of
-from task_store import TASKS, load_config, read_meta, write_meta
+from task_store import TASKS, load_config, read_meta, start_key, write_meta
 
 obsolete_check = survival_block = None  # set by core.py: rules of quota_routing.py, which imports this part
 
@@ -474,12 +474,15 @@ def meeting_list(limit: int = 60) -> list[dict]:
     non-archived, plus **all** the archived (kept indefinitely, always findable)."""
     if not MEETINGS.is_dir():
         return []
-    res, n = [], 0
-    for d in sorted(MEETINGS.iterdir(), reverse=True):
-        if not (d / "meeting.json").exists():
-            continue
+    res, n, found = [], 0, []
+    for d in MEETINGS.iterdir():
         try:
             m = read_meeting(d)
+            found.append((start_key(d, m.get("created"), "meeting.json"), d, m))
+        except (OSError, ValueError, AttributeError):  # no meeting.json, unreadable
+            continue
+    for _, d, m in sorted(found, key=lambda x: x[0], reverse=True):
+        try:
             if not m.get("archived"):
                 if n >= limit:
                     continue

@@ -26,6 +26,8 @@ strings, not translated; see the i18n page.
 ## Life of a task
 
 - Id `MMDD-HHMMSS-xxxx`, folder `~/.dispatch/tasks/<id>/` (`prompt.txt`, `out.json`, `err.log`, `exit`, `meta.json`).
+  The id has no year: every list is sorted by start date (`started` of `meta.json`, `created` for a meeting; missing or
+  unreadable: date of the file), then by id within the same second (`task_store.start_key`, `task_view.task_dirs`).
 - The prompt goes through **stdin**, never as an argument. The command is `ssh -o BatchMode=yes <alias> ...` for a
   PC, a transient `systemd-run --user` unit for the host; `claude -p --output-format stream-json --verbose
   --permission-mode <mode> [--allowedTools ...] --disallowedTools <TASK_DENIED + guards>` ([guards](guards.md)) with

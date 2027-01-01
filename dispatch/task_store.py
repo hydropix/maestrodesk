@@ -3,6 +3,7 @@ Files of dispatch on the host: paths under $DISPATCH_HOME, registry `config.json
 task."""
 import json
 import os
+import time
 import uuid
 from pathlib import Path
 
@@ -47,6 +48,19 @@ def read_meta(d: Path) -> dict:
         except OSError:
             pass
     return meta
+
+
+def start_key(d: Path, started, file: str = "meta.json") -> tuple[str, str]:
+    """Sort key of a task or meeting folder: (start date, name). Never the name alone: MMDD-HHMMSS-xxxx has no year. `started`
+    missing or unreadable: date of `file`."""
+    fmt = "%Y-%m-%d %H:%M:%S"
+    try:
+        return time.strftime(fmt, time.strptime(started, fmt)), d.name
+    except (TypeError, ValueError):
+        try:
+            return time.strftime(fmt, time.localtime((d / file).stat().st_mtime)), d.name
+        except OSError:  # folder just removed
+            return "", d.name
 
 
 def write_meta(d: Path, meta: dict) -> None:

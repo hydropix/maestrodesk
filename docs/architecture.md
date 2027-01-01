@@ -285,7 +285,7 @@ cache. Last lines: `tail -n 5 ~/.dispatch/web/web-memory.jsonl`.
 | `denials` | Permission refusals of a worker, read from `out.json`: list, flag of `tasks`, lines of `task_result` |
 | `desk_tools` | Tools of the Producer on the web desk: calls to the desk's API, journal, windows, post-its, mind maps ([desk tools](desk-tools.md)) |
 | `reports` | Reading of a worker's report and messages: `QUESTION:` and its options, report cut for `task_result`, `ATTENTE:` / `REPRISE:` of a blocked task ([tasks](tasks.md#blocked-tasks)) |
-| `task_store` | Paths under `$DISPATCH_HOME`, registry `config.json`, folder and `meta.json` of a task |
+| `task_store` | Paths under `$DISPATCH_HOME`, registry `config.json`, folder and `meta.json` of a task, sort key of the lists (`start_key`) |
 | `stream_out` | Reading of a task's `out.json`: final `result` (only the appended part read again), model of the `init` event |
 | `token_usage` | Context, tokens and API-equivalent cost of a task (desk gauges), price of the prompt cache: warnings and refusal of a follow-up ([tasks](tasks.md#consumption)) |
 | `machine_state` | State of a machine before a launch: reachable, project's folder, same repository elsewhere, reservable memory ([memory](memory.md)) |

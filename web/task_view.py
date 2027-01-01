@@ -85,9 +85,29 @@ def dismissed_of(meta):
     return {"at": str(d.get("at", "")), "note": str(d.get("note", ""))} if isinstance(d, dict) else None
 
 
+_STARTED = {}  # folder name -> start date of the task ("YYYY-MM-DD HH:MM:SS"), which does not change once it is launched
+
+
+def _started(d):
+    """Start date of a task, sortable. Missing or unreadable: date of its meta.json, asked again at the next reading."""
+    at = _STARTED.get(d.name)
+    if at is None:
+        try:
+            meta = dispatch.read_meta(d)
+            at = time.strftime("%Y-%m-%d %H:%M:%S", time.strptime(meta["started"], "%Y-%m-%d %H:%M:%S"))
+            if not meta.get("queued"):  # queued: dated again when it is launched
+                _STARTED[d.name] = at
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            try:
+                at = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime((d / "meta.json").stat().st_mtime))
+            except OSError:  # folder just removed
+                at = ""
+    return at
+
+
 def task_dirs():
-    """Task folders, from most recent to oldest."""
-    return sorted((d for d in dispatch.TASKS.iterdir() if (d / "meta.json").exists()), reverse=True)
+    """Task folders, from most recent to oldest. By start date: the name (MMDD-HHMMSS-xxxx) has no year."""
+    return sorted((d for d in dispatch.TASKS.iterdir() if (d / "meta.json").exists()), key=lambda d: (_started(d), d.name), reverse=True)
 
 
 def _answers(d, meta, st=None):

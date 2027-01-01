@@ -259,11 +259,12 @@ class TestCartesPc(unittest.TestCase):
         b = self.b
         self.load()
         js = lambda e: b.js(e)  # noqa: E731
-        # "Active" card: 3 running tasks (2 of the same project) + 1 meeting = 4 lines, each with its identifier
+        # "Active" card: 3 running tasks (2 of the same project) + 1 meeting = 4 lines, each with its identifier; oldest start
+        # first (12, 5 then 3 min ago), whatever the identifiers
         rows = js("""[...document.querySelectorAll('[data-obj="m:actif"] .machine .runs .prow')].map((e) => [e.dataset.task || e.dataset.meet, e.querySelector('.pt')?.textContent])""")
-        self.assertEqual([r[0] for r in rows], ["1209-080002-0002", "1209-080003-0003", "1209-080007-0007", "r1209-210000-aaaa"])
+        self.assertEqual([r[0] for r in rows], ["1209-080002-0002", "1209-080007-0007", "1209-080003-0003", "r1209-210000-aaaa"])
         self.assertIn("collisions du ponton", rows[0][1])
-        self.assertIn("second lot", rows[2][1])
+        self.assertIn("second lot", rows[1][1])
         self.assertIn("Plan du rapport", rows[3][1])
         # Running meeting shown only once: its tile, no 2nd line in the "Réunions" tab (Director, 2026-12-09)
         self.assertEqual(js("""document.querySelectorAll('[data-obj="m:actif"] .m-meet [data-open-meet="r1209-210000-aaaa"]').length"""), 0)
