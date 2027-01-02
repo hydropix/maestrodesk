@@ -12,6 +12,7 @@
   nothing moves), « + » on hover, chevron folds (hidden count) and unfolds, menu « Couleur », pasted list given back
   by « Copier en texte ».
   test_bar_in_frame: the title bar stays in the band of its frame when the interface is scaled (--ui-k < 1).
+  test_menu_under_pointer: the context menu opens at the pointer at 100 % and below, and stays whole near the edges.
   Step 6 (test_proposals, reduced motion): proposals injected through the API (as the Producer's tool does): badge on
   the card, preview (dashed adds, struck delete, old text of a rename, ghost link of a move), × of an add takes its
   child with it, « Rétablir », « Tout accepter » (server map, toast), Ctrl+Z undoes the acceptance in one step (saved,
@@ -400,6 +401,49 @@ class TestMindmapUi(unittest.TestCase):
             with self.subTest(width=w, dpr=dpr):
                 for got, want in zip(b.js(gaps), (6, 6, 0, 0)):
                     self.assertAlmostEqual(got, want, delta=1.5)
+        self.assertEqual(b.js("window.__errs"), [])
+
+    def test_menu_under_pointer(self):
+        """The context menu opens at the pointer whatever the interface scale, and stays whole near the right and bottom."""
+        b = self.b
+        mid = http(self.s.base, "/api/mindmaps", [{"op": "new", "title": "Plan", "text": "- A\n- B", "by": "director"}])["ids"][0]
+        self.load(1300, 900, calm=True)
+        b.js(f"MMUI.openCard('{mid}')")
+        b.wait(f"objs.has('m:{mid}')", 5)
+        for w, h, scaled in ((1300, 900, True), (1900, 1000, False)):
+            b.screen(w, h)
+            b.wait(f"innerWidth === {w} && (uiK() < 1) === {json.dumps(scaled)}", 5)
+            if not b.js("!!MMUI.st.open"):
+                b.js(f"MMUI.unfold('m:{mid}')")
+            b.wait("!!MMUI.st.open && !!MMUI.st.open.lay", 5)
+            b.wait("!T", 20)
+            for where, tx, ty in (("middle", w * 0.55, h * 0.3), ("corner", w - 90, h - 90)):
+                with self.subTest(width=w, where=where):
+                    if b.js("!!document.querySelector('.mmap-menu')"):  # left open by a failed case: it would eat the drag
+                        self.key("Escape")
+                    # pan the map (drag on the veil) until node B is at the target point
+                    p0 = self.at("B")
+                    dx, dy = tx - p0[0], ty - p0[1]
+                    # a veil point from which the whole drag stays inside the window
+                    v = b.js(f"(() => {{ for (let y = 60; y < {h} - 10; y += 23) for (let x = 20; x < {w} - 10; x += 29) {{ const X = x + ({dx}), Y = y + ({dy}); if (X > 5 && X < {w} - 5 && Y > 5 && Y < {h} - 5 && document.elementFromPoint(x, y)?.classList.contains('mmap-veil')) return [x, y]; }} return null; }})()")
+                    self.assertTrue(v, "no veil point to drag from")
+                    self.mouse(v[0], v[1], v[0] + dx, v[1] + dy)
+                    x, y = self.at("B")
+                    self.assertAlmostEqual(x, tx, delta=5)
+                    self.assertAlmostEqual(y, ty, delta=5)
+                    for t, buttons in (("mousePressed", 2), ("mouseReleased", 0)):
+                        b.page("Input.dispatchMouseEvent", type=t, x=x, y=y, button="right", buttons=buttons, clickCount=1)
+                    b.wait("!!document.querySelector('.mmap-menu')", 3)
+                    self.shot(f"mindmap-menu-{where}-{w}.png")
+                    left, top, right, bottom, vw, vh = b.js("(() => { const r = document.querySelector('.mmap-menu').getBoundingClientRect(), v = vp.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom, v.right, v.bottom]; })()")
+                    if where == "middle":  # room on the right and below: top left corner under the pointer
+                        self.assertAlmostEqual(left, x, delta=1.5)
+                        self.assertAlmostEqual(top, y, delta=1.5)
+                    else:  # no room: 8 px from the right and bottom edges
+                        self.assertAlmostEqual(right, vw - 8, delta=1.5)
+                        self.assertAlmostEqual(bottom, vh - 8, delta=1.5)
+                    self.key("Escape")
+                    b.wait("!document.querySelector('.mmap-menu')", 3)
         self.assertEqual(b.js("window.__errs"), [])
 
     def test_drag_fold_copy(self):

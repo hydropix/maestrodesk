@@ -850,8 +850,9 @@ const MMUI = (() => {
     const r = vp.getBoundingClientRect();
     let x, y;
     if (at) { x = at[0] - r.left; y = at[1] - r.top; } else { const e = s.els.get(id).getBoundingClientRect(); x = e.left - r.left + Math.min(e.width, 40); y = e.bottom - r.top + 4; }
-    x = Math.max(8, Math.min(x, r.width - m.offsetWidth - 8)); y = Math.max(8, Math.min(y, r.height - m.offsetHeight - 8));
-    m.style.left = x + 'px'; m.style.top = y + 'px';
+    const k = uiK(), w = m.offsetWidth * k, h = m.offsetHeight * k; // the menu is in #vp: CSS zoom --ui-k (desk-dom.js)
+    x = Math.max(8, Math.min(x, r.width - w - 8)); y = Math.max(8, Math.min(y, r.height - h - 8));
+    m.style.left = x / k + 'px'; m.style.top = y / k + 'px';
     m.querySelector('button')?.focus({ preventScroll: true });
   }
   function closeMenu(s, refocus) {
