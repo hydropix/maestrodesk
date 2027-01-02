@@ -69,7 +69,7 @@ def check(card, sig):
 
 
 class Talks:
-    def __init__(self, port, lang=lambda: "fr", clock=time.time):
+    def __init__(self, port, lang=lambda: "fr", clock=time.monotonic):
         self.port, self.lang, self.clock = port, lang, clock
         self.lock = threading.RLock()
         self.talks = {}

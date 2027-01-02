@@ -24,6 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 import lang_fr  # noqa: E402,F401  (French texts checked)
+import steady_clock  # noqa: E402  (a sentence is dated, then compared with the opening of the screen)
 
 try:
     import fcntl  # noqa: F401
@@ -124,7 +125,7 @@ def line(kind, uuid, text, when):
 
 
 class Desk:
-    """app.py with the module, a transcript and an instance folder; its output is kept."""
+    """app.py with the module, a transcript and an instance folder, on the clock of the test; its output is kept."""
 
     def __init__(self, url, modules="speak", settings=None, messages=(), quiet="0-0", env=None):
         self.tmp = tempfile.TemporaryDirectory(prefix="speak-inst-")
@@ -133,7 +134,7 @@ class Desk:
         popen, log = subprocess.Popen, self.log
 
         def kept(cmd, **kw):
-            return popen(cmd, **{**kw, "stdout": log, "stderr": log})
+            return popen([cmd[0], steady_clock.__file__, *cmd[1:]], **{**kw, "stdout": log, "stderr": log})
         tl.subprocess.Popen = kept
         try:
             self.w = tl.WebServer(extra_env={"MAESTRO_MODULES": modules, "MAESTRO_SPEAK_URL": url, "MAESTRO_INSTANCE": self.tmp.name, "MAESTRO_QUIET_HOURS": quiet, **(env or {})})
@@ -194,6 +195,11 @@ class Server(unittest.TestCase):
         with wave.open(io.BytesIO(body)) as w:  # real length in the header
             self.assertEqual((w.getframerate(), w.getnchannels(), w.getsampwidth(), w.getnframes()), (RATE, 1, 2, 5 * int(RATE * 0.08)))
         self.assertEqual(self.v.texts, ["Second alinéa du message, avec deux phrases."])
+
+    def test_desk_on_the_clock_of_the_test(self):
+        """Not on the one of the machine, which may step back (tests/steady_clock.py)."""
+        d = self.serve(env={steady_clock.ENV: repr(time.time() - time.monotonic() + 1000)})
+        self.assertAlmostEqual(d.call("/api/state")[1]["now"], time.time() + 1000, delta=60)
 
     def test_text_in_no_output(self):
         d = self.serve()

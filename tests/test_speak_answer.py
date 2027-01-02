@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 import lang_fr  # noqa: E402,F401  (French texts checked)
 import test_speak_module as sm  # noqa: E402
+import steady_clock  # noqa: E402
 
 for d in ("dispatch", "modules/speak"):
     sys.path.insert(0, str(ROOT / d))
@@ -208,6 +209,7 @@ class Dialogue(unittest.TestCase):
         self.assertRaises(converse.Refused, self.t.send, "unknown", 1)
         now[0] += converse.KEEP + 1
         self.assertRaises(converse.Refused, self.t.send, self.id, self.s["step"])
+        self.assertIs(converse.Talks(self.p).clock, time.monotonic)  # a silence is measured whatever the time of day does
 
     def test_not_for_the_voice(self):
         self.assertIsNone(self.talk(click=True))
@@ -385,7 +387,7 @@ class OnTheDesk(unittest.TestCase):
         (d / "prompt.txt").write_text("# Menu\n\nTexte.", encoding="utf-8")
         (d / "meta.json").write_text(json.dumps({"task_id": d.name, "project": "demo", "machine": "pc", "session_id": "s1", "started": time.strftime("%Y-%m-%d %H:%M:%S")}), encoding="utf-8")
         (d / "out.json").write_text(json.dumps({"type": "result", "subtype": "success", "is_error": False, "session_id": "s1", "result": "Fait.\n\nQUESTION: Quelle couleur ?\nA : Rouge — vif\nB : Bleu"}), encoding="utf-8")
-        (d / "exit").write_text("0")
+        steady_clock.put(d / "exit", "0")
         self.assertEqual(self.ask(f"<!-- say? {d.name}: Rouge ou bleu ? -->"), "3;1.5")
         s = self.call("/hear", text="la première")[1]
         self.assertEqual(self.call("/answer", step=s["step"])[1], {"sent": True})

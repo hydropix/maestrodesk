@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "tests"), str(ROOT / "modules" / "speak")]
 import announce  # noqa: E402
 import test_speak_module as sm  # noqa: E402
+import steady_clock  # noqa: E402
 import watch  # noqa: E402
 
 TEXTS = {lg: json.loads((ROOT / "i18n" / f"{lg}.json").read_text(encoding="utf-8")) for lg in ("fr", "en")}
@@ -427,11 +428,11 @@ class Fakes:
         return d
 
     def end(self, d, result="Fait.", code="0"):
-        (d / "out.json").write_text(out(result), encoding="utf-8")
-        (d / "exit").write_text(code)
+        steady_clock.put(d / "out.json", out(result))
+        steady_clock.put(d / "exit", code)  # its date = end of the task
 
     def block(self, d, action="Ferme l'éditeur"):
-        (d / "out.json").write_text(json.dumps({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": f"ATTENTE: {action}"}]}}) + "\n", encoding="utf-8")
+        steady_clock.put(d / "out.json", json.dumps({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": f"ATTENTE: {action}"}]}}) + "\n")
 
 
 @unittest.skipUnless(sm.tl and sm.tl.VENV_PY.exists(), "venv de dispatch absent")
