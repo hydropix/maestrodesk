@@ -3,14 +3,20 @@
 # Installing it, and what it does not stop: CONTRIBUTING.md, "Before every push".
 # Tests a throwaway clone of the pushed commit, so uncommitted changes and Windows worktrees do not matter. Files already
 # green (same git tree) are not tested again: <git dir>/quick-green. On Windows the suite runs in the default WSL distribution.
+# The output of a red, flaky or cut run stays in <git dir>/quick-logs, the newest 10: the next push does not erase it.
 set -u
 common=$(cd "$(git rev-parse --git-common-dir)" && pwd) || exit 1
-green=$common/quick-green log=$common/quick-last.log
+green=$common/quick-green last=$common/quick-last.log kept=$common/quick-logs
 say() { echo "pre-push: $*" >&2; }
 
 work=
 trap '[[ -n $work ]] && rm -rf "$work"' EXIT
 trap 'exit 130' INT TERM
+
+prune() { # only the newest 10 outputs stay (names start with the UTC time, so the glob lists oldest first)
+  local all=("$kept"/*.log)
+  ((${#all[@]} <= 10)) || rm -f "${all[@]:0:${#all[@]}-10}"
+}
 
 quick() { # commit → exit code of tests/run.sh rapide on it
   local jobs=()
@@ -30,12 +36,24 @@ while read -r _ sha ref _; do
   grep -qs "^$tree" "$green" && continue
   say "quick suite on ${sha:0:9} (a few minutes)…"
   unset $(git rev-parse --local-env-vars) # set by git for its hooks: they would point the clone at this repository
-  if ! quick "$sha"; then
+  mkdir -p "$kept" || exit 1
+  log=$kept/$(date -u +%Y%m%d-%H%M%S-%N)-${sha:0:9}.log # its own file: a push from another worktree does not write in it
+  quick "$sha"
+  rc=$?
+  [[ ! -f $log ]] || cp "$log" "$last"
+  prune
+  if ((rc)); then
     grep -aE '^(FAIL|ERROR): |^FAILED|^tests/run.sh: ' "$log" >&2 || tail -n 5 "$log" >&2
     say "REFUSED, the quick suite is not green on ${sha:0:9}. Whole output: $log"
     exit 1
   fi
   grep -aE '^(Total|FLAKY)' "$log" >&2
+  if grep -aq '^FLAKY' "$log"; then
+    grep -aE '^(FAIL|ERROR): |^[A-Za-z_][A-Za-z0-9_.]*(Error|Exception|Expired)(:|$)' "$log" | head -n 4 >&2
+    say "a module is flaky. Whole output, kept: $log"
+  else
+    rm -f "$log"
+  fi
   echo "$tree ${sha:0:9}" >>"$green"
   rm -rf "$work"; work=
 done

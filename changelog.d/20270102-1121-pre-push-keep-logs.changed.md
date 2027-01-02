@@ -1,0 +1,1 @@
+- Pre-push hook: the output of a red or flaky run is kept in `quick-logs/` of the git folder (newest 10) instead of\n  being erased by the next push, and a flaky run prints its first error lines. **Upgrading**: copy\n  `tools/git-hooks/pre-push` again where you installed it ([CONTRIBUTING.md](CONTRIBUTING.md#before-every-push)).\n

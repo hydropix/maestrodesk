@@ -89,7 +89,10 @@ git config --global includeIf."hasconfig:remote.*.url:$(git remote get-url origi
 - Allow 4 min (`MAESTRO_TESTS_JOBS=12` shortens it), and 10 min to the command that pushes. Files already green are not tested
   again: landing the same commit on `main` is immediate. If GitHub closed the connection meanwhile, push again.
 - Windows: `git` of Windows; the suite runs in the default WSL distribution.
-- Whole output of the last run: `quick-last.log` in the git folder. Browser tests are not run: see the full suite above.
+- Whole output of the last run: `quick-last.log` in the git folder. The output of a red or flaky run also stays in
+  `quick-logs/` there (newest 10, one file per run, named by UTC time and commit), so the next push does not erase it; a
+  flaky one also prints its first error lines. A run cut before its end leaves what it had written there, not in
+  `quick-last.log`. Browser tests are not run: see the full suite above.
 - `git push --no-verify` skips it: only for a throwaway branch meant to be red. A clone without the hook checks nothing.
 
 ### On GitHub
@@ -222,7 +225,10 @@ git push origin HEAD:main
   added after the green one has to be pushed and tested too. Only a commit with exactly the same files as a tested one
   passes without its own run (seen on 2026-12-29).
 - Afterwards, wait for the full suite on `main` (`gh run list --branch main --limit 1`, `gh run watch <id> -i 30 --exit-status`),
-  then delete the branch (`git push origin --delete <branch>`).
+  then delete the branch.
+- Before deleting a remote branch, check with `git ls-remote --heads origin <branch>` that it is still on the commit you
+  expect, and stop if it is not; then use the plain `git push origin --delete <branch>`, never a forced form such as
+  `--force-with-lease`.
 
 ### Pull requests from a fork (maintainer)
 

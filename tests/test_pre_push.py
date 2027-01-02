@@ -10,7 +10,8 @@ from pathlib import Path
 HOOK = Path(__file__).resolve().parent.parent / "tools/git-hooks/pre-push"
 FAKE = """[ "$1" = rapide ] || exit 2
 echo run >>"$COUNT"
-if [ -f red ]; then echo "FAIL: test_x (tests.test_x)"; echo "FAILED: test_x"; exit 1; fi
+if [ -f red ]; then echo "FAIL: test_x (tests.test_x)"; cat red; echo "FAILED: test_x"; exit 1; fi
+if [ -f flaky ]; then echo "ERROR: test_y (tests.test_y)"; echo "TimeoutError: not reached"; echo "FLAKY (retry): test_y"; fi
 echo "Total: 1 module(s)"
 """
 
@@ -51,6 +52,15 @@ class PrePush(unittest.TestCase):
     def far(self):
         return self.git("ls-remote", "origin").stdout
 
+    def logs(self):
+        """Every file the hook left in the git folder that holds the output of a run, oldest first."""
+        return [p.read_text() for p in sorted((self.repo / ".git/quick-logs").glob("*.log"))]
+
+    def red(self, mark):
+        (self.repo / "red").write_text(mark + "\n", encoding="utf-8")
+        self.commit(mark)
+        return self.git("push", "origin", "HEAD:topic", ok=False)
+
     def test_green_goes_and_is_tested_once(self):
         self.git("push", "origin", "HEAD:topic")
         self.assertIn("refs/heads/topic", self.far())
@@ -88,6 +98,32 @@ class PrePush(unittest.TestCase):
         self.git("commit", "-qm", "green", cwd=wt)
         self.git("push", "origin", "HEAD", cwd=wt)
         self.assertIn("refs/heads/topic", self.far())
+
+    def test_a_failed_log_survives_the_next_push(self):
+        r = self.red("first-failure")
+        (self.repo / "red").unlink()
+        self.commit("repaired")
+        self.git("push", "origin", "HEAD:topic")
+        kept = [p for p in (self.repo / ".git").rglob("*.log") if "first-failure" in p.read_text()]
+        self.assertEqual(len(kept), 1, "the output of the failed run is lost")
+        self.assertIn(kept[0].name, r.stderr)  # the refusal says where it is
+        self.assertEqual(len(self.logs()), 1)  # a clean run keeps nothing
+        self.assertEqual(self.git("status", "--porcelain", "--ignored").stdout, "")  # nothing to commit by mistake
+
+    def test_a_flaky_run_keeps_its_log_and_says_why(self):
+        (self.repo / "flaky").touch()
+        self.commit("flaky")
+        r = self.git("push", "origin", "HEAD:topic")
+        self.assertIn("ERROR: test_y (tests.test_y)", r.stderr)
+        self.assertIn("TimeoutError: not reached", r.stderr)
+        self.assertEqual(len(self.logs()), 1)
+        self.assertIn("TimeoutError: not reached", self.logs()[0])
+
+    def test_only_the_last_ten_logs_are_kept(self):
+        for i in range(12):
+            self.red(f"failure-{i:02}")
+        marks = [next(line for line in log.splitlines() if line.startswith("failure-")) for log in self.logs()]
+        self.assertEqual(marks, [f"failure-{i:02}" for i in range(2, 12)])
 
     def test_deletion_and_tag_are_not_tested(self):
         self.git("push", "origin", "HEAD:topic")
