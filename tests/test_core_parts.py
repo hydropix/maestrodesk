@@ -127,6 +127,9 @@ class Parts(Served):
                      "state_of", "SessionBusy", "NotQueued", "_LaunchLock", "_in_queue", "session_task", "session_last"):
             self.assertIs(getattr(core, name), getattr(sys.modules["task_state"], name), name)
             self.assertIs(getattr(self.server, name), getattr(core, name), name)
+        for name in ("attachment_list", "attachment_files"):
+            self.assertIs(getattr(core, name), getattr(sys.modules["handed_files"], name), name)
+            self.assertIs(getattr(self.server, name), getattr(core, name), name)
         for name in ("LOST_WATCH", "link_lost", "release", "lost_workers", "release_before", "released_note"):
             self.assertIs(getattr(core, name), getattr(sys.modules["lost_workers"], name), name)
             self.assertIs(getattr(self.server, name), getattr(core, name), name)

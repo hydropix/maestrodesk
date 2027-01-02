@@ -1,6 +1,7 @@
 """Director's attachments copied to a worker's PC: one mechanism for the desk (web/app.py worker_attachments: message
 to the lead, meetings) and for dispatch (core.run_task / follow_up `attachments=`). Files of the host's
-~/.dispatch/uploads/<YYYY-MM-DD>/<name> (web/uploads.py) go to <.dispatch/outputs>/pj-<day>/<name> on the PC.
+~/.dispatch/uploads/<YYYY-MM-DD>/<name> (web/uploads.py) go to <.dispatch/outputs>/pj-<day>/<name> on the PC; a file
+delivered by a task of the host (handed_files.py, dispatch only) to pj-<task_id>/<name>.
 docs/attachments.md"""
 import base64
 import gzip
@@ -19,6 +20,7 @@ PJ_DIR = "pj-{day}"  # under the PC's .dispatch/outputs: purged like a task's de
 MAX_ATTACH = 10  # files per message or task (like app.js PIECES_MAX)
 UPLOAD_MAX = 20 * 1024 * 1024  # like web/uploads.py MAX_SIZE
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+TASK_ID = re.compile(r"\d{4}-\d{6}-[0-9a-f]{4}")  # quota_routing.new_task_id
 log = logging.getLogger("maestro.files")
 
 
@@ -57,11 +59,8 @@ def _unreachable(stderr):
     return FileError(502, (i18n.t("srv.echec_ssh") + " ") + s.strip()[-300:])
 
 
-def upload_items(paths, root):
-    """Paths given by the Producer (run_task / follow_up `attachments`) -> [(Path, day, name)] for push_files.
-    Only an existing file of `root` (the host's ~/.dispatch/uploads) at <YYYY-MM-DD>/<name>: absolute path, or the
-    "date/name" of the desk. Refused (ValueError, nothing copied): anything else, `..`, a link that leads out of
-    `root`, a missing file, more than MAX_ATTACH files."""
+def path_list(paths):
+    """`attachments` as a list; ValueError: not a list, or more than MAX_ATTACH files."""
     if paths is None:
         return []
     if isinstance(paths, str):
@@ -70,6 +69,15 @@ def upload_items(paths, root):
         raise ValueError(i18n.t("srv.liste_attendue", "attachments"))
     if len(paths) > MAX_ATTACH:
         raise ValueError(i18n.t("srv.trop_de_pieces_jointes", MAX_ATTACH))
+    return list(paths)
+
+
+def upload_items(paths, root):
+    """Paths given by the Producer (run_task / follow_up `attachments`) -> [(Path, day, name)] for push_files.
+    Only an existing file of `root` (the host's ~/.dispatch/uploads) at <YYYY-MM-DD>/<name>: absolute path, or the
+    "date/name" of the desk. Refused (ValueError, nothing copied): anything else, `..`, a link that leads out of
+    `root`, a missing file, more than MAX_ATTACH files."""
+    paths = path_list(paths)
     base = Path(root)
     real_root = base.resolve()
     items = []
@@ -99,14 +107,15 @@ def upload_items(paths, root):
 
 def push_files(machine, items, local_root, run=_run):
     """Director's attachments (host files of uploads/<day>/<name>, already validated) copied to a worker's PC, in
-    <.dispatch/outputs>/pj-<day>/<name> (docs/attachments.md). items = [(Path, day, name)].
+    <.dispatch/outputs>/pj-<day>/<name> (docs/attachments.md). items = [(Path, day, name)]; for a file delivered by a
+    task of the host, its task id takes the place of the day. The file must already bear its name (scp keeps it).
     Returns [(path on the PC, its folder)] in the order of items. Local machine: plain copy under local_root.
     Remote: one ssh that creates the folders and prints their absolute path (PowerShell -EncodedCommand on
     Windows), then one scp -s (SFTP, no remote shell) per folder. Raises FileError."""
     days = list(dict.fromkeys(day for _, day, _ in items))
     if not days:
         return []
-    if any(not DAY.fullmatch(d) for d in days):
+    if any(not (DAY.fullmatch(d) or TASK_ID.fullmatch(d)) for d in days):
         raise FileError(400, i18n.t("srv.nom_de_piece_jointe_invalide"))
     if machine.get("transport") == "local":
         res = []

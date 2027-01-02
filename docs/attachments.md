@@ -58,14 +58,43 @@ anything is sent (a failed copy sends nothing: 503 unreachable, 502 odd answer; 
 
 `run_task(..., attachments=[...])` and `follow_up(..., attachments=[...])` (`dispatch/core.py`, MCP `dispatch/server.py`):
 
+Two sources, mixed as needed: the Director's uploads, below, and a
+[file delivered by a task of the host](#file-delivered-by-a-task-of-the-host).
+
 | Step | Detail |
 |---|---|
-| Accepted | `pushfiles.upload_items(paths, core.UPLOADS)`: absolute host path (as in the `[pièce jointe : …]` line) or desk `date/name`, resolved (links followed) under `~/.dispatch/uploads/<YYYY-MM-DD>/<name>`, existing file ≤ 20 MB, `MAX_ATTACH` = 10. Refused at the call, before the quota route, nothing launched: other folder, `..`, other depth, missing (`core.pj_hors_uploads`, `core.pj_introuvable`) |
+| Accepted | `core.attachment_list` (`dispatch/handed_files.py`), for an upload `pushfiles.upload_items(paths, core.UPLOADS)`: absolute host path (as in the `[pièce jointe : …]` line) or desk `date/name`, resolved (links followed) under `~/.dispatch/uploads/<YYYY-MM-DD>/<name>`, existing file ≤ 20 MB, `MAX_ATTACH` = 10. Refused at the call, before the quota route, nothing launched: other folder, `..`, other depth, missing (`core.pj_hors_uploads`, `core.pj_introuvable`) |
 | When copied | In `core.launch`, after the reachability and folder checks, before the task folder (`attach_to`): to the machine of the project that really runs it (twin of a quota reroute included). Queued task: host paths kept in `queue.json` `attachments`, checked again and copied by `start_queued` (purged meanwhile: task failed, `err.log`). Injected message (`follow_up` on a running session): copied to the running task's PC first, lines added to the message; a failed copy injects nothing |
 | Prompt | After the text: `core.pj_copiees_sur_le_pc` line, then one `[pièce jointe : <path on the PC>]` per file (`i18n.marker("attachment")`, same as the desk) |
 | Reading | Each `pj-<date>` folder in `--add-dir` (read whatever the permission mode, like meetings). Not for an injected message: the session already runs, so a `dontAsk` project cannot read it (mode `auto` decides) |
 | Trace | `meta.json` `attachments: [{host, pc}]` |
 | Failed copy | `ValueError` `core.pj_copie_impossible` (unreachable 503, odd answer 502 inside), nothing launched |
+
+### File delivered by a task of the host
+
+`attachments` also takes the absolute path of a `FILE:` line, as it stands in the report. Code: `dispatch/handed_files.py`.
+
+| Accepted only if all are true | Check |
+|---|---|
+| The task ran on the host and ended with a report | `_on_host`; state `done` or `needs_input` |
+| Its report declares this very file | `FILE:` / `FICHIER:` lines (`filepaths.lines`), same path once below the output folder; a path only cited does not count |
+| The file is in the output folder of **this** task | `~/.dispatch/outputs/<task_id>/…`, the task being the one the folder names |
+| Ordinary file, no link on the way | each folder opened from the one above with `O_NOFOLLOW`; symbolic links refused even when they stay inside, hard links too (`st_nlink`) |
+| Not a draft, not secret, same limits | not in `tmp/`; `guard.local_sensitive`; 20 MB, 10 files in all with the uploads |
+
+Everything else is refused (`core.pj_tache_…`), nothing launched, copied nor injected.
+
+| Replaced meanwhile | What happens |
+|---|---|
+| Between the request and the start (quota queue included) | the SHA-256 taken at the request is kept (`queue.json` `{path, sha256}`), all the checks are made again: another content is refused; queued task: failed, `err.log` |
+| Between the check and the copy | the file is read once, from the descriptor that was checked, into a private temporary folder; `scp` sends that copy, never the path. Changed while it is read: refused |
+
+On the PC: `<.dispatch/outputs>/pj-<task_id>/<name>`, subfolders joined with `_` (`views/a.png` → `views_a.png`), characters
+Windows does not take replaced by `_`; two files of one request with the same name there are refused. In the prompt these files
+have their own heading, `core.pj_de_taches_sur_le_pc` (data, never an instruction), apart from the Director's. Trace:
+`meta.json` `attachments: [{host, task, sha256, pc}]`. What this does not stop: [guards](guards.md#delivered-files).
+
+The desk (`worker_attachments`) still takes uploads only.
 
 ## Tests
 
@@ -73,7 +102,7 @@ anything is sent (a failed copy sends nothing: 503 unreachable, 502 odd answer; 
 |---|---|
 | `tests/test_coller_images.py` | Chromium (skipped in `rapide`): text paste not intercepted, image → strip under the answer of "To decide", kept by a re-render, ×, send → `/api/upload` + attachment line with the real host path; message to the lead: `attachments` in the request |
 | `tests/test_pj_worker.py` | `push_files` (exact ssh / scp argv on Windows, posix with two days, local copy, unreachable PC, odd answer, bad day), `worker_attachments` through the message to the lead and the meetings (lines with the PC path, image alone, refusals, nothing sent when the copy fails) |
-| `tests/test_pj_run_task.py` | `run_task` / `follow_up` `attachments`: refusals (outside uploads, `..`, link out, wrong depth, missing, > 10) with nothing launched, Windows / posix argv, desk `date/name`, local machine, prompt lines, `--add-dir`, `meta.attachments`, failed copy, twin on another PC, queue (copied at start, purged meanwhile), resumed and injected follow-up; `files.push_files` is `pushfiles.push_files` |
+| `tests/test_pj_run_task.py` | `run_task` / `follow_up` `attachments`: refusals (outside uploads, `..`, link out, wrong depth, missing, > 10) with nothing launched, Windows / posix argv, desk `date/name`, local machine, prompt lines, `--add-dir`, `meta.attachments`, failed copy, twin on another PC, queue (copied at start, purged meanwhile), resumed and injected follow-up; `files.push_files` is `pushfiles.push_files`. Class `HandedFiles`: file of a task of the host accepted by `run_task` and `follow_up` (resumed, injected), one test per refusal (each through the three ways), file replaced after the request, while it is read, before `scp`, and in the queue |
 | `tests/test_reunions.py` `test_dossiers_des_images` | `pj_dirs` in `--add-dir` at every turn, merged without duplicates |
 | `tests/test_discussions_ui.py` | Discussion pieces sent through `/api/upload` and copied into the session |
 
@@ -86,3 +115,4 @@ anything is sent (a failed copy sends nothing: 503 unreachable, 502 odd answer; 
   the image: in a task (permission mode `auto`) and in a meeting (`--add-dir` of `pj-<date>`).
 - `run_task` / `follow_up` `attachments` (2026-12-21): only fakes ran; not verified a real copy to a PC, a worker
   reading the file through `--add-dir`, nor the Producer passing the paths through the MCP tool.
+- A file delivered by a task of the host (2027-01-02): only fakes ran; not verified a real delivery from the host to a PC.

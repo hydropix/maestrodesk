@@ -13,6 +13,7 @@ These guards **reduce** that risk, they do not remove it. They ask nothing and a
 | Pilot tools removed | tasks | `--disallowedTools mcp__dispatch`; on the host also `--settings` `deniedMcpServers` (server not started) | a task that runs `claude`, `core.py` or the desk's local API itself in a shell |
 | Outside content is data | tasks (slot `external_rule` in `worker_brief`), meetings, Producer (`prompts/producer.md`) | instruction to the model | a model that is convinced anyway |
 | Frames | what the Producer reads | `<external-text>` tags | same: a mark, not a barrier |
+| File of a task handed to a PC | `attachments` of `run_task` / `follow_up` | only a file declared by a finished task of the host, in its own output folder, no link ([attachments](attachments.md#file-delivered-by-a-task-of-the-host)) | a task that copies a secret into its own output folder and declares it; a misleading content |
 | Secret files | tasks | `Read(...)` deny rules in `--disallowedTools` | a program that opens the file itself ([below](#secret-files)); the creation or the deletion of a file there ([below](#creation-and-deletion)) |
 | Delivered files | desk and `FILE:` lines | path refused after resolution of the links | a copy or a hard link of the secret under another name |
 | Reading of devices (off by default) | PCs where it is activated | hook that refuses an unmasked read, masking script ([tools/secret-guard](../tools/secret-guard/README.md)) | a program it cannot analyse; a secret that looks like an ordinary word |

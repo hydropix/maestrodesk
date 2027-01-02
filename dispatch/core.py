@@ -21,6 +21,7 @@ import re
 import shlex
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import uuid
@@ -200,6 +201,8 @@ from task_state import (BG_DONE, NEW_TURN, CONTINUES, TRAILER, last_paragraph, s
                         session_last)
 _part("lost_workers")
 from lost_workers import (LOST_WATCH, link_lost, release, lost_workers, release_before, released_note)  # noqa: E402,F401
+_part("handed_files")
+from handed_files import (attachment_files, attachment_list)  # noqa: E402,F401
 _part("meeting_tools")
 from meeting_tools import (MEETINGS, MEETING_DENIED, MEETING_ALLOWED, MEETING_STATES,  # noqa: E402,F401
                            MEETING_TEXT_MAX, meeting_args, MEETING_BRIEF, MEETING_EXTRA, MEETING_ADDED, MEETING_START,
@@ -524,7 +527,7 @@ def launch(project: str, prompt: str, resume_session: str | None = None, parent:
            extra: dict | None = None, recovery: str = "", model: str | None = None,
            effort: str | None = None, task_id: str | None = None, attachments: list[str] | None = None,
            loads_model: bool = False) -> dict:
-    """task_id given = task of the quota queue (folder already created). attachments = host files under UPLOADS,
+    """task_id given = task of the quota queue (folder already created). attachments = list of attachment_list,
     copied to the PC before anything is written (docs/attachments.md#from-the-producer).
     SessionBusy / NotQueued: nothing launched, checked again right before the start.
     Steps: _launch_checks, release_before, copy of the attachments, _launch_args, _launch_brief, _launch_start."""
@@ -577,24 +580,22 @@ def launch(project: str, prompt: str, resume_session: str | None = None, parent:
 # ---------- FICHIER: lines of a report (docs/tasks.md#delivered-files) ----------
 
 pushfiles = _Live("pushfiles")  # Director's attachments copied to a PC, shared with the desk (docs/attachments.md)
-UPLOADS = HOME / "uploads"  # files the Director uploaded on the desk (web/uploads.py): the only attachments accepted
-
-
-def attachment_items(attachments) -> list:
-    """run_task / follow_up `attachments`: host files under UPLOADS only (pushfiles.upload_items), else ValueError."""
-    return pushfiles.upload_items(attachments, UPLOADS)
+UPLOADS = HOME / "uploads"  # files the Director uploaded on the desk (web/uploads.py)
 
 
 def attach_to(machine: dict, attachments, prompt: str) -> tuple[str, list[str], list[dict]]:
     """Copies the attachments to the machine (validated again: a queued task may start after the purge) and adds one
-    `[attachment: <path on the PC>]` line per file to the prompt. Returns (prompt, folders on the PC, meta entries)."""
-    items = attachment_items(attachments)
-    lines, dirs, pcs = pushfiles.attach(machine, items, OUTPUTS)
-    if not lines:
-        return prompt, [], []
-    head = i18n.t("core.pj_copiees_sur_le_pc")
-    return (prompt.rstrip() + "\n\n" + head + "\n" + lines, dirs,
-            [{"host": str(src), "pc": pc} for (src, _, _), pc in zip(items, pcs)])
+    `[attachment: <path on the PC>]` line per file to the prompt, the Director's files and those of earlier tasks each
+    under its own heading. Returns (prompt, folders on the PC, meta entries)."""
+    with tempfile.TemporaryDirectory(prefix="maestro-pj-") as private:
+        items, about = attachment_files(attachments, UPLOADS, Path(private))
+        _, dirs, pcs = pushfiles.attach(machine, items, OUTPUTS)
+    meta = [{**a, "pc": pc} for a, pc in zip(about, pcs)]
+    for head, of_task in ((i18n.t("core.pj_copiees_sur_le_pc"), False), (i18n.t("core.pj_de_taches_sur_le_pc"), True)):
+        lines = [i18n.marker("attachment", m["pc"]) for m in meta if ("task" in m) == of_task]
+        if lines:
+            prompt = "\n".join([prompt.rstrip() + "\n\n" + head, *lines])
+    return prompt, dirs, meta
 FILE_PROBE_TIMEOUT = 40
 
 
@@ -1221,12 +1222,13 @@ def run_task(project: str, prompt: str, machine: str | None = None, model: str |
     """Starts a new Claude Code session on the project's machine, in the background.
     The prompt must stand on its own: the worker does not see this conversation.
     attachments = files the Director uploaded on the desk (host paths under ~/.dispatch/uploads, as cited in the
-    `[pièce jointe : …]` lines), copied to the PC at launch; any other path is refused, nothing launched.
+    `[pièce jointe : …]` lines), or files delivered by a finished task of the host in its own output folder
+    (handed_files.py), copied to the PC at launch; any other path is refused, nothing launched.
     loads_model = the task will load an AI model on the PC: refused when its reservable memory is too low
     (docs/memory.md). Not declared: only a warning."""
     cfg = load_config()
     machine_check(cfg, project, machine)
-    pj = [str(p) for p, _, _ in attachment_items(attachments)] or None  # refused at once, before the queue
+    pj = attachment_list(attachments, UPLOADS) or None  # refused at once, before the queue
     if project in cfg["projects"]:
         obsolete_check(cfg, project)  # before the quota queue: never queued, never rerouted
     model, effort = check_model(model), check_effort(effort)
@@ -1279,7 +1281,7 @@ def follow_up(task_id: str, message: str, model: str | None = None, effort: str 
     (copied to the task's PC; injected message: copied first, a failed copy injects nothing).
     loads_model: like run_task; without a value, that of the previous task; False = this follow-up loads no model.
     An injected message is refused only with loads_model=True given here."""
-    pj = [str(p) for p, _, _ in attachment_items(attachments)] or None
+    pj = attachment_list(attachments, UPLOADS) or None
     for last in (False, True):
         live = live_task(task_id)
         if live:

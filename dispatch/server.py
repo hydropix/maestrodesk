@@ -166,9 +166,13 @@ def run_task(project: str, prompt: str, machine: str | None = None, model: str |
     of arrival, cancellable with cancel_task). Producer's account past the hard limit (90 %): queued even with an
     override. Returns: the task id (to follow with tasks / wait-any.sh).
     attachments = files the user uploaded on the desk, to hand to the worker: their host paths as cited in the
-    "[pièce jointe : …]" / "[attachment: …]" lines (only files under ~/.dispatch/uploads, 10 at most; any other
-    path, a missing file or `..` is REFUSED, nothing launched). Copied to the worker's PC at launch (also when the
-    task waits in the queue or goes to a twin); the worker's prompt gives their path on that PC.
+    "[pièce jointe : …]" / "[attachment: …]" lines (files under ~/.dispatch/uploads); or a file delivered by a task
+    that ran on the host (not on a PC): the absolute path of its FILE: line, only once that task is finished and only
+    inside its own output folder ~/.dispatch/outputs/<task_id>/ (not its tmp/). 10 files of 20 MB at most. Anything else
+    is REFUSED, nothing launched: other folder, file of another task or not declared, task still running, link, `..`,
+    missing file, file changed since the request. Never copy a file elsewhere to get past a refusal: tell the user.
+    Copied to the worker's PC at launch (also when the task waits in the queue or goes to a twin); the worker's prompt
+    gives their path on that PC.
     loads_model = true when the task will load an AI model on that PC (inference, training, local speech or image
     model…): declare it every time, nothing guesses it from the prompt. REFUSED, nothing launched, when the PC's
     reservable memory (commit) is under the setting memory_model_gb: tell the user, never retry without the flag to get
